@@ -2272,7 +2272,8 @@ def units_in(web, entrance, administrator, owner, owner_party, party, party_name
 
 def registry_screen(api, web, signed_in, entrance, administrator=None, owner=None, nobody=None, owner_party=None):
     """
-    WEB-50 (PM-SEC-001, PM-ORG-001, PM-BOOK-011, #363) — `/registry`. Both forms are offered, with the API's closed lists. Signed in as a
+    WEB-50 (PM-SEC-001, PM-ORG-001, PM-BOOK-011, #363) — `/registry`. Both forms are offered, with the API's closed lists; the party's
+    entrance is picked from those the API lists for the board (WEB-65), never typed. Signed in as a
     board member (`--user`, not the administrator), a party is registered through the page and shown by its number, never its
     identity number, and an entrance is the API's 403 in its words; the seeded owner is refused both. The administrator registers
     an entrance through the page (a new building at an address, then a second entrance joining it) and reads both back on the
@@ -2286,7 +2287,14 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
     for what, marker in (("entrance", "Регистрирай входа"), ("party", "Регистрирай лицето")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
     offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
-    failures += [] if offered == ["GA", "ASSOCIATION", "CLOSED_COMPLEX", "", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
+    # WEB-65 — between the two closed lists, the picker: a blank, then the entrances the API lists to a member of the same board
+    s, listed = fetch(api, "/api/registry/entrances", headers=as_board())
+    ids = sorted(e["id"] for e in json.loads(listed)) if s == 200 else []
+    failures += [] if ids else [f"{path}: the api lists the board no entrance to pick (HTTP {s})"]
+    picked = offered[5:-5]
+    failures += [] if offered[:4] == ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"] and offered[-5:] == ["", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
+    failures += [] if offered[4:5] == [""] and sorted(picked) == ids else [f"{path}: the party's entrance picker offers {offered[4:-5]}, not a blank and the entrances the API lists"]
+    failures += [] if not re.search(r'<input\b[^>]*name="entranceId"', page) else [f"{path}: the party's entrance can be typed"]
     if not signed_in:
         print("—   /registry  NOT checked: no sign-in")
         return failures
@@ -2329,6 +2337,8 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
         first = re.search(r"Номер на входа: ([0-9a-f-]{36}) ?, номер на сградата: ([0-9a-f-]{36})", visible_text(made))
         failures += [] if s == 200 and first else [f"{path}: the administrator registering an entrance answered HTTP {s} without its numbers: {visible_text(made)[:200]!r}"]
         if first:                                           # the rest needs the first entrance's building; the no-role words below are read either way
+            # posted with no script, so the page is rendered anew: the scripted refresh (revalidatePath) is held by lib/registry.test.ts only
+            failures += [] if f'<option value="{first.group(1)}"' in made else [f"{path}: the entrance just registered is not in the party form's picker"]
             s, joined = as_(administrator, "Регистрирай входа", {**entrance_form, "label": f"{label} б", "address": "", "condominiumId": first.group(2)})
             second = re.search(r"Номер на входа: ([0-9a-f-]{36}) ?, номер на сградата: ([0-9a-f-]{36})", visible_text(joined))
             failures += [] if s == 200 and second and second.group(2) == first.group(2) else [f"{path}: the second entrance did not join the first one's building: {visible_text(joined)[:200]!r}"]

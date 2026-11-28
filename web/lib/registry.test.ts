@@ -9,12 +9,28 @@ const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");          /
 const ID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b";
 const said = (status: number, error: string) => ({ error: { error }, response: { status } });
 
+test("PM-GOV-001 the form offers and the entrance page labels the four management forms, as the database's newest CHECK lists them", () => {
+  assert.deepEqual(Object.keys(MANAGEMENT_FORM), ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"]);   // the rule's Acceptance
+  // a later migration replaces the CHECK and never edits an earlier one. In force: the newest, by version, that writes the CHECK
+  // or names its constraint — one that only drops it, or writes it some other way than an IN list, fails here
+  const dir = "../../app/src/main/resources/db/migration/";
+  const version = (f: string) => Number(/^V(\d+)__/.exec(f)?.[1]);
+  const newest = readdirSync(new URL(dir, import.meta.url))
+    .filter((f) => version(f))
+    .sort((a, b) => version(a) - version(b))
+    .map((f) => read(dir + f).replace(/--.*$/gm, ""))
+    .filter((sql) => /entrance_management_form_check|CHECK\s*\(\s*management_form\b/i.test(sql))
+    .at(-1);
+  const list = [...(newest ?? "").matchAll(/management_form\s+IN\s*\(([^)]*)\)/gi)].at(-1)?.[1];
+  assert.ok(list, "the newest migration to change management_form's CHECK lists its values");
+  assert.deepEqual(Object.keys(MANAGEMENT_FORM), list.split(",").map((s) => s.trim().replace(/'/g, "")));
+  for (const managementForm of Object.keys(MANAGEMENT_FORM)) assert.ok(!("refused" in entranceOf({ label: "А", managementForm, address: "x", condominiumId: "" })), managementForm);
+  // the entrance page's own labels: the same forms, so none is shown as its raw code
+  const labels = /const FORM: Record<string, string> = \{([^}]*)\}/.exec(read("../app/(console)/entrance/page.tsx"))?.[1] ?? "";
+  assert.deepEqual([...labels.matchAll(/(?:"([^"]+)"|(\w+)): "/g)].map((m) => m[1] ?? m[2]), Object.keys(MANAGEMENT_FORM));
+});
+
 test("PM-ORG-001 an entrance is sent as typed — a new building's address or the building it joins, how it is run from the database's closed list", () => {
-  // V1__init.sql: the CHECK on management_form — the same three, in the same order
-  const migrations = new URL("../../app/src/main/resources/db/migration/", import.meta.url);
-  const checks = readdirSync(migrations).flatMap((f) => [...read(`../../app/src/main/resources/db/migration/${f}`).matchAll(/management_form[^\n]*IN \(([^)]*)\)/g)]);
-  assert.equal(checks.length, 1, "management_form is checked in one place");
-  assert.deepEqual(Object.keys(MANAGEMENT_FORM), checks[0][1].split(",").map((s) => s.trim().replace(/'/g, "")));
   assert.deepEqual(entranceOf({ label: " А ", managementForm: "GA", address: " ул. Раковски 1 ", condominiumId: "" }), { label: "А", managementForm: "GA", address: "ул. Раковски 1" });
   assert.deepEqual(entranceOf({ label: "Б", managementForm: "ASSOCIATION", address: "", condominiumId: ` ${ID} ` }), { label: "Б", managementForm: "ASSOCIATION", condominiumId: ID });
   for (const bad of [{ label: " " }, { managementForm: "" }, { managementForm: "TENANT" }, { condominiumId: "7" }]) assert.ok("refused" in entranceOf({ label: "А", managementForm: "GA", address: "x", condominiumId: "", ...bad }), JSON.stringify(bad));
@@ -37,13 +53,35 @@ test("PM-BOOK-011 a party is sent with an optional identity that is not kept in 
   assert.match(code(actions), /done: \{ partyId: answer\.data\.partyId, fullName: body\.fullName \}/);
 });
 
+test("PM-BOOK-011 the party's entrance is picked from the list by its label alone: no field to type an id into", () => {
+  // every control the forms name "entranceId", by its tag: the picker, and no input — typed or hidden — beside it
+  assert.deepEqual([...code(forms).matchAll(/<(\w+)\b[^<>]*\bname=\{?"entranceId"/g)].map((m) => m[1]), ["select"]);
+  assert.match(code(forms), /<select name="entranceId" defaultValue=\{v\.entranceId \?\? ""\} required>\s*<option value="">изберете вход<\/option>/);   // nothing preselected
+  assert.match(code(forms), /\{entrances\.map\(\(e\) => <option key=\{e\.id\} value=\{e\.id\}>\{e\.label\}<\/option>\)\}/);   // shown: the label, nothing else
+  assert.match(code(page), /listed\.entrances\.map\(\(\{ id, label \}\) => \(\{ id, label \}\)\)/);   // handed to the browser: no more than that
+  assert.deepEqual(partyOf({ entranceId: "", fullName: "Иван", idType: "", idValue: "" }), { refused: "Изберете входа." });
+});
+
+test("PM-SEC-001 the picker offers what the entrances() read returns, unfiltered; a failed or empty list says so in its place", () => {
+  assert.match(code(page), /const listed = await entrances\(\);/);
+  assert.doesNotMatch(code(page), /\.filter\(|\.slice\(/);
+  assert.match(code(page), /unanswered\(listed\.kind === "unlisted" \? listed : null, "списъка на входовете"\)/);   // the API's refusal in its words
+  assert.match(code(page), /choices\.length === 0 \? <NoEntrance onRegistry \/>/);
+  assert.match(code(page), /export const dynamic = "force-dynamic";/);   // read per request, as the person signed in
+  // with no list, the words stand where the picker would and nothing is sent
+  assert.match(code(forms), /\{unpicked \? <div className="wide as-hint">\{unpicked\}<\/div> : \(/);
+  assert.match(code(forms), /disabled=\{pending \|\| Boolean\(unpicked\)\}>\{pending \? "Регистрира се…" : "Регистрирай лицето"\}/);
+  // an entrance just registered is in the picker without a reload
+  assert.match(code(actions), /revalidatePath\("\/registry"\);[^\n]*\n\s*return \{ done: answer\.data \};/);
+});
+
 test("PM-SEC-001 who registers is the API's: its 403 in its words, no role gate, no outcome guessed, every form offered", () => {
   for (const [refused, act] of [[entranceRefused, "регистрирате вход"], [partyRefused, "регистрирате лице"]] as const) {
     assert.match(refused(said(403, "само администраторът")), new RegExp(`^Нямате право да ${act}: само администраторът`));
     assert.match(refused(said(400, "give an address")), /^Системата не прие това: give an address/);
   }
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<EntranceForm \/>\s*<PartyForm \/>/);
+  assert.match(page, /<EntranceForm \/>\s*<PartyForm entrances=\{choices\} unpicked=\{unpicked\} \/>/);
   assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 2);
   // the sidebar entry equals no card heading, and the buttons are not substrings of one another (the e2e finds a form by its button)
   const sidebar = read("../app/(console)/(firm)/FirmSidebar.tsx");

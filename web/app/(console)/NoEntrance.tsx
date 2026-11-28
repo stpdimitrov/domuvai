@@ -6,11 +6,11 @@ import Link from "next/link";
  * session does not say which: it says both, and never tells the person to register one, which only the administrator may.
  */
 // Rule: PM-SEC-001
-export default function NoEntrance() {
+export default function NoEntrance({ onRegistry = false }: { onRegistry?: boolean }) {
   return (
     <>
-      Няма вход, който да ви покажем: или още не е регистриран вход, или днес не заемате роля в нито един. Системата показва на всеки само входовете, в които има роля.{" "}
-      <Link href="/registry">Регистър на входове и лица</Link>
+      Няма вход, който да ви покажем: или още не е регистриран вход, или днес не заемате роля в нито един. Системата показва на всеки само входовете, в които има роля.
+      {!onRegistry && <>{" "}<Link href="/registry">Регистър на входове и лица</Link></>}{/* the registry itself does not link to itself */}
     </>
   );
 }
