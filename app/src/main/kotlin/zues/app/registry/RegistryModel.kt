@@ -19,6 +19,9 @@ data class Condominium(
     val address: String,
 )
 
+/** The management forms an entrance may carry, as stored and sent. Rule: PM-GOV-001. */
+val MANAGEMENT_FORMS = listOf("GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX")
+
 /**
  * An entrance (вход) — the isolation unit and the only tenant key (ADR-005). Each
  * entrance may run its own assembly, manager and accounts. Rule: PM-ORG-001.

@@ -6,10 +6,12 @@
 import { undoneBy } from "./refusal.ts";
 
 /**
- * How an entrance is run — the closed list the `management_form` column accepts (the CHECK in `V1__init.sql`; the spec gives
- * `RegisterEntranceRequest.managementForm` as a bare string, so the list is read from the code, not invented here).
+ * Rule: PM-GOV-001 — how an entrance is run: the closed list the `management_form` column accepts (the newest CHECK on it in
+ * the migrations; the spec gives `RegisterEntranceRequest.managementForm` as a bare string, so the list is read from the code,
+ * not invented here).
  */
-export const MANAGEMENT_FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение", CLOSED_COMPLEX: "затворен комплекс" };
+// Rule: PM-GOV-001
+export const MANAGEMENT_FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение", "GA+ASSOCIATION": "общо събрание и сдружение", CLOSED_COMPLEX: "затворен комплекс" };
 
 /** What identifies a party — `IdType` in `Party.kt` (the spec gives `RegisterPartyRequest.idType` as a bare string). */
 export const ID_TYPE: Record<string, string> = { EGN: "ЕГН", LNCH: "ЛНЧ", BULSTAT: "БУЛСТАТ", PASSPORT: "паспорт" };
@@ -25,6 +27,7 @@ export type NewEntrance = { label: string; managementForm: string; address?: str
  * from the list and an id.
  */
 // Rule: PM-ORG-001
+// Rule: PM-GOV-001
 export function entranceOf(t: { label: string; managementForm: string; address: string; condominiumId: string }): NewEntrance | { refused: string } {
   const [label, managementForm, address, condominiumId] = [t.label.trim(), t.managementForm.trim(), t.address.trim(), t.condominiumId.trim()];
   if (!label) return { refused: "Посочете означението на входа." };
