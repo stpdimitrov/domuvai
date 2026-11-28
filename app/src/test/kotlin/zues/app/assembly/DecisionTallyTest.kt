@@ -60,7 +60,7 @@ class DecisionTallyTest {
             val casts = listOf(
                 Cast(UUID.randomUUID(), UUID.randomUUID(), one, BigDecimal(forParts), VoteChoice.FOR),
                 Cast(UUID.randomUUID(), UUID.randomUUID(), other, against, VoteChoice.AGAINST),
-            )
+            ).filter { it.weight.signum() > 0 }      // nobody against when FOR is all that is represented
             return tally(casts, mapOf(one to BigDecimal(forParts), other to against), BigDecimal(represented), law)
         }
         assertThat(tallied(short, "100").passed).describedAs("$itemType at $short%").isFalse()
