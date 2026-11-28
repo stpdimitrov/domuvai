@@ -9,6 +9,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import java.time.Clock
@@ -68,5 +69,25 @@ class EntranceRegistrationTest {
         whenever(aggregates.existsById(condominiumId, Condominium::class.java)).thenReturn(false)
         assertThatThrownBy { service.registerEntrance(RegisterEntrance(null, "Б", "GA", condominiumId)) }
             .isInstanceOf(NoSuchElementException::class.java)
+    }
+
+    @Test
+    fun `PM-GOV-001 each of the four management forms is written as sent`() {
+        val forms = listOf("GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX")
+        forms.forEach { service.registerEntrance(RegisterEntrance("ул. Шипка 14", "А", it)) }
+
+        val written = argumentCaptor<Any>()
+        verify(aggregates, times(8)).insert(written.capture())           // a building and an entrance each
+        assertThat(written.allValues.filterIsInstance<Entrance>().map { it.managementForm }).isEqualTo(forms)
+    }
+
+    @Test
+    fun `PM-GOV-001 any other form is refused naming the four, with nothing written`() {
+        listOf("COOPERATIVE", "ga", "GA ASSOCIATION", "ASSOCIATION+GA", " GA", "").forEach {
+            assertThatThrownBy { service.registerEntrance(RegisterEntrance("ул. Шипка 14", "А", it)) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("PM-GOV-001: managementForm must be one of GA, ASSOCIATION, GA+ASSOCIATION, CLOSED_COMPLEX")
+        }
+        verifyNoInteractions(aggregates)
     }
 }

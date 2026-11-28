@@ -15,8 +15,8 @@ import java.util.UUID
 
 /**
  * What the caller asks for. An entrance founds a new building at [address], or joins the existing
- * building [condominiumId] — one or the other (Rule: PM-ORG-001). Validation of the enum lives at
- * the edge (DB CHECK is the backstop).
+ * building [condominiumId] — one or the other (Rule: PM-ORG-001). [managementForm] is one of
+ * [MANAGEMENT_FORMS] (PM-GOV-001); the database CHECK is the backstop.
  */
 data class RegisterEntrance(
     val address: String?,
@@ -109,6 +109,10 @@ class RegistryService(
         // entrance stays its own isolation unit (ADR-005) with its own 100% of ideal parts.
         require((command.address == null) != (command.condominiumId == null)) {
             "give a new building's address or an existing building's condominiumId — one of the two"
+        }
+        // Rule: PM-GOV-001 — any other form is refused before anything is written.
+        require(command.managementForm in MANAGEMENT_FORMS) {
+            "PM-GOV-001: managementForm must be one of ${MANAGEMENT_FORMS.joinToString()}"
         }
         val condominiumId = command.condominiumId
             ?.also { if (!aggregates.existsById(it, Condominium::class.java)) throw NoSuchElementException("no building $it") }
