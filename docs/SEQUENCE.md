@@ -134,17 +134,7 @@ Ranked by damage × likelihood, not by order.
 
 ## 6 Board
 
-| Phase | Actions | Status |
-|---|---|---|
-| 0 — Unblock | A1 A2 A3 A4 A5 | not started |
-| 1 — Close Stage 1 | A6 A7 A8 A9 A10 A11 | not started |
-| 2 — Foundations | A12 A13 A14 A15 A16 | not started |
-| 3 — Gate 1 | A17 A18 A19 A20 A21 | not started |
-| 4 — Gate 2 | A22 A23 A24 A25 A26 | not started |
-| 5 — Gate 3 | A27 A28 A29 A30 | not started |
-| 6 — Gate 4 | A31 A32 A33 A34 A36 A35 | not started |
-
-Each action has its own note in `ЗУЕС Actions/` holding its slice contract, what was done, and its status. Status lives there; this table is the summary.
+Status is not typed here — it drifts. `python3 tools/lanes.py` prints it live: each gate's rules proved by a test, how many recent slices came from the test plan, and what holds each lane back (owner questions, Proposed ADRs). Coverage is not a pass: a gate passes on the real data in §4.
 
 ---
 
