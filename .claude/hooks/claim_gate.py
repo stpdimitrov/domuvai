@@ -2,7 +2,7 @@
 """T-07 — one slice per fresh session, enforced. Called by claim-gate.sh with the hook's stdin JSON.
 
   pre   PreToolUse(Bash): `tools/lanes.py claim` is refused (exit 2) when this session already claimed — or has a
-        claim in flight — when its transcript is past CLAIM_MAX_BYTES (a long or forked session), or when the contract
+        claim in flight — when its context is past CLAIM_MAX_TOKENS (a long or forked session), or when the contract
         (`--body-file`) states no `Model:` (T-08) or no `Confirmed:` with a date (T-09). Otherwise the claim is allowed
         and marked.
   post  PostToolUse(Bash): records the claim issue from lanes.py's own output ("yours, as #n"); a claim that did not
@@ -22,8 +22,8 @@ import sys
 import time
 from pathlib import Path
 
-# The measure, the claim limit (T-07: 1.2 MB, ZUES_CLAIM_MAX_BYTES) and the boot prompt are shared with the size gate.
-from size_gate import CLAIM_MAX_BYTES as MAX_BYTES, boot_prompt, transcript_bytes
+# The measure, the claim limit (T-07, ZUES_CLAIM_MAX_TOKENS) and the boot prompt are shared with the size gate.
+from size_gate import CLAIM_MAX_TOKENS as MAX_TOKENS, boot_prompt, context_tokens
 
 IN_FLIGHT = 120   # seconds: a marker with no issue older than this is a claim whose PostToolUse never came
 CLAIM = re.compile(r'lanes\.py["\']?\s+claim\s+(?:-\S+\s+)*([a-z][a-z0-9-]*)')
@@ -78,10 +78,10 @@ def pre(event: dict) -> int:
         if marker.get('issue') or time.time() - path.stat().st_mtime < IN_FLIGHT:
             why = f'this session already claimed a slice (lane {marker.get("lane")}) — one slice per session'
     if why is None:
-        size = transcript_bytes(transcript)
-        if size > MAX_BYTES:
-            why = (f'this session is too long to start a slice in — transcript {size // 1000}k bytes, '
-                   f'limit {MAX_BYTES // 1000}k (a long or forked session pays for its whole context on every call)')
+        size = context_tokens(transcript)
+        if size > MAX_TOKENS:
+            why = (f'this session is too long to start a slice in — context {size // 1000}k tokens, '
+                   f'limit {MAX_TOKENS // 1000}k (a long or forked session pays for its whole context on every call)')
     text = contract(event.get('tool_input', {}).get('command', ''), event.get('cwd', ''))
     model = MODEL.search(text)
     if why is None and not model:

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """T-08 — the cost policy for every session, not only at a claim. Called by size-gate.sh with the hook's stdin JSON.
 
-  prompt  UserPromptSubmit: above SOFT_BYTES one line of context (the size, and that a fresh session is cheaper);
-          above HARD_BYTES the prompt is refused (exit 2) with the fresh-session boot prompt. A prompt starting with
+  prompt  UserPromptSubmit: above SOFT_TOKENS one line of context (the size, and that a fresh session is cheaper);
+          above HARD_TOKENS the prompt is refused (exit 2) with the fresh-session boot prompt. A prompt starting with
           OVERRIDE lets that one turn pass — its outward acts too. Counts the turn.
-  act     PreToolUse: `git push`, `gh pr create`, `gh pr merge` and session starts are refused above HARD_BYTES, so an
+  act     PreToolUse: `git push`, `gh pr create`, `gh pr merge` and session starts are refused above HARD_TOKENS, so an
           oversized session can neither deliver nor spawn — unless this turn was overridden.
-  stop    Stop: records the transcript size in <state>/<session_id>.json and ends the override. Never fails.
+  stop    Stop: records the context size in <state>/<session_id>.json and ends the override. Never fails.
 
-State: <state>/<session_id>.json, JSON {transcript, bytes, turns, override, updated}; <state> is .claude/state
+State: <state>/<session_id>.json, JSON {transcript, tokens, turns, override, updated}; <state> is .claude/state
 (gitignored). tools/cost.py prints it. The measure and the limits live here only; claim_gate.py imports them.
 """
 import json
@@ -18,25 +18,40 @@ import sys
 import time
 from pathlib import Path
 
-# Measured over this machine's transcripts (the T-08 log entry): a fresh boot is 0.6–0.8 MB before it reads anything,
-# a single-slice session claims at 0.9–1.1 MB and pushes or merges at 1.5–1.7 MB, and ends by 2.2 MB; the coordinating
-# WEB-28 session ran to 4 MB. HARD is past every normal slice's delivery (2.2 MB + ~15%); SOFT is past a normal
-# delivery, where carrying on stops being the cheaper choice. Half of HARD would warn every slice after its claim.
-CLAIM_MAX_BYTES = int(os.environ.get('ZUES_CLAIM_MAX_BYTES', 1_200_000))   # T-07: where a claim may still be made
-SOFT_BYTES = int(os.environ.get('ZUES_SOFT_BYTES', 2_000_000))
-HARD_BYTES = int(os.environ.get('ZUES_HARD_BYTES', 2_500_000))
+# T-13: the measure is the context the last API call sent, not the transcript's bytes — half a transcript and more is
+# records no call re-sends (request shapes, prompt snapshots, plugin hooks' command text), and that part grows with every
+# plugin. The limits are T-08's policy on the same sessions (to 2026-10-31, T-13 log entry): claims p90 143k, last pushes
+# p90 247k, session peaks p50 188k and p90 248k tokens.
+CLAIM_MAX_TOKENS = int(os.environ.get('ZUES_CLAIM_MAX_TOKENS', 150_000))   # T-07: where a claim may still be made
+SOFT_TOKENS = int(os.environ.get('ZUES_SOFT_TOKENS', 200_000))
+HARD_TOKENS = int(os.environ.get('ZUES_HARD_TOKENS', 250_000))
 OVERRIDE = 'override-size:'
 OUTWARD = re.compile(r'\bgit\s+(?:(?:-[Cc]\s+\S+|-\S+)\s+)*push\b|\bgh\s+pr\s+(?:create|merge)\b')
 # A session start: the app's start_session, or the claude-code-remote create_session of zues-slice §7.5.
 START_SESSION = re.compile(r'mcp__.+__(?:start|create)_session')
 
 
-def transcript_bytes(path: str) -> int:
-    """The session's size: its transcript in bytes (0 when unknown). Every call re-sends roughly this much."""
+def context_tokens(path: str) -> int:
+    """The session's size: the tokens its last API call sent (0 when unknown, or before the first call)."""
     try:
-        return os.path.getsize(path) if path else 0
+        lines = Path(path).read_text(errors='replace').splitlines() if path else []
     except OSError:
         return 0
+    for line in reversed(lines):   # ponytail: reads the whole file (13 MB at most so far); seek from the end if it grows
+        if '"usage"' not in line:
+            continue
+        try:
+            record = json.loads(line)
+            if record.get('type') != 'assistant' or record.get('isSidechain'):
+                continue
+            usage = record['message']['usage']
+            size = sum(usage.get(k) or 0 for k in
+                       ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if size:   # a synthetic message (an API error) reports zeros
+            return size
+    return 0
 
 
 def boot_prompt(lane: str = '<lane>', model: str = '<model>') -> str:
@@ -55,7 +70,7 @@ def status_prompt() -> str:
 
 
 def fresh_session(size: int, what: str) -> str:
-    return (f'{what} — transcript {size // 1000}k bytes, limit {HARD_BYTES // 1000}k: this session re-sends its whole '
+    return (f'{what} — context {size // 1000}k tokens, limit {HARD_TOKENS // 1000}k: this session re-sends its whole '
             f'context on every call. Start a fresh session with\n\n  {boot_prompt()}\n\nor, to coordinate:\n\n'
             f'  {status_prompt()}\n\nTo let one turn pass anyway, start the prompt with `{OVERRIDE}`.')
 
@@ -82,16 +97,16 @@ def prompt(event: dict) -> int:
     path = state_of(event.get('session_id', ''))
     state = load(path)
     state['turns'] = state.get('turns', 0) + 1
-    size = transcript_bytes(event.get('transcript_path', ''))
+    size = context_tokens(event.get('transcript_path', ''))
     overridden = event.get('prompt', '').lstrip().startswith(OVERRIDE)
     state['override'] = overridden
     save(path, state)
-    if size > HARD_BYTES and not overridden:
+    if size > HARD_TOKENS and not overridden:
         print(f'prompt refused: {fresh_session(size, "this session is too long to carry on")}', file=sys.stderr)
         return 2
-    if size > SOFT_BYTES:
-        print(f'Session size: transcript {size // 1000}k bytes (soft limit {SOFT_BYTES // 1000}k, hard '
-              f'{HARD_BYTES // 1000}k) — a fresh session is cheaper than carrying on here.')
+    if size > SOFT_TOKENS:
+        print(f'Session size: context {size // 1000}k tokens (soft limit {SOFT_TOKENS // 1000}k, hard '
+              f'{HARD_TOKENS // 1000}k) — a fresh session is cheaper than carrying on here.')
     return 0
 
 
@@ -99,8 +114,8 @@ def act(event: dict) -> int:
     tool = event.get('tool_name', '')
     if not (START_SESSION.fullmatch(tool) or OUTWARD.search(event.get('tool_input', {}).get('command', '') or '')):
         return 0
-    size = transcript_bytes(event.get('transcript_path', ''))
-    if size <= HARD_BYTES or load(state_of(event.get('session_id', ''))).get('override'):
+    size = context_tokens(event.get('transcript_path', ''))
+    if size <= HARD_TOKENS or load(state_of(event.get('session_id', ''))).get('override'):
         return 0
     what = 'starting a session' if START_SESSION.fullmatch(tool) else 'delivering (push, PR, merge)'
     print(f'refused: {fresh_session(size, f"this session is too long for {what}")}', file=sys.stderr)
@@ -111,7 +126,7 @@ def stop(event: dict) -> int:
     path = state_of(event.get('session_id', ''))
     state = load(path)
     transcript = event.get('transcript_path', '')
-    state.update(transcript=transcript, bytes=transcript_bytes(transcript), override=False, updated=int(time.time()))
+    state.update(transcript=transcript, tokens=context_tokens(transcript), override=False, updated=int(time.time()))
     save(path, state)
     return 0
 
