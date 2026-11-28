@@ -37,13 +37,35 @@ test("PM-BOOK-011 a party is sent with an optional identity that is not kept in 
   assert.match(code(actions), /done: \{ partyId: answer\.data\.partyId, fullName: body\.fullName \}/);
 });
 
+test("PM-BOOK-011 the party's entrance is picked from the list by its label alone: no field to type an id into", () => {
+  // every control the forms name "entranceId", by its tag: the picker, and no input — typed or hidden — beside it
+  assert.deepEqual([...code(forms).matchAll(/<(\w+)\b[^<>]*\bname=\{?"entranceId"/g)].map((m) => m[1]), ["select"]);
+  assert.match(code(forms), /<select name="entranceId" defaultValue=\{v\.entranceId \?\? ""\} required>\s*<option value="">изберете вход<\/option>/);   // nothing preselected
+  assert.match(code(forms), /\{entrances\.map\(\(e\) => <option key=\{e\.id\} value=\{e\.id\}>\{e\.label\}<\/option>\)\}/);   // shown: the label, nothing else
+  assert.match(code(page), /listed\.entrances\.map\(\(\{ id, label \}\) => \(\{ id, label \}\)\)/);   // handed to the browser: no more than that
+  assert.deepEqual(partyOf({ entranceId: "", fullName: "Иван", idType: "", idValue: "" }), { refused: "Изберете входа." });
+});
+
+test("PM-SEC-001 the picker offers what the entrances() read returns, unfiltered; a failed or empty list says so in its place", () => {
+  assert.match(code(page), /const listed = await entrances\(\);/);
+  assert.doesNotMatch(code(page), /\.filter\(|\.slice\(/);
+  assert.match(code(page), /unanswered\(listed\.kind === "unlisted" \? listed : null, "списъка на входовете"\)/);   // the API's refusal in its words
+  assert.match(code(page), /choices\.length === 0 \? <NoEntrance onRegistry \/>/);
+  assert.match(code(page), /export const dynamic = "force-dynamic";/);   // read per request, as the person signed in
+  // with no list, the words stand where the picker would and nothing is sent
+  assert.match(code(forms), /\{unpicked \? <div className="wide as-hint">\{unpicked\}<\/div> : \(/);
+  assert.match(code(forms), /disabled=\{pending \|\| Boolean\(unpicked\)\}>\{pending \? "Регистрира се…" : "Регистрирай лицето"\}/);
+  // an entrance just registered is in the picker without a reload
+  assert.match(code(actions), /revalidatePath\("\/registry"\);[^\n]*\n\s*return \{ done: answer\.data \};/);
+});
+
 test("PM-SEC-001 who registers is the API's: its 403 in its words, no role gate, no outcome guessed, every form offered", () => {
   for (const [refused, act] of [[entranceRefused, "регистрирате вход"], [partyRefused, "регистрирате лице"]] as const) {
     assert.match(refused(said(403, "само администраторът")), new RegExp(`^Нямате право да ${act}: само администраторът`));
     assert.match(refused(said(400, "give an address")), /^Системата не прие това: give an address/);
   }
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<EntranceForm \/>\s*<PartyForm \/>/);
+  assert.match(page, /<EntranceForm \/>\s*<PartyForm entrances=\{choices\} unpicked=\{unpicked\} \/>/);
   assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 2);
   // the sidebar entry equals no card heading, and the buttons are not substrings of one another (the e2e finds a form by its button)
   const sidebar = read("../app/(console)/(firm)/FirmSidebar.tsx");
