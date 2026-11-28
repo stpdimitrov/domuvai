@@ -64,7 +64,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
 
 // The registry keeps a unit's kind as text. The two the seed and the import write get a short word; any other is shown as it is.
 const KIND: Record<string, string> = { APARTMENT: "жил.", SHOP: "търг." };
-const FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение на собствениците", CLOSED_COMPLEX: "затворен комплекс" };
+const FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение на собствениците", "GA+ASSOCIATION": "общо събрание и сдружение на собствениците", CLOSED_COMPLEX: "затворен комплекс" };
 const ROLE: Record<string, string> = { OWN: "собственик", USR: "ползвател" };   // the registry's TitleRole
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

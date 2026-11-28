@@ -2291,9 +2291,9 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
     s, listed = fetch(api, "/api/registry/entrances", headers=as_board())
     ids = sorted(e["id"] for e in json.loads(listed)) if s == 200 else []
     failures += [] if ids else [f"{path}: the api lists the board no entrance to pick (HTTP {s})"]
-    picked = offered[4:-5]
-    failures += [] if offered[:3] == ["GA", "ASSOCIATION", "CLOSED_COMPLEX"] and offered[-5:] == ["", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
-    failures += [] if offered[3:4] == [""] and sorted(picked) == ids else [f"{path}: the party's entrance picker offers {offered[3:-5]}, not a blank and the entrances the API lists"]
+    picked = offered[5:-5]
+    failures += [] if offered[:4] == ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"] and offered[-5:] == ["", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
+    failures += [] if offered[4:5] == [""] and sorted(picked) == ids else [f"{path}: the party's entrance picker offers {offered[4:-5]}, not a blank and the entrances the API lists"]
     failures += [] if not re.search(r'<input\b[^>]*name="entranceId"', page) else [f"{path}: the party's entrance can be typed"]
     if not signed_in:
         print("—   /registry  NOT checked: no sign-in")

@@ -9,12 +9,21 @@ const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");          /
 const ID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b";
 const said = (status: number, error: string) => ({ error: { error }, response: { status } });
 
+test("PM-GOV-001 the form's management forms are exactly those of the database's newest CHECK, in its order", () => {
+  // a later migration replaces the CHECK and never edits an earlier one: the newest, by migration version, is the one in force
+  const dir = "../../app/src/main/resources/db/migration/";
+  const version = (f: string) => Number(/^V(\d+)__/.exec(f)?.[1]);
+  const newest = readdirSync(new URL(dir, import.meta.url))
+    .filter((f) => version(f))
+    .sort((a, b) => version(a) - version(b))
+    .flatMap((f) => [...read(dir + f).matchAll(/management_form[^\n]*IN \(([^)]*)\)/g)])
+    .at(-1);
+  assert.ok(newest, "a migration checks management_form");
+  assert.deepEqual(Object.keys(MANAGEMENT_FORM), newest[1].split(",").map((s) => s.trim().replace(/'/g, "")));
+  for (const managementForm of Object.keys(MANAGEMENT_FORM)) assert.ok(!("refused" in entranceOf({ label: "А", managementForm, address: "x", condominiumId: "" })), managementForm);
+});
+
 test("PM-ORG-001 an entrance is sent as typed — a new building's address or the building it joins, how it is run from the database's closed list", () => {
-  // V1__init.sql: the CHECK on management_form — the same three, in the same order
-  const migrations = new URL("../../app/src/main/resources/db/migration/", import.meta.url);
-  const checks = readdirSync(migrations).flatMap((f) => [...read(`../../app/src/main/resources/db/migration/${f}`).matchAll(/management_form[^\n]*IN \(([^)]*)\)/g)]);
-  assert.equal(checks.length, 1, "management_form is checked in one place");
-  assert.deepEqual(Object.keys(MANAGEMENT_FORM), checks[0][1].split(",").map((s) => s.trim().replace(/'/g, "")));
   assert.deepEqual(entranceOf({ label: " А ", managementForm: "GA", address: " ул. Раковски 1 ", condominiumId: "" }), { label: "А", managementForm: "GA", address: "ул. Раковски 1" });
   assert.deepEqual(entranceOf({ label: "Б", managementForm: "ASSOCIATION", address: "", condominiumId: ` ${ID} ` }), { label: "Б", managementForm: "ASSOCIATION", condominiumId: ID });
   for (const bad of [{ label: " " }, { managementForm: "" }, { managementForm: "TENANT" }, { condominiumId: "7" }]) assert.ok("refused" in entranceOf({ label: "А", managementForm: "GA", address: "x", condominiumId: "", ...bad }), JSON.stringify(bad));

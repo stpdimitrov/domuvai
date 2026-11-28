@@ -6,10 +6,12 @@
 import { undoneBy } from "./refusal.ts";
 
 /**
- * How an entrance is run — the closed list the `management_form` column accepts (the CHECK in `V1__init.sql`; the spec gives
- * `RegisterEntranceRequest.managementForm` as a bare string, so the list is read from the code, not invented here).
+ * Rule: PM-GOV-001 — how an entrance is run: the closed list the `management_form` column accepts (the newest CHECK on it in
+ * the migrations; the spec gives `RegisterEntranceRequest.managementForm` as a bare string, so the list is read from the code,
+ * not invented here).
  */
-export const MANAGEMENT_FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение", CLOSED_COMPLEX: "затворен комплекс" };
+// Rule: PM-GOV-001
+export const MANAGEMENT_FORM: Record<string, string> = { GA: "общо събрание", ASSOCIATION: "сдружение", "GA+ASSOCIATION": "общо събрание и сдружение", CLOSED_COMPLEX: "затворен комплекс" };
 
 /** What identifies a party — `IdType` in `Party.kt` (the spec gives `RegisterPartyRequest.idType` as a bare string). */
 export const ID_TYPE: Record<string, string> = { EGN: "ЕГН", LNCH: "ЛНЧ", BULSTAT: "БУЛСТАТ", PASSPORT: "паспорт" };
