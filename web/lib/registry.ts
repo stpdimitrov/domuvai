@@ -44,7 +44,7 @@ export type NewParty = { entranceId: string; fullName: string; idType?: string; 
 // Rule: PM-BOOK-011
 export function partyOf(t: { entranceId: string; fullName: string; idType: string; idValue: string }): NewParty | { refused: string } {
   const [entranceId, fullName, idType, idValue] = [t.entranceId.trim(), t.fullName.trim(), t.idType.trim(), t.idValue.trim()];
-  if (!entranceId) return { refused: "Посочете номера на входа." };
+  if (!entranceId) return { refused: "Изберете входа." };
   if (!fullName) return { refused: "Посочете пълното име." };
   if (idType && !Object.hasOwn(ID_TYPE, idType)) return { refused: `„${idType}“ не е вид на идентификатора.` };
   return { entranceId, fullName, ...(idType && { idType }), ...(idValue && { idValue }) };

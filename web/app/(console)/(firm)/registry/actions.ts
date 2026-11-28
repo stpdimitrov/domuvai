@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { unknownOutcome } from "@/lib/refusal";
@@ -21,6 +22,7 @@ export async function registerEntrance(_: RegistryState<{ entranceId: string; co
   // no answer: the entrance may be registered — sent again it would be registered twice
   if (!answer) return { values, refused: unknownOutcome("регистрирането на входа") };
   if (!answer.data) return { values, refused: entranceRefused(answer) };
+  revalidatePath("/registry");                                             // the party form's picker lists the entrance registered
   return { done: answer.data };
 }
 
