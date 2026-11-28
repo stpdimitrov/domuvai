@@ -17,6 +17,8 @@ list of names up to date.
 
 The map also prints each lane's newest log entry (docs/sessionlog/) and the owner's open questions (issues
 labelled `owner-question`): with several sessions at once, the newest log file alone is one lane's state, not all.
+Then the gates: each gate's rules proved by a test, how many of the last 20 slices came from docs/TESTPLAN.md, and
+what holds each lane back — an owner question citing a rule it owns, a Proposed ADR whose Blocks row names it.
 
 A claim belongs to the session that opened it, not to a GitHub account: one owner's sessions all sign in as the
 same person, so an open claim is never taken for "mine" unless the session names it (`--mine`).
@@ -30,7 +32,7 @@ import argparse, json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-from testplan import MODULE   # domain → owning module: the one home of the module map
+from testplan import GATE, GATE_NAME, MODULE, RULES, covered   # the one home of the gate and module maps
 
 LABEL = 'lane:'
 QUESTION = 'owner-question'
@@ -47,6 +49,10 @@ APP_PATH = re.compile(r'^app/src/(?:main|test)/kotlin/zues/app/([a-z_]+)/')
 # (ADR-001, WORKING.md), so a slice adding a dated constant is not working in the `law` lane.
 SHARED = {'web/lib/api/schema.d.ts', 'law/src/main/kotlin/zues/law/Constants.kt', 'law/src/main/kotlin/zues/law/Keys.kt'}
 SLICE = re.compile(r'^### (S-\S+) · `([\w-]+)` · (.+?) · (\d+) rule')
+PLANNED = re.compile(r'^S-G\d')           # a slice docs/TESTPLAN.md proposes, or a split of one (S-G1-01c)
+NOT_A_SLICE = re.compile(r'^[HT]-\d')     # a handover or a tooling change: no rule work either way
+RULE_DOMAIN = re.compile(r'PM-([A-Z]+)-\d{3}')
+ADR_ROW = re.compile(r'^\| \*\*(Status|Blocks)\*\* \| (.+?) \|$', re.M)
 
 
 def gh(*args: str) -> str:
@@ -117,6 +123,54 @@ def questions() -> list[dict]:
                                 '--json', 'number,title,createdAt')), key=lambda i: i['number'])
 
 
+def gate_coverage() -> list[tuple[str, int, int]]:
+    """Each gate: its name, its rules proved by a test, its rules in all. Coverage only — a gate passes on
+    real data (docs/SEQUENCE.md §4), the firm's fee sheet or a lawful assembly, never on tests alone."""
+    done = covered()
+    out = []
+    for gate, name in sorted(GATE_NAME.items()):
+        ids = [r['id'] for r in RULES['rules'] if GATE.get(r['domain']) == gate]
+        out.append((name, sum(i in done for i in ids), len(ids)))
+    return out
+
+
+def recent_slices(n: int = 20) -> list[str]:
+    """The ids of the newest n slices in the log, newest first — handovers and tooling left out."""
+    ids = []
+    for f in sorted(LOG.glob('*.md'), reverse=True):
+        head = next((l for l in f.read_text().splitlines() if l.startswith('## ')), '')
+        sid = head[3:].split(' · ', 1)[0].strip()
+        if sid and not NOT_A_SLICE.match(sid):
+            ids.append(sid)
+        if len(ids) == n:
+            break
+    return ids
+
+
+def adr_lanes(blocks: str) -> list[str]:
+    """The lanes an ADR's Blocks row names — by their SEQUENCE.md action, `A19 registry`. A bare word
+    ("the RLS policy shape") is not the lane."""
+    return [lane for lane in LANES if re.search(rf'\bA\d+ {re.escape(lane)}(?![\w-])', blocks)]
+
+
+def blockers(open_questions: list[dict]) -> dict[str, list[str]]:
+    """lane → what holds it back: an open owner question citing a rule the lane owns, or a Proposed ADR whose
+    Blocks row names the lane. What a Proposed ADR blocks that is no lane (`rail`, licensing) goes under '—'."""
+    out: dict[str, list[str]] = {}
+    for q in open_questions:
+        for lane in {MODULE[d] for d in RULE_DOMAIN.findall(q['title']) if d in MODULE} or {'—'}:
+            out.setdefault(lane, []).append(f'#{q["number"]}')
+    for f in sorted((ROOT / 'docs/adr').glob('ADR-*.md')):
+        rows = dict(ADR_ROW.findall(f.read_text()))
+        if rows.get('Status', '').strip() != 'Proposed':
+            continue
+        adr, blocks = '-'.join(f.name.split('-', 2)[:2]) + ' (Proposed)', rows.get('Blocks', '')
+        for lane in adr_lanes(blocks):
+            out.setdefault(lane, []).append(adr)
+        out.setdefault('—', []).append(f'{adr} blocks: {blocks}')
+    return out
+
+
 def ask(title: str, body_file: str) -> int:
     """Put a question to the owner as an issue every session's boot lists — options, the recommended one first,
     and what is blocked meanwhile, in the body. The answer is a comment on it; the issue is closed once answered."""
@@ -175,6 +229,20 @@ def show() -> int:
     print(f'\n  the owner\'s open questions ({QUESTION}): {len(open_questions) or "none"}')
     for q in open_questions:
         print(f'  #{q["number"]}  {q["title"]}')
+
+    print('\n  the gates — rules proved by a test; a gate passes on real data, not on tests (SEQUENCE.md §4)')
+    for name, done, total in gate_coverage():
+        print(f'  {done:>3}/{total:<3} {round(100 * done / total):>3}%  {name}')
+    recent = recent_slices()
+    off = [s for s in recent if not PLANNED.match(s)]
+    print(f'  last {len(recent)} slices: {len(recent) - len(off)} from the test plan, {len(off)} off it'
+          + (f' — {", ".join(off[:6])}{" …" if len(off) > 6 else ""}' if off else ''))
+
+    held = blockers(open_questions)
+    print('\n  what holds a lane back — owner questions and Proposed ADRs')
+    for lane in sorted(held, key=lambda l: (l == '—', l)):
+        for item in (held[lane] if lane == '—' else [', '.join(held[lane])]):
+            print(f'  {lane.ljust(width)}{item}')
     return 0
 
 
