@@ -3,6 +3,7 @@ package zues.law
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -81,5 +82,31 @@ class LawTest {
         assertFalse(c.verified)
         assertNotNull(c.todoLegal)
         assertTrue(unverified().map { it.code }.contains("MANDATE_ELECTION_REMINDER_DAYS"))
+    }
+
+    /** The law's fixed majorities of all the ideal parts, from the catalogue's baseline and no earlier (PM-SYS-002). */
+    private fun assertFixedMajority(itemType: String, pct: String, rule: String) {
+        val m = majorityRuleOn(itemType, "2026-09-03")
+        assertEquals(pct, m.thresholdPct, itemType)
+        assertEquals(Comparison.AT_LEAST, m.comparison, itemType)
+        assertEquals(Denominator.TOTAL, m.denominator, itemType)
+        assertEquals(rule, m.rule, itemType)
+        assertEquals("чл. 17 ЗУЕС", m.source, itemType)
+        assertEquals("$itemType@2026-09-03", m.id)
+        assertTrue(m.verified, itemType)
+        assertNotNull(m.todoLegal, itemType)        // the number is confirmed, the day it came into force is not
+        val refused = assertThrows(MajorityNotInForce::class.java) { majorityRuleOn(itemType, "2026-09-02") }
+        assertTrue(refused.known, itemType)
+        assertNull(refused.pending, itemType)
+    }
+
+    @Test
+    fun `PM-VOTE-005 useful expenses and credit need at least 75 percent of all ideal parts, from the catalogue's baseline`() {
+        listOf("USEFUL_EXPENSE", "CREDIT").forEach { assertFixedMajority(it, "75", "PM-VOTE-005") }
+    }
+
+    @Test
+    fun `PM-VOTE-007 major repair, major renewal and energy efficiency need at least 51 percent of all ideal parts, from the catalogue's baseline`() {
+        listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertFixedMajority(it, "51", "PM-VOTE-007") }
     }
 }

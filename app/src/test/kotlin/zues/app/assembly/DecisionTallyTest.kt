@@ -19,7 +19,7 @@ class DecisionTallyTest {
     private fun cast(unit: Int, choice: VoteChoice, weight: String = parts.getValue(units[unit]).toPlainString()) =
         Cast(UUID.randomUUID(), UUID.randomUUID(), units[unit], BigDecimal(weight), choice)
 
-    /** A rule of the law's shape with another denominator — the law names no TOTAL majority yet. */
+    /** A rule of the law's shape with another denominator and a number of the test's own. */
     private fun ofTotal(threshold: String) = MajorityRule("TEST_TOTAL", threshold, Comparison.MORE_THAN, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-012")
 
     @Test
@@ -45,6 +45,39 @@ class DecisionTallyTest {
         assertThat(total.line).contains("45.00% of total").contains("more than 50% of total").endsWith("NOT PASSED")
         assertThat(tally(casts, parts, BigDecimal("60"), general).passed).isTrue()                        // the same votes against represented
         assertThat(tally(casts, parts, BigDecimal("60"), ofTotal("44")).passed).isTrue()
+    }
+
+    /**
+     * [itemType] against the law's own majority, all the ideal parts represented: FOR at [at] percent passes, FOR at
+     * [short] does not — nor when [short] is all that is represented and every vote of it is FOR.
+     */
+    private fun assertAtLeastOfTotal(itemType: String, rule: String, short: String, at: String) {
+        val law = majorityRuleOn(itemType, "2026-11-28")
+        assertThat(law.rule).isEqualTo(rule)
+        fun tallied(forParts: String, represented: String): Tally {
+            val against = BigDecimal(represented) - BigDecimal(forParts)
+            val (one, other) = List(2) { UUID.randomUUID() }
+            val casts = listOf(
+                Cast(UUID.randomUUID(), UUID.randomUUID(), one, BigDecimal(forParts), VoteChoice.FOR),
+                Cast(UUID.randomUUID(), UUID.randomUUID(), other, against, VoteChoice.AGAINST),
+            ).filter { it.weight.signum() > 0 }      // nobody against when FOR is all that is represented
+            return tally(casts, mapOf(one to BigDecimal(forParts), other to against), BigDecimal(represented), law)
+        }
+        assertThat(tallied(short, "100").passed).describedAs("$itemType at $short%").isFalse()
+        val passed = tallied(at, "100")
+        assertThat(passed.passed).describedAs("$itemType at $at%").isTrue()
+        assertThat(passed.line).contains("at least $at% of total").endsWith("— PASSED")
+        assertThat(tallied(short, short).passed).describedAs("$itemType: all of $short% represented").isFalse()   // PM-VOTE-012
+    }
+
+    @Test
+    fun `PM-VOTE-005 an item typed USEFUL_EXPENSE or CREDIT fails at 74_9 percent of all ideal parts and passes at 75`() {
+        listOf("USEFUL_EXPENSE", "CREDIT").forEach { assertAtLeastOfTotal(it, "PM-VOTE-005", short = "74.9", at = "75") }
+    }
+
+    @Test
+    fun `PM-VOTE-007 an item typed MAJOR_REPAIR, MAJOR_RENEWAL or ENERGY_EFFICIENCY fails at 50_9 percent of all ideal parts and passes at 51`() {
+        listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertAtLeastOfTotal(it, "PM-VOTE-007", short = "50.9", at = "51") }
     }
 
     @Test
