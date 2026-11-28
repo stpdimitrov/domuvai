@@ -9,18 +9,25 @@ const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");          /
 const ID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b";
 const said = (status: number, error: string) => ({ error: { error }, response: { status } });
 
-test("PM-GOV-001 the form's management forms are exactly those of the database's newest CHECK, in its order", () => {
-  // a later migration replaces the CHECK and never edits an earlier one: the newest, by migration version, is the one in force
+test("PM-GOV-001 the form offers and the entrance page labels the four management forms, as the database's newest CHECK lists them", () => {
+  assert.deepEqual(Object.keys(MANAGEMENT_FORM), ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"]);   // the rule's Acceptance
+  // a later migration replaces the CHECK and never edits an earlier one. In force: the newest, by version, that writes the CHECK
+  // or names its constraint — one that only drops it, or writes it some other way than an IN list, fails here
   const dir = "../../app/src/main/resources/db/migration/";
   const version = (f: string) => Number(/^V(\d+)__/.exec(f)?.[1]);
   const newest = readdirSync(new URL(dir, import.meta.url))
     .filter((f) => version(f))
     .sort((a, b) => version(a) - version(b))
-    .flatMap((f) => [...read(dir + f).matchAll(/management_form[^\n]*IN \(([^)]*)\)/g)])
+    .map((f) => read(dir + f).replace(/--.*$/gm, ""))
+    .filter((sql) => /entrance_management_form_check|CHECK\s*\(\s*management_form\b/i.test(sql))
     .at(-1);
-  assert.ok(newest, "a migration checks management_form");
-  assert.deepEqual(Object.keys(MANAGEMENT_FORM), newest[1].split(",").map((s) => s.trim().replace(/'/g, "")));
+  const list = [...(newest ?? "").matchAll(/management_form\s+IN\s*\(([^)]*)\)/gi)].at(-1)?.[1];
+  assert.ok(list, "the newest migration to change management_form's CHECK lists its values");
+  assert.deepEqual(Object.keys(MANAGEMENT_FORM), list.split(",").map((s) => s.trim().replace(/'/g, "")));
   for (const managementForm of Object.keys(MANAGEMENT_FORM)) assert.ok(!("refused" in entranceOf({ label: "А", managementForm, address: "x", condominiumId: "" })), managementForm);
+  // the entrance page's own labels: the same forms, so none is shown as its raw code
+  const labels = /const FORM: Record<string, string> = \{([^}]*)\}/.exec(read("../app/(console)/entrance/page.tsx"))?.[1] ?? "";
+  assert.deepEqual([...labels.matchAll(/(?:"([^"]+)"|(\w+)): "/g)].map((m) => m[1] ?? m[2]), Object.keys(MANAGEMENT_FORM));
 });
 
 test("PM-ORG-001 an entrance is sent as typed — a new building's address or the building it joins, how it is run from the database's closed list", () => {

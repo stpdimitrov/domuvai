@@ -27,6 +27,7 @@ export type NewEntrance = { label: string; managementForm: string; address?: str
  * from the list and an id.
  */
 // Rule: PM-ORG-001
+// Rule: PM-GOV-001
 export function entranceOf(t: { label: string; managementForm: string; address: string; condominiumId: string }): NewEntrance | { refused: string } {
   const [label, managementForm, address, condominiumId] = [t.label.trim(), t.managementForm.trim(), t.address.trim(), t.condominiumId.trim()];
   if (!label) return { refused: "Посочете означението на входа." };
