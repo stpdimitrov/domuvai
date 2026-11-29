@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
-import { entrances, inTurn, isPeriod, monthName, reach, shiftPeriod, thisPeriod } from "@/lib/console";
+import { isNoRun, monthShown, type MonthShown } from "@/lib/complianceMonth";
+import { entrances, inTurn, isPeriod, monthName, reach, thisPeriod } from "@/lib/console";
 import { unanswered } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "Съответствие — Ета�
 type Entrance = Schemas["EntranceView"];
 type Overdue = Schemas["OverdueDeclaration"];
 type Headcount = Schemas["HeadcountCheck"];
+type Issued = Schemas["IssuedPeriod"][];
 
 /** One answer of the API about one entrance: what it served, or how it did not. */
 type Part<T> =
@@ -18,10 +20,10 @@ type Part<T> =
   | { kind: "refused"; status: number; message: string }
   | { kind: "down" };
 
-type Row = { entrance: Entrance; overdue: Part<Overdue[]>; headcount: Part<Headcount> };
+type Row = { entrance: Entrance; issued: Part<Issued>; overdue: Part<Overdue[]>; headcount: Part<Headcount> };
 
 type Loaded =
-  | { kind: "ok"; rows: Row[] }
+  | { kind: "ok"; month: MonthShown; rows: Row[] }
   | { kind: "down" }
   | { kind: "unlisted"; status: number; message: string }
   | { kind: "none" };
@@ -36,25 +38,31 @@ const part = <T,>(answer: Answer<T>): Part<T> =>
  * One screen, one server-side aggregation (ADR-011): for every entrance, who is past the deadline to declare for the
  * book (Rule: PM-BOOK-003 — the registry's list and its own due dates; names, units and roles only, PM-BOOK-011) and
  * the month's headcount check (Rule: PM-BOOK-012 — money's comparison of the persons the run billed with the persons
- * the book declares). Every date and count is the API's: the page computes no deadline and compares nothing. Each
- * answer fails alone, and an entrance with no run issued for the month is said to have none — the API's own 404 —
- * never shown as one with nothing to report.
+ * the book declares). The month is the one asked for, or else the newest the API lists a run issued for, so the periods
+ * of every entrance are read first. Every date and count is the API's: the page computes no deadline and compares
+ * nothing. Each answer fails alone, and an entrance with no run issued for the month is said to have none — the API's
+ * 404 with the code NO_RUN — never shown as one with nothing to report.
  */
-async function load(period: string): Promise<Loaded> {
+async function load(asked: string | undefined): Promise<Loaded> {
   const listed = await entrances();
   if (listed.kind !== "ok") return listed;
   if (listed.entrances.length === 0) return { kind: "none" };
 
-  const rows = await inTurn(listed.entrances, async (entrance): Promise<Row> => {
+  const billed = await inTurn(listed.entrances, async (entrance) => ({
+    entrance,
+    issued: part<Issued>(await reach(() => api.GET("/api/money/entrances/{entranceId}/charge-runs", { params: { path: { entranceId: entrance.id } } }))),
+  }));
+  const month = monthShown(asked, billed.flatMap((b) => (b.issued.kind === "ok" ? b.issued.data.map((p) => p.period) : [])), thisPeriod());
+
+  const rows = await inTurn(billed, async ({ entrance, issued }): Promise<Row> => {
     const [overdue, headcount] = await Promise.all([
       reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path: { entranceId: entrance.id } } })),
-      reach(() => api.GET("/api/money/entrances/{entranceId}/charge-runs/{period}/headcount", { params: { path: { entranceId: entrance.id, period } } })),
+      reach(() => api.GET("/api/money/entrances/{entranceId}/charge-runs/{period}/headcount", { params: { path: { entranceId: entrance.id, period: month.period } } })),
     ]);
-    const checked = part<Headcount>(headcount);
-    const noRun = checked.kind === "refused" && checked.status === 404 && checked.message.includes("has no charge run issued for");
-    return { entrance, overdue: part<Overdue[]>(overdue), headcount: noRun ? { kind: "none" } : checked };
+    const noRun = headcount !== null && isNoRun(headcount.response.status, headcount.error);
+    return { entrance, issued, overdue: part<Overdue[]>(overdue), headcount: noRun ? { kind: "none" } : part<Headcount>(headcount) };
   });
-  return { kind: "ok", rows };
+  return { kind: "ok", month, rows };
 }
 
 const ROLE: Record<string, string> = { OWN: "собственик", USR: "ползвател" };   // the registry's TitleRole
@@ -80,8 +88,7 @@ const NOT_KEPT = ["Вписване в публичния регистър", "З
 export default async function CompliancePage({ searchParams }: { searchParams: Promise<{ period?: string | string[] }> }) {
   const query = await searchParams;
   const asked = typeof query.period === "string" ? query.period : undefined;   // a repeated parameter is a list, and no month
-  const period = isPeriod(asked) ? asked : thisPeriod();
-  const view = await load(period);
+  const view = await load(isPeriod(asked) ? asked : undefined);   // what is not a month asks for none
 
   const rows = view.kind === "ok" ? view.rows : [];
   const late = rows.reduce((n, r) => n + (r.overdue.kind === "ok" ? r.overdue.data.length : 0), 0);
@@ -104,7 +111,7 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
                   ? <span style={FAILED}>просрочените декларации не са прочетени</span>
                   : <>{count(late, "просрочена декларация", "просрочени декларации")} към днес</>}
                 {unreadLate > 0 && unreadLate < rows.length && <span style={FAILED}> (без {count(unreadLate, "непрочетен вход", "непрочетени входа")})</span>} ·{" "}
-                {count(differing, "разминаване", "разминавания")} за {monthName(period)}
+                {count(differing, "разминаване", "разминавания")} за {monthName(view.month.period)}
                 {unreadChecks > 0 && <span style={FAILED}> (без {count(unreadChecks, "непрочетен вход", "непрочетени входа")})</span>} ·{" "}
                 {count(rows.length, "вход", "входа")}
               </>
@@ -136,7 +143,7 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
       ) : (
         <>
           <Declarations rows={rows} late={late} unread={unreadLate} />
-          <HeadcountChecks rows={rows} period={period} differing={differing} unread={unreadChecks} />
+          <HeadcountChecks rows={rows} month={view.month} differing={differing} unread={unreadChecks} />
         </>
       )}
 
@@ -203,20 +210,27 @@ function Declarations({ rows, late, unread }: { rows: Row[]; late: number; unrea
 }
 
 /** Rule: PM-BOOK-012 — the month's exception report: the units whose billed persons are not the persons the book declares. */
-function HeadcountChecks({ rows, period, differing, unread }: { rows: Row[]; period: string; differing: number; unread: number }) {
+function HeadcountChecks({ rows, month, differing, unread }: { rows: Row[]; month: MonthShown; differing: number; unread: number }) {
   const issued = rows.filter((r) => r.headcount.kind === "ok").length;
   const none = rows.filter((r) => r.headcount.kind === "none").length;
-  const [before, after] = [shiftPeriod(period, -1), shiftPeriod(period, 1)];
+  const { period, before, after } = month;
+  // A month list that was not read may hide a newer month, or a nearer one: said beside the links, never passed over.
+  const unlisted = rows.filter((r) => r.issued.kind !== "ok").length;
   return (
     <>
       <div style={{ margin: "20px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span style={HEADING}>Сверка на книгата с начисленията · {monthName(period)}</span>
         <nav aria-label="Месец на сверката" style={{ display: "flex", gap: 6 }}>
-          {isPeriod(before) && <Link href={`/compliance?period=${before}`} className="chip">← {monthName(before)}</Link>}
+          {before && <Link href={`/compliance?period=${before}`} className="chip">← {monthName(before)}</Link>}
           <span className="chip active" aria-current="page">{monthName(period)}</span>
-          {isPeriod(after) && <Link href={`/compliance?period=${after}`} className="chip">{monthName(after)} →</Link>}
+          {after && <Link href={`/compliance?period=${after}`} className="chip">{monthName(after)} →</Link>}
         </nav>
       </div>
+      {unlisted > 0 && (
+        <div style={{ margin: "8px 24px 0", font: "400 12px/1.6 'IBM Plex Sans'", ...FAILED }}>
+          Издадените месеци не са прочетени за {count(unlisted, "вход", "входа")}: показаният и предлаганите месеци може да не са всички.
+        </div>
+      )}
       <div className="pf-card cp-card" style={{ margin: "12px 24px 0" }}>
         <div className="cp-hc pf-head">
           <div>Обект</div>
@@ -236,6 +250,9 @@ function HeadcountChecks({ rows, period, differing, unread }: { rows: Row[]; per
                   {h.kind !== "ok" && h.kind !== "none" && "—"}
                 </span>
               </div>
+              {r.issued.kind !== "ok" && r.issued.kind !== "none" && (
+                <div className="cp-hc pf-row"><div style={{ ...FAILED, gridColumn: "1 / -1" }}>{unanswered(r.issued.kind === "down" ? null : r.issued, "издадените месеци на входа")}</div></div>
+              )}
               {h.kind === "none" && (
                 <div className="cp-hc pf-row"><div style={{ ...DIM, gridColumn: "1 / -1" }}>За {monthName(period)} няма издадено начисление — няма какво да се свери.</div></div>
               )}
