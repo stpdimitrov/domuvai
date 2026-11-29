@@ -3,10 +3,16 @@
 import { useActionState } from "react";
 import { addAgendaItem, type AgendaState } from "./actions";
 
-// The item types the api binds to a majority (PM-VOTE-002, PM-VOTE-004), as it names them. Which majority each takes,
+// The item types the law names (PM-VOTE-002, PM-VOTE-004), as the api names them. Which majority each takes,
 // and whether counsel has confirmed it, is the api's to say when the item is added — never this list's.
 const TYPES = [
   { value: "GENERAL", label: "общ въпрос" },
+  { value: "EXTENSION", label: "надстрояване и пристрояване" },                  // Rule: PM-VOTE-003
+  { value: "USEFUL_EXPENSE", label: "полезни разходи" },                         // Rule: PM-VOTE-005
+  { value: "CREDIT", label: "вземане на кредит" },                               // Rule: PM-VOTE-005
+  { value: "MAJOR_REPAIR", label: "основен ремонт" },                            // Rule: PM-VOTE-007
+  { value: "MAJOR_RENEWAL", label: "основно обновяване" },                       // Rule: PM-VOTE-007
+  { value: "ENERGY_EFFICIENCY", label: "мерки за енергийна ефективност" },       // Rule: PM-VOTE-007
   { value: "COMMON_PART_USE_RIGHT", label: "право на ползване или смяна на предназначението на общи части" },
 ];
 
