@@ -21,10 +21,11 @@ from pathlib import Path
 # T-13: the measure is the context the last API call sent, not the transcript's bytes — half a transcript and more is
 # records no call re-sends (request shapes, prompt snapshots, plugin hooks' command text), and that part grows with every
 # plugin. The limits are T-08's policy on the same sessions (to 2026-10-31, T-13 log entry): claims p90 143k, last pushes
-# p90 247k, session peaks p50 188k and p90 248k tokens.
-CLAIM_MAX_TOKENS = int(os.environ.get('ZUES_CLAIM_MAX_TOKENS', 150_000))   # T-07: where a claim may still be made
-SOFT_TOKENS = int(os.environ.get('ZUES_SOFT_TOKENS', 200_000))
-HARD_TOKENS = int(os.environ.get('ZUES_HARD_TOKENS', 250_000))
+# p90 247k, session peaks p50 188k and p90 248k tokens — plus the 16k a fresh boot has grown by since (first call 83–86k
+# then, 97–101k since 22 November), or the plugins alone would tighten the policy.
+CLAIM_MAX_TOKENS = int(os.environ.get('ZUES_CLAIM_MAX_TOKENS', 166_000))   # T-07: where a claim may still be made
+SOFT_TOKENS = int(os.environ.get('ZUES_SOFT_TOKENS', 216_000))
+HARD_TOKENS = int(os.environ.get('ZUES_HARD_TOKENS', 266_000))
 OVERRIDE = 'override-size:'
 OUTWARD = re.compile(r'\bgit\s+(?:(?:-[Cc]\s+\S+|-\S+)\s+)*push\b|\bgh\s+pr\s+(?:create|merge)\b')
 # A session start: the app's start_session, or the claude-code-remote create_session of zues-slice §7.5.
@@ -38,7 +39,7 @@ def context_tokens(path: str) -> int:
     except OSError:
         return 0
     for line in reversed(lines):   # ponytail: reads the whole file (13 MB at most so far); seek from the end if it grows
-        if '"usage"' not in line:
+        if 'usage' not in line:
             continue
         try:
             record = json.loads(line)

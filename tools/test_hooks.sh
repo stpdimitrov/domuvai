@@ -171,7 +171,23 @@ out=$(say t3 "$tmp/noise.jsonl" 'carry on'); rc=$?
 refused $rc 'context 20k tokens' "$out" && ok "size gate: a subagent's call, an API error and a broken record never hide the size" || bad "noise: rc=$rc $out"
 out=$(say t4 "$tmp/absent.jsonl" 'hello'); rc=$?
 [ $rc -eq 0 ] && [ -z "$out" ] && ok "size gate: a session with no transcript yet is untouched" || bad "absent: rc=$rc $out"
+sed 's/:/: /g' "$tmp/long.jsonl" > "$tmp/spaced.jsonl"
+out=$(say t5 "$tmp/spaced.jsonl" 'carry on'); rc=$?
+refused $rc 'context 20k tokens' "$out" && ok "size gate: a record written with spaces is still measured" || bad "spaced: rc=$rc $out"
 unset ZUES_SOFT_TOKENS ZUES_HARD_TOKENS
+# The shipped limits, every other case overrides them: the sessions the byte gates stopped go on, the long ones do not.
+calls 151000 > "$tmp/web65.jsonl"; calls 213000 > "$tmp/t13.jsonl"; calls 220000 > "$tmp/warn.jsonl"; calls 300000 > "$tmp/coord.jsonl"
+out=$(event d1 "$tmp/web65.jsonl" "${claim/c.md/$tmp/c.md}" | env -u ZUES_CLAIM_MAX_TOKENS $gate pre 2>&1); rc=$?
+[ $rc -eq 0 ] && ok "limits: WEB-65's claim at 151k passes" || bad "web65: rc=$rc $out"
+out=$(event d2 "$tmp/t13.jsonl" "${claim/c.md/$tmp/c.md}" | env -u ZUES_CLAIM_MAX_TOKENS $gate pre 2>&1); rc=$?
+refused $rc 'too long' "$out" && ok "limits: a claim at 213k is refused" || bad "claim 213k: rc=$rc $out"
+out=$(say d3 "$tmp/t13.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && [ -z "$out" ] && ok "limits: the longest session the byte gate stopped, 213k, passes silently" || bad "213k: rc=$rc $out"
+out=$(say d4 "$tmp/warn.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && grep -q '^Session size' <<<"$out" && ok "limits: 220k is warned" || bad "220k: rc=$rc $out"
+out=$(say d5 "$tmp/coord.jsonl" 'carry on'); rc=$?
+refused $rc 'prompt refused' "$out" && ok "limits: 300k is refused" || bad "300k: rc=$rc $out"
+rm -f "$m/d1"
 
 wired=$(python3 -c "import json; h=json.load(open('.claude/settings.json'))['hooks']
 print(' '.join(e + ':' + g.get('matcher', '') + ':' + c['command'].split()[-1]
