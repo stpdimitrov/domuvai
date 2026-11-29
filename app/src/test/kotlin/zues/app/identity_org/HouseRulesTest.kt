@@ -37,6 +37,7 @@ class HouseRulesTest {
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val administration = HouseRulesAdministration(store, policy, acts, clock)
+    private val reading = HouseRulesReading(store, policy, clock)
     private val operator = Asking(Login(RULES_ISSUER, "operator"), null)
     private val strangers = listOf(Asking(Login(RULES_ISSUER, "stranger"), UUID.randomUUID()), Asking(Login("$RULES_ISSUER-other", "operator"), null), Asking(null, UUID.randomUUID()), Asking(null, null))
 
@@ -70,9 +71,15 @@ class HouseRulesTest {
 
     @Test
     fun `PM-GOV-017 the version in force on any past date is the latest begun by then — none before the first`() {
-        val versions = listOf(version(1, "2024-03-01"), version(2, "2025-07-01"), version(3, "2026-09-01"))
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2024-03-01"), version(2, "2025-07-01"), version(3, "2026-09-01")))
         val expected = mapOf("2024-02-29" to null, "2024-03-01" to 1, "2025-06-30" to 1, "2025-07-01" to 2, "2026-05-31" to 2, "2026-08-31" to 2, "2026-09-01" to 3, "2030-01-01" to 3)
-        for ((on, number) in expected) assertThat(versions.inForceOn(day(on))?.number).describedAs(on).isEqualTo(number)
+        for ((on, number) in expected) {
+            assertThat(reading.inForceOn(entrance, day(on))?.number).describedAs(on).isEqualTo(number)
+            if (number == null) assertThatThrownBy { reading.read(operator, entrance, day(on)) }.isInstanceOf(NoSuchElementException::class.java)
+            else assertThat(reading.read(operator, entrance, day(on)).done().map { it.number }).describedAs(on).containsExactly(number)
+        }
+        assertThat(reading.read(operator, entrance, null).done().map { it.number }).containsExactly(1, 2, 3)
+        assertThat(reading.inForceOn(UUID.randomUUID(), day("2026-01-01"))).isNull()
     }
 
     @Test
@@ -99,6 +106,25 @@ class HouseRulesTest {
     }
 
     @Test
+    fun `PM-SEC-001 the versions are read by the entrance's owners, users, manager, board and controller and the administrator — nobody else, and nothing is looked at first`() {
+        for (who in strangers + holders.getValue(Role.CSH))
+            assertThat(reading.read(who, entrance, null)).describedAs("$who").isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        for ((role, who) in holders) assertThat(reading.read(who, UUID.randomUUID(), null)).describedAs("$role elsewhere").isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        verifyNoInteractions(store)
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2024-03-01")))
+        for (who in holders.filterKeys { it != Role.CSH }.values + operator) assertThat(reading.read(who, entrance, null).done()).describedAs("$who").hasSize(1)
+    }
+
+    @Test
+    fun `PM-SEC-001 who reads is decided on the day it is in Sofia, never as at the day asked about`() {
+        val owner = holders.getValue(Role.OWN)
+        val heldToday = RoleSource { who, at, asAt -> if (who == owner && asAt == day("2026-06-01")) setOf(Held(Role.OWN, at, setOf(UUID.randomUUID()))) else emptySet() }
+        val ofToday = HouseRulesReading(store, Policy(listOf(heldToday)), clock)
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2024-03-01")))
+        for (on in listOf(null, day("2024-03-15"), day("2030-01-01"))) assertThat(ofToday.read(owner, entrance, on).done()).describedAs("$on").hasSize(1)
+    }
+
+    @Test
     fun `PM-SEC-004 with sign-in switched off a version is recorded naming nobody, and somebody signed in is asked about as ever`() {
         val off = HouseRulesAdministration(store, policy, acts, clock, "off")
         val made = off.record(Asking(null, null), entrance, asked()).done()
@@ -106,6 +132,7 @@ class HouseRulesTest {
         assertThat(off.record(strangers.first(), entrance, asked())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         assertThat(off.record(Asking(Login(RULES_ISSUER, "untied"), null), entrance, asked())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         assertThat(off.record(Asking(null, UUID.randomUUID()), entrance, asked())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        assertThat(reading.read(Asking(null, null), entrance, null)).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         verify(store).add(any(), any())
     }
 }

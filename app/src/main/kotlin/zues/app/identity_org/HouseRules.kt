@@ -47,7 +47,7 @@ class HouseRulesOutOfOrder(message: String) : RuntimeException(message)
 /** A rule text is a document, not a file: the most characters one may have — a technical limit, no rule's. */
 const val HOUSE_RULES_TEXT_MAX = 200_000
 
-/** This module's own table of versions, added to. [HouseRulesAdministration] is the only writer. */
+/** This module's own table of versions, added to and read. [HouseRulesAdministration] is the only writer. */
 @Repository
 class HouseRulesStore(private val jdbc: JdbcClient) {
 
@@ -156,4 +156,26 @@ class HouseRulesAdministration(
         val GOVERNED_BY = Action.RECORD_HOUSE_RULES.governedBy
         const val FOREIGN_KEY_VIOLATION = "23503"
     }
+}
+
+/** An entrance's internal rules, read: for whoever the policy allows, as at today in Sofia, before anything is read. */
+@Service
+class HouseRulesReading(private val versions: HouseRulesStore, private val policy: Policy, private val clock: Clock) {
+
+    /** Every version, the first one first — or, asked of a day, the one in force on it alone. */
+    // Rule: PM-GOV-017
+    // Rule: PM-SEC-001
+    fun read(by: Asking, entranceId: UUID, on: LocalDate?): MandateAnswer<List<HouseRulesVersion>> {
+        val decision = policy.decide(by, Action.READ_HOUSE_RULES, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
+        if (on == null) return MandateAnswer.Done(versions.ofEntrance(entranceId))
+        return MandateAnswer.Done(listOf(inForceOn(entranceId, on) ?: throw NoSuchElementException("no internal rules were in force on $on")))
+    }
+
+    /**
+     * The version in force on a day, or none: what a violation record will cite for its incident date. It asks no policy —
+     * a module that calls it has decided who may see what it makes of the answer.
+     */
+    // Rule: PM-GOV-017
+    fun inForceOn(entranceId: UUID, day: LocalDate): HouseRulesVersion? = versions.ofEntrance(entranceId).inForceOn(day)
 }

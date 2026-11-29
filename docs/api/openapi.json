@@ -7239,6 +7239,103 @@
       }
     },
     "/api/identity/entrances/{entranceId}/internal-rules": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_internal_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HouseRulesVersion"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every version of an entrance's internal rules, the first one first, each with its text, the text's SHA-256, the protocol that adopted it and the day it is in force from; with ?on=<day>, the one in force that day alone, a 404 when there is none. Read by the entrance's owners, users, manager, board and controller and by the administrator; anybody else is a 403",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-017",
+          "PM-SEC-001"
+        ]
+      },
       "post": {
         "operationId": "post_identity_entrances_entranceId_internal_rules",
         "parameters": [

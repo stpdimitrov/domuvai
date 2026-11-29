@@ -3,22 +3,38 @@ package zues.app.identity_org
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDate
 import java.util.UUID
 
 /**
  * An entrance's internal rules (правилник за вътрешния ред), kept in versions (PM-GOV-017): recorded by the
- * deployment's administrator from the protocol that adopted them, and by nobody else (PM-SEC-001). Who is asking is the
- * request's token, never a parameter.
+ * deployment's administrator from the protocol that adopted them, read by the entrance's owners, users, manager, board
+ * and controller and by the administrator (PM-SEC-001). Who is asking is the request's token, never a parameter.
  */
 @RestController
 @RequestMapping("/api/identity/entrances/{entranceId}/internal-rules")
-class HouseRulesController(private val administration: HouseRulesAdministration, private val who: WhoAsks) {
+class HouseRulesController(private val administration: HouseRulesAdministration, private val reading: HouseRulesReading, private val who: WhoAsks) {
+
+    /** Every version, the first one first — or, with [on], the one in force that day alone (404 when there is none). */
+    // Rule: PM-GOV-017
+    // Rule: PM-SEC-001
+    @GetMapping
+    fun read(@PathVariable entranceId: UUID, @RequestParam(required = false) on: String?, signedIn: JwtAuthenticationToken?): List<HouseRulesVersion> =
+        when (val answer = reading.read(who.of(signedIn), entranceId, on?.let(::aDay))) {
+            is MandateAnswer.Done -> answer.value
+            is MandateAnswer.Refused -> throw HouseRulesForbidden("an entrance's internal rules are read by its owners, users, manager, board and controller and by the deployment's administrator", answer.ruleId)
+        }
+
+    private fun aDay(text: String): LocalDate =
+        runCatching { LocalDate.parse(text) }.getOrNull()?.takeIf { it.year in 1900..2999 } ?: throw IllegalArgumentException("on must be an ISO date (YYYY-MM-DD)")
 
     /** The refusal leaves the service as an answer, so its entry is kept; it becomes a 403 only here. */
     // Rule: PM-GOV-017
@@ -35,7 +51,7 @@ class HouseRulesController(private val administration: HouseRulesAdministration,
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: HouseRulesForbidden): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
 
-    /** No such entrance → 404 — said only to the administrator. */
+    /** No such entrance, or no version in force on the day asked → 404 — said only to whoever may ask. */
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))

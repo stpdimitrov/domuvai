@@ -111,6 +111,9 @@ enum class Action(val governedBy: String) {
 
     /** recording a version of an entrance's internal rules, from the protocol that adopted it */
     RECORD_HOUSE_RULES("PM-SEC-001"),
+
+    /** an entrance's internal rules: their versions, and the one in force on a day */
+    READ_HOUSE_RULES("PM-SEC-001"),
 }
 
 /**
@@ -200,7 +203,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 25
+        const val MATRIX_VERSION = 26
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -238,7 +241,8 @@ class Policy(private val sources: List<RoleSource>) {
          * R3a on #322, 2026-10-29). Who read a paper decision's custodian — a log that names persons: the manager, the
          * board and the controller, who reads everything (PM-GOV-008) — not the administrator, who records the decisions,
          * nor an owner as such (the owner's decision Q1a on #497, 2026-11-22). An entrance's internal rules: a version is
-         * recorded by the administrator, and nobody else (the owner's decision of 2026-11-29).
+         * recorded by the administrator, and read by the owners, the holders of use, the manager, the board, the
+         * controller and the administrator — no cashier (the owner's decision of 2026-11-29).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -253,6 +257,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.REGISTER_PARTY to Resource.Deployment::class.java,
             Action.REGISTER_ENTRANCE to Resource.Deployment::class.java,
             Action.RECORD_HOUSE_RULES to Resource.OfEntrance::class.java,
+            Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
         )
 
         val MATRIX: List<Permit> = listOf(
@@ -351,6 +356,12 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_PAPER_DECISION_READS, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_PAPER_DECISION_READS, Role.CTL, "PM-GOV-008"),
             Permit(Action.RECORD_HOUSE_RULES, Role.SYS_ADMIN, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.OWN, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.USR, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.BM, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.MB, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.CTL, "PM-SEC-001"),
+            Permit(Action.READ_HOUSE_RULES, Role.SYS_ADMIN, "PM-SEC-001"),
         )
     }
 }

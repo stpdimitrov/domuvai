@@ -19,6 +19,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -56,7 +57,7 @@ class HouseRulesIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var administration: HouseRulesAdministration
-    @Autowired lateinit var store: HouseRulesStore
+    @Autowired lateinit var reading: HouseRulesReading
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoSpyBean lateinit var log: HouseRulesActLog      // the real one; one test makes it fail
 
@@ -65,34 +66,48 @@ class HouseRulesIT {
         return UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
     }
 
+    private fun controller(of: UUID, subject: String) {
+        val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Мария Иванова')", it, of) }
+        mvc.perform(post("/api/identity/logins").contentType(MediaType.APPLICATION_JSON).content("""{"subject":"$subject","partyId":"$party"}""").with(signedIn("operator-h"))).andExpect(status().isOk)
+        jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, 'CTL', ?, current_date - 30, current_date + 300)", UUID.randomUUID(), of, party)
+    }
+
     private fun signedIn(subject: String) = jwt().jwt { it.subject(subject).issuer(RULES_REALM_IT) }
     private fun url(entrance: UUID) = "/api/identity/entrances/$entrance/internal-rules"
     private fun send(entrance: UUID, from: String, by: String = "operator-h", text: String = "Чл. 1. Тишина") = mvc.perform(
         post(url(entrance)).contentType(MediaType.APPLICATION_JSON).content("""{"text":"$text","protocolRef":"Протокол № 7","adoptedOn":"2024-02-20","inForceFrom":"$from"}""").with(signedIn(by)),
     )
+    private fun read(entrance: UUID, by: String, on: String? = null) = mvc.perform(get(url(entrance)).apply { if (on != null) param("on", on) }.with(signedIn(by)))
 
     @Test
-    fun `PM-GOV-017 versions are recorded on the real tables, numbered per entrance, the one before kept as it was`() {
+    fun `PM-GOV-017 versions are recorded, read and resolved on a date on the real tables, a day before a later version's answered as it was`() {
         val block = entrance()
+        controller(block, "reader-$block")
         send(block, "2024-03-01").andExpect(status().isOk).andExpect(jsonPath("$.number").value(1))
+        read(block, "reader-$block", "2025-01-15").andExpect(status().isOk).andExpect(jsonPath("$[0].number").value(1))
         send(block, "2025-07-01", text = "Чл. 1. Друго").andExpect(status().isOk).andExpect(jsonPath("$.number").value(2))
         send(block, "2025-07-01").andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GOV-017"))
         send(entrance(), "2020-01-01").andExpect(status().isOk).andExpect(jsonPath("$.number").value(1))   // each entrance counts its own
 
-        val (first, second) = store.ofEntrance(block)
-        assertThat(listOf(first.number, first.text, first.protocolRef, first.adoptedOn, first.inForceFrom)).containsExactly(1, "Чл. 1. Тишина", "Протокол № 7", LocalDate.parse("2024-02-20"), LocalDate.parse("2024-03-01"))
-        assertThat(listOf(second.number, second.text, second.inForceFrom)).containsExactly(2, "Чл. 1. Друго", LocalDate.parse("2025-07-01"))
+        read(block, "reader-$block", "2025-01-15").andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].number").value(1)).andExpect(jsonPath("$[0].text").value("Чл. 1. Тишина"))
+        read(block, "operator-h", "2025-07-01").andExpect(jsonPath("$[0].number").value(2)).andExpect(jsonPath("$[0].protocolRef").value("Протокол № 7")).andExpect(jsonPath("$[0].adoptedOn").value("2024-02-20"))
+        read(block, "reader-$block", "2024-02-29").andExpect(status().isNotFound)
+        read(block, "reader-$block").andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[1].inForceFrom").value("2025-07-01")).andExpect(jsonPath("$[0].textSha256").isNotEmpty)
+        assertThat(reading.inForceOn(block, LocalDate.parse("2025-06-30"))?.number).isEqualTo(1)
+        for (bad in listOf("15.01.2025", "0001-01-01")) read(block, "reader-$block", bad).andExpect(status().isBadRequest)
         send(block, "2026-01-01", text = "").andExpect(status().isBadRequest)
         send(UUID.randomUUID(), "2024-03-01").andExpect(status().isNotFound)
     }
 
     @Test
-    fun `PM-SEC-001 only the administrator records, and a refused attempt is entered`() {
+    fun `PM-SEC-001 only the administrator records, a stranger reads nothing, and a refused attempt is entered`() {
         val block = entrance()
-        for (who in listOf("reader", "stranger")) send(block, "2024-03-01", who).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
+        controller(block, "reader-$block")
+        for (who in listOf("reader-$block", "stranger")) send(block, "2024-03-01", who).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
+        read(block, "stranger").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
         assertThat(jdbc.queryForList("SELECT act || ' ' || by_subject FROM identity_org.house_rules_act WHERE entrance_id = ?", String::class.java, block))
-            .containsExactlyInAnyOrder("RECORD_REFUSED reader", "RECORD_REFUSED stranger")
-        assertThat(store.ofEntrance(block)).isEmpty()
+            .containsExactlyInAnyOrder("RECORD_REFUSED reader-$block", "RECORD_REFUSED stranger")
+        assertThat(reading.inForceOn(block, LocalDate.parse("2030-01-01"))).isNull()
     }
 
     @Test
@@ -112,6 +127,6 @@ class HouseRulesIT {
         val operator = Asking(Login(RULES_REALM_IT, "operator-h"), null)
         assertThatThrownBy { administration.record(operator, block, RecordHouseRules("б", "п", LocalDate.parse("2026-01-01"), LocalDate.parse("2026-02-01"))) }.hasMessage("no entry")
         reset(log)
-        assertThat(store.ofEntrance(block)).hasSize(1)
+        assertThat(reading.inForceOn(block, LocalDate.parse("2030-01-01"))?.number).isEqualTo(1)
     }
 }
