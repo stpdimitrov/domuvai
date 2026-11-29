@@ -74,6 +74,17 @@ data class Tally(val forParts: BigDecimal, val againstParts: BigDecimal, val abs
 /** All the ideal parts of an entrance, in percent (ADR-006: they sum to 100% per entrance) — the TOTAL denominator. */
 private val ALL_IDEAL_PARTS = BigDecimal(100)   // not-legal: the whole of the ideal parts, not a threshold
 
+/** Half a unit of a share's last decimal as the schema stores it (`title.share numeric(7,6)`), as Holdings bounds an excess. */
+private val HALF_LAST_DECIMAL = BigDecimal("0.0000005")   // not-legal: a storage precision, not a threshold
+
+/**
+ * Whether the votes of a unit of [whole] ideal parts, [weights] together, are short of it by no more than the rounding of
+ * their stored shares: half a unit of a share's last decimal for each vote, of the unit's parts.
+ */
+// Rule: PM-VOTE-011
+private fun wholeButForRounding(weights: List<BigDecimal>, whole: BigDecimal): Boolean =
+    whole - weights.fold(BigDecimal.ZERO, BigDecimal::add) <= HALF_LAST_DECIMAL * BigDecimal(weights.size) * whole
+
 /**
  * Tallies [casts] on ideal parts against [rule] (Rule: PM-VOTE-011): a unit counts for a choice no more than its own
  * ideal parts ([unitParts]), however its co-owners' rounded shares add up — as quorum weighing caps it. Against
@@ -81,15 +92,22 @@ private val ALL_IDEAL_PARTS = BigDecimal(100)   // not-legal: the whole of the i
  * represented subset (PM-VOTE-012). Passing is decided on the exact numbers; the line reports them to 2 decimals.
  * The cap is per choice: a cast is a title share of the unit, so co-owners together overshoot it only by the rounding
  * Holdings tolerates — a unit voted one way counts its parts exactly; one split between choices may count that hair.
+ * Against TOTAL, a unit all of whose votes are one choice counts its whole ideal parts for it when they are short of it
+ * by the rounding of its stored shares alone ([wholeButForRounding]) — thirds are stored as 0.333333 × 3 (#550). Not
+ * against REPRESENTED: [represented] is weighed from the same shares and is not rounded up, so one half against the
+ * other would pass as more than half.
  */
 // Rule: PM-VOTE-002
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-012
 fun tally(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>, represented: BigDecimal, rule: MajorityRule): Tally {
     require(represented.signum() > 0) { "nothing was represented at the sitting" }
-    fun parts(choice: VoteChoice) = casts.filter { it.choice == choice }.groupBy { it.unitId }.entries.fold(BigDecimal.ZERO) { sum, (unit, ofUnit) ->
+    val byUnit = casts.groupBy { it.unitId }
+    fun parts(choice: VoteChoice) = byUnit.entries.fold(BigDecimal.ZERO) { sum, (unit, ofUnit) ->
         val whole = unitParts[unit] ?: throw IllegalStateException("unit $unit is not in the book on the sitting's day")
-        sum + ofUnit.fold(BigDecimal.ZERO) { cast, it -> cast + it.weight }.min(whole)
+        val weights = ofUnit.filter { it.choice == choice }.map { it.weight }
+        val votedOneWay = rule.denominator == Denominator.TOTAL && weights.size == ofUnit.size
+        sum + if (votedOneWay && wholeButForRounding(weights, whole)) whole else weights.fold(BigDecimal.ZERO, BigDecimal::add).min(whole)
     }
     val (forParts, against, abstain) = VoteChoice.entries.map(::parts)
     val base = if (rule.denominator == Denominator.TOTAL) ALL_IDEAL_PARTS else represented
