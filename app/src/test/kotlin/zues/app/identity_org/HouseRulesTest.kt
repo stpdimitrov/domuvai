@@ -69,6 +69,13 @@ class HouseRulesTest {
     }
 
     @Test
+    fun `PM-GOV-017 the version in force on any past date is the latest begun by then — none before the first`() {
+        val versions = listOf(version(1, "2024-03-01"), version(2, "2025-07-01"), version(3, "2026-09-01"))
+        val expected = mapOf("2024-02-29" to null, "2024-03-01" to 1, "2025-06-30" to 1, "2025-07-01" to 2, "2026-05-31" to 2, "2026-08-31" to 2, "2026-09-01" to 3, "2030-01-01" to 3)
+        for ((on, number) in expected) assertThat(versions.inForceOn(day(on))?.number).describedAs(on).isEqualTo(number)
+    }
+
+    @Test
     fun `PM-GOV-017 what a version lacks is refused with nothing stored — its adoption is not in the future, by the Sofia day`() {
         val lacking = listOf(
             RecordHouseRules(), asked().copy(text = null), asked().copy(text = " \n"), asked().copy(text = "а".repeat(HOUSE_RULES_TEXT_MAX + 1)), asked().copy(text = "а\u0000б"), asked().copy(text = "а\ud800"),

@@ -37,6 +37,10 @@ data class HouseRulesVersion(
     val recordedAt: Instant,
 )
 
+/** The version in force on [day]: the latest begun by then, or none. */
+// Rule: PM-GOV-017
+fun List<HouseRulesVersion>.inForceOn(day: LocalDate): HouseRulesVersion? = filter { !it.inForceFrom.isAfter(day) }.maxByOrNull { it.inForceFrom }
+
 /** The version would be in force from no later a day than the last one's: versions are recorded in the order they come into force. */
 class HouseRulesOutOfOrder(message: String) : RuntimeException(message)
 
@@ -47,6 +51,7 @@ const val HOUSE_RULES_TEXT_MAX = 200_000
 @Repository
 class HouseRulesStore(private val jdbc: JdbcClient) {
 
+    // Rule: PM-GOV-017
     fun add(entranceId: UUID, version: HouseRulesVersion) {
         jdbc.sql("INSERT INTO identity_org.house_rules_version (id, entrance_id, number, text, text_sha256, protocol_ref, adopted_on, in_force_from, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(

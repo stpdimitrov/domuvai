@@ -82,7 +82,7 @@ class HouseRulesIT {
         val (first, second) = store.ofEntrance(block)
         assertThat(listOf(first.number, first.text, first.protocolRef, first.adoptedOn, first.inForceFrom)).containsExactly(1, "Чл. 1. Тишина", "Протокол № 7", LocalDate.parse("2024-02-20"), LocalDate.parse("2024-03-01"))
         assertThat(listOf(second.number, second.text, second.inForceFrom)).containsExactly(2, "Чл. 1. Друго", LocalDate.parse("2025-07-01"))
-        for (bad in listOf("15.01.2025", "0001-01-01"))        send(block, "2026-01-01", text = "").andExpect(status().isBadRequest)
+        send(block, "2026-01-01", text = "").andExpect(status().isBadRequest)
         send(UUID.randomUUID(), "2024-03-01").andExpect(status().isNotFound)
     }
 

@@ -385,6 +385,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/internal-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_internal_rules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates": {
         parameters: {
             query?: never;
@@ -1763,6 +1780,21 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        HouseRulesVersion: {
+            /** Format: date */
+            adoptedOn: string;
+            /** Format: date */
+            inForceFrom: string;
+            /** Format: int32 */
+            number: number;
+            protocolRef: string;
+            /** Format: date-time */
+            recordedAt: string;
+            text: string;
+            textSha256: string;
+            /** Format: uuid */
+            versionId: string;
+        };
         HouseholdRegisteredResponse: {
             memberIds: string[];
         };
@@ -2142,6 +2174,14 @@ export interface components {
             /** Format: uuid */
             attendeePartyId: string;
             channel: string;
+        };
+        RecordHouseRules: {
+            /** Format: date */
+            adoptedOn?: string;
+            /** Format: date */
+            inForceFrom?: string;
+            protocolRef?: string;
+            text?: string;
         };
         RecordMandate: {
             body?: string;
@@ -4487,6 +4527,76 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_internal_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordHouseRules"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseRulesVersion"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -21,6 +21,8 @@ import java.util.UUID
 class HouseRulesController(private val administration: HouseRulesAdministration, private val who: WhoAsks) {
 
     /** The refusal leaves the service as an answer, so its entry is kept; it becomes a 403 only here. */
+    // Rule: PM-GOV-017
+    // Rule: PM-SEC-001
     @PostMapping
     fun record(@PathVariable entranceId: UUID, @RequestBody request: RecordHouseRules, signedIn: JwtAuthenticationToken?): HouseRulesVersion =
         when (val answer = administration.record(who.of(signedIn), entranceId, request)) {

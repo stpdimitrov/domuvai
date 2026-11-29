@@ -1,11 +1,12 @@
 -- Rule: PM-GOV-017 — an entrance's internal rules (правилник за вътрешния ред), in versions: each its text and the
 -- SHA-256 of it, the protocol that adopted it (reference and day) and the day it is in force from — until the next
 -- version's day. Numbered 1, 2, 3 … per entrance; the number is taken once, so of two recorded at one moment one is refused.
+-- That the days rise with the numbers is the api's to hold: it is the only writer.
 CREATE TABLE identity_org.house_rules_version (
   id             uuid PRIMARY KEY,
   entrance_id    uuid NOT NULL REFERENCES registry.entrance(id),
   number         integer NOT NULL CHECK (number >= 1),
-  text           text NOT NULL CHECK (text <> ''),
+  text           text NOT NULL CHECK (text <> '' AND char_length(text) <= 200000),
   text_sha256    text NOT NULL CONSTRAINT house_rules_version_hash CHECK (text_sha256 = encode(sha256(convert_to(text, 'UTF8')), 'hex')),
   protocol_ref   text NOT NULL CHECK (protocol_ref <> '' AND char_length(protocol_ref) <= 500),
   adopted_on     date NOT NULL,

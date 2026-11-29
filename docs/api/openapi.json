@@ -1761,6 +1761,50 @@
         ],
         "type": "object"
       },
+      "HouseRulesVersion": {
+        "properties": {
+          "adoptedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "textSha256": {
+            "type": "string"
+          },
+          "versionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adoptedOn",
+          "inForceFrom",
+          "number",
+          "protocolRef",
+          "recordedAt",
+          "text",
+          "textSha256",
+          "versionId"
+        ],
+        "type": "object"
+      },
       "HouseholdRegisteredResponse": {
         "properties": {
           "memberIds": {
@@ -3037,6 +3081,25 @@
           "attendeePartyId",
           "channel"
         ],
+        "type": "object"
+      },
+      "RecordHouseRules": {
+        "properties": {
+          "adoptedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordMandate": {
@@ -7172,6 +7235,105 @@
         "x-rules": [
           "PM-GA-001",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/internal-rules": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_internal_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordHouseRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseRulesVersion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-017",
+          "PM-SEC-001",
+          "PM-SEC-004"
         ]
       }
     },
