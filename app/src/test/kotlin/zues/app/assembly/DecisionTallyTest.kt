@@ -95,4 +95,77 @@ class DecisionTallyTest {
         // a share of a third of a unit is kept exactly in the sum, past four decimals
         assertThat(tally(listOf(cast(3, VoteChoice.FOR, "3.333333")), parts, BigDecimal("60"), general).forParts).isEqualByComparingTo("3.333333")
     }
+
+    /** All the ideal parts, no rounding to hide behind: a rule of the test's own at the whole of TOTAL. */
+    private val allOfTotal = MajorityRule("TEST_ALL", "100", Comparison.AT_LEAST, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-011")
+
+    /** The [share]s of the unit of 30 parts cast [choice], as the book weighs them, with every other unit FOR whole. */
+    private fun withUnitHeldIn(vararg shares: Pair<String, VoteChoice>, rule: MajorityRule = allOfTotal) = tally(
+        listOf(cast(0, VoteChoice.FOR), cast(2, VoteChoice.FOR), cast(3, VoteChoice.FOR)) +
+            shares.map { (share, choice) -> cast(1, choice, (BigDecimal("30") * BigDecimal(share)).toPlainString()) },
+        parts, BigDecimal("100"), rule,
+    )
+
+    @Test
+    fun `PM-VOTE-011 a unit in thirds voted whole counts its whole ideal parts against all of them`() {
+        val third = "0.333333" to VoteChoice.FOR                                    // × 3 = 0.999999 of the unit
+        val unanimous = withUnitHeldIn(third, third, third)
+        assertThat(unanimous.forParts).isEqualByComparingTo("100")
+        assertThat(unanimous.passed).isTrue()
+        assertThat(unanimous.line).isEqualTo("FOR 100.00% of total (100.00% of total, 100.00% represented); threshold at least 100% of total (TEST_ALL@2026-01-01) — PASSED")
+        // AGAINST and ABSTAIN count a unit voted whole the same way
+        for (choice in listOf(VoteChoice.AGAINST, VoteChoice.ABSTAIN)) {
+            val tallied = withUnitHeldIn("0.333333" to choice, "0.333333" to choice, "0.333333" to choice)
+            assertThat(if (choice == VoteChoice.AGAINST) tallied.againstParts else tallied.abstainParts).isEqualByComparingTo("30")
+            assertThat(tallied.passed).isFalse()
+        }
+    }
+
+    @Test
+    fun `PM-VOTE-011 a shortfall beyond the rounding of the stored shares counts as it is`() {
+        val third = "0.333333" to VoteChoice.FOR
+        assertThat(withUnitHeldIn(third, third).forParts).isEqualByComparingTo("89.99998")                                   // a co-owner's third missing
+        assertThat(withUnitHeldIn(third, third).passed).isFalse()
+        assertThat(withUnitHeldIn(third, third).line).isEqualTo("FOR 90.00% of total (90.00% of total, 100.00% represented); threshold at least 100% of total (TEST_ALL@2026-01-01) — NOT PASSED")
+        // at the bound and one unit of the last decimal past it: two votes are off by 0.000001 of the unit at most
+        assertThat(withUnitHeldIn("0.5" to VoteChoice.FOR, "0.499999" to VoteChoice.FOR).passed).isTrue()
+        val past = withUnitHeldIn("0.5" to VoteChoice.FOR, "0.499998" to VoteChoice.FOR)
+        assertThat(past.forParts).isEqualByComparingTo("99.99994")
+        assertThat(past.passed).isFalse()
+        // three votes are off by 0.0000015 of the unit at most, and the bound is exact: 0.0000010001 is past two votes'
+        assertThat(withUnitHeldIn(third, third, "0.333332" to VoteChoice.FOR).passed).isFalse()
+        assertThat(withUnitHeldIn("0.5" to VoteChoice.FOR, "0.4999989999" to VoteChoice.FOR).passed).isFalse()
+        // a co-owner of the least share against: the unit was not voted whole
+        val dissent = withUnitHeldIn("0.5" to VoteChoice.FOR, "0.499999" to VoteChoice.FOR, "0.000001" to VoteChoice.AGAINST)
+        assertThat(dissent.forParts).isEqualByComparingTo("99.99997")
+        assertThat(dissent.passed).isFalse()
+    }
+
+    @Test
+    fun `PM-VOTE-011 a unit in sixths is still capped at its own ideal parts`() {
+        val sixths = withUnitHeldIn(*Array(6) { "0.166667" to VoteChoice.FOR })     // × 6 = 1.000002 of the unit
+        assertThat(sixths.forParts).isEqualByComparingTo("100")
+        assertThat(sixths.passed).isTrue()
+    }
+
+    @Test
+    fun `PM-VOTE-011 against the represented parts a unit in thirds counts as stored, so a half against a half does not pass`() {
+        val (inThirds, whole) = List(2) { UUID.randomUUID() }
+        val half = BigDecimal("50")
+        val thirds = List(3) { Cast(UUID.randomUUID(), UUID.randomUUID(), inThirds, half * BigDecimal("0.333333"), VoteChoice.FOR) }
+        val represented = half + thirds.fold(BigDecimal.ZERO) { sum, it -> sum + it.weight }      // weighed from the same shares
+        val tie = tally(thirds + Cast(UUID.randomUUID(), UUID.randomUUID(), whole, half, VoteChoice.AGAINST), mapOf(inThirds to half, whole to half), represented, general)
+        assertThat(tie.forParts).isEqualByComparingTo("49.99995")
+        assertThat(tie.passed).isFalse()
+    }
+
+    @Test
+    fun `PM-VOTE-011 the rounding tolerated is that of the share's column`() {
+        val migrations = checkNotNull(javaClass.getResource("/db/migration")) { "the migrations are on the classpath" }
+        val columns = java.io.File(migrations.toURI()).listFiles().orEmpty().flatMap { f ->
+            Regex("""(?m)^\s*share\s+numeric\((\d+),(\d+)\)""").findAll(f.readText()).map { it.groupValues[2].toInt() } +
+                Regex("""(?i)ALTER COLUMN share TYPE""").findAll(f.readText()).map { -1 }
+        }
+        assertThat(columns).containsOnly(6)
+    }
 }
