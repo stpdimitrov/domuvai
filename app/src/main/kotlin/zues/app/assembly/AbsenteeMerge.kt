@@ -59,8 +59,9 @@ interface MergedDecisionRepository : ListCrudRepository<MergedDecision, UUID> {
 
 /**
  * The holdings a decision's basis names present at its close. One stored before the close re-weighed the register (#283)
- * names none: it counted the sitting's own weighing, whose basis names them after its first line.
+ * names none: its represented share is the sitting's own weighing, whose basis names them after its first line.
  */
+// Rule: PM-VOTE-013
 internal fun presentAtTheClose(decisionBasis: String, sittingBasis: String): List<String> =
     decisionBasis.lines().filter { it.startsWith(PRESENT) }.map { it.removePrefix(PRESENT) }.ifEmpty { sittingBasis.lines().drop(1) }
 

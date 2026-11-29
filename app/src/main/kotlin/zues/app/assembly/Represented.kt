@@ -11,6 +11,7 @@ private val HALF_LAST_DECIMAL = BigDecimal("0.0000005")   // not-legal: a storag
  * Whether [parts] of a unit, the sum of [shares] stored shares of it, are short of its [whole] ideal parts by no more than
  * the rounding of those shares: half a unit of a share's last decimal for each, of the unit's parts.
  */
+// Rule: PM-GA-012
 // Rule: PM-VOTE-011
 internal fun wholeButForRounding(parts: BigDecimal, shares: Int, whole: BigDecimal): Boolean =
     whole - parts <= HALF_LAST_DECIMAL * BigDecimal(shares) * whole
@@ -23,6 +24,8 @@ data class Represented(val byUnit: Map<UUID, BigDecimal>, val rounded: Set<UUID>
     val total: BigDecimal get() = byUnit.values.fold(BigDecimal.ZERO, BigDecimal::add)
 
     /** Whether [unit] is represented with its [whole] ideal parts. */
+    // Rule: PM-VOTE-002
+    // Rule: PM-VOTE-011
     fun whole(unit: UUID, whole: BigDecimal): Boolean = byUnit[unit]?.compareTo(whole) == 0
 }
 
