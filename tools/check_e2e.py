@@ -1102,6 +1102,16 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
         else:
             row = f"{put[0]['ordinal']} {item} GENERAL · и неприсъствено {put[0]['majorityRuleId']}"
             failures += [] if row in visible_text(fetch(web, here)[1]) else [f"{here}: the agenda does not show {row!r}"]
+    # WEB-66 (PM-VOTE-005): a type with its own majority, offered by the form's list and bound by the API to that type's.
+    # Added second: the checks below vote on and close the first item.
+    useful = item + " (полезен разход)"
+    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": useful, "itemType": "USEFUL_EXPENSE"})
+    s, raw = fetch(api, of)
+    put = [i for i in (json.loads(raw).get("agenda", []) if s == 200 else []) if i["text"] == useful]
+    bound = put[0]["majorityRuleId"] if len(put) == 1 else ""
+    row = f"{put[0]['ordinal']} {useful} USEFUL_EXPENSE {bound}" if bound.startswith("USEFUL_EXPENSE@") else ""
+    if status != 303 or not row or 'value="USEFUL_EXPENSE"' not in assembly_page or row not in visible_text(fetch(web, here)[1]):
+        failures.append(f"{here}: a useful-expenses item answers HTTP {status}, bound by the API to {bound or 'nothing'} — expected it offered, stored and shown with that type's majority")
     pending = item + " (чака юрист)"
     status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "COMMON_PART_USE_RIGHT"})
     said = visible_text(refused_page)
