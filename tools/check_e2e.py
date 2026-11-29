@@ -28,7 +28,8 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
     versions the API serves.
 
 11. WEB-23 (PM-BOOK-003, PM-BOOK-012): the compliance screen shows each entrance's overdue declarations and the month's
-    headcount check as the API gives them, says so where no run was issued, and nothing of the design's sample.
+    headcount check as the API gives them, opens on the newest month the API lists a run for (WEB-67), says so where no
+    run was issued, and nothing of the design's sample.
 12. WEB-25 … WEB-29 (PM-GA-001, PM-GA-002, PM-GA-004, PM-GA-006, PM-GA-007, PM-GA-012, PM-GA-013, PM-GA-014, PM-GOV-005, PM-VOTE-004): the entrance's assembly
     screen — whether this year's assembly was held, in the API's count; in CI, an assembly convened through the page's
     own form, listed among the entrance's assemblies and shown as the API stored it, an agenda item put on it through
@@ -267,6 +268,7 @@ CALLS = {
         f"/api/money/entrances/{e}/charge-runs", {"period": "2026-09", "legalDate": "2026-09-01"}),
     ("GET", "/api/money/entrances/{entranceId}/fund"): lambda e: (f"/api/money/entrances/{e}/fund", None),
     ("GET", "/api/money/entrances/{entranceId}/operating-account"): lambda e: (f"/api/money/entrances/{e}/operating-account", None),
+    ("GET", "/api/money/entrances/{entranceId}/charge-runs"): lambda e: (f"/api/money/entrances/{e}/charge-runs", None),
     ("GET", "/api/money/entrances/{entranceId}/charge-runs/{period}/headcount"): lambda e: (
         f"/api/money/entrances/{e}/charge-runs/2026-09/headcount", None),
     ("GET", "/api/money/entrances/{entranceId}/journal"): lambda e: (
@@ -877,6 +879,7 @@ def compliance_screen(api, web, entrance):
     """
     WEB-23 — `/compliance` shows, entrance by entrance, what the API serves and nothing of the design's sample: who is
     past the registry's due date to declare for the book (PM-BOOK-003) and the month's headcount check (PM-BOOK-012).
+    With no month asked it shows the newest the API lists a run for, and its month links are the issued ones (WEB-67).
     Every figure is taken from the API here, never typed: the page must show the same. An entrance with no run issued
     for the month is said to have none — never shown as one with nothing to report. This check writes: it enters one
     person in the seeded entrance's book, so that there is a difference to read.
@@ -942,10 +945,42 @@ def compliance_screen(api, web, entrance):
     past = visible_text(fetch(web, "/compliance?period=2020-01")[1])
     if past.count("няма издадено начисление за месеца") != 2 or "сравнени" in past or "януари 2020" not in past:
         failures.append("/compliance?period=2020-01: a month with no run is not said to have none for both entrances")
-    links = [f'href="/compliance?period=2026-08"', f'href="/compliance?period=2026-10"', f'href="/entrance?entrance={entrance}"']
-    failures += [f"/compliance: no link {link}" for link in links if link not in page.replace("&amp;", "&")]
+    failures += compliance_months(api, web, entrance, page)
     print(f"{'ok ' if not failures else 'BAD'} /compliance  {len(rows)} overdue declarations, and a unit made to differ shown as the API reports it; "
           f"no run said as none; no sample left")
+    return failures
+
+
+def compliance_months(api, web, entrance, asked_page):
+    """
+    WEB-67 (PM-BOOK-012) — with no month asked `/compliance` shows the newest period the API lists a run issued for, of
+    any entrance; its month links are the nearest issued months, never the calendar's. Every period is the API's.
+    """
+    failures, issued = [], set()
+    status, raw = fetch(api, "/api/registry/entrances")
+    for each in json.loads(raw) if status == 200 else []:
+        status, raw = fetch(api, f"/api/money/entrances/{each['id']}/charge-runs")
+        if status != 200:
+            return [f"/compliance: the API lists no periods for entrance {each['id']} (HTTP {status})"]
+        issued |= {p["period"] for p in json.loads(raw)}
+    if not issued:
+        return ["/compliance: the API lists no issued period — nothing to open the page on"]
+    latest = max(issued)
+    status, page = fetch(web, "/compliance")
+    names = "януари февруари март април май юни юли август септември октомври ноември декември".split()
+    heading = f"Сверка на книгата с начисленията · {names[int(latest[5:]) - 1]} {latest[:4]}"
+    failures += [] if status == 200 and heading in visible_text(page) else [f"/compliance: with no month asked, does not show {heading!r} (HTTP {status})"]
+
+    def offered(html):
+        return set(re.findall(r'href="/compliance\?period=(\d{4}-\d{2})"', html.replace("&amp;", "&")))
+
+    for url, html, shown in (("/compliance", page, latest), ("/compliance?period=2026-09", asked_page, "2026-09"),
+                             ("/compliance?period=2020-01", fetch(web, "/compliance?period=2020-01")[1], "2020-01")):
+        want = {m for m in (max((p for p in issued if p < shown), default=None), min((p for p in issued if p > shown), default=None)) if m}
+        if offered(html) != want:
+            failures.append(f"{url}: offers the months {sorted(offered(html))}, not the nearest issued ones {sorted(want)}")
+    link = f'href="/entrance?entrance={entrance}"'
+    failures += [] if link in asked_page else [f"/compliance: no link {link}"]
     return failures
 
 
