@@ -111,7 +111,7 @@ class PetitionWebTest {
         petition, listOf(petition.openedBy),
         PetitionWeight(
             LocalDate.parse("2026-10-09"), BigDecimal(held), BigDecimal("20"), "чл. 12 ЗУЕС", false, "GA_PETITION_MIN_PCT@2009-01-01", cannotWeigh, false,
-            setOf(petition.openedBy),
+            setOf(petition.openedBy), "petition",
         ),
         null,
     )
@@ -156,7 +156,7 @@ class PetitionWebTest {
             Assembly(UUID.randomUUID(), entranceId, ana, "OWNERS", request.scheduledAt, "фоайето", "IN_PERSON", "DRAFT", false, null, petitionId = opened.id) to
                 PetitionUnlock(
                     opened.id, entranceId, ana, "не е свикано", LocalDate.parse("2026-10-09"), BigDecimal("21.7500000000"), BigDecimal("20"),
-                    "GA_PETITION_MIN_PCT@2009-01-01", false, "1.3", "0.3.0", at, ISSUER, "login-ana-2",
+                    "GA_PETITION_MIN_PCT@2009-01-01", false, "1.3", "0.3.0", at, ISSUER, "login-ana-2", "petition", "0".repeat(64),
                 ),
         )
         mvc.perform(post("$base/${opened.id}/assembly").by("login-ana-2").contentType(MediaType.APPLICATION_JSON).content("""{"convenedBy":"$boris",$meeting}"""))

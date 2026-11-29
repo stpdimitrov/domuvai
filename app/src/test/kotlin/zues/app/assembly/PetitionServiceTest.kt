@@ -16,10 +16,12 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import zues.law.constantOn
 import java.math.BigDecimal
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.HexFormat
 import java.util.Optional
 import java.util.UUID
 
@@ -215,6 +217,66 @@ class PetitionServiceTest {
         assertThat(weight().unlocked).isTrue()
         service.sign(entranceId, petition.id, actor(otherHalf))
         assertThat(weight().heldPct).isEqualByComparingTo("26.5")                    // the two halves together are the unit, once
+    }
+
+    @Test
+    fun `PM-GA-003 a unit all of whose owners signed counts whole, its thirds rounded - and the unlock's basis says so`() {
+        val unit = UUID.randomUUID()
+        val thirds = List(3) { owner("12.0000", share = "0.333333", unit = unit) }   // 11.999988 as stored: short of 12 by rounding alone
+        val plain = owner("8")
+        val petition = service.open(entranceId, actor(plain), "Ремонт на покрива")
+        thirds.take(2).forEach { service.sign(entranceId, petition.id, actor(it)) }
+        fun weight() = service.read(entranceId, petition.id).weight
+        assertThat(weight().heldPct).isEqualByComparingTo("15.999992")               // the third owner has not signed: as stored
+        assertThat(weight().basis.lines().drop(1)).hasSize(3).noneMatch { it.endsWith("whole") }
+
+        service.sign(entranceId, petition.id, actor(thirds[2]))
+        assertThat(weight().heldPct).isEqualByComparingTo("20")
+        val unlock = service.convene(entranceId, petition.id, actor(thirds[2]), meeting()).second
+        assertThat(unlock.heldPct).isEqualByComparingTo("20")
+        assertThat(unlock.basis.lines()).containsExactly(
+            "petition on 2026-10-10 against GA_PETITION_MIN_PCT@${threshold.inForceFrom} ${threshold.value}: 20",
+            *(thirds.map { "$it $unit 3.999996 of 12.0000 whole" } + "$plain ${unitOf(plain)} 8 of 8").sorted().toTypedArray(),
+        )
+        assertThat(unlock.basisHash).isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(unlock.basis.toByteArray())))
+    }
+
+    @Test
+    fun `PM-GA-003 a co-owner in force that day who did not sign is never rounded in, and one whose title has ended is not waited for`() {
+        val unit = UUID.randomUUID()
+        val thirds = List(3) { owner("20", share = "0.333333", unit = unit) }        // 19.99998 as stored
+        owner("20", share = "0.000001", unit = unit, to = "2026-10-10")              // an owner until the 10th: not one of them that day
+        val petition = service.open(entranceId, actor(thirds[0]), "Ремонт на покрива")
+        thirds.drop(1).forEach { service.sign(entranceId, petition.id, actor(it)) }
+        assertThat(service.read(entranceId, petition.id).weight.unlocked).isTrue()
+
+        owner("20", share = "0.000001", unit = unit)                                 // a fourth owner that day, not signing
+        val weight = service.read(entranceId, petition.id).weight
+        assertThat(weight.heldPct).isEqualByComparingTo("19.99998")
+        assertThat(weight.unlocked).isFalse()
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(thirds[0]), meeting()) }.isInstanceOf(PetitionLocked::class.java)
+    }
+
+    @Test
+    fun `PM-GA-003 shares short of the unit by more than their rounding are weighed as stored`() {
+        val unit = UUID.randomUUID()
+        val (a, b) = listOf(owner("20", share = "0.5", unit = unit), owner("20", share = "0.499998", unit = unit))   // two shares round by 0.000001 at most
+        val petition = service.open(entranceId, actor(a), "Ремонт на покрива").also { service.sign(entranceId, it.id, actor(b)) }
+        assertThat(service.read(entranceId, petition.id).weight.heldPct).isEqualByComparingTo("19.99996")
+        assertThat(service.read(entranceId, petition.id).weight.unlocked).isFalse()
+    }
+
+    @Test
+    fun `PM-ORG-005 a petition's unit never counts more than its ideal parts, however its signatories' rounded shares add up`() {
+        val unit = UUID.randomUUID()
+        val sixths = List(6) { owner("19.99998", share = "0.166667", unit = unit) }  // 20.00001999996 as stored: past the threshold by rounding alone
+        val petition = service.open(entranceId, actor(sixths[0]), "Ремонт на покрива")
+        sixths.drop(1).forEach { service.sign(entranceId, petition.id, actor(it)) }
+        val weight = service.read(entranceId, petition.id).weight
+        assertThat(weight.cannotWeigh).isEmpty()                                     // an excess of rounding alone is no over-held unit
+        assertThat(weight.heldPct).isEqualByComparingTo("19.99998")
+        assertThat(weight.unlocked).isFalse()
+        assertThat(weight.basis.lines().drop(1)).hasSize(6).noneMatch { it.endsWith("whole") }   // capped, not rounded up
     }
 
     @Test

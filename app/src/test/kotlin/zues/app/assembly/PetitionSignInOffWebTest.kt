@@ -68,7 +68,7 @@ class PetitionSignInOffWebTest {
         whenever(petitions.read(entranceId, id)).thenReturn(
             PetitionRead(
                 petition, listOf(anyone),
-                PetitionWeight(LocalDate.parse("2026-10-09"), BigDecimal("8.5"), BigDecimal("20"), "чл. 12 ЗУЕС", false, "GA_PETITION_MIN_PCT@2009-01-01", emptyList(), false, setOf(anyone)),
+                PetitionWeight(LocalDate.parse("2026-10-09"), BigDecimal("8.5"), BigDecimal("20"), "чл. 12 ЗУЕС", false, "GA_PETITION_MIN_PCT@2009-01-01", emptyList(), false, setOf(anyone), "petition"),
                 null,
             ),
         )

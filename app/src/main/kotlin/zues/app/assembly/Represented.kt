@@ -30,11 +30,13 @@ data class Represented(val byUnit: Map<UUID, BigDecimal>, val rounded: Set<UUID>
 }
 
 /**
- * The represented share of [present] (Rule: PM-GA-012), the one weighing of the quorum, the close and the absentee merge.
+ * The represented share of [present] (Rule: PM-GA-012), the one weighing of the quorum, the close and the absentee merge,
+ * and of a petition (Rule: PM-GA-003), whose [present] are its signatories.
  * A unit counts no more than its ideal parts, however its co-owners' rounded shares add up (PM-ORG-005); and it counts
  * them whole when every owner the book ([owned]) has in it that day is present and their parts are short of it by the
  * rounding of the stored shares alone — thirds are stored as 0.333333 × 3 (#556). A missing co-owner is never rounded in.
  */
+// Rule: PM-GA-003
 // Rule: PM-GA-012
 // Rule: PM-GA-017
 // Rule: PM-ORG-005
