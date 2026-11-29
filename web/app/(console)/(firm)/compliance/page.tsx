@@ -52,7 +52,7 @@ async function load(asked: string | undefined): Promise<Loaded> {
     entrance,
     issued: part<Issued>(await reach(() => api.GET("/api/money/entrances/{entranceId}/charge-runs", { params: { path: { entranceId: entrance.id } } }))),
   }));
-  const month = monthShown(asked, billed.flatMap((b) => (b.issued.kind === "ok" ? b.issued.data.map((p) => p.period) : [])), thisPeriod());
+  const month = monthShown(asked, billed.map((b) => (b.issued.kind === "ok" ? b.issued.data.map((p) => p.period) : null)), thisPeriod());
 
   const rows = await inTurn(billed, async ({ entrance, issued }): Promise<Row> => {
     const [overdue, headcount] = await Promise.all([
@@ -213,9 +213,7 @@ function Declarations({ rows, late, unread }: { rows: Row[]; late: number; unrea
 function HeadcountChecks({ rows, month, differing, unread }: { rows: Row[]; month: MonthShown; differing: number; unread: number }) {
   const issued = rows.filter((r) => r.headcount.kind === "ok").length;
   const none = rows.filter((r) => r.headcount.kind === "none").length;
-  const { period, before, after } = month;
-  // A month list that was not read may hide a newer month, or a nearer one: said beside the links, never passed over.
-  const unlisted = rows.filter((r) => r.issued.kind !== "ok").length;
+  const { period, before, after, unlisted } = month;   // a list not read is said beside the links, never passed over
   return (
     <>
       <div style={{ margin: "20px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
