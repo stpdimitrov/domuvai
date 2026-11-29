@@ -143,6 +143,8 @@ class PetitionPersistenceIT {
         assertThat(listOf(unlock["law_version"], unlock["engine_version"])).doesNotContainNull()
         assertThat(unlock["demand_unmet_note"] as String).startsWith("Искането е връчено")
         assertThat(listOf(unlock["login_issuer"], unlock["login_subject"])).containsExactly(realm, boris)
+        assertThat((unlock["basis"] as String).lines()).hasSize(3).anyMatch { it.startsWith("$first ") }.anyMatch { it.startsWith("$second ") }
+        assertThat(unlock["basis_hash"] as String).matches("[0-9a-f]{64}")
         assertThat(json.readTree(mvc.perform(get("$base/$id")).andReturn().response.contentAsString).get("assemblyId").asText()).isEqualTo(assemblyId)
 
         // once: no second assembly on the petition, by the service or by hand; and no signature after it
@@ -163,11 +165,15 @@ class PetitionPersistenceIT {
 
         // the unlock record: at or above its own threshold, of its own entrance's petition, and not rewritten
         val record = "INSERT INTO assembly.petition_unlock SELECT %s, %s, convened_by, demand_unmet_note, weighed_on, %s, threshold_pct, threshold_constant, " +
-            "threshold_verified, law_version, engine_version, recorded_at, login_issuer, login_subject FROM assembly.petition_unlock WHERE petition_id = '$id'"
-        assertThatThrownBy { jdbc.update(record.format("'$another'", "entrance_id", "19.99")) }
+            "threshold_verified, law_version, engine_version, recorded_at, login_issuer, login_subject, %s FROM assembly.petition_unlock WHERE petition_id = '$id'"
+        assertThatThrownBy { jdbc.update(record.format("'$another'", "entrance_id", "19.99", "basis, basis_hash")) }
             .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("petition_unlock_at_threshold")
-        assertThatThrownBy { jdbc.update(record.format("'$another'", "'${entrance()}'", "held_pct")) }
+        assertThatThrownBy { jdbc.update(record.format("'$another'", "'${entrance()}'", "held_pct", "basis, basis_hash")) }
             .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("petition_unlock_petition_id_entrance_id_fkey")
+        for (none in listOf("NULL, basis_hash", "basis, NULL", "' ', basis_hash", "basis, 'x'")) {        // what was weighed is kept, with its hash
+            assertThatThrownBy { jdbc.update(record.format("'$another'", "entrance_id", "held_pct", none)) }
+                .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("petition_unlock_keeps_its_basis")
+        }
         jdbc.update("UPDATE assembly.petition_unlock SET held_pct = 99 WHERE petition_id = ?::uuid", id)
         jdbc.update("DELETE FROM assembly.petition_unlock WHERE petition_id = ?::uuid", id)
         assertThat(jdbc.queryForObject("SELECT held_pct FROM assembly.petition_unlock WHERE petition_id = ?::uuid", java.math.BigDecimal::class.java, id))

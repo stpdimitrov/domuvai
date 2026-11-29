@@ -15,6 +15,7 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import zues.law.constantOn
 import java.math.BigDecimal
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -40,7 +41,8 @@ data class PetitionSignature(
 /**
  * What unlocked a petition, kept as it was on the day the owners convened on it: the share its signatories
  * owned, the threshold — which dated constant, and whether counsel had confirmed it — the convenor's statement
- * that the demand was not met, and the versions that computed it (PM-LAW-002). One per petition; never rewritten.
+ * that the demand was not met, what was weighed ([basis]), and the versions that computed it (PM-LAW-002). One per
+ * petition; never rewritten — an unlock stored before TALLY-03 has no basis; nothing reads a row back into this class.
  */
 @Table("petition_unlock")
 data class PetitionUnlock(
@@ -59,6 +61,8 @@ data class PetitionUnlock(
     /** The sign-in that convened, as tied to [convenedBy] at that moment (PM-SEC-001). */
     val loginIssuer: String,
     val loginSubject: String,
+    val basis: String,
+    val basisHash: String,
 )
 
 interface PetitionRepository : ListCrudRepository<Petition, UUID> {
@@ -74,7 +78,9 @@ interface PetitionSignatureRepository : ListCrudRepository<PetitionSignature, UU
 /**
  * A petition weighed on a day: the ideal parts its signatories own that day against the threshold the law
  * has in force that day. [cannotWeigh] is why it cannot be weighed at all; a petition that cannot be
- * weighed unlocks nothing, and [heldPct] leaves out every unit that must not be weighed.
+ * weighed unlocks nothing, and [heldPct] leaves out every unit that must not be weighed. [basis] says what was
+ * weighed against what, then one line per holding counted — the owner, the unit, the parts, and "whole" where the
+ * unit counts whole though its stored shares round short of it — and [basisHash] is its SHA-256.
  */
 data class PetitionWeight(
     val on: LocalDate,
@@ -87,7 +93,10 @@ data class PetitionWeight(
     val derivedParts: Boolean,
     /** The signatories who own in the entrance on [on] — one who has sold is a signature, no longer an owner. */
     val owners: Set<UUID>,
+    val basis: String,
 ) {
+    val basisHash: String get() = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) }
+
     /** "At least" the threshold (PM-GA-003), and nothing in the way of weighing it. */
     val unlocked: Boolean get() = cannotWeigh.isEmpty() && heldPct >= thresholdPct
 }
@@ -177,7 +186,7 @@ class PetitionService(
                 weighedOn = weight.on, heldPct = weight.heldPct, thresholdPct = weight.thresholdPct,
                 thresholdConstant = weight.thresholdConstant, thresholdVerified = weight.thresholdVerified,
                 lawVersion = CATALOGUE_VERSION, engineVersion = ENGINE_VERSION, recordedAt = clock.instant(),
-                loginIssuer = by.loginIssuer, loginSubject = by.loginSubject,
+                loginIssuer = by.loginIssuer, loginSubject = by.loginSubject, basis = weight.basis, basisHash = weight.basisHash,
             ),
         )
         // a meeting the notice period forbids, or an unknown mode, fails here and takes the unlock record with it
@@ -186,8 +195,9 @@ class PetitionService(
     }
 
     /**
-     * What the signatories own on [on], by title share and never by a count of units (PM-ORG-004, PM-ORG-005),
-     * against the threshold in force that day (PM-SYS-002). The day is the day of weighing: a petition is
+     * What the signatories own on [on], by title share and never by a count of units (PM-ORG-004, PM-ORG-005), weighed
+     * by [represented] as the quorum is — a unit never more than itself, and whole when only the rounding of its owners'
+     * shares is missing and every one of them signed — against the threshold in force that day (PM-SYS-002). The day is the day of weighing: a petition is
      * weighed when it is read and when the owners convene on it, never from a stored figure.
      *
      * The owner's decision of 2026-10-10: while counsel has not said whose ideal parts count for a unit with both
@@ -195,6 +205,7 @@ class PetitionService(
      * one cannot be weighed at all, since who may demand, and with what, is the same open question.
      */
     // Rule: PM-GA-003
+    // Rule: PM-ORG-005
     // TODO(legal): PM-GA-003 — whose ideal parts count for a unit with both an owner and a holder of a right of use
     internal fun weigh(entranceId: UUID, signatories: Set<UUID>, on: LocalDate): PetitionWeight {
         val owned = holdings.inForce(entranceId, on, TitleRole.OWN)
@@ -209,16 +220,22 @@ class PetitionService(
         }
         val weighed = theirs.filter { it.unitId !in bothRoles && it.unitId !in overHeld }
         val threshold = constantOn("GA_PETITION_MIN_PCT", on.toString())           // TODO(legal): PM-GA-003 — unconfirmed
+        val share = represented(weighed.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, owned.holdings)
+        val thresholdConstant = "${threshold.code}@${threshold.inForceFrom}"
         return PetitionWeight(
             on = on,
-            heldPct = weighed.fold(BigDecimal.ZERO) { sum, held -> sum + BigDecimal(held.idealParts) },
+            heldPct = share.total,
             thresholdPct = BigDecimal(threshold.value),
             thresholdSource = threshold.source,
             thresholdVerified = threshold.verified,
-            thresholdConstant = "${threshold.code}@${threshold.inForceFrom}",
+            thresholdConstant = thresholdConstant,
             cannotWeigh = cannotWeigh,
             derivedParts = weighed.any { it.idealPartsSource != "DECLARED" },
             owners = theirs.map { it.partyId }.toSet(),
+            basis = (
+                listOf("petition on $on against $thresholdConstant ${threshold.value}: ${share.total.percent()}") +
+                    weighed.map { "${it.partyId} ${it.unitId} ${it.idealParts} of ${it.unitIdealParts}" + if (it.unitId in share.rounded) " whole" else "" }.sorted()
+                ).joinToString("\n"),
         )
     }
 
