@@ -101,6 +101,11 @@ class LawTest {
     }
 
     @Test
+    fun `PM-VOTE-003 an extension of the building needs all of the ideal parts, from the catalogue's baseline`() {
+        assertFixedMajority("EXTENSION", "100", "PM-VOTE-003")
+    }
+
+    @Test
     fun `PM-VOTE-005 useful expenses and credit need at least 75 percent of all ideal parts, from the catalogue's baseline`() {
         listOf("USEFUL_EXPENSE", "CREDIT").forEach { assertFixedMajority(it, "75", "PM-VOTE-005") }
     }

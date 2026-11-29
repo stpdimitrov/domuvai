@@ -202,6 +202,7 @@ private const val CATALOGUE_BASELINE: LegalDate = "2026-09-03"
  * A majority of at least [thresholdPct] of all the ideal parts, held from the catalogue's baseline: the number is
  * confirmed, the day it came into force is not, so an earlier legal date is refused.
  */
+// TODO(legal): PM-VOTE-003 — the day this majority came into force.
 // TODO(legal): PM-VOTE-005 — the day this majority came into force.
 // TODO(legal): PM-VOTE-007 — the day this majority came into force.
 private fun sinceBaseline(itemType: String, thresholdPct: String, rule: String) = MajorityRule(
@@ -212,6 +213,8 @@ private fun sinceBaseline(itemType: String, thresholdPct: String, rule: String) 
 private val MAJORITY_RULES: List<MajorityRule> = listOf(
     // PM-VOTE-002 — the default: more than 50% of the ideal parts represented at the meeting.
     MajorityRule("GENERAL", "50", Comparison.MORE_THAN, Denominator.REPRESENTED, "2009-01-01", "чл. 17 ЗУЕС", true, "PM-VOTE-002"),
+    // PM-VOTE-003 — superstructure and extension of the building (надстрояване и пристрояване): 100% of the ideal parts.
+    sinceBaseline("EXTENSION", "100", "PM-VOTE-003"),
     // PM-VOTE-005 — useful expenses and taking credit: at least 75% of all the ideal parts.
     sinceBaseline("USEFUL_EXPENSE", "75", "PM-VOTE-005"),
     sinceBaseline("CREDIT", "75", "PM-VOTE-005"),
@@ -229,7 +232,7 @@ private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
     ),
 )
 
-/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-VOTE-004, PM-VOTE-005, PM-VOTE-007 */
+/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-007 */
 fun majorityRuleOn(itemType: String, on: LegalDate, rules: List<MajorityRule> = MAJORITY_RULES): MajorityRule =
     rules.filter { it.itemType == itemType && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
         ?: throw rules.any { it.itemType == itemType }.let { dated ->
