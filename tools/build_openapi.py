@@ -156,6 +156,8 @@ RUNNING = {
    ("Record a mandate of an entrance from its protocol — manager, board member, controller or cashier; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). On the record, refusals too", ['PM-FUND-004', 'PM-GOV-004', 'PM-SEC-001', 'PM-SEC-004', 'PM-SEC-011']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/end'):
    ("Record the day a mandate ended — once; only the deployment's administrator. On the record, refusals too", ['PM-GOV-004', 'PM-SEC-001', 'PM-SEC-004', 'PM-SEC-011']),
+ ('post', '/api/identity/entrances/{entranceId}/internal-rules'):
+   ("Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too", ['PM-GOV-017', 'PM-SEC-001', 'PM-SEC-004']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),

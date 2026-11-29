@@ -97,6 +97,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames
     @MockitoBean lateinit var loginAdministration: LoginAdministration
+    @MockitoBean lateinit var houseRulesAdministration: zues.app.identity_org.HouseRulesAdministration
     @MockitoBean lateinit var mandateAdministration: MandateAdministration
     @MockitoBean lateinit var mandateReading: MandateReading
     @MockitoBean lateinit var whoAsks: WhoAsks
