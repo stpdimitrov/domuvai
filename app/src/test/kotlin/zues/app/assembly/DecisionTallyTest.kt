@@ -71,6 +71,19 @@ class DecisionTallyTest {
     }
 
     @Test
+    fun `PM-VOTE-003 an item typed EXTENSION cannot pass at 99_9 percent of all ideal parts and passes at 100, a unit in thirds among them`() {
+        assertAtLeastOfTotal("EXTENSION", "PM-VOTE-003", short = "99.9", at = "100")
+        val law = majorityRuleOn("EXTENSION", "2026-11-28")
+        val third = "0.333333" to VoteChoice.FOR                                    // × 3 = 0.999999 of the unit
+        val unanimous = withUnitHeldIn(third, third, third, rule = law)
+        assertThat(unanimous.passed).isTrue()
+        assertThat(unanimous.line).isEqualTo("FOR 100.00% of total (100.00% of total, 100.00% represented); threshold at least 100% of total (EXTENSION@2026-09-03) — PASSED")
+        assertThat(withUnitHeldIn(third, third, rule = law).passed).isFalse()       // a co-owner's third missing
+        // one co-owner of the least share against: 99.99997% of all ideal parts are FOR
+        assertThat(withUnitHeldIn("0.5" to VoteChoice.FOR, "0.499999" to VoteChoice.FOR, "0.000001" to VoteChoice.AGAINST, rule = law).passed).isFalse()
+    }
+
+    @Test
     fun `PM-VOTE-005 an item typed USEFUL_EXPENSE or CREDIT fails at 74_9 percent of all ideal parts and passes at 75`() {
         listOf("USEFUL_EXPENSE", "CREDIT").forEach { assertAtLeastOfTotal(it, "PM-VOTE-005", short = "74.9", at = "75") }
     }
