@@ -19,7 +19,7 @@ If a boot document is missing, say so and stop. Do not reconstruct context from 
 
 - Run `python3 tools/lanes.py`. Work only in a **free** lane — nobody is assigned one — and heed its warnings (a PR working in a lane nobody holds).
 - Write the slice contract (§3) to `.slice/<slice id>-contract.md` (PR bodies go beside it; `.slice/` is git-ignored, so a finished session's worktree is clean), then claim the lane with it: `python3 tools/lanes.py claim <lane> --title "S-nn <name> (<lane> · <rule ids>)" --body-file <contract.md>`. If it names another holder, or says you lost the race, stop and pick another lane.
-- **Claim only in a session whose first act was the boot.** Enforced, not advised: the `PreToolUse` hook `.claude/hooks/claim-gate.sh` refuses (exit 2) a second claim in one session and any claim once the transcript is past the size of a fresh boot (a long or forked session), and prints the boot prompt for a fresh one (§7.5). Once the claim issue closes, its `Stop` hook reminds the session to end.
+- **Claim only in a session whose first act was the boot.** Enforced, not advised: the `PreToolUse` hook `.claude/hooks/claim-gate.sh` refuses (exit 2) a second claim in one session and any claim once the context is past the size of a fresh boot (a long or forked session), and prints the boot prompt for a fresh one (§7.5). Once the claim issue closes, its `Stop` hook reminds the session to end.
 - `git fetch && git switch -c slice/S-nn-<name> origin/main`. Never work on `main`. The PR says `Closes #n`, so merging it frees the lane.
 
 ## 3. State the slice contract — before writing code
@@ -57,7 +57,7 @@ Write the entry as a new file, `docs/sessionlog/<yyyyMMddHHmm>-<slice id>.md` (t
 **Open** — what the next session must pick up
 **Read first next time** — two or three documents
 **Successor** — <slice id> · lane <lane> · <model> — contract to be put to the owner once the PR is open   |   none: <the stop condition of §7.5 and why, e.g. "(a) owner-question #57 blocks WEB-43">
-**Cost** — transcript yk bytes · n turns · <model>   (`python3 tools/cost.py`: the size gate's Stop hook records it in `.claude/state/<session_id>.json` every turn; a local `get_session` reports no usage)
+**Cost** — context yk tokens · n turns · <model>   (`python3 tools/cost.py`: the size gate's Stop hook records it in `.claude/state/<session_id>.json` every turn; a local `get_session` reports no usage)
 ```
 
 The entry is committed before the PR opens, so **Successor** says what was planned; the session that starts the successor names its session id in a comment on the PR.

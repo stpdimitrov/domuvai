@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# T-07, T-08, T-09 — the session hooks, against fake hook stdin. Each case breaks the rule on purpose and asserts the refusal.
+# T-07, T-08, T-09, T-13 — the session hooks, against fake hook stdin. Each case breaks the rule on purpose and asserts the refusal.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-export ZUES_STATE_DIR=$tmp/state ZUES_CLAIM_MAX_BYTES=10000
+export ZUES_STATE_DIR=$tmp/state ZUES_CLAIM_MAX_TOKENS=10000
 gate=.claude/hooks/claim-gate.sh
 m=$ZUES_STATE_DIR/claims
 fail=0
@@ -19,8 +19,11 @@ refused() { [ "$1" -eq 2 ] && grep -q "$2" <<<"$3"; }
 lp=tools/lanes.py   # spelled apart, so this file's own text is not a claim to the live gate
 claim="python3 $lp claim money --title \\\"S-99 x\\\" --body-file c.md"
 printf 'Slice:        S-99 x\nModel:        Sonnet\nConfirmed:    the owner, 2026-10-28, in this session\n' > "$tmp/c.md"
-head -c 2000 /dev/zero | tr '\0' x > "$tmp/fresh.jsonl"
-head -c 20000 /dev/zero | tr '\0' x > "$tmp/long.jsonl"
+calls() {  # tokens: a transcript whose last API call sent that many, cached and uncached together
+  printf '{"type":"assistant","message":{"usage":{"input_tokens":%d,"cache_read_input_tokens":%d,"cache_creation_input_tokens":500}}}\n' 500 $(($1 - 1000))
+}
+calls 2000 > "$tmp/fresh.jsonl"
+{ calls 2000; calls 20000; } > "$tmp/long.jsonl"
 
 out=$(event s1 "$tmp/fresh.jsonl" 'git status' | $gate pre 2>&1); rc=$?
 [ $rc -eq 0 ] && [ -z "$out" ] && [ ! -e "$m/s1" ] && ok "other commands pass untouched" || bad "other command: rc=$rc $out"
@@ -62,7 +65,7 @@ rm -f "$m/s4"
 
 out=$(event s2 "$tmp/long.jsonl" "$claim" | $gate pre 2>&1); rc=$?
 refused $rc 'too long' "$out" && [ ! -e "$m/s2" ] \
-  && ok "claim in an oversized transcript refused, nothing marked" || bad "oversized: rc=$rc $out"
+  && ok "claim in an oversized session refused, nothing marked" || bad "oversized: rc=$rc $out"
 
 # T-08: the contract states its model.
 printf 'Slice:        S-99 x\nModel:        <Opus|Sonnet> — Opus for design, Sonnet for mechanical\n' > "$tmp/nomodel.md"
@@ -100,8 +103,8 @@ out=$(stop s1 "$tmp/fresh.jsonl"); rc=$?
 
 # T-08 — the size gate on every turn and every outward act, and the cost record.
 sg=.claude/hooks/size-gate.sh
-export ZUES_SOFT_BYTES=5000 ZUES_HARD_BYTES=10000
-head -c 7000 /dev/zero | tr '\0' x > "$tmp/mid.jsonl"
+export ZUES_SOFT_TOKENS=5000 ZUES_HARD_TOKENS=10000
+calls 7000 > "$tmp/mid.jsonl"
 say() {  # session_id transcript prompt
   printf '{"session_id":"%s","transcript_path":"%s","hook_event_name":"UserPromptSubmit","prompt":"%s"}' "$1" "$2" "$3" | $sg prompt 2>&1
 }
@@ -119,11 +122,11 @@ for c in 'git push -u origin x' 'gh pr create --fill' 'gh pr merge 3 --squash'; 
 done; ok "size gate: a small fresh session may push, open and merge"
 
 out=$(say m1 "$tmp/mid.jsonl" 'carry on'); rc=$?
-[ $rc -eq 0 ] && grep -q '^Session size: transcript 7k bytes (soft limit 5k, hard 10k) — a fresh session is cheaper' <<<"$out" \
+[ $rc -eq 0 ] && grep -q '^Session size: context 7k tokens (soft limit 5k, hard 10k) — a fresh session is cheaper' <<<"$out" \
   && ok "size gate: soft limit — one line of warning, the prompt passes" || bad "soft: rc=$rc $out"
 
 out=$(say l1 "$tmp/long.jsonl" 'carry on'); rc=$?
-refused $rc 'prompt refused: this session is too long to carry on — transcript 20k bytes, limit 10k' "$out" \
+refused $rc 'prompt refused: this session is too long to carry on — context 20k tokens, limit 10k' "$out" \
   && grep -q 'Boot per CLAUDE.md, lean; lane <lane>; model <model>' <<<"$out" && grep -q 'status only' <<<"$out" \
   && ok "size gate: hard limit — the prompt refused, with both boot prompts" || bad "hard: rc=$rc $out"
 for c in 'git push origin HEAD' 'cd x && git -C . push' 'gh pr create --fill' 'gh pr merge 3 --squash'; do
@@ -146,13 +149,45 @@ out=$(tool l1 "$tmp/long.jsonl" Bash 'gh pr merge 3 --squash'); rc=$?
 refused $rc 'too long' "$out" && ok "... for that one turn only: after Stop it is refused again" || bad "override kept: rc=$rc $out"
 
 out=$(end f1 "$tmp/fresh.jsonl"); rc=$?
-[ $rc -eq 0 ] && [ -z "$out" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['bytes']==2000 and d['turns']==1" "$st/f1.json" \
-  && ok "Stop: the cost record written (bytes, turns), silently" || bad "cost record: rc=$rc $out $(cat "$st/f1.json")"
+[ $rc -eq 0 ] && [ -z "$out" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['tokens']==2000 and d['turns']==1" "$st/f1.json" \
+  && ok "Stop: the cost record written (tokens, turns), silently" || bad "cost record: rc=$rc $out $(cat "$st/f1.json")"
 out=$(python3 tools/cost.py f1); rc=$?
-[ $rc -eq 0 ] && grep -q '^transcript 2k bytes · 1 turns' <<<"$out" && ok "tools/cost.py reads it" || bad "cost.py: rc=$rc $out"
+[ $rc -eq 0 ] && grep -q '^context 2k tokens · 1 turns' <<<"$out" && ok "tools/cost.py reads it" || bad "cost.py: rc=$rc $out"
 out=$(python3 tools/cost.py nobody 2>&1); rc=$?
 [ $rc -eq 1 ] && grep -q 'no cost record' <<<"$out" && ok "tools/cost.py: no record — says so, exits 1" || bad "cost.py none: rc=$rc $out"
-unset ZUES_SOFT_BYTES ZUES_HARD_BYTES
+
+# T-13 — the measure is the last call's context, not the bytes on disk.
+{ calls 2000; head -c 60000 /dev/zero | tr '\0' x; echo; } > "$tmp/fat.jsonl"
+out=$(say t1 "$tmp/fat.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && [ -z "$out" ] && ok "size gate: bytes no call re-sends do not count" || bad "fat: rc=$rc $out"
+{ calls 20000; calls 3000; } > "$tmp/compacted.jsonl"
+out=$(say t2 "$tmp/compacted.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && [ -z "$out" ] && ok "size gate: the last call counts, so a compacted session may go on" || bad "compacted: rc=$rc $out"
+{ calls 20000; calls 3000 | sed 's/"type"/"isSidechain":true,"type"/'; calls 3000 | sed 's/:[0-9][0-9]*/:0/g'
+  echo '{"type":"assistant","message":{"usage":null}}'; echo '{"usage"'; echo '[{"usage":1}]'
+  echo '{"type":"assistant","message":null,"usage":1}'
+  echo '{"type":"user","message":{"usage":{"input_tokens":1}}}'; } > "$tmp/noise.jsonl"
+out=$(say t3 "$tmp/noise.jsonl" 'carry on'); rc=$?
+refused $rc 'context 20k tokens' "$out" && ok "size gate: a subagent's call, an API error and a broken record never hide the size" || bad "noise: rc=$rc $out"
+out=$(say t4 "$tmp/absent.jsonl" 'hello'); rc=$?
+[ $rc -eq 0 ] && [ -z "$out" ] && ok "size gate: a session with no transcript yet is untouched" || bad "absent: rc=$rc $out"
+sed 's/:/: /g' "$tmp/long.jsonl" > "$tmp/spaced.jsonl"
+out=$(say t5 "$tmp/spaced.jsonl" 'carry on'); rc=$?
+refused $rc 'context 20k tokens' "$out" && ok "size gate: a record written with spaces is still measured" || bad "spaced: rc=$rc $out"
+unset ZUES_SOFT_TOKENS ZUES_HARD_TOKENS
+# The shipped limits, every other case overrides them: the sessions the byte gates stopped go on, the long ones do not.
+calls 151000 > "$tmp/web65.jsonl"; calls 213000 > "$tmp/t13.jsonl"; calls 220000 > "$tmp/warn.jsonl"; calls 300000 > "$tmp/coord.jsonl"
+out=$(event d1 "$tmp/web65.jsonl" "${claim/c.md/$tmp/c.md}" | env -u ZUES_CLAIM_MAX_TOKENS $gate pre 2>&1); rc=$?
+[ $rc -eq 0 ] && ok "limits: WEB-65's claim at 151k passes" || bad "web65: rc=$rc $out"
+out=$(event d2 "$tmp/t13.jsonl" "${claim/c.md/$tmp/c.md}" | env -u ZUES_CLAIM_MAX_TOKENS $gate pre 2>&1); rc=$?
+refused $rc 'too long' "$out" && ok "limits: a claim at 213k is refused" || bad "claim 213k: rc=$rc $out"
+out=$(say d3 "$tmp/t13.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && [ -z "$out" ] && ok "limits: the longest session the byte gate stopped, 213k, passes silently" || bad "213k: rc=$rc $out"
+out=$(say d4 "$tmp/warn.jsonl" 'carry on'); rc=$?
+[ $rc -eq 0 ] && grep -q '^Session size' <<<"$out" && ok "limits: 220k is warned" || bad "220k: rc=$rc $out"
+out=$(say d5 "$tmp/coord.jsonl" 'carry on'); rc=$?
+refused $rc 'prompt refused' "$out" && ok "limits: 300k is refused" || bad "300k: rc=$rc $out"
+rm -f "$m/d1"
 
 wired=$(python3 -c "import json; h=json.load(open('.claude/settings.json'))['hooks']
 print(' '.join(e + ':' + g.get('matcher', '') + ':' + c['command'].split()[-1]
