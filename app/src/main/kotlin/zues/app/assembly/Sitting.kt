@@ -60,11 +60,12 @@ interface SittingRepository : ListCrudRepository<Sitting, UUID> {
  * Quorum as it stands: the ideal parts of the owners the register makes present, by title share, against the
  * threshold in force on the day of the sitting. [cannotWeigh] is why it cannot be weighed at all; then nothing is met.
  * [basis] says what was weighed against what, then one line per holding counted — the owner, the unit, the parts, and
- * the line of the register that made them present — and [basisHash] is its SHA-256.
+ * the line of the register that made them present, "whole" when their unit was counted whole though its stored shares
+ * round short of it — and [basisHash] is its SHA-256.
  */
 data class Quorum(
     val on: LocalDate,
-    val representedPct: BigDecimal,
+    val represented: Represented,
     val thresholdPct: BigDecimal,
     val thresholdSource: String,
     val thresholdVerified: Boolean,
@@ -76,6 +77,7 @@ data class Quorum(
     val concentratedBy: UUID? = null,
     val concentratedPct: BigDecimal? = null,
 ) {
+    val representedPct: BigDecimal get() = represented.total
     /** "At least" the threshold, of all the ideal parts (PM-GA-012) — and nothing in the way of weighing. */
     val met: Boolean get() = cannotWeigh.isEmpty() && representedPct >= thresholdPct
     /** How many holdings were weighed: the basis's lines after the first, which says what was weighed against what. */
@@ -223,9 +225,9 @@ class SittingService(
     private fun weigh(assembly: Assembly, ladder: Ladder, n: Int): Quorum {
         val on = ladder.day(n)
         val register = attendance.register(assembly.entranceId, assembly.id, n)
-        val represented = register.flatMapTo(mutableSetOf()) { it.represented }
+        val brought = register.flatMapTo(mutableSetOf()) { it.represented }
         val owned = holdings.inForce(assembly.entranceId, on, TitleRole.OWN)
-        val theirs = owned.holdings.filter { it.partyId in represented }
+        val theirs = owned.holdings.filter { it.partyId in brought }
         val ownedUnits = owned.holdings.map { it.unitId }.toSet()
         val bothRoles = holdings.inForce(assembly.entranceId, on, TitleRole.USR).holdings.map { it.unitId }.filter { it in ownedUnits }.toSet()
         val overHeld = theirs.map { it.unitId }.filter { it in owned.overHeldUnitIds }.toSet()
@@ -243,16 +245,15 @@ class SittingService(
         // TODO(legal): PM-GA-015 — counsel to confirm which sittings чл. 15 ал. 4 governs
         val raised = n == FIRST_SITTING || n != ladder.last
         val threshold = concentration.raisedTo?.takeIf { raised && BigDecimal(it.value) > BigDecimal(ofSitting.value) } ?: ofSitting
-        // A unit never weighs more than its own ideal parts, however its co-owners' rounded shares add up (PM-ORG-005).
-        val representedPct = weighed.groupBy { it.unitId }.values.fold(BigDecimal.ZERO) { sum, ofUnit ->
-            sum + ofUnit.fold(BigDecimal.ZERO) { parts, held -> parts + BigDecimal(held.idealParts) }.min(BigDecimal(ofUnit.first().unitIdealParts))
-        }
+        // A unit never weighs more than its own ideal parts, and whole when only the rounding of its owners' shares is missing.
+        val share = represented(weighed.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, owned.holdings)
+        val representedPct = share.total
         val thresholdConstant = "${threshold.code}@${threshold.inForceFrom}"
         // why each owner counted: the first line of the register that brings them, how they were present, and when identified
         val through = weighed.map { it.partyId }.distinct().associateWith { party -> register.first { party in it.represented } }
         return Quorum(
             on = on,
-            representedPct = representedPct,
+            represented = share,
             thresholdPct = BigDecimal(threshold.value),
             thresholdSource = threshold.source,
             thresholdVerified = threshold.verified,
@@ -267,7 +268,7 @@ class SittingService(
                 ) +
                     weighed.map {
                         val line = through.getValue(it.partyId)
-                        "${it.partyId} ${it.unitId} ${it.idealParts} of ${it.unitIdealParts} by ${line.attendance.id} ${line.attendance.channel} ${line.identityVerifiedAt ?: "-"}"
+                        "${it.partyId} ${it.unitId} ${it.idealParts} of ${it.unitIdealParts} by ${line.attendance.id} ${line.attendance.channel} ${line.identityVerifiedAt ?: "-"}" + if (it.unitId in share.rounded) " whole" else ""
                     }.sorted()
                 ).joinToString("\n"),
             concentratedBy = concentration.party,
