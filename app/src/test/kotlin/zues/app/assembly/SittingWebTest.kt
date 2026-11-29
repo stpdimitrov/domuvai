@@ -146,7 +146,7 @@ class SittingWebTest {
     fun `PM-GA-012 the meter is read by an owner - what is represented against the threshold and its source, and why it cannot be weighed`() {
         person("login-owner-2", Role.OWN)
         val quorum = Quorum(
-            LocalDate.parse("2026-10-09"), BigDecimal("50.9900000000"), BigDecimal("51"), "чл. 15 ал. 1 ЗУЕС", true, "GA_QUORUM_PCT@2009-01-01",
+            LocalDate.parse("2026-10-09"), Represented(mapOf(UUID.randomUUID() to BigDecimal("50.9900000000"))), BigDecimal("51"), "чл. 15 ал. 1 ЗУЕС", true, "GA_QUORUM_PCT@2009-01-01",
             listOf("unit X has both an owner and a holder of a right of use"), true, "basis",
         )
         whenever(sittings.read(entranceId, assemblyId)).thenReturn(QuorumRead(quorum, emptyList(), 1, Instant.parse("2026-10-09T08:00:00Z")))
@@ -166,7 +166,7 @@ class SittingWebTest {
     fun `PM-SEC-002 who holds the share behind a higher quorum is named to the manager, the board and the controller - to an owner, a holder of use and the cashier only how much`() {
         val concentrated = UUID.randomUUID()
         val quorum = Quorum(
-            LocalDate.parse("2026-10-09"), BigDecimal("80"), BigDecimal("75"), "чл. 15 ал. 4 ЗУЕС", true, "GA_QUORUM_CONCENTRATED_PCT@2009-01-01",
+            LocalDate.parse("2026-10-09"), Represented(mapOf(UUID.randomUUID() to BigDecimal("80"))), BigDecimal("75"), "чл. 15 ал. 4 ЗУЕС", true, "GA_QUORUM_CONCENTRATED_PCT@2009-01-01",
             emptyList(), false, "basis", concentratedBy = concentrated, concentratedPct = BigDecimal("60.5000000000"),
         )
         whenever(sittings.read(entranceId, assemblyId)).thenReturn(QuorumRead(quorum, emptyList(), 1, Instant.parse("2026-10-09T08:00:00Z")))

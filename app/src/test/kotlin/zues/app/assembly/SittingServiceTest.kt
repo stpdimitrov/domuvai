@@ -153,6 +153,37 @@ class SittingServiceTest {
     }
 
     @Test
+    fun `PM-GA-012 a unit all of whose owners are present is represented whole, its thirds rounded - a missing co-owner never is`() {
+        val unit = UUID.randomUUID()
+        val thirds = List(3) { owner("51", share = "0.333333", unit = unit) }        // 50.999949 as stored: short of 51 by rounding alone
+        owner("49")
+        present(thirds[0], thirds[1])
+        assertThat(meter().representedPct).isEqualByComparingTo("33.999966")
+        assertThat(meter().represented.rounded).isEmpty()
+        present(thirds[2])
+        assertThat(meter().representedPct).isEqualByComparingTo("51")
+        assertThat(meter().met).isTrue()
+        assertThat(meter().basis.lines().first()).endsWith(": 51")
+        assertThat(meter().basis.lines().drop(1)).hasSize(3).allMatch { it.endsWith(" - whole") }
+
+        owner("51", share = "0.000001", unit = unit, from = "2026-11-19", until = "2026-11-20")   // an owner until the day before: not in force on the day
+        assertThat(meter().met).isTrue()
+        owner("51", share = "0.000001", unit = unit)                                 // a fourth owner that day, absent: 50.999949, as stored
+        assertThat(meter().representedPct).isEqualByComparingTo("50.999949")
+        assertThat(meter().met).isFalse()
+        assertThat(meter().basis.lines().drop(1)).hasSize(3).noneMatch { it.endsWith("whole") }
+    }
+
+    @Test
+    fun `PM-GA-012 shares short of the unit by more than their rounding are weighed as stored`() {
+        val unit = UUID.randomUUID()
+        present(owner("51", share = "0.5", unit = unit), owner("51", share = "0.499998", unit = unit))   // two shares round by 0.000001 at most
+        owner("49")
+        assertThat(meter().representedPct).isEqualByComparingTo("50.999898")
+        assertThat(meter().met).isFalse()
+    }
+
+    @Test
     fun `PM-ORG-005 a unit never weighs more than its own ideal parts, however its co-owners' rounded shares add up`() {
         val unit = UUID.randomUUID()
         val six = List(6) { owner("50.9999", share = "0.166667", unit = unit) }     // six sixths, each rounded up: 51.0000019998 if simply added

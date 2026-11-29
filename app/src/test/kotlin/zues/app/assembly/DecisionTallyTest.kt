@@ -2,6 +2,7 @@ package zues.app.assembly
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import zues.app.registry.Holding
 import zues.law.Comparison
 import zues.law.Denominator
 import zues.law.MajorityRule
@@ -18,6 +19,9 @@ class DecisionTallyTest {
 
     private fun cast(unit: Int, choice: VoteChoice, weight: String = parts.getValue(units[unit]).toPlainString()) =
         Cast(UUID.randomUUID(), UUID.randomUUID(), units[unit], BigDecimal(weight), choice)
+
+    /** A tally whose represented share is [total], none of it the cast units' own: no unit of theirs is represented whole. */
+    private fun tally(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>, total: BigDecimal, rule: MajorityRule) = tally(casts, unitParts, Represented(mapOf(UUID.randomUUID() to total)), rule)
 
     /** A rule of the law's shape with another denominator and a number of the test's own. */
     private fun ofTotal(threshold: String) = MajorityRule("TEST_TOTAL", threshold, Comparison.MORE_THAN, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-012")
@@ -161,15 +165,57 @@ class DecisionTallyTest {
         assertThat(sixths.passed).isTrue()
     }
 
+    private val half = "50"
+    private val shared = UUID.randomUUID()
+    private val single = UUID.randomUUID()
+    private val holder = UUID.randomUUID()
+
+    /**
+     * A 50% unit held in [shares], the co-owners at [absent] not present, against a 50% unit in one hand: what is
+     * represented, and the tally of the shared unit's votes ([choices], in order; null votes not) against the other's [ofSingle].
+     */
+    private fun halves(shares: List<String>, choices: List<VoteChoice?>, ofSingle: VoteChoice?, absent: Set<Int> = emptySet()): Pair<Represented, Tally> {
+        val book = shares.map { Holding(UUID.randomUUID(), shared, "OWN", it, half, (BigDecimal(half) * BigDecimal(it)).toPlainString(), "DECLARED") } +
+            Holding(holder, single, "OWN", "1", half, half, "DECLARED")
+        val present = book.filterIndexed { n, _ -> n !in absent }
+        val of = represented(present.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, book)
+        val casts = book.zip(choices + ofSingle).mapNotNull { (it, choice) -> choice?.let { c -> Cast(UUID.randomUUID(), it.partyId, it.unitId, BigDecimal(it.idealParts), c) } }
+        return of to tally(casts, mapOf(shared to BigDecimal(half), single to BigDecimal(half)), of, general)
+    }
+    private val thirds = List(3) { "0.333333" }
+
     @Test
-    fun `PM-VOTE-011 against the represented parts a unit in thirds counts as stored, so a half against a half does not pass`() {
-        val (inThirds, whole) = List(2) { UUID.randomUUID() }
-        val half = BigDecimal("50")
-        val thirds = List(3) { Cast(UUID.randomUUID(), UUID.randomUUID(), inThirds, half * BigDecimal("0.333333"), VoteChoice.FOR) }
-        val represented = half + thirds.fold(BigDecimal.ZERO) { sum, it -> sum + it.weight }      // weighed from the same shares
-        val tie = tally(thirds + Cast(UUID.randomUUID(), UUID.randomUUID(), whole, half, VoteChoice.AGAINST), mapOf(inThirds to half, whole to half), represented, general)
-        assertThat(tie.forParts).isEqualByComparingTo("49.99995")
-        assertThat(tie.passed).isFalse()
+    fun `PM-VOTE-002 a half against a half never passes, whichever half is held in thirds`() {
+        for ((ofThirds, ofSingle) in listOf(VoteChoice.FOR to VoteChoice.AGAINST, VoteChoice.AGAINST to VoteChoice.FOR)) {
+            val (of, tie) = halves(thirds, List(3) { ofThirds }, ofSingle)
+            assertThat(of.total).isEqualByComparingTo("100")
+            assertThat(of.rounded).containsExactly(shared)
+            assertThat(listOf(tie.forParts, tie.againstParts)).allSatisfy { assertThat(it).isEqualByComparingTo("50") }
+            assertThat(tie.passed).isFalse()
+            assertThat(tie.line).isEqualTo("FOR 50.00% of represented (50.00% of total, 100.00% represented); threshold more than 50% of represented (GENERAL@2009-01-01) — NOT PASSED")
+        }
+        // present, not voting: the half in one hand is still no more than half of what is represented
+        assertThat(halves(thirds, List(3) { null }, VoteChoice.FOR).second.passed).isFalse()
+        // both halves FOR are all that is represented, and no more
+        val (of, unanimous) = halves(thirds, List(3) { VoteChoice.FOR }, VoteChoice.FOR)
+        assertThat(unanimous.forParts).isEqualByComparingTo(of.total)
+        assertThat(unanimous.line).startsWith("FOR 100.00% of represented")
+    }
+
+    @Test
+    fun `PM-VOTE-011 against the represented parts a unit voted one way counts whole only where it is represented whole`() {
+        // a co-owner of the least share absent: the two present vote the unit as stored, for all that is represented of it
+        val (of, tallied) = halves(listOf("0.5", "0.499999", "0.000001"), listOf(VoteChoice.FOR, VoteChoice.FOR, null), VoteChoice.AGAINST, absent = setOf(2))
+        assertThat(of.total).isEqualByComparingTo("99.99995")
+        assertThat(of.rounded).isEmpty()
+        assertThat(tallied.forParts).isEqualByComparingTo("49.99995")
+        assertThat(tallied.passed).isFalse()
+        // a co-owner's third that did not vote, and one that voted otherwise, count as stored though the unit is represented whole
+        assertThat(halves(thirds, listOf(VoteChoice.FOR, VoteChoice.FOR, null), VoteChoice.AGAINST).second.forParts).isEqualByComparingTo("33.3333")
+        assertThat(halves(thirds, listOf(VoteChoice.FOR, VoteChoice.FOR, VoteChoice.ABSTAIN), VoteChoice.AGAINST).second.forParts).isEqualByComparingTo("33.3333")
+        // a unit not represented at all is not counted whole
+        val none = tally(thirds.map { Cast(UUID.randomUUID(), UUID.randomUUID(), shared, BigDecimal(half) * BigDecimal(it), VoteChoice.FOR) }, mapOf(shared to BigDecimal(half)), BigDecimal(half), general)
+        assertThat(none.forParts).isEqualByComparingTo("49.99995")
     }
 
     @Test

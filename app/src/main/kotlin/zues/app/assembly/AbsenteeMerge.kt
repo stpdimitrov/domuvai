@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.policy.Action
 import zues.app.policy.Asking
+import zues.app.registry.Holding
 import zues.app.registry.Holdings
 import zues.app.registry.TitleRole
 import zues.kernel.KeyDecision
@@ -23,9 +24,9 @@ import java.util.UUID
 
 /**
  * An eligible item's decision with the absent owners' ballots merged in (Rule: PM-VOTE-013): it [supersedes] the
- * provisional one, which stays as it was stored. [represented] is the provisional's plus the absent owners' parts (the
- * owner's, 2026-10-25); [basis] names the superseded decision and its hash, every vote and ballot counted and every
- * holding weighed present, so it can be recomputed. Once per item; never edited.
+ * provisional one, which stays as it was stored. [represented] is what was present at the close plus the absent owners'
+ * parts (the owner's, 2026-10-25); [basis] names the superseded decision and its hash, every vote and ballot counted, every
+ * holding weighed present and every unit counted whole but for rounding, so it can be recomputed. Once per item; never edited.
  */
 @Table("merged_decision")
 data class MergedDecision(
@@ -56,10 +57,33 @@ interface MergedDecisionRepository : ListCrudRepository<MergedDecision, UUID> {
     fun findByRequestKeyId(requestKeyId: UUID): MergedDecision?
 }
 
-/** The represented share at the merge: the sitting's, with each absent owner's ballot weight added (Rule: PM-GA-017). */
+/**
+ * The holdings a decision's basis names present at its close. One stored before the close re-weighed the register (#283)
+ * names none: its represented share is the sitting's own weighing, whose basis names them after its first line.
+ */
+// Rule: PM-VOTE-013
+internal fun presentAtTheClose(decisionBasis: String, sittingBasis: String): List<String> =
+    decisionBasis.lines().filter { it.startsWith(PRESENT) }.map { it.removePrefix(PRESENT) }.ifEmpty { sittingBasis.lines().drop(1) }
+
+/**
+ * The represented share at the merge: the holdings [atTheClose] — the lines of the decision's basis, "party unit parts of
+ * whole …" — and each absent owner's ballot (Rule: PM-GA-017), weighed together as the quorum is, against the book [owned]
+ * of the sitting's day. A unit the book no longer has that day keeps the parts it was weighed with.
+ */
 // Rule: PM-GA-017
-fun representedWithBallots(atTheClose: BigDecimal, ballots: List<AbsenteeBallot>): BigDecimal =
-    ballots.fold(atTheClose) { sum, it -> sum + it.weight }
+// Rule: PM-VOTE-013
+fun representedWithBallots(atTheClose: List<String>, ballots: List<AbsenteeBallot>, owned: List<Holding>): Represented {
+    val unitParts = owned.associate { it.unitId to BigDecimal(it.unitIdealParts) }
+    val present = atTheClose.map { line ->
+        val (party, unit, parts, _, whole) = line.split(" ")
+        val unitId = UUID.fromString(unit)
+        Part(UUID.fromString(party), unitId, BigDecimal(parts), unitParts[unitId] ?: BigDecimal(whole))
+    }
+    val absent = ballots.map {
+        Part(it.partyId, it.unitId, it.weight, unitParts[it.unitId] ?: throw IllegalStateException("unit ${it.unitId} is not in the book on the sitting's day"))
+    }
+    return represented(present + absent, owned)
+}
 
 @Service
 class AbsenteeMergeService(
@@ -116,25 +140,27 @@ class AbsenteeMergeService(
         val reversed = all.mapNotNull { it.reverses }.toSet()
         val inEffect = all.filter { it.id !in reversed }.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }
         val absent = ballots.findByAgendaItemId(itemId)
-        val represented = representedWithBallots(decision.represented, absent)
+        val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
+        val atTheClose = presentAtTheClose(decision.basis, sitting.basis)
+        val represented = representedWithBallots(atTheClose, absent, owned)
         val rule = majorities.on(item.itemType, decision.majorityRuleId.substringAfter('@'))
         check(rule.id == decision.majorityRuleId) { "the item was decided on ${decision.majorityRuleId}, the law now names ${rule.id}" }
-        val unitParts = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings.associate { it.unitId to BigDecimal(it.unitIdealParts) }
+        val unitParts = owned.associate { it.unitId to BigDecimal(it.unitIdealParts) }
         val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, unitParts, represented, rule)
         fun plain(it: BigDecimal) = it.stripTrailingZeros().toPlainString()
         val basis = (
             listOf(
-                "item ${item.id} at sitting ${sitting.sessionNo}, merged after day 7 ($closes), ${plain(represented)} represented with ${absent.size} absentee ballots: ${result.line}",
+                "item ${item.id} at sitting ${sitting.sessionNo}, merged after day 7 ($closes), ${plain(represented.total)} represented with ${absent.size} absentee ballots: ${result.line}",
                 "supersedes ${decision.id} ${decision.basisHash}",
             ) +
                 (inEffect.map { "${it.partyId} ${it.unitId} ${plain(it.weight)} ${it.choice} by ${it.voteId}" } +
                     absent.map { "absentee ${it.partyId} ${it.unitId} ${plain(it.weight)} ${it.choice} by ${it.id} ${it.documentSha256}" }).sorted() +
-                decision.basis.lines().filter { it.startsWith("present ") }
+                atTheClose.map { PRESENT + it } + represented.rounded.map { "whole $it" }.sorted()
             ).joinToString("\n")
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.MERGE_ABSENTEE, asked)   // kept with the merge, in this transaction
         val stored = aggregates.insert(
             MergedDecision(
-                UUID.randomUUID(), entranceId, assemblyId, item.id, decision.id, represented, result.forParts, result.againstParts, result.abstainParts,
+                UUID.randomUUID(), entranceId, assemblyId, item.id, decision.id, represented.total, result.forParts, result.againstParts, result.abstainParts,
                 if (result.passed) "PASSED" else "NOT_PASSED", basis,
                 MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) },
                 CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made,
