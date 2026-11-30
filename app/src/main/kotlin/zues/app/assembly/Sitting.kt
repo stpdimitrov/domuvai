@@ -246,7 +246,7 @@ class SittingService(
         val raised = n == FIRST_SITTING || n != ladder.last
         val threshold = concentration.raisedTo?.takeIf { raised && BigDecimal(it.value) > BigDecimal(ofSitting.value) } ?: ofSitting
         // A unit never weighs more than its own ideal parts, and whole when only the rounding of its owners' shares is missing.
-        val share = represented(weighed.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, owned.holdings)
+        val share = represented(weighed.map(::part), owned.holdings)
         val representedPct = share.total
         val thresholdConstant = "${threshold.code}@${threshold.inForceFrom}"
         // why each owner counted: the first line of the register that brings them, how they were present, and when identified
@@ -283,11 +283,14 @@ class SittingService(
      * The one owner of more than the law's share of all the ideal parts on the day the notice was posted (Rule:
      * PM-GA-015), their share, and the threshold that day's law raises the quorum to — both numbers read on the notice
      * date, as the rule is "selected … at notice date". A party's ideal parts are summed over every unit they own in the
-     * entrance, by title share, a unit never more than itself (PM-ORG-005); a unit owned for more than the whole of it
-     * that day leaves the concentration unknowable, and the quorum is not weighed. Co-owners are each their own person.
+     * entrance, by title share, weighed as the quorum is ([represented]): a unit never more than itself (PM-ORG-005), and
+     * whole when every title of it that day is theirs and only the rounding of the stored shares is missing; a unit with
+     * another owner counts as stored. A unit owned for more than the whole of it that day leaves the concentration
+     * unknowable, and the quorum is not weighed. Co-owners are each their own person.
      * An assembly not yet noticed has no notice date: its meter says so, and no sitting opens (that needs a notice).
      */
     // Rule: PM-GA-015
+    // Rule: PM-ORG-005
     // TODO(legal): PM-GA-015 — whether co-owners of common property (spouses) are one person for this is not settled; each is their own
     private fun concentration(assembly: Assembly): Concentration {
         val posted = assembly.noticePostedAt
@@ -298,12 +301,8 @@ class SittingService(
         val day = toSofiaDate(posted)                                                       // a Sofia calendar day (PM-SYS-004)
         val more = constantOn("GA_CONCENTRATION_PCT", day)
         val book = holdings.inForce(assembly.entranceId, LocalDate.parse(day), TitleRole.OWN)
-        val byParty = book.holdings.groupBy { it.partyId }.mapValues { (_, held) ->
-            held.groupBy { it.unitId }.values.fold(BigDecimal.ZERO) { sum, ofUnit ->
-                sum + ofUnit.fold(BigDecimal.ZERO) { parts, h -> parts + BigDecimal(h.idealParts) }.min(BigDecimal(ofUnit.first().unitIdealParts))
-            }
-        }
-        val over = byParty.filterValues { it > BigDecimal(more.value) }                     // "more than"
+        val byParty = book.holdings.groupBy { it.partyId }.mapValues { (_, held) -> represented(held.map(::part), book.holdings) }
+        val over = byParty.filterValues { it.total > BigDecimal(more.value) }                     // "more than"
         val doubtful = book.holdings.filter { it.partyId in over && it.unitId in book.overHeldUnitIds }.map { it.unitId }.distinct().sortedBy { it.toString() }
         if (doubtful.isNotEmpty()) {
             return Concentration(
@@ -311,11 +310,12 @@ class SittingService(
                 doubtful.map { "unit $it was owned for more than the whole of it on $day, the notice date: whether one owner held more than ${more.value}% cannot be told (PM-ORG-005, PM-GA-015)" },
             )
         }
-        val top = over.maxByOrNull { it.value }
+        val top = over.maxByOrNull { it.value.total }
             ?: return Concentration(null, null, null, "no owner over ${more.value}% at the notice on $day")
         return Concentration(
-            top.key, top.value, constantOn("GA_CONCENTRATED_QUORUM_PCT", day),
-            "one owner, ${top.key}, held ${top.value.stripTrailingZeros().toPlainString()} at the notice on $day",
+            top.key, top.value.total, constantOn("GA_CONCENTRATED_QUORUM_PCT", day),
+            "one owner, ${top.key}, held ${top.value.total.stripTrailingZeros().toPlainString()} at the notice on $day" +
+                top.value.rounded.map { ", $it whole" }.sorted().joinToString(""),
         )
     }
 

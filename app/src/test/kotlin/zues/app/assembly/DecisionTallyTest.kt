@@ -20,8 +20,12 @@ class DecisionTallyTest {
     private fun cast(unit: Int, choice: VoteChoice, weight: String = parts.getValue(units[unit]).toPlainString()) =
         Cast(UUID.randomUUID(), UUID.randomUUID(), units[unit], BigDecimal(weight), choice)
 
+    /** The book the [casts] come from: each party one title in their unit, for what they cast. */
+    private fun bookOf(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>) =
+        casts.map { Holding(it.partyId, it.unitId, "OWN", "-", unitParts.getValue(it.unitId).toPlainString(), it.weight.toPlainString(), "DECLARED") }
+
     /** A tally whose represented share is [total], none of it the cast units' own: no unit of theirs is represented whole. */
-    private fun tally(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>, total: BigDecimal, rule: MajorityRule) = tally(casts, unitParts, Represented(mapOf(UUID.randomUUID() to total)), rule)
+    private fun tally(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>, total: BigDecimal, rule: MajorityRule) = tally(casts, bookOf(casts, unitParts), Represented(mapOf(UUID.randomUUID() to total)), rule)
 
     /** A rule of the law's shape with another denominator and a number of the test's own. */
     private fun ofTotal(threshold: String) = MajorityRule("TEST_TOTAL", threshold, Comparison.MORE_THAN, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-012")
@@ -180,9 +184,71 @@ class DecisionTallyTest {
         val present = book.filterIndexed { n, _ -> n !in absent }
         val of = represented(present.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, book)
         val casts = book.zip(choices + ofSingle).mapNotNull { (it, choice) -> choice?.let { c -> Cast(UUID.randomUUID(), it.partyId, it.unitId, BigDecimal(it.idealParts), c) } }
-        return of to tally(casts, mapOf(shared to BigDecimal(half), single to BigDecimal(half)), of, general)
+        return of to tally(casts, book, of, general)
     }
     private val thirds = List(3) { "0.333333" }
+
+    /**
+     * A 50% unit whose titles are [titles], owner to share, voted FOR by [voters] — one vote each, for all their titles —
+     * and a 50% unit in one hand voted [ofSingle]: tallied against [rule], the owners in [present] represented.
+     */
+    private fun titled(titles: List<Pair<UUID, String>>, voters: Set<UUID>, rule: MajorityRule, ofSingle: VoteChoice = VoteChoice.FOR, present: Set<UUID> = titles.map { it.first }.toSet()): Tally {
+        val book = titles.map { (party, share) -> Holding(party, shared, "OWN", share, half, (BigDecimal(half) * BigDecimal(share)).toPlainString(), "DECLARED") } +
+            Holding(holder, single, "OWN", "1", half, half, "DECLARED")
+        val of = represented(book.filter { it.partyId in present + holder }.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, book)
+        val casts = book.filter { it.partyId in voters + holder }.groupBy { it.partyId to it.unitId }.map { (who, held) ->
+            Cast(UUID.randomUUID(), who.first, who.second, held.fold(BigDecimal.ZERO) { sum, it -> sum + BigDecimal(it.idealParts) }, if (who.second == single) ofSingle else VoteChoice.FOR)
+        }
+        return tally(casts, book, of, rule)
+    }
+    private val one = UUID.randomUUID()
+    private val another = UUID.randomUUID()
+
+    @Test
+    fun `PM-VOTE-011 one vote cast for several titles in a unit counts it whole within the rounding of every title`() {
+        val inThirds = thirds.map { one to it }                                     // one party, three titles, one vote of 0.999999 of the unit
+        val unanimous = titled(inThirds, setOf(one), allOfTotal)
+        assertThat(unanimous.forParts).isEqualByComparingTo("100")
+        assertThat(unanimous.line).isEqualTo("FOR 100.00% of total (100.00% of total, 100.00% represented); threshold at least 100% of total (TEST_ALL@2026-01-01) — PASSED")
+        // two owners' votes for twelve twelfths, 0.999996 of the unit
+        assertThat(titled(List(12) { (if (it < 7) one else another) to "0.083333" }, setOf(one, another), allOfTotal).passed).isTrue()
+        // against the represented parts the one vote is the half it is represented with: a half against a half never passes
+        val tie = titled(inThirds, setOf(one), general, VoteChoice.AGAINST)
+        assertThat(listOf(tie.forParts, tie.againstParts)).allSatisfy { assertThat(it).isEqualByComparingTo("50") }
+        assertThat(tie.passed).isFalse()
+        // at the bound of two titles, and one unit of the last decimal past it
+        assertThat(titled(listOf(one to "0.5", one to "0.499999"), setOf(one), allOfTotal).passed).isTrue()
+        val past = titled(listOf(one to "0.5", one to "0.499998"), setOf(one), allOfTotal)
+        assertThat(past.forParts).isEqualByComparingTo("99.9999")
+        assertThat(past.passed).isFalse()
+    }
+
+    @Test
+    fun `PM-VOTE-011 a co-owner who did not vote is never rounded in, whatever the titles of those who did`() {
+        // the least share not voted, within the rounding of three titles and of two: present or absent, it counts as stored
+        for (titles in listOf(listOf(one to "0.5", one to "0.499999", another to "0.000001"), listOf(one to "0.999999", another to "0.000001"))) {
+            val short = titled(titles, setOf(one), allOfTotal)
+            assertThat(short.forParts).isEqualByComparingTo("99.99995")
+            assertThat(short.passed).isFalse()
+            assertThat(titled(titles, setOf(one), general, VoteChoice.AGAINST).forParts).isEqualByComparingTo("49.99995")
+            assertThat(titled(titles, setOf(one), general, VoteChoice.AGAINST, present = setOf(one)).forParts).isEqualByComparingTo("49.99995")
+        }
+        // nor is one who voted otherwise: a unit split between choices counts each as stored
+        val split = listOf(one to "0.5", one to "0.499999", another to "0.000001").map { (party, share) -> Holding(party, shared, "OWN", share, half, (BigDecimal(half) * BigDecimal(share)).toPlainString(), "DECLARED") }
+        val casts = listOf(one to "49.99995", another to "0.00005").map { (party, weight) -> Cast(UUID.randomUUID(), party, shared, BigDecimal(weight), if (party == one) VoteChoice.FOR else VoteChoice.AGAINST) }
+        val tallied = tally(casts, split, Represented(mapOf(shared to BigDecimal(half))), allOfTotal)
+        assertThat(listOf(tallied.forParts, tallied.againstParts).map { it.stripTrailingZeros().toPlainString() }).containsExactly("49.99995", "0.00005")
+        // though every owner the book has voted one way: the votes are not all one choice
+        assertThat(tally(casts, split.take(2), Represented(mapOf(shared to BigDecimal(half))), allOfTotal).forParts).isEqualByComparingTo("49.99995")
+        // both voting, it is whole
+        assertThat(titled(listOf(one to "0.999998", another to "0.000001"), setOf(one, another), allOfTotal).passed).isTrue()
+    }
+
+    @Test
+    fun `PM-ORG-005 one vote for six titles rounded up counts no more than the unit's ideal parts`() {
+        val sixths = titled(List(6) { one to "0.166667" }, setOf(one), allOfTotal)  // × 6 = 1.000002 of the unit
+        assertThat(sixths.forParts).isEqualByComparingTo("100")
+    }
 
     @Test
     fun `PM-VOTE-002 a half against a half never passes, whichever half is held in thirds`() {

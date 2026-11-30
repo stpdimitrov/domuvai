@@ -95,10 +95,9 @@ class DecisionStandingTest {
         val merged = representedWithBallots(present, absent, book)
         assertThat(merged.total).isEqualByComparingTo("100")
         assertThat(merged.rounded).containsExactly(unit)
-        val parts = book.associate { it.unitId to BigDecimal(it.unitIdealParts) }
         fun cast(party: UUID, unit: UUID, weight: String, choice: VoteChoice) = Cast(UUID.randomUUID(), party, unit, BigDecimal(weight), choice)
         for ((ofThirds, ofWhole) in listOf(VoteChoice.FOR to VoteChoice.AGAINST, VoteChoice.AGAINST to VoteChoice.FOR)) {
-            val tie = tally(owners.map { cast(it, unit, weight, ofThirds) } + cast(whole, other, half, ofWhole), parts, merged, majorityRuleOn("GENERAL", "2026-11-02"))
+            val tie = tally(owners.map { cast(it, unit, weight, ofThirds) } + cast(whole, other, half, ofWhole), book, merged, majorityRuleOn("GENERAL", "2026-11-02"))
             assertThat(tie.forParts).isEqualByComparingTo("50")
             assertThat(tie.passed).isFalse()
         }

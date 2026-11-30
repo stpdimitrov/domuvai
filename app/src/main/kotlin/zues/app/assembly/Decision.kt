@@ -6,6 +6,7 @@ import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.registry.Holding
 import zues.app.registry.Holdings
 import zues.app.registry.TitleRole
 import zues.kernel.KeyDecision
@@ -79,27 +80,33 @@ private val ALL_IDEAL_PARTS = BigDecimal(100)   // not-legal: the whole of the i
 
 /**
  * Tallies [casts] on ideal parts against [rule] (Rule: PM-VOTE-011): a unit counts for a choice no more than its own
- * ideal parts ([unitParts]), however its co-owners' rounded shares add up — as quorum weighing caps it. Against
- * REPRESENTED, FOR is weighed against [represented]; against TOTAL, against all the ideal parts and never the
+ * ideal parts, as the book of the sitting's day ([owned]) has them, however its co-owners' rounded shares add up — as
+ * quorum weighing caps it. Against REPRESENTED, FOR is weighed against [represented]; against TOTAL, against all the ideal parts and never the
  * represented subset (PM-VOTE-012). Passing is decided on the exact numbers; the line reports them to 2 decimals.
  * The cap is per choice: a cast is a title share of the unit, so co-owners together overshoot it only by the rounding
  * Holdings tolerates — a unit voted one way counts its parts exactly; one split between choices may count that hair.
  * A unit all of whose votes are one choice counts its whole ideal parts for it when they are short of it by the rounding
- * of its stored shares alone ([wholeButForRounding]) — thirds are stored as 0.333333 × 3 (#550). Against REPRESENTED only
+ * of its stored shares alone ([wholeButForRounding]) — thirds are stored as 0.333333 × 3 (#550). The rounding
+ * is that of every title the book has in the unit: a party with several titles in it casts one vote for them all. Every
+ * owner of the unit must have voted it that way; a co-owner who did not vote is never rounded in. Against REPRESENTED only
  * where [represented] counted that unit whole too: one rounding for both, so a half against a half never passes (#556).
  */
 // Rule: PM-VOTE-002
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-012
-fun tally(casts: List<Cast>, unitParts: Map<UUID, BigDecimal>, represented: Represented, rule: MajorityRule): Tally {
+// Rule: PM-ORG-005
+fun tally(casts: List<Cast>, owned: List<Holding>, represented: Represented, rule: MajorityRule): Tally {
     require(represented.total.signum() > 0) { "nothing was represented at the sitting" }
     val byUnit = casts.groupBy { it.unitId }
+    val titles = owned.groupBy { it.unitId }
     fun parts(choice: VoteChoice) = byUnit.entries.fold(BigDecimal.ZERO) { sum, (unit, ofUnit) ->
-        val whole = unitParts[unit] ?: throw IllegalStateException("unit $unit is not in the book on the sitting's day")
-        val weights = ofUnit.filter { it.choice == choice }.map { it.weight }
-        val voted = weights.fold(BigDecimal.ZERO, BigDecimal::add)
-        val mayCountWhole = weights.size == ofUnit.size && (rule.denominator == Denominator.TOTAL || represented.whole(unit, whole))
-        sum + if (mayCountWhole && wholeButForRounding(voted, weights.size, whole)) whole else voted.min(whole)
+        val ofBook = titles[unit] ?: throw IllegalStateException("unit $unit is not in the book on the sitting's day")
+        val whole = BigDecimal(ofBook.first().unitIdealParts)
+        val (theirs, others) = ofUnit.partition { it.choice == choice }
+        val voted = theirs.fold(BigDecimal.ZERO) { parts, it -> parts + it.weight }
+        val everyOwner = others.isEmpty() && theirs.map { it.partyId }.containsAll(ofBook.map { it.partyId })
+        val mayCountWhole = everyOwner && (rule.denominator == Denominator.TOTAL || represented.whole(unit, whole))
+        sum + if (mayCountWhole && wholeButForRounding(voted, ofBook.size, whole)) whole else voted.min(whole)
     }
     val (forParts, against, abstain) = VoteChoice.entries.map(::parts)
     val base = if (rule.denominator == Denominator.TOTAL) ALL_IDEAL_PARTS else represented.total
@@ -169,9 +176,9 @@ class DecisionService(
         }
         val rule = majorities.on(item.itemType, item.majorityRuleId.substringAfter('@'))
         check(rule.id == item.majorityRuleId) { "the item was bound to ${item.majorityRuleId}, the law now names ${rule.id}" }
-        val unitParts = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings.associate { it.unitId to BigDecimal(it.unitIdealParts) }
+        val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
         val casts = inEffect.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }
-        val result = tally(casts, unitParts, present.represented, rule)
+        val result = tally(casts, owned, present.represented, rule)
         val basis = (listOf("item ${item.id} at sitting ${sitting.sessionNo}, ${present.representedPct.stripTrailingZeros().toPlainString()} represented at the close: ${result.line}") +
             casts.map { "${it.partyId} ${it.unitId} ${it.weight.stripTrailingZeros().toPlainString()} ${it.choice} by ${it.voteId}" }.sorted() +
             present.basis.lines().drop(1).map { PRESENT + it }).joinToString("\n")

@@ -220,7 +220,7 @@ class PetitionService(
         }
         val weighed = theirs.filter { it.unitId !in bothRoles && it.unitId !in overHeld }
         val threshold = constantOn("GA_PETITION_MIN_PCT", on.toString())           // TODO(legal): PM-GA-003 — unconfirmed
-        val share = represented(weighed.map { Part(it.partyId, it.unitId, BigDecimal(it.idealParts), BigDecimal(it.unitIdealParts)) }, owned.holdings)
+        val share = represented(weighed.map(::part), owned.holdings)
         val thresholdConstant = "${threshold.code}@${threshold.inForceFrom}"
         return PetitionWeight(
             on = on,
