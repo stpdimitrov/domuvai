@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **109** (47%) |
-| Remaining | **124** |
+| Proved by a test named after the rule | **110** (47%) |
+| Remaining | **123** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -48,7 +48,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-34 rule(s) remaining across 3 slice(s).
+33 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · VOTE · 13 rule(s) · ⚠ 1 unconfirmed
 
@@ -68,7 +68,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
 | `PM-VOTE-015` | SHOULD | Debt does not disable the ballot; it may be displayed as context. |
 
-### S-G2-02 · `identity-org` · GOV · 13 rule(s) · ⚠ 1 unconfirmed
+### S-G2-02 · `identity-org` · GOV · 12 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -82,7 +82,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GOV-013` | MUST | Document generator produces the agreement from stored data. |
 | `PM-GOV-014` | MUST | Protocol picker forces selection of the deciding body. |
 | `PM-GOV-015` | MUST | Remuneration = 0 is a valid configured state, not a missing value. |
-| `PM-GOV-016` | MUST | Dashboard shows "internal rules missing" until a version is published. |
 | `PM-GOV-018` | MUST | Deactivating a mandate without a handover act raises a blocking task. |
 | `PM-GOV-009` | SHOULD | Declining a nomination requires a reason code. |
 

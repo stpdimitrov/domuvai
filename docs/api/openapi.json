@@ -1761,6 +1761,29 @@
         ],
         "type": "object"
       },
+      "HouseRulesStanding": {
+        "properties": {
+          "missing": {
+            "type": "boolean"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/InForceVersion"
+          }
+        },
+        "required": [
+          "missing",
+          "on",
+          "rule"
+        ],
+        "type": "object"
+      },
       "HouseRulesVersion": {
         "properties": {
           "adoptedOn": {
@@ -1874,6 +1897,23 @@
           "sourceSha",
           "status",
           "violations"
+        ],
+        "type": "object"
+      },
+      "InForceVersion": {
+        "properties": {
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inForceFrom",
+          "number"
         ],
         "type": "object"
       },
@@ -7431,6 +7471,102 @@
           "PM-GOV-017",
           "PM-SEC-001",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/internal-rules/standing": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_internal_rules_standing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseRulesStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Whether an entrance's internal rules are missing on a day — today in Sofia unless ?on=<day>: missing when no version is in force that day, a version that begins later not yet governing; otherwise the version's number and first day. Never a 404 for a missing version. Read by whoever reads the versions; anybody else is a 403",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-016",
+          "PM-SEC-001"
         ]
       }
     },

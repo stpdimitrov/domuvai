@@ -83,6 +83,37 @@ class HouseRulesTest {
     }
 
     @Test
+    fun `PM-GOV-016 an entrance's internal rules are missing on every day no version is in force, until the first one's first day`() {
+        fun standing(on: String) = reading.standing(operator, entrance, day(on)).done()
+        for (on in listOf("2024-03-01", "2030-01-01")) assertThat(standing(on)).describedAs("nothing recorded, $on").isEqualTo(HouseRulesStanding(day(on), true, "PM-GOV-016"))
+
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2024-03-01"), version(2, "2026-09-01")))
+        assertThat(standing("2024-02-29")).describedAs("recorded, not yet in force").isEqualTo(HouseRulesStanding(day("2024-02-29"), true, "PM-GOV-016"))
+        for ((on, number, from) in listOf(Triple("2024-03-01", 1, "2024-03-01"), Triple("2026-08-31", 1, "2024-03-01"), Triple("2026-09-01", 2, "2026-09-01")))
+            assertThat(standing(on)).describedAs(on).isEqualTo(HouseRulesStanding(day(on), false, "PM-GOV-016", InForceVersion(number, day(from))))
+    }
+
+    @Test
+    fun `PM-GOV-016 asked of no day, the standing is that of the day it is in Sofia`() {
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2026-06-01")))
+        assertThat(reading.standing(operator, entrance, null).done()).isEqualTo(HouseRulesStanding(day("2026-06-01"), false, "PM-GOV-016", InForceVersion(1, day("2026-06-01"))))
+    }
+
+    @Test
+    fun `PM-SEC-001 whether the rules are missing is told to their readers and nobody else, decided as at today and before anything is looked at`() {
+        for (who in strangers + holders.getValue(Role.CSH))
+            assertThat(reading.standing(who, entrance, null)).describedAs("$who").isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        for ((role, who) in holders) assertThat(reading.standing(who, UUID.randomUUID(), null)).describedAs("$role elsewhere").isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        verifyNoInteractions(store)
+        for (who in holders.filterKeys { it != Role.CSH }.values + operator) assertThat(reading.standing(who, entrance, null).done().missing).describedAs("$who").isTrue()
+
+        val owner = holders.getValue(Role.OWN)
+        val heldToday = RoleSource { who, at, asAt -> if (who == owner && asAt == day("2026-06-01")) setOf(Held(Role.OWN, at, setOf(UUID.randomUUID()))) else emptySet() }
+        val ofToday = HouseRulesReading(store, Policy(listOf(heldToday)), clock)
+        for (on in listOf(null, day("2024-03-15"), day("2030-01-01"))) assertThat(ofToday.standing(owner, entrance, on)).describedAs("$on").isInstanceOf(MandateAnswer.Done::class.java)
+    }
+
+    @Test
     fun `PM-GOV-017 what a version lacks is refused with nothing stored — its adoption is not in the future, by the Sofia day`() {
         val lacking = listOf(
             RecordHouseRules(), asked().copy(text = null), asked().copy(text = " \n"), asked().copy(text = "а".repeat(HOUSE_RULES_TEXT_MAX + 1)), asked().copy(text = "а\u0000б"), asked().copy(text = "а\ud800"),
