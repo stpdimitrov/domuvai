@@ -3,6 +3,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, reach, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
+import { standingNotice, type Notice } from "@/lib/houseRules";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
@@ -18,9 +19,10 @@ type Loaded =
       overdue: Schemas["OverdueDeclaration"][] | Failed;
       fund: Schemas["FundView"] | null | Failed;                    // null: none registered
       operating: Schemas["OperatingAccountView"] | null | Failed;
+      rules: Notice | null;                                          // null: the API says they are not missing
     }
   | Exclude<EntranceAt, { kind: "ok" }>
-  | { kind: "refused"; entrance: Entrance; message: string };
+  | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null };
 
 const refusal = (r: { error?: { error?: string }; response: Response }) => r.error?.error ?? `HTTP ${r.response.status}`;
 const failed = <T,>(value: T | Failed): value is Failed => value !== null && typeof value === "object" && "failed" in value;
@@ -28,8 +30,8 @@ const failed = <T,>(value: T | Failed): value is Failed => value !== null && typ
 /**
  * One screen, one server-side aggregation (ADR-011): the entrance, its units, who is past the deadline to declare
  * for the book (PM-BOOK-003 — the registry's list and its due dates, names only, PM-BOOK-011), and its two accounts
- * (PM-FUND-009). Every date and amount is the API's. The declarations and each account fail alone; without the units
- * there is no entrance to show.
+ * (PM-FUND-009) — and whether its internal rules are missing today (PM-GOV-016). Every date and amount is the API's.
+ * The declarations, each account and the rules' standing fail alone; without the units there is no entrance to show.
  */
 async function load(entranceId: string | undefined): Promise<Loaded> {
   const at = await entranceAt(entranceId);
@@ -37,16 +39,19 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
   const { entrance } = at;
 
   const path = { entranceId: entrance.id };
-  const [units, overdue, fund, operating] = await Promise.all([
+  const [units, overdue, fund, operating, standing] = await Promise.all([
     reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),
     reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/fund", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/operating-account", { params: { path } })),
+    reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
   ]);
   if (!units) return { kind: "down" };
-  if (!units.data) return { kind: "refused", entrance, message: unansweredBy(units, "обектите на входа") };
+  const rules = standingNotice(standing);
+  if (!units.data) return { kind: "refused", entrance, message: unansweredBy(units, "обектите на входа"), rules };
   return {
     kind: "ok",
+    rules,
     entrance,
     units: units.data,
     overdue: overdue?.data
@@ -129,6 +134,8 @@ export default async function EntrancePage({ searchParams }: { searchParams: Pro
         )}
       </div>
 
+      {(view.kind === "ok" || view.kind === "refused") && view.rules && <RulesNotice notice={view.rules} q={q} />}
+
       {view.kind !== "ok" ? (
         <div style={{ padding: "16px 24px" }}>
           <div style={{ background: "#FFFFFF", border: "1px solid #DEDDD9", padding: "16px 18px", font: "400 13px/1.6 'IBM Plex Sans'" }}>
@@ -143,6 +150,24 @@ export default async function EntrancePage({ searchParams }: { searchParams: Pro
         <Body view={view} q={q} />
       )}
     </>
+  );
+}
+
+// Rule: PM-GOV-016, PM-SEC-001
+function RulesNotice({ notice, q }: { notice: Notice; q: string }) {
+  return (
+    <div style={{ padding: "12px 24px 0" }}>
+      <div role="status" style={{ background: "#FFFFFF", border: "1px solid #DEDDD9", borderLeft: "3px solid #A32B23", padding: "10px 14px", font: "400 13px/1.5 'IBM Plex Sans'" }}>
+        {"failed" in notice ? (
+          <span style={FAILED}>{notice.failed}</span>
+        ) : (
+          <>
+            <span style={{ ...FAILED, fontWeight: 500 }}>Липсва действащ правилник за вътрешния ред</span> · {notice.missing} ·{" "}
+            <Link href={`/entrance/internal-rules${q}`}>Към правилника</Link>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

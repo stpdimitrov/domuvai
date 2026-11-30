@@ -237,6 +237,7 @@ API = [""]   # the api's base, set in main() before CALLS is run
 CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
+    ("GET", "/api/identity/entrances/{entranceId}/internal-rules/standing"): lambda e: (f"/api/identity/entrances/{e}/internal-rules/standing", None),   # WEB-69
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
     ("GET", "/api/identity/me"): lambda e: ("/api/identity/me", None),
     ("GET", "/api/registry/me/units"): lambda e: ("/api/registry/me/units", None),   # WEB-58: the units the person signed in holds
@@ -1620,6 +1621,28 @@ def paper_decisions_screen(api, web, entrance, signed_in, owner=None, administra
     return failures
 
 
+def rules_notice(api, web, entrance, missing=None):
+    """
+    WEB-69 (PM-GOV-016, PM-SEC-001) — `/entrance` against the API's own standing, asked with no day as the page asks: the
+    notice, with the rule the API names and the way to the rules, is there exactly while the API says missing. [missing]
+    is what the chain's records make the API say, where it is known: so that the notice is seen both shown and gone.
+    """
+    url = f"/api/identity/entrances/{entrance}/internal-rules/standing"
+    status, raw = fetch(api, url)
+    if status != 200:
+        return [f"GET {url}: HTTP {status} {raw[:200]}"]
+    said = json.loads(raw)
+    status, page = fetch(web, f"/entrance?entrance={entrance}")
+    text = visible_text(page)
+    way = re.search(rf'<a\b[^>]*href="/entrance/internal-rules\?entrance={entrance}"[^>]*>Към правилника</a>', page)
+    notice = f"Липсва действащ правилник за вътрешния ред · {said['rule']} · Към правилника"
+    shown = notice in text and bool(way) if said["missing"] else "Липсва действащ правилник" not in text and not way
+    failures = [] if status == 200 and shown and "правилника за вътрешния ред" not in text and "Сметки на входа" in text else [f"/entrance: HTTP {status} — the API says missing={said['missing']}, and the dashboard does not say so, or says the standing was not read"]
+    failures += [] if missing in (None, said["missing"]) else [f"GET {url}: missing={said['missing']}, not {missing} as the chain's records make it"]
+    print(f"{'ok ' if not failures else 'BAD'} PM-GOV-016 /entrance  the notice follows the API's standing (missing={said['missing']})")
+    return failures
+
+
 def house_rules_screen(api, web, entrance, signed_in, owner=None, administrator=None):
     """
     WEB-68 (PM-GOV-017, PM-SEC-001) — `/entrance/internal-rules`. Signed in as a board member, recording is the API's 403
@@ -1655,6 +1678,7 @@ def house_rules_screen(api, web, entrance, signed_in, owner=None, administrator=
         return [f"{path}: version {v['number']} does not show {w!r}" for w in wanted if w not in text]
 
     before = listed()
+    failures += rules_notice(api, web, entrance, missing=None if before else True)   # WEB-69: nothing recorded yet
     status, page = fetch(web, path)
     failures += [f"{path}: HTTP {status}"] if status != 200 else []
     first = after_day(before[-1]["inForceFrom"], 1) if before else "2026-04-01"
@@ -1684,6 +1708,7 @@ def house_rules_screen(api, web, entrance, signed_in, owner=None, administrator=
         failures += [] if len(after) == len(before) + 2 else [f"{path}: the API lists {len(after)} versions, not {len(before) + 2}"]
     finally:
         CARRIED[web] = board
+    failures += rules_notice(api, web, entrance, missing=None if before else False)   # WEB-69: a version in force since April
     try:
         for who in [board] + ([owner] if owner else []):
             CARRIED[web] = who
@@ -2851,7 +2876,7 @@ def main():
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
-        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", *BOOK_READS) and api not in CARRIED:
+        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing", *BOOK_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
