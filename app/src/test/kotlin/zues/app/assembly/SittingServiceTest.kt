@@ -460,6 +460,64 @@ class SittingServiceTest {
         assertThat(meter().thresholdPct).isEqualByComparingTo("75")
     }
 
+    /** [party] owns [unit] of [parts] in twelve titles of a twelfth, 0.999996 of it as stored: short of it by rounding alone. */
+    private fun twelfths(parts: String, party: UUID, unit: UUID = UUID.randomUUID()) = unit.also { repeat(12) { owner(parts, share = "0.083333", unit = unit, party = party) } }
+
+    @Test
+    fun `PM-GA-015 a unit every title of which is one owner's counts whole in the concentration, its twelfths rounded - and the basis says so`() {
+        val big = UUID.randomUUID()
+        val unit = twelfths("51.0001", big)                                          // 50.999895… as stored: not more than 51
+        owner("51.0001", share = "0.000001", unit = unit, until = "2026-11-05")      // another's title, ended before the notice
+        val other = owner("48.9999")
+        present(big, other)
+        val weighed = meter()
+        assertThat(weighed.concentratedBy).isEqualTo(big)
+        assertThat(weighed.concentratedPct).isEqualByComparingTo("51.0001")
+        assertThat(weighed.thresholdPct).isEqualByComparingTo("75")
+        assertThat(service().open(entranceId, assembly.id, keeper).basis.lines().first()).contains("(one owner, $big, held 51.0001 at the notice on 2026-11-10, $unit whole)")
+    }
+
+    @Test
+    fun `PM-GA-015 one owner's units are each counted whole, and the basis marks every one of them in order`() {
+        val big = UUID.randomUUID()
+        val (first, second) = listOf(UUID.fromString("ffffffff-0000-4000-8000-000000000001"), UUID.fromString("00000000-0000-4000-8000-000000000002"))
+        twelfths("30", big, first)
+        twelfths("21.0001", big, second)
+        present(owner("48.9999"), big)
+        assertThat(meter().concentratedPct).isEqualByComparingTo("51.0001")
+        assertThat(meter().basis.lines().first()).contains("held 51.0001 at the notice on 2026-11-10, $second whole, $first whole)")
+    }
+
+    @Test
+    fun `PM-GA-015 a unit with any other owner at the notice, or short by more than rounding, counts as stored`() {
+        val big = UUID.randomUUID()
+        val unit = twelfths("51.0001", big)
+        owner("51.0001", share = "0.000001", unit = unit)                            // the least share another's
+        owner("48.9999")
+        assertThat(meter().concentratedBy).isNull()
+        assertThat(meter().thresholdPct).isEqualByComparingTo("51")
+        book.clear()
+        repeat(2) { owner("51.0001", share = "0.499999", unit = unit, party = big) } // 0.000002 short: two titles are off by 0.000001 at most
+        owner("48.9999")
+        assertThat(meter().concentratedBy).isNull()
+    }
+
+    @Test
+    fun `PM-GA-015 an owner of exactly 51 percent in twelfths, whole, is still not more than 51`() {
+        twelfths("51", UUID.randomUUID())
+        owner("49")
+        assertThat(meter().concentratedBy).isNull()
+    }
+
+    @Test
+    fun `PM-ORG-005 one owner's sixths rounded up weigh no more than the unit in the concentration`() {
+        val (big, unit) = List(2) { UUID.randomUUID() }
+        repeat(6) { owner("51", share = "0.166667", unit = unit, party = big) }      // 51.000102 if simply added
+        owner("49")
+        assertThat(meter().concentratedBy).isNull()
+        assertThat(meter().thresholdPct).isEqualByComparingTo("51")
+    }
+
     @Test
     fun `PM-GA-015 the higher quorum holds at the first and the postponed sittings - the following day's opens at any share`() {
         val big = owner("60")

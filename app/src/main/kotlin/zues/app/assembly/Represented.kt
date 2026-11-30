@@ -19,6 +19,9 @@ internal fun wholeButForRounding(parts: BigDecimal, shares: Int, whole: BigDecim
 /** The ideal parts ([parts]) [partyId] is represented with in a unit of [whole] ideal parts. */
 data class Part(val partyId: UUID, val unitId: UUID, val parts: BigDecimal, val whole: BigDecimal)
 
+/** A title as the book weighs it. */
+internal fun part(of: Holding) = Part(of.partyId, of.unitId, BigDecimal(of.idealParts), BigDecimal(of.unitIdealParts))
+
 /** The represented share, unit by unit; [rounded] are the units counted whole though their stored shares fall short of it. */
 data class Represented(val byUnit: Map<UUID, BigDecimal>, val rounded: Set<UUID> = emptySet()) {
     val total: BigDecimal get() = byUnit.values.fold(BigDecimal.ZERO, BigDecimal::add)
@@ -31,13 +34,15 @@ data class Represented(val byUnit: Map<UUID, BigDecimal>, val rounded: Set<UUID>
 
 /**
  * The represented share of [present] (Rule: PM-GA-012), the one weighing of the quorum, the close and the absentee merge,
- * and of a petition (Rule: PM-GA-003), whose [present] are its signatories.
+ * of a petition (Rule: PM-GA-003), whose [present] are its signatories, and of the concentration of ownership (Rule:
+ * PM-GA-015), whose [present] is one owner.
  * A unit counts no more than its ideal parts, however its co-owners' rounded shares add up (PM-ORG-005); and it counts
  * them whole when every owner the book ([owned]) has in it that day is present and their parts are short of it by the
  * rounding of the stored shares alone — thirds are stored as 0.333333 × 3 (#556). A missing co-owner is never rounded in.
  */
 // Rule: PM-GA-003
 // Rule: PM-GA-012
+// Rule: PM-GA-015
 // Rule: PM-GA-017
 // Rule: PM-ORG-005
 fun represented(present: List<Part>, owned: List<Holding>): Represented {
