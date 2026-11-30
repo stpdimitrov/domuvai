@@ -133,7 +133,7 @@ RUNNING = {
  ('get', '/api/assembly/entrances/{entranceId}/years/{year}'):
    ('Whether the entrance held its general assemblies in a calendar year — a sitting opened on its quorum on a Sofia day of that year — how many against how many the law asks, and the first — read as an assembly is', ['PM-GA-001', 'PM-SEC-001']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}'):
-   ('Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403', ['PM-GA-002', 'PM-GA-005', 'PM-SEC-001']),
+   ('Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it', ['PM-GA-002', 'PM-GA-005', 'PM-GA-019', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/paper-decisions'):
    ("Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409",
     ['PM-FEE-012', 'PM-GA-022', 'PM-DOC-007', 'PM-SEC-001', 'PM-SEC-004', 'PM-SYS-014']),

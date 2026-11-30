@@ -320,6 +320,15 @@
             "format": "uuid",
             "type": "string"
           },
+          "minutesDueOn": {
+            "type": "string"
+          },
+          "minutesLate": {
+            "type": "boolean"
+          },
+          "minutesOverdue": {
+            "type": "boolean"
+          },
           "mode": {
             "type": "string"
           },
@@ -4475,13 +4484,14 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403",
+        "summary": "Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-002",
           "PM-GA-005",
+          "PM-GA-019",
           "PM-SEC-001"
         ]
       }

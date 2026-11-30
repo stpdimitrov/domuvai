@@ -143,11 +143,27 @@ private val CONSTANTS: List<Constant> = listOf(
     Constant("GA_ABSENTEE_DAYS", "7", "2009-01-01", "чл. 17а ЗУЕС", true, rule = "PM-GA-017"),
     // PM-GA-023 — an owner may seek annulment within 30 days of receiving the decision under чл. 16 ал. 7.
     Constant("GA_ANNULMENT_DAYS", "30", "2009-01-01", "чл. 40 ал. 1–2 ЗУЕС", true, rule = "PM-GA-023"),
+    // PM-GA-019 — the minutes are drawn up within 7 days of the meeting. The number is confirmed, the day it came into
+    // force is not, so it is held from the catalogue's baseline.
+    // TODO(legal): PM-GA-019 — the day this period came into force.
+    Constant(
+        "GA_MINUTES_DAYS", "7", CATALOGUE_BASELINE, "чл. 16 ЗУЕС", true, rule = "PM-GA-019",
+        todoLegal = "Confirm the day this period came into force: the catalogue states the number as of its baseline only.",
+    ),
 )
+
+/**
+ * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early. A code
+ * the law does not have is an error, never a none. Rule: PM-SYS-002
+ */
+fun constantInForce(code: String, on: LegalDate): Constant? {
+    val dated = CONSTANTS.filter { it.code == code }.ifEmpty { throw NoSuchElementException("no constant $code — stop and ask (PM-SYS-001)") }
+    return dated.filter { it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
+}
 
 /** The value in force on the legal date — never today's value. Rule: PM-SYS-002 */
 fun constantOn(code: String, on: LegalDate): Constant =
-    CONSTANTS.filter { it.code == code && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
+    constantInForce(code, on)
         ?: throw NoSuchElementException("no constant $code in force on $on — stop and ask (PM-SYS-001)")
 
 fun numberOn(code: String, on: LegalDate): Double = constantOn(code, on).value.toDouble()

@@ -114,4 +114,16 @@ class LawTest {
     fun `PM-VOTE-007 major repair, major renewal and energy efficiency need at least 51 percent of all ideal parts, from the catalogue's baseline`() {
         listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertFixedMajority(it, "51", "PM-VOTE-007") }
     }
+
+    @Test
+    fun `PM-GA-019 the minutes are due within 7 days, held from the catalogue's baseline and for no earlier day`() {
+        val c = constantInForce("GA_MINUTES_DAYS", "2026-09-03")!!
+        assertEquals("7", c.value)
+        assertEquals("PM-GA-019", c.rule)
+        assertTrue(c.verified)
+        assertNotNull(c.todoLegal)        // the number is confirmed, the day it came into force is not
+        assertNull(constantInForce("GA_MINUTES_DAYS", "2026-09-02"))
+        assertThrows(NoSuchElementException::class.java) { constantOn("GA_MINUTES_DAYS", "2026-09-02") }
+        assertThrows(NoSuchElementException::class.java) { constantInForce("GA_MINUTE_DAYS", "2026-09-03") }   // a code the law does not have is never a none
+    }
 }
