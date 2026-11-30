@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayAsked, FIELDS, inPlaceOfVersions, NOT_KNOWN, recordOf, recordRefused, typedOf } from "./houseRules.ts";
+import { dayAsked, FIELDS, inPlaceOfVersions, NOT_KNOWN, recordOf, recordRefused, standingNotice, typedOf } from "./houseRules.ts";
 
 const typed = { text: "Тишина от 22:00.", protocolRef: "Протокол № 4", adoptedOn: "2026-03-12", inForceFrom: "2026-04-01" };
 const answer = (status: number, error?: unknown, data?: unknown) => ({ data, error, response: { status } });
@@ -76,4 +76,26 @@ test("PM-GOV-017 a version out of order or lacking a field is the API's refusal 
 
 test("PM-GOV-017 a record that got no answer is not said to be done or undone", () => {
   assert.ok(NOT_KNOWN.startsWith("Не е ясно дали записването на редакцията е направено"));
+});
+
+const standing = (missing: unknown) => answer(200, undefined, { on: "2026-11-30", missing, rule: "PM-GOV-016" });
+
+test("PM-GOV-016 internal rules missing is said while the API says so, with the rule it names", () => {
+  assert.deepEqual(standingNotice(standing(true)), { missing: "PM-GOV-016" });
+});
+
+test("PM-GOV-016 no notice when the API says they are not missing", () => {
+  assert.equal(standingNotice(standing(false)), null);
+});
+
+test("PM-SEC-001 a refused standing is shown in the API's words, never as missing or as in place", () => {
+  const got = standingNotice(answer(403, { error: "no role in this entrance", rule: "PM-SEC-001" }));
+  assert.deepEqual(got, { failed: "Нямате право да четете правилника за вътрешния ред: PM-SEC-001: no role in this entrance" });
+});
+
+test("PM-SEC-001 no answer, another failure, or an answer that does not say, is a failure said as one", () => {
+  for (const read of [null, answer(500, { error: "boom" }), answer(404), answer(200, undefined, {}), standing(undefined), standing("false"), answer(200, undefined, { missing: true })]) {
+    const got = standingNotice(read);
+    assert.ok(got && "failed" in got && got.failed.length > 0, JSON.stringify(read));
+  }
 });

@@ -1,6 +1,7 @@
 /**
  * An entrance's internal rules (правилник за вътрешния ред), kept in versions (WEB-68): shown as the API lists them,
- * the one in force on a day as the API answers it, and recorded from the protocol that adopted them. Pure: no import
+ * the one in force on a day as the API answers it, and recorded from the protocol that adopted them; and what the
+ * entrance's dashboard says while the API answers that none is in force (WEB-69). Pure: no import
  * but the refusal's words, so it is tested on Node's own runner. The web resolves no version and no date of its own,
  * and decides nothing: what a record must hold, and who may read or record, are the API's (PM-SEC-001, enforced there).
  */
@@ -57,6 +58,21 @@ export function inPlaceOfVersions(read: Read | null, on: string | undefined, cou
   if (on && read?.response.status === 404) return { plain: `На ${dayShown(on)} не е действала редакция на правилника.` };
   if (!read?.data) return { failed: unansweredBy(read, HOUSE_RULES) };
   return count === 0 ? { plain: "Няма записана редакция на правилника." } : null;
+}
+
+/** What the dashboard says of the rules in force: "missing", with the rule the API names for it, or that it was not read. */
+export type Notice = { missing: string } | { failed: string };
+
+/**
+ * [read] is the API's standing today (`null`: none). Missing and not missing are said only where the API says so — the
+ * web resolves no day and no breach of its own; any other answer, a refusal among them, is a failure and neither.
+ */
+// Rule: PM-GOV-016, PM-SEC-001
+export function standingNotice(read: Read | null): Notice | null {
+  const said = read?.data as { missing?: unknown; rule?: unknown } | undefined;
+  if (said?.missing === false) return null;
+  if (said?.missing === true && typeof said.rule === "string") return { missing: said.rule };
+  return { failed: unansweredBy(read, HOUSE_RULES) };
 }
 
 // Rule: PM-GOV-017, PM-SEC-001
