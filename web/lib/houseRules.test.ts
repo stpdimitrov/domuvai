@@ -94,7 +94,7 @@ test("PM-SEC-001 a refused standing is shown in the API's words, never as missin
 });
 
 test("PM-SEC-001 no answer, another failure, or an answer that does not say, is a failure said as one", () => {
-  for (const read of [null, answer(500, { error: "boom" }), answer(404), answer(200, undefined, {}), standing(undefined), standing("false")]) {
+  for (const read of [null, answer(500, { error: "boom" }), answer(404), answer(200, undefined, {}), standing(undefined), standing("false"), answer(200, undefined, { missing: true })]) {
     const got = standingNotice(read);
     assert.ok(got && "failed" in got && got.failed.length > 0, JSON.stringify(read));
   }

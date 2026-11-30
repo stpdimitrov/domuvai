@@ -71,7 +71,7 @@ export type Notice = { missing: string } | { failed: string };
 export function standingNotice(read: Read | null): Notice | null {
   const said = read?.data as { missing?: unknown; rule?: unknown } | undefined;
   if (said?.missing === false) return null;
-  if (said?.missing === true) return { missing: String(said.rule) };
+  if (said?.missing === true && typeof said.rule === "string") return { missing: said.rule };
   return { failed: unansweredBy(read, HOUSE_RULES) };
 }
 
