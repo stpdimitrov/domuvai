@@ -188,6 +188,9 @@ ON_A_MANDATE = {("POST", "/api/identity/entrances/{entranceId}/mandates"), ("POS
                 ("POST", "/api/identity/logins"), ("POST", "/api/identity/logins/untie")}
 # A paper decision is recorded by the deployment's administrator through the page (WEB-54): paper_decisions_screen checks it against the API's own list.
 ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-decisions")}
+# A version of the internal rules is recorded by the deployment's administrator through the page (WEB-68): house_rules_screen
+# checks it against the API's own list.
+ON_HOUSE_RULES = {("POST", "/api/identity/entrances/{entranceId}/internal-rules")}
 # An entrance and a party are registered through the page (WEB-50): registry_screen checks them itself, against the API's own list.
 # Units are registered through the page (WEB-50b): units_screen and registry_screen check them against the API's own list.
 ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registry/parties"), ("POST", "/api/registry/entrances/{entranceId}/units")}
@@ -233,6 +236,7 @@ NO_ONE = "00000000-0000-0000-0000-000000000000"   # an id nothing has: a call on
 API = [""]   # the api's base, set in main() before CALLS is run
 CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
+    ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
     ("GET", "/api/identity/me"): lambda e: ("/api/identity/me", None),
     ("GET", "/api/registry/me/units"): lambda e: ("/api/registry/me/units", None),   # WEB-58: the units the person signed in holds
@@ -1616,6 +1620,92 @@ def paper_decisions_screen(api, web, entrance, signed_in, owner=None, administra
     return failures
 
 
+def house_rules_screen(api, web, entrance, signed_in, owner=None, administrator=None):
+    """
+    WEB-68 (PM-GOV-017, PM-SEC-001) — `/entrance/internal-rules`. Signed in as a board member, recording is the API's 403
+    in its words, the form kept. Signed in as the administrator, a version with no protocol is the API's refusal; two
+    versions are then recorded, and the second sent again is the API's 409. Every version the API lists is then on the
+    page whole, to the board and to the seeded owner; `?on=` shows the one the API answers for that day and no other;
+    a day before the first is said plainly, and a day that is not one is refused in the API's words.
+    """
+    path = f"/entrance/internal-rules?entrance={entrance}"
+    spec = "/api/identity/entrances/{entranceId}/internal-rules"
+    url = spec.replace("{entranceId}", entrance)
+    if not signed_in:
+        print("—   /entrance/internal-rules  NOT checked: no sign-in")
+        return []
+    failures = []
+
+    def listed(query=""):
+        status, raw = fetch(api, url + query)
+        if status != 200:
+            failures.append(f"GET {url}{query}: HTTP {status} {raw[:200]}")
+            return []
+        validator = Draft202012Validator(response_schema("GET", spec, 200), format_checker=Draft202012Validator.FORMAT_CHECKER)
+        failures.extend(f"GET {url}{query}: {e.message}" for e in validator.iter_errors(json.loads(raw)))
+        return json.loads(raw)
+
+    day = lambda iso: ".".join(reversed(iso.split("-")))
+    after_day = lambda iso, n: (datetime.date.fromisoformat(iso) + datetime.timedelta(days=n)).isoformat()
+
+    def shown(text, v):
+        recorded = datetime.datetime.fromisoformat(v["recordedAt"].replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Sofia"))
+        wanted = [f"Редакция № {v['number']} · в сила от {day(v['inForceFrom'])}", f"Приета с {v['protocolRef']} на {day(v['adoptedOn'])}",
+                  f"Записана на {recorded:%d.%m.%Y %H:%M} ч.", " ".join(v["text"].split())]
+        return [f"{path}: version {v['number']} does not show {w!r}" for w in wanted if w not in text]
+
+    before = listed()
+    status, page = fetch(web, path)
+    failures += [f"{path}: HTTP {status}"] if status != 200 else []
+    first = after_day(before[-1]["inForceFrom"], 1) if before else "2026-04-01"
+    made = [{"text": f"e2e: чл. 1 {uuid.uuid4().hex[:6]}\r\n\r\ne2e: чл. 2", "protocolRef": f"e2e: правилник {uuid.uuid4().hex[:6]}",
+             "adoptedOn": "2026-03-12", "inForceFrom": after_day(first, n)} for n in (0, 1)]
+    s, _, refused = submit_form(web, path, page, "Запиши редакцията", made[0])
+    said = visible_text(refused)
+    failures += [] if s == 200 and "Нямате право да запишете редакция на правилника:" in said and "PM-SEC-001" in said and f'value="{made[0]["protocolRef"]}"' in refused and any(made[0]["text"].split("\r\n")[0] in kept for kept in re.findall(r"<textarea\b[^>]*>(.*?)</textarea>", refused, re.S)) else [f"{path}: a board member recording answered HTTP {s} without the API's 403 in its words, or the form not kept"]
+    failures += [] if listed() == before else [f"{path}: a refused attempt changed the API's versions"]
+    if not administrator:
+        print("—   /entrance/internal-rules  a record, and the days, NOT checked: no --admin-user")
+        return failures
+    board = CARRIED.get(web)
+    try:
+        CARRIED[web] = administrator
+        status, page = fetch(web, path)
+        s, _, answered = submit_form(web, path, page, "Запиши редакцията", {**made[0], "protocolRef": ""})
+        failures += [] if s == 200 and "Системата не прие това: the protocol that adopted the internal rules is required" in visible_text(answered) and listed() == before else [f"{path}: a version with no protocol answered HTTP {s} without the API's refusal in its words, or was recorded"]
+        for fields in made:
+            s, _, answered = submit_form(web, path, page, "Запиши редакцията", fields)
+            last = (listed() or [{}])[-1]
+            sent = {**fields, "text": fields["text"].replace("\r\n", "\n")}
+            failures += [] if s == 200 and "Редакцията е записана." in visible_text(answered) and {k: last.get(k) for k in sent} == sent else [f"{path}: the administrator's record answered HTTP {s}, or the API does not list it as typed"]
+        after = listed()
+        s, _, answered = submit_form(web, path, page, "Запиши редакцията", made[1])
+        failures += [] if s == 200 and "Системата не прие това: PM-GOV-017:" in visible_text(answered) and listed() == after else [f"{path}: the same version sent again answered HTTP {s} without the API's 409 in its words, or was recorded"]
+        failures += [] if len(after) == len(before) + 2 else [f"{path}: the API lists {len(after)} versions, not {len(before) + 2}"]
+    finally:
+        CARRIED[web] = board
+    try:
+        for who in [board] + ([owner] if owner else []):
+            CARRIED[web] = who
+            status, page = fetch(web, path)
+            failures += [f"{path}: HTTP {status}"] if status != 200 else []
+            failures += [line for v in after for line in shown(visible_text(page), v)]
+    finally:
+        CARRIED[web] = board
+    on = made[0]["inForceFrom"]
+    held = listed(f"?on={on}")
+    text = visible_text(fetch(web, f"{path}&on={on}")[1])
+    failures += [line for v in held for line in shown(text, v)]
+    failures += [] if len(held) == 1 and f"Редакцията, действала на {day(on)}:" in text and made[1]["protocolRef"] not in text else [f"{path}&on={on}: does not show the API's one version of that day alone"]
+    early = after_day(after[0]["inForceFrom"], -1) if after else on
+    text = visible_text(fetch(web, f"{path}&on={early}")[1])
+    failures += [] if f"На {day(early)} не е действала редакция на правилника." in text and "API отказа" not in text and "Редакция №" not in text else [f"{path}&on={early}: a day with no version is not said plainly"]
+    text = visible_text(fetch(web, f"{path}&on=notaday")[1])
+    failures += [] if "API отказа правилника за вътрешния ред: on must be an ISO date" in text else [f"{path}&on=notaday: not the API's refusal in its words"]
+    print(f"{'ok ' if not failures else 'BAD'} PM-GOV-017 the internal rules: {len(after)} versions shown whole, the one in force on a day, recorded by the administrator only")
+    return failures
+
+
 def charges_issue(api, web, entrance):
     """
     WEB-60 (PM-FEE-012, PM-FEE-015, PM-SEC-001) — the issue form on `/entrance/charges` bills the tariff version in force:
@@ -2755,13 +2845,13 @@ def main():
 
     (called, unreadable), checked = web_calls(), set(CALLS)
     failures += unreadable
-    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_A_REGISTRATION)]
-    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_A_REGISTRATION) - called)]
+    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION)]
+    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION) - called)]
 
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
-        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", *BOOK_READS) and api not in CARRIED:
+        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", *BOOK_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
@@ -2818,6 +2908,7 @@ def main():
     failures += petitions_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += mandates_screen(api, web, entrance, signed_in=bool(args.user), administrator=administrator, spare_party=args.spare_party)
     failures += paper_decisions_screen(api, web, entrance, signed_in=bool(args.user), owner=owner, administrator=administrator)
+    failures += house_rules_screen(api, web, entrance, signed_in=bool(args.user), owner=owner, administrator=administrator)
     failures += charges_issue(api, web, entrance)      # after: what the administrator just recorded is offered too
     failures += tariff_record(api, web, entrance)      # after charges_issue: that one reads the seeds' versions as they are
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
@@ -2831,7 +2922,7 @@ def main():
              f"/entrance/statement?entrance={entrance}", f"/entrance/fund/accounts?entrance={entrance}",
              f"/entrance/fund/disbursements?entrance={entrance}", f"/entrance/fund/handover?entrance={entrance}",
              f"/entrance/household?entrance={entrance}", f"/entrance/animals?entrance={entrance}",
-             f"/entrance/declarations?entrance={entrance}"]
+             f"/entrance/declarations?entrance={entrance}", f"/entrance/internal-rules?entrance={entrance}"]
     # once, inside the page's <footer> — the sidebar may be streamed after it, so its place in the text says nothing
     in_footer = re.compile(r"<footer[^>]*>(.*?)</footer>", re.S)
     bare = [url for url in under if [visible_text(f).strip() for f in in_footer.findall(fetch(web, url)[1])] != [footer]]

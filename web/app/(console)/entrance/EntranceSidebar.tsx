@@ -28,6 +28,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Общи събрания", href: "/entrance/assembly" },
   { label: "Петиции за събрание", href: "/entrance/petitions" },
   { label: "Решения на хартия", href: "/entrance/paper-decisions" },
+  { label: "Правилник за вътрешния ред", href: "/entrance/internal-rules" },
   { label: "Мандати и входове", href: "/entrance/mandates" },
   { label: "Внасяне на таблица", href: "/entrance/intake" },
   { label: "Задължения", href: "/debts" },
