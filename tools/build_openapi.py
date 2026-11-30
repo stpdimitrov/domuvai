@@ -158,6 +158,8 @@ RUNNING = {
    ("Record the day a mandate ended — once; only the deployment's administrator. On the record, refusals too", ['PM-GOV-004', 'PM-SEC-001', 'PM-SEC-004', 'PM-SEC-011']),
  ('get', '/api/identity/entrances/{entranceId}/internal-rules'):
    ("Every version of an entrance's internal rules, the first one first, each with its text, the text's SHA-256, the protocol that adopted it and the day it is in force from; with ?on=<day>, the one in force that day alone, a 404 when there is none. Read by the entrance's owners, users, manager, board and controller and by the administrator; anybody else is a 403", ['PM-GOV-017', 'PM-SEC-001']),
+ ('get', '/api/identity/entrances/{entranceId}/internal-rules/standing'):
+   ("Whether an entrance's internal rules are missing on a day — today in Sofia unless ?on=<day>: missing when no version is in force that day, a version that begins later not yet governing; otherwise the version's number and first day. Never a 404 for a missing version. Read by whoever reads the versions; anybody else is a 403", ['PM-GOV-016', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/internal-rules'):
    ("Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too", ['PM-GOV-017', 'PM-SEC-001', 'PM-SEC-004']),
  # ---- law

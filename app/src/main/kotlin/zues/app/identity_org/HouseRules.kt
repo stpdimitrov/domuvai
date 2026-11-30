@@ -41,6 +41,12 @@ data class HouseRulesVersion(
 // Rule: PM-GOV-017
 fun List<HouseRulesVersion>.inForceOn(day: LocalDate): HouseRulesVersion? = filter { !it.inForceFrom.isAfter(day) }.maxByOrNull { it.inForceFrom }
 
+/** The version in force on a day, named without its text. */
+data class InForceVersion(val number: Int, val inForceFrom: LocalDate)
+
+/** Whether the entrance is in breach of [rule] on [on]: [missing] when no [version] of its internal rules is in force that day. */
+data class HouseRulesStanding(val on: LocalDate, val missing: Boolean, val rule: String, val version: InForceVersion? = null)
+
 /** The version would be in force from no later a day than the last one's: versions are recorded in the order they come into force. */
 class HouseRulesOutOfOrder(message: String) : RuntimeException(message)
 
@@ -170,6 +176,22 @@ class HouseRulesReading(private val versions: HouseRulesStore, private val polic
         if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
         if (on == null) return MandateAnswer.Done(versions.ofEntrance(entranceId))
         return MandateAnswer.Done(listOf(inForceOn(entranceId, on) ?: throw NoSuchElementException("no internal rules were in force on $on")))
+    }
+
+    /**
+     * Whether the entrance's internal rules are missing on a day — today in Sofia unless another is asked. Every entrance
+     * owes them, and a version that begins later does not yet govern. Nothing is stored: the breach is what the versions
+     * say. Access is the versions' own, as at today.
+     */
+    // Rule: PM-GOV-016
+    // Rule: PM-SEC-001
+    fun standing(by: Asking, entranceId: UUID, on: LocalDate?): MandateAnswer<HouseRulesStanding> {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = policy.decide(by, Action.READ_HOUSE_RULES, Resource.OfEntrance(entranceId), today)
+        if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
+        val day = on ?: today
+        val version = inForceOn(entranceId, day)
+        return MandateAnswer.Done(HouseRulesStanding(day, version == null, "PM-GOV-016", version?.let { InForceVersion(it.number, it.inForceFrom) }))
     }
 
     /**

@@ -100,6 +100,23 @@ class HouseRulesIT {
     }
 
     @Test
+    fun `PM-GOV-016 over HTTP an entrance is missing its internal rules until a version is in force, and the answer is never a 404`() {
+        val block = entrance()
+        controller(block, "reader-$block")
+        fun standing(by: String = "reader-$block", on: String? = null) = mvc.perform(get("${url(block)}/standing").apply { if (on != null) param("on", on) }.with(signedIn(by)))
+
+        standing().andExpect(status().isOk).andExpect(jsonPath("$.missing").value(true)).andExpect(jsonPath("$.rule").value("PM-GOV-016"))
+            .andExpect(jsonPath("$.on").isNotEmpty).andExpect(jsonPath("$.version").doesNotExist())
+        send(block, "2024-03-01").andExpect(status().isOk)
+        standing(on = "2024-02-29").andExpect(status().isOk).andExpect(jsonPath("$.on").value("2024-02-29")).andExpect(jsonPath("$.missing").value(true)).andExpect(jsonPath("$.version").doesNotExist())
+        for (who in listOf("reader-$block", "operator-h"))
+            standing(who).andExpect(status().isOk).andExpect(jsonPath("$.missing").value(false)).andExpect(jsonPath("$.version.number").value(1))
+                .andExpect(jsonPath("$.version.inForceFrom").value("2024-03-01")).andExpect(jsonPath("$.version.text").doesNotExist())
+        standing("stranger").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
+        standing(on = "15.01.2025").andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `PM-SEC-001 only the administrator records, a stranger reads nothing, and a refused attempt is entered`() {
         val block = entrance()
         controller(block, "reader-$block")

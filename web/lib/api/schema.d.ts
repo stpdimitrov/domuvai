@@ -403,6 +403,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/internal-rules/standing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether an entrance's internal rules are missing on a day — today in Sofia unless ?on=<day>: missing when no version is in force that day, a version that begins later not yet governing; otherwise the version's number and first day. Never a 404 for a missing version. Read by whoever reads the versions; anybody else is a 403 */
+        get: operations["get_identity_entrances_entranceId_internal_rules_standing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates": {
         parameters: {
             query?: never;
@@ -1781,6 +1798,13 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        HouseRulesStanding: {
+            missing: boolean;
+            /** Format: date */
+            on: string;
+            rule: string;
+            version?: components["schemas"]["InForceVersion"];
+        };
         HouseRulesVersion: {
             /** Format: date */
             adoptedOn: string;
@@ -1817,6 +1841,12 @@ export interface components {
             status: string;
             /** Format: int32 */
             violations: number;
+        };
+        InForceVersion: {
+            /** Format: date */
+            inForceFrom: string;
+            /** Format: int32 */
+            number: number;
         };
         InheritedDisbursement: {
             /** Format: int64 */
@@ -4629,6 +4659,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseRulesVersion"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_internal_rules_standing: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseRulesStanding"];
                 };
             };
             /** @description Bad Request */
