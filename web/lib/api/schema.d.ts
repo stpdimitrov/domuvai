@@ -29,7 +29,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403 */
+        /** Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId"];
         put?: never;
         post?: never;
@@ -1344,6 +1344,9 @@ export interface components {
             entranceId: string;
             /** Format: uuid */
             id: string;
+            minutesDueOn?: string;
+            minutesLate?: boolean;
+            minutesOverdue?: boolean;
             mode: string;
             /** Format: date-time */
             noticePostedAt?: string;

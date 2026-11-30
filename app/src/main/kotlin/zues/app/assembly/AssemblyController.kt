@@ -71,6 +71,12 @@ data class AssemblyView(
     val urgencyReason: String?,
     val noticePostedAt: Instant?,
     val agenda: List<AgendaItemView>,
+    /** The last day to draw up the minutes (PM-GA-019) — none until a sitting opened, or where the law holds no period for its day. */
+    val minutesDueOn: String? = null,
+    /** That day has passed and the protocol is not posted — its posting stands for the minutes drawn up. None with no due day. */
+    val minutesOverdue: Boolean? = null,
+    /** The protocol was posted after that day. None with no due day. */
+    val minutesLate: Boolean? = null,
 )
 
 /** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened. */
@@ -84,7 +90,13 @@ data class AssemblySummaryView(val id: UUID, val status: String, val scheduledAt
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies")
-class AssemblyController(private val acts: AssemblyActs, private val assemblies: AssemblyService, private val reads: AssemblyReads, private val who: WhoAsks) {
+class AssemblyController(
+    private val acts: AssemblyActs,
+    private val assemblies: AssemblyService,
+    private val minutes: MinutesReading,
+    private val reads: AssemblyReads,
+    private val who: WhoAsks,
+) {
 
     // Rule: PM-GA-002
     // Rule: PM-SEC-001
@@ -132,16 +144,21 @@ class AssemblyController(private val acts: AssemblyActs, private val assemblies:
         return assemblies.list(entranceId).map { AssemblySummaryView(it.id, it.status, it.scheduledAt, it.convenedAs) }
     }
 
+    /** The assembly, its agenda, and where its minutes stand today. */
     // Rule: PM-SEC-001
+    // Rule: PM-GA-019
     @GetMapping("/{assemblyId}")
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): AssemblyView {
         reads.require(entranceId, who.of(signedIn))
-        return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) -> view(assembly, agenda) }
+        return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) -> view(assembly, agenda, minutes.of(assembly.id)) }
     }
 
-    private fun view(a: Assembly, agenda: List<AgendaItem>) = AssemblyView(
+    /** [minutes]: none on the writes — an assembly convened or moved has not met. */
+    // Rule: PM-GA-019
+    private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, a.urgencyReason, a.noticePostedAt,
         agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible) },
+        minutes?.dueOn, minutes?.overdue, minutes?.late,
     )
 
     private fun view(m: MajorityRule) =

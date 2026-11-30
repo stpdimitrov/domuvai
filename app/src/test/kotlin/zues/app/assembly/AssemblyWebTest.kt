@@ -88,6 +88,7 @@ class AssemblyWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var assemblies: AssemblyService
+    @MockitoBean lateinit var minutes: MinutesReading
     @MockitoBean lateinit var notices: NoticeService
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
@@ -258,6 +259,21 @@ class AssemblyWebTest {
             mvc.perform(get(base).by(subject)).andExpect(status().isOk).andExpect(jsonPath("$[0].id").value(assembly.id.toString()))
             mvc.perform(get("$base/${assembly.id}").by(subject)).andExpect(status().isOk).andExpect(jsonPath("$.id").value(assembly.id.toString()))
         }
+    }
+
+    @Test
+    fun `PM-GA-019 a read of an assembly says when its minutes are due, and whether they are overdue or late - nothing before it met, and nothing to a stranger`() {
+        person("login-owner-minutes", Role.OWN)
+        val assembly = draft(manager, "BM")
+        mvc.perform(get("$base/${assembly.id}").by("login-stranger")).andExpect(status().isForbidden)
+        verifyNoInteractions(minutes)
+        whenever(assemblies.read(entranceId, assembly.id)).thenReturn(assembly to emptyList())
+        fun read() = mvc.perform(get("$base/${assembly.id}").by("login-owner-minutes")).andExpect(status().isOk)
+        for (field in listOf("minutesDueOn", "minutesOverdue", "minutesLate")) read().andExpect(jsonPath("$.$field").doesNotExist())
+        whenever(minutes.of(assembly.id)).thenReturn(Minutes("2026-11-09", overdue = true, late = false))
+        read().andExpect(jsonPath("$.minutesDueOn").value("2026-11-09")).andExpect(jsonPath("$.minutesOverdue").value(true)).andExpect(jsonPath("$.minutesLate").value(false))
+        whenever(minutes.of(assembly.id)).thenReturn(Minutes("2026-11-09", overdue = false, late = true))
+        read().andExpect(jsonPath("$.minutesOverdue").value(false)).andExpect(jsonPath("$.minutesLate").value(true))
     }
 
     @Test
