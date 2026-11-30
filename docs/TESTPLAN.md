@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **111** (48%) |
-| Remaining | **122** |
+| Proved by a test named after the rule | **112** (48%) |
+| Remaining | **121** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -48,14 +48,13 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-32 rule(s) remaining across 3 slice(s).
+31 rule(s) remaining across 3 slice(s).
 
-### S-G2-01 · `assembly` · GA · VOTE · 12 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `assembly` · GA · VOTE · 11 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-GA-020` | MUST | `announced_at` sets `appeal_deadline = announced_at + 30 days`. |
-| `PM-GA-021` | MUST | Generated PDF fails validation if attendance percentages are missing. |
 | `PM-GA-024` | MUST | Litigation flag does not pause the execution clock; a court stay does. |
 | `PM-GA-025` | MUST | Every decision creates an execution task with a computed due date. |
 | `PM-VOTE-006` | MUST | The respondent's ideal parts are removed from both numerator and denominator. |
