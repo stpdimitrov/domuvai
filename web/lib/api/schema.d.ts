@@ -162,6 +162,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_minutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting": {
         parameters: {
             query?: never;
@@ -188,7 +205,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enter the day the assembly's protocol was posted (чл. 16 ал. 7) — the 30 days to seek annulment of its decisions run from it; once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409 */
+        /** Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409 */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting"];
         delete?: never;
         options?: never;
@@ -1953,6 +1970,51 @@ export interface components {
             /** Format: int64 */
             priceMinor: number;
         };
+        MinutesAttendanceView: {
+            /** Format: uuid */
+            attendanceId: string;
+            /** Format: uuid */
+            attendeePartyId: string;
+            channel: string;
+            counted: boolean;
+            idealParts?: string;
+            represents: string[];
+        };
+        MinutesDecisionView: {
+            /** Format: uuid */
+            id: string;
+            majorityRuleId: string;
+            outcome: string;
+            result: string;
+        };
+        MinutesItemView: {
+            /** Format: uuid */
+            agendaItemId: string;
+            decision?: components["schemas"]["MinutesDecisionView"];
+            /** Format: int32 */
+            ordinal: number;
+            text: string;
+            votes?: components["schemas"]["MinutesVotesView"];
+        };
+        MinutesView: {
+            agenda: components["schemas"]["MinutesItemView"][];
+            /** Format: uuid */
+            assemblyId: string;
+            attendance: components["schemas"]["MinutesAttendanceView"][];
+            complete: boolean;
+            date: string;
+            missing: ("DATE" | "PLACE" | "AGENDA" | "ATTENDANCE" | "VOTES" | "DECISIONS")[];
+            place: string;
+            representedPct?: string;
+            /** Format: int32 */
+            sessionNo: number;
+        };
+        MinutesVotesView: {
+            represented: string;
+            tallyAbstain: string;
+            tallyAgainst: string;
+            tallyFor: string;
+        };
         MissingReadingResponse: {
             item: string;
             unitId: string;
@@ -2142,6 +2204,7 @@ export interface components {
             weighedOn: string;
         };
         PostProtocol: {
+            place?: string;
             /** Format: date */
             postedOn: string;
         };
@@ -2154,6 +2217,14 @@ export interface components {
             };
             missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE")[];
             unmappedColumns: string[];
+        };
+        ProtocolPostingView: {
+            annulmentCloses: string;
+            /** Format: uuid */
+            id: string;
+            place?: string;
+            /** Format: date */
+            postedOn: string;
         };
         ProxyRefused: {
             error: string;
@@ -3562,6 +3633,51 @@ export interface operations {
             };
         };
     };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_minutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinutesView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting: {
         parameters: {
             query?: never;
@@ -3668,9 +3784,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProtocolPostingView"];
                 };
             };
             /** @description Bad Request */
