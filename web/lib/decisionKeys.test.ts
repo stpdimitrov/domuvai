@@ -33,6 +33,6 @@ test("PM-SYS-014 the protocol's posting goes under the form's key: kept when the
   assert.match(post, /refused: undoneBy\(answer, "впишете обявяването на протокола"\), values, key: randomUUID\(\)/);
   assert.match(post, /unknownOutcome\("вписването на обявяването"\), values, key \}/);
   assert.match(code(protocolForm), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
-  assert.match(page, /<ProtocolForm entrance=\{entrance\} assembly=\{a\.id\} mintedKey=\{randomUUID\(\)\} \/>/);
+  assert.match(page, /<ProtocolForm key=\{a\.id\} entrance=\{entrance\} assembly=\{a\.id\} mintedKey=\{randomUUID\(\)\} /);
   assert.equal(actions.match(/api\.POST\(\s*"[^"]*\/protocol-posting"/g)?.length, 1);
 });
