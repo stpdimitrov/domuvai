@@ -71,6 +71,33 @@ jobs:
           echo "ENTRANCE=$entrance" >> "$GITHUB_ENV"
           # an owner of the seeded entrance, to co-sign a posting act through the page (WEB-28, PM-GA-007): no API read names one
           echo "OWNER_PARTY=$(python3 -c 'import json; print(json.load(open("owners.json"))["Стефан Димов"])')" >> "$GITHUB_ENV"
+          # Only an owner or a user sits on the board or the control board (PM-GOV-006), so every party the administrator
+          # seats in the seeded entrance below is a user of ап. 6 from the day its mandate begins: a user, not an owner, so
+          # no owner's share changes and each still holds no owner's title (WEB-48). They are registered and their titles
+          # entered here, with the API open as the seed's are: in the closed API only an entrance's manager or board enters the book.
+          ENTRANCE="$entrance" python3 - <<'PY'
+          import datetime, json, os, urllib.request
+          API = "http://localhost:8080"
+          def call(method, path, body=None):
+              request = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                               headers={"Content-Type": "application/json"})
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  raw = response.read().decode()
+                  return json.loads(raw) if raw else None
+          entrance, today = os.environ["ENTRANCE"], datetime.date.today()
+          first, last = str(today - datetime.timedelta(days=2)), str(today + datetime.timedelta(days=365))   # in force today, in Sofia as here
+          used = [u["id"] for u in call("GET", f"/api/registry/entrances/{entrance}/units") if u["designation"] == "ап. 6"]
+          assert len(used) == 1, f"the seeded entrance holds {len(used)} units named ап. 6"
+          holders = {"BOARD_PARTY": "Иван Петров (управителен съвет)", "MANAGER_PARTY": "Проверката (управителен съвет)",
+                     "CONTROLLER_PARTY": "Проверката (контрольор)", "SPARE_PARTY": "Проверката (резервно лице)"}
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"FIRST={first}\nLAST={last}\n")
+              for key, name in holders.items():
+                  party = call("POST", "/api/registry/parties", {"entranceId": entrance, "fullName": name})["partyId"]
+                  call("POST", f"/api/registry/entrances/{entrance}/units/{used[0]}/titles",
+                       {"partyId": party, "share": "0.25", "titleRole": "USR", "validFrom": first})
+                  env.write(f"{key}={party}\n")
+          PY
           kill "$(cat api.pid)"
           while kill -0 "$(cat api.pid)" 2>/dev/null; do sleep 1; done
 
@@ -79,8 +106,8 @@ jobs:
           curl -sf -o /dev/null --max-time 10 --retry 60 --retry-connrefused --retry-all-errors --retry-delay 3 "$ISSUER/.well-known/openid-configuration"
           kc() { docker exec -i keycloak /opt/keycloak/bin/kcadm.sh "$@"; }
           kc config credentials --server http://localhost:8080 --realm master --user admin --password "$KC_ADMIN"
-          secret=$(openssl rand -hex 24); password=$(openssl rand -hex 16); check=$(openssl rand -hex 24); administrator=$(openssl rand -hex 24); manager=$(openssl rand -hex 24)
-          for value in "$secret" "$password" "$check" "$administrator" "$manager"; do echo "::add-mask::$value"; done
+          secret=$(openssl rand -hex 24); password=$(openssl rand -hex 16); check=$(openssl rand -hex 24); administrator=$(openssl rand -hex 24); manager=$(openssl rand -hex 24); person=$(openssl rand -hex 24)
+          for value in "$secret" "$password" "$check" "$administrator" "$manager" "$person"; do echo "::add-mask::$value"; done
           id=$(kc get clients -r domuvai -q clientId=domuvai-web --fields id --format csv --noquotes)
           kc update "clients/$id" -r domuvai -s "secret=$secret"
           kc create users -r domuvai -s username=ivan -s enabled=true -s emailVerified=true -s email=ivan@example.test -s firstName=Ivan -s lastName=Petrov
@@ -114,10 +141,20 @@ jobs:
           check_subject=$(service_client e2e-check "$check" | tail -n 1)
           administrator_subject=$(service_client e2e-administrator "$administrator" | tail -n 1)
           manager_subject=$(service_client e2e-manager "$manager" | tail -n 1)        # enters the book as the board (AUTH-05c)
+          # … and the person signing in asks the API too, with their own bearer: they alone keep the second seeded entrance's
+          # accounts, as its manager (below), and the check compares the API's figures there with the page's. A client of
+          # this run only, the one that hands a token for a password; the web's own client never does.
+          kc create clients -r domuvai -f - <<JSON
+          { "clientId": "e2e-person", "protocol": "openid-connect", "publicClient": false, "secret": "$person",
+            "standardFlowEnabled": false, "directAccessGrantsEnabled": true, "serviceAccountsEnabled": false,
+            "attributes": { "access.token.lifespan": "1800" },
+            "protocolMappers": [ { "name": "the api's audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+              "config": { "included.custom.audience": "domuvai-api", "access.token.claim": "true", "id.token.claim": "false" } } ] }
+          JSON
           test -n "$subject" && test -n "$owner_subject" && test -n "$admin_subject" && test -n "$none_subject" && test -n "$check_subject" && test -n "$administrator_subject" && test -n "$manager_subject"
           { echo "WEB_SECRET=$secret"; echo "E2E_PASSWORD=$password"; echo "CHECK_SECRET=$check"; echo "SUBJECT=$subject"; echo "OWNER_SUBJECT=$owner_subject"; echo "ADMIN_SUBJECT=$admin_subject"; echo "NONE_SUBJECT=$none_subject";
             echo "CHECK_SUBJECT=$check_subject"; echo "ADMINISTRATOR_SECRET=$administrator"; echo "ADMINISTRATOR_SUBJECT=$administrator_subject";
-            echo "MANAGER_SECRET=$manager"; echo "MANAGER_SUBJECT=$manager_subject"; } >> "$GITHUB_ENV"
+            echo "MANAGER_SECRET=$manager"; echo "MANAGER_SUBJECT=$manager_subject"; echo "PERSON_SECRET=$person"; } >> "$GITHUB_ENV"
 
       - name: Start the API closed — it accepts only a token this Keycloak signed for it (ADR-011)
         env: { DOMUVAI_AUTH_ISSUER: '${{ env.ISSUER }}', DOMUVAI_AUTH_AUDIENCE: domuvai-api, DOMUVAI_AUTH_ADMINS: '${{ env.ADMINISTRATOR_SUBJECT }},${{ env.ADMIN_SUBJECT }}' }
@@ -126,7 +163,7 @@ jobs:
           curl -sf --max-time 10 --retry 60 --retry-connrefused --retry-delay 2 http://localhost:8080/actuator/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/registry/entrances)" = 401   # closed: no token, no answer
 
-      - name: The administrator says who is who — the person signing in and the check's manager client are each entrance's board, the check's client its controller (AUTH-04, AUTH-05c)
+      - name: The administrator says who is who — the person signing in and the check's manager client are the seeded entrance's board, the check's client its controller, the person signing in the second entrance's manager (AUTH-04, AUTH-05c, PM-GOV-006)
         run: |
           token() { curl -sf -d grant_type=client_credentials -d "client_id=$1" -d "client_secret=$2" "$ISSUER/protocol/openid-connect/token" \
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])'; }
@@ -146,25 +183,26 @@ jobs:
               with urllib.request.urlopen(request, timeout=60) as response:
                   raw = response.read().decode()
                   return json.loads(raw) if raw else None
-          today = datetime.date.today()
-          first, last = str(today - datetime.timedelta(days=2)), str(today + datetime.timedelta(days=365))   # in force today, in Sofia as here
-          # An entrance has a manager or a board, never both (a board member succeeds a manager): the person signing in and
-          # the check's manager client are two members of the board (AUTH-05c), the check's own client the controller.
-          offices = [("MB", os.environ["SUBJECT"], "Иван Петров (управителен съвет)"), ("MB", os.environ["MANAGER_SUBJECT"], "Проверката (управителен съвет)"),
-                     ("CTL", os.environ["CHECK_SUBJECT"], "Проверката (контрольор)")]
-          for office, subject, name in offices:
-              # a party is registered in one entrance (PM-BOOK-011): the check's entrance; its mandates still name it in each
-              party = call("POST", "/api/registry/parties", {"entranceId": os.environ["ENTRANCE"], "fullName": name})["partyId"]
+          def mandate(entrance, office, party):
+              call("POST", f"/api/identity/entrances/{entrance}/mandates", {"body": office, "partyId": party,
+                   "validFrom": os.environ["FIRST"], "validTo": os.environ["LAST"], "protocolRef": "the end-to-end run"})
+          # An entrance has a manager or a board, never both (a board member succeeds a manager). In the seeded entrance the
+          # person signing in and the check's manager client are two members of the board (AUTH-05c), the check's own client
+          # the controller — each a user there since the seed step, as only an owner or a user may be (PM-GOV-006).
+          offices = [("MB", os.environ["SUBJECT"], os.environ["BOARD_PARTY"]), ("MB", os.environ["MANAGER_SUBJECT"], os.environ["MANAGER_PARTY"]),
+                     ("CTL", os.environ["CHECK_SUBJECT"], os.environ["CONTROLLER_PARTY"])]
+          for office, subject, party in offices:
               call("POST", "/api/identity/logins", {"subject": subject, "partyId": party})
-              for entrance in call("GET", "/api/registry/entrances"):
-                  call("POST", f"/api/identity/entrances/{entrance['id']}/mandates",
-                       {"body": office, "partyId": party, "validFrom": first, "validTo": last, "protocolRef": "the end-to-end run"})
+              mandate(os.environ["ENTRANCE"], office, party)
+          # A party holds titles only in the entrance it is registered in (PM-BOOK-011), so in every other entrance none of
+          # them may sit on a board or control it: the person signing in is its manager, an office PM-GOV-006 does not limit.
+          for entrance in call("GET", "/api/registry/entrances"):
+              if entrance["id"] != os.environ["ENTRANCE"]:
+                  mandate(entrance["id"], "BM", os.environ["BOARD_PARTY"])
           # … and the seeded owner Стефан Димов is who the login stefan is: an owner by his title, holding no office (WEB-48)
           call("POST", "/api/identity/logins", {"subject": os.environ["OWNER_SUBJECT"], "partyId": os.environ["OWNER_PARTY"]})
-          # … and one party holds no login and no office (WEB-49b ties a throwaway login to it): the administrator, signed in as admin, gives it a mandate and ends it in the same run (WEB-49)
-          spare = call("POST", "/api/registry/parties", {"entranceId": os.environ["ENTRANCE"], "fullName": "Проверката (резервно лице)"})["partyId"]
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"SPARE_PARTY={spare}\n")
+          # … and one party (SPARE_PARTY, a user of ап. 6 since the seed step) holds no login and no office: WEB-49b ties a
+          # throwaway login to it, and the administrator, signed in as admin, gives it a mandate and ends it in the same run (WEB-49)
           PY
           # … and now the controller is given the names — and still anonymises nothing: reads all, writes none. The
           # administrator, who said who everybody is, is given none of it.
@@ -212,8 +250,10 @@ jobs:
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
           manager=$(curl -sf -d grant_type=client_credentials -d client_id=e2e-manager -d "client_secret=$MANAGER_SECRET" "$ISSUER/protocol/openid-connect/token" \
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
-          echo "::add-mask::$token"; echo "::add-mask::$manager"
-          E2E_API_TOKEN="$token" E2E_MANAGER_TOKEN="$manager" python3 tools/check_e2e.py --api http://localhost:8080 --web http://localhost:3000 \
+          person=$(curl -sf -d grant_type=password -d client_id=e2e-person -d "client_secret=$PERSON_SECRET" -d username=ivan -d "password=$E2E_PASSWORD" "$ISSUER/protocol/openid-connect/token" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+          echo "::add-mask::$token"; echo "::add-mask::$manager"; echo "::add-mask::$person"
+          E2E_API_TOKEN="$token" E2E_MANAGER_TOKEN="$manager" E2E_PERSON_TOKEN="$person" python3 tools/check_e2e.py --api http://localhost:8080 --web http://localhost:3000 \
             --open-web http://localhost:3003 --closed-web http://localhost:3001 --bad-contact-web http://localhost:3002 \
             --contact demo@example.test --issuer "$ISSUER" --user ivan --subject "$SUBJECT" --entrance "$ENTRANCE" --owner-party "$OWNER_PARTY" \
             --owner-user stefan --owner-subject "$OWNER_SUBJECT" --admin-user admin --admin-subject "$ADMIN_SUBJECT" --none-user nobody --none-subject "$NONE_SUBJECT" --spare-party "$SPARE_PARTY"

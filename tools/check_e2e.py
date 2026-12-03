@@ -726,12 +726,12 @@ def charges_multiple(api, web):
     the wrong totals for at least one. A figure the API refuses, or one that is not a whole number, is shown as
     refused, with the field still there for the same entrance and period.
     """
-    status, raw = fetch(api, "/api/registry/entrances")
+    status, raw = fetch(api, "/api/registry/entrances", headers=as_person())    # the entrance's manager: it has no board (PM-GOV-006)
     entrance = next((e["id"] for e in json.loads(raw) if e["label"] == BUSINESS_LABEL), None) if status == 200 else None
     if not entrance:
         return [f"PM-FEE-010: the seed's business entrance ({BUSINESS_LABEL}) is not registered — nothing was checked"]
     body = {"period": "2026-09", "legalDate": "2026-09-01"}   # the amounts are the seeded version's (PM-FEE-012)
-    preview = lambda extra: fetch(api, f"/api/money/entrances/{entrance}/charge-runs/preview", {**body, **extra}, headers=as_board())
+    preview = lambda extra: fetch(api, f"/api/money/entrances/{entrance}/charge-runs/preview", {**body, **extra}, headers=as_person())
     previews = {m: preview({"businessMultiplier": m}) for m in range(1, 10)}
     accepted = {m: json.loads(raw) for m, (status, raw) in previews.items() if status == 200}
     refused = {m: json.loads(raw).get("error", "") for m, (status, raw) in previews.items() if status == 400}
@@ -794,7 +794,7 @@ def entrance_screen(api, web, entrance):
     failures += [f"/entrance: {n} link(s) to {link}, where {least} should carry the entrance"
                  for link, least in wanted.items() if (n := hrefs.count(f'href="{link}"')) < least]
 
-    status, raw = fetch(api, "/api/registry/entrances")
+    status, raw = fetch(api, "/api/registry/entrances", headers=as_person())   # the second entrance has a manager, no controller (PM-GOV-006)
     other = next((e["id"] for e in json.loads(raw) if e["label"] == BUSINESS_LABEL), None) if status == 200 else None
     if not other:
         return failures + [f"/entrance: the seed's second entrance ({BUSINESS_LABEL}) is not registered — it was not checked"]
@@ -855,6 +855,15 @@ def as_board():
     so the check keeps them with the board's token (E2E_MANAGER_TOKEN); its own is the controller's. None with no sign-in."""
     manager = os.environ.get("E2E_MANAGER_TOKEN")
     return {"Authorization": f"Bearer {manager}"} if manager else None
+
+
+def as_person():
+    """PM-GOV-006: only an owner or a user sits on a board, and a party holds titles in its own entrance alone, so the
+    seed's second entrance (BUSINESS_LABEL) has no board: the person signing in is its manager (e2e.yml), and the only
+    one who reads it or keeps its accounts. The check asks the API there with that person's own bearer
+    (E2E_PERSON_TOKEN) — the same login the page is read as. None with no sign-in."""
+    person = os.environ.get("E2E_PERSON_TOKEN")
+    return {"Authorization": f"Bearer {person}"} if person else None
 
 
 def fetch(base, url, body=None, method=None, headers=None):
@@ -2201,7 +2210,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     number, and the four offices the API accepts are offered. Signed in as a board member, who is not the administrator,
     recording a mandate is the API's 403 in its words, the form kept, and the API's list unchanged.
     Signed in as the administrator (`--admin-user`, a login tied to nobody and named in DOMUVAI_AUTH_ADMINS), a controller's
-    mandate for `--spare-party` (a party holding no other office) is recorded through the page and read back in
+    mandate for `--spare-party` (a user of the entrance holding no other office: PM-GOV-006) is recorded through the page and read back in
     the API's list, then ended on its own first day — which leaves it no day in force, so the board stays as seeded; ending
     it a second time is the API's "once" in its words.
     WEB-62 (PM-FUND-004) — the administrator records a board member's mandate marked chair for `--spare-party`, the page lists the mark
@@ -2365,8 +2374,9 @@ def units_screen(api, web, entrance, signed_in, owner=None):
 def units_in(web, entrance, administrator, owner, owner_party, party, party_name):
     """
     WEB-50b — units registered through the page in an entrance `registry_screen` has just registered (it holds none). The
-    administrator reads no book: the API's 403. The administrator gives `--owner-party` a member-of-the-board mandate in
-    that entrance only (through the mandates page, as WEB-49), so the seeded owner's login may enter its book; the owner
+    administrator reads no book: the API's 403. The administrator gives `--owner-party` a manager's mandate in that
+    entrance only (through the mandates page, as WEB-49) — not a board member's: the party holds no title there, and
+    PM-GOV-006 seats only an owner or a user on a board — so the seeded owner's login may enter its book; the owner
     is refused a set summing to 99.98% (PM-ORG-002), then registers two units with the ideal parts left out (derived by area,
     PM-ORG-003), reads them back on the page, and is refused a second set. WEB-51: the owner records a title in one of the
     two units for `party` (the one `registry_screen` has the administrator register in that entrance, held by nobody else) — a share of 1.5 and a party nothing has
@@ -2389,7 +2399,7 @@ def units_in(web, entrance, administrator, owner, owner_party, party, party_name
         s, _, refused = submit_form(web, path, page, "Впиши обектите", derived)
         failures += [] if s == 200 and "Нямате право да впишете обекти:" in visible_text(refused) else [f"{path}: the administrator's set answered HTTP {s} without the API's 403 in its words (PM-SEC-001)"]
         mpage = fetch(web, mandates)[1]
-        s, _, recorded = submit_form(web, mandates, mpage, "Впиши мандата", {"body": "MB", "party": owner_party, "validFrom": first, "validTo": last, "protocolRef": protocol})
+        s, _, recorded = submit_form(web, mandates, mpage, "Впиши мандата", {"body": "BM", "party": owner_party, "validFrom": first, "validTo": last, "protocolRef": protocol})
         made = re.search(r"Мандатът е вписан\. Номер: ([0-9a-f-]{36})", visible_text(recorded))
         if s != 200 or not made:
             return failures + [f"{mandates}: the administrator's mandate for the owner's party in the new entrance answered HTTP {s} without its number: {visible_text(recorded)[:200]!r}"]
@@ -2433,7 +2443,7 @@ def units_in(web, entrance, administrator, owner, owner_party, party, party_name
 def registry_screen(api, web, signed_in, entrance, administrator=None, owner=None, nobody=None, owner_party=None):
     """
     WEB-50 (PM-SEC-001, PM-ORG-001, PM-BOOK-011, #363) — `/registry`. Both forms are offered, with the API's closed lists; the party's
-    entrance is picked from those the API lists for the board (WEB-65), never typed. Signed in as a
+    entrance is picked from those the API lists for the person signed in (WEB-65), never typed. Signed in as a
     board member (`--user`, not the administrator), a party is registered through the page and shown by its number, never its
     identity number, and an entrance is the API's 403 in its words; the seeded owner is refused both. The administrator registers
     an entrance through the page (a new building at an address, then a second entrance joining it) and reads both back on the
@@ -2447,10 +2457,11 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
     for what, marker in (("entrance", "Регистрирай входа"), ("party", "Регистрирай лицето")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
     offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
-    # WEB-65 — between the two closed lists, the picker: a blank, then the entrances the API lists to a member of the same board
-    s, listed = fetch(api, "/api/registry/entrances", headers=as_board())
+    # WEB-65 — between the two closed lists, the picker: a blank, then the entrances the API lists to the person signed in
+    # (their own bearer: the board's other member holds no office in the second seeded entrance — PM-GOV-006)
+    s, listed = fetch(api, "/api/registry/entrances", headers=as_person())
     ids = sorted(e["id"] for e in json.loads(listed)) if s == 200 else []
-    failures += [] if ids else [f"{path}: the api lists the board no entrance to pick (HTTP {s})"]
+    failures += [] if ids else [f"{path}: the api lists the person signed in no entrance to pick (HTTP {s})"]
     picked = offered[5:-5]
     failures += [] if offered[:4] == ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"] and offered[-5:] == ["", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
     failures += [] if offered[4:5] == [""] and sorted(picked) == ids else [f"{path}: the party's entrance picker offers {offered[4:-5]}, not a blank and the entrances the API lists"]
@@ -2826,7 +2837,7 @@ def main():
     parser.add_argument("--admin-subject", help="the issuer's own id for --admin-user")
     parser.add_argument("--none-user", help="a login tied to nobody and holding no role anywhere; signs in with E2E_PASSWORD (WEB-50)")
     parser.add_argument("--none-subject", help="the issuer's own id for --none-user")
-    parser.add_argument("--spare-party", help="a party holding no login and no office, for the administrator to give a mandate and tie a throwaway login to (WEB-49)")
+    parser.add_argument("--spare-party", help="a user of the entrance holding no login and no office (PM-GOV-006), for the administrator to give a mandate and tie a throwaway login to (WEB-49)")
     parser.add_argument("--next-dir", type=Path, default=ROOT / "web/.next", help="the build both servers run")
     args = parser.parse_args()
     api, web, entrance = args.api.rstrip("/"), args.web.rstrip("/"), args.entrance
