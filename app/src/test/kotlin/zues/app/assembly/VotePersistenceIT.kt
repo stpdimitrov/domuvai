@@ -449,14 +449,23 @@ class VotePersistenceIT {
     fun `PM-GA-020 the protocol's posting is the notice - refused without the place it was posted at, entered with it, and answered with the last day to seek annulment from the law's GA_ANNULMENT_DAYS`() {
         val m = opened()
         val today = toSofiaDate(Instant.now())
+        val key = UUID.randomUUID().toString()
         signedIn(m.manager) {
             postProtocol(m, today, place = null).andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GA-020"))
             postProtocol(m, today, place = "   ").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GA-020"))
-            postProtocol(m, today, place = " the notice board by the lift ").andExpect(status().isCreated)   // nothing was entered before it: once per assembly
+            postProtocol(m, today, key, " the notice board by the lift ").andExpect(status().isCreated)   // nothing was entered before it: once per assembly
                 .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").value("the notice board by the lift"))
                 .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(today, constantOn("GA_ANNULMENT_DAYS", today).value.toInt(), today)))
+            reused(postProtocol(m, today, key, "the front door"))                                          // the place is part of the request
         }
         val assembly = m.base.substringAfterLast('/')
+        assertThatThrownBy {                                                                              // a place entered is never blank
+            jdbc.update(
+                """INSERT INTO assembly.protocol_posting (id, entrance_id, assembly_id, posted_on, posted_by, login_issuer, login_subject, recorded_at, place)
+                   SELECT gen_random_uuid(), entrance_id, assembly_id, posted_on, posted_by, login_issuer, login_subject, recorded_at, '  '
+                   FROM assembly.protocol_posting WHERE assembly_id = ?::uuid""", assembly,
+            )
+        }.hasMessageContaining("protocol_posting_place_named")
         assertThat(jdbc.queryForObject("SELECT place FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", String::class.java, assembly)).isEqualTo("the notice board by the lift")
         jdbc.update("UPDATE assembly.protocol_posting SET place = 'elsewhere' WHERE assembly_id = ?::uuid", assembly)       // never edited
         assertThat(jdbc.queryForObject("SELECT place FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", String::class.java, assembly)).isEqualTo("the notice board by the lift")
