@@ -87,6 +87,14 @@ class MandateAdministrationIT {
 
     private fun party(name: String): UUID = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, aside, name) }
 
+    /** A party of [entrance] holding a title — [role] — to a unit of its own there from [since]: one who may sit on its boards (PM-GOV-006). */
+    private fun titled(entrance: UUID, name: String, role: String = "OWN", since: LocalDate = LocalDate.parse("2000-01-01")): UUID {
+        val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, entrance, name) }
+        val unit = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, ?, 'APARTMENT', 1)", it, entrance, "ап. $name") }
+        jdbc.update("INSERT INTO registry.title (id, entrance_id, unit_id, party_id, title_role, share, valid_from) VALUES (gen_random_uuid(), ?, ?, ?, ?, 1, ?)", entrance, unit, party, role, since)
+        return party
+    }
+
     private fun MockHttpServletRequestBuilder.by(subject: String) = with(jwt().jwt { it.subject(subject).issuer(MANDATE_REALM_IT) })
     private fun json(path: String, body: String) = post(path).contentType(MediaType.APPLICATION_JSON).content(body)
     private fun aMandate(body: String, party: UUID, from: LocalDate, to: LocalDate) =
@@ -130,7 +138,7 @@ class MandateAdministrationIT {
     @Test
     fun `PM-GOV-004 a successor recorded ends the predecessor on its first day — he reads until then and not after, and each past day keeps its answer`() {
         val block = entrance()
-        val petar = party("Петър Димов")
+        val petar = titled(block, "Петър Димов")
         val maria = party("Мария Иванова")
         val mandates = "/api/identity/entrances/$block/mandates"
         val book = "/api/registry/entrances/$block/book"
@@ -180,14 +188,15 @@ class MandateAdministrationIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = 'identity_org.management_mandate'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%interval%'", Long::class.java)).isEqualTo(0)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = 'identity_org.management_mandate'::regclass AND conname = 'management_mandate_check'", Long::class.java)).isEqualTo(1)
         mvc.perform(json(mandates, aMandate("CTL", UUID.randomUUID(), today, today.plusYears(1))).by("operator-m")).andExpect(status().isBadRequest)
-        mvc.perform(json("/api/identity/entrances/${UUID.randomUUID()}/mandates", aMandate("CTL", petar, today, today.plusYears(1))).by("operator-m")).andExpect(status().isNotFound)
+        // BM, not a board: an unknown entrance holds no title, so a board member would be refused for that (PM-GOV-006) before the 404 is reached.
+        mvc.perform(json("/api/identity/entrances/${UUID.randomUUID()}/mandates", aMandate("BM", petar, today, today.plusYears(1))).by("operator-m")).andExpect(status().isNotFound)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(2)
     }
 
     @Test
     fun `PM-GOV-004 a board member recorded ends an earlier manager and members whose dates ran out — a fellow member still in term keeps the office`() {
         val block = entrance()
-        val (manager, expired, first, second, newcomer) = listOf("Управител", "Изтекъл член", "Първи член", "Втори член", "Нов член").map { party(it) }
+        val (manager, expired, first, second, newcomer) = listOf("Управител", "Изтекъл член", "Първи член", "Втори член", "Нов член").map { titled(block, it) }
         val took = today.minusDays(7)
         val elected = took.minusYears(1)                                                            // the day the sitting board was elected
         fun record(body: String, who: UUID, from: LocalDate, to: LocalDate) = (administration.record(operator, block, RecordMandate(body, who, from, to, "Протокол")) as MandateAnswer.Done).value
@@ -197,7 +206,7 @@ class MandateAdministrationIT {
         // the board is elected: its first member ends the one whose dates ran out; the second, elected the same day, ends nobody
         assertThat(record("MB", first, elected, elected.plusYears(2)).succeeded).containsExactly(expiredMember.mandateId)
         assertThat(record("MB", second, elected, elected.plusYears(2)).succeeded).isEmpty()
-        val controller = record("CTL", party("Контрольор"), elected, elected.plusYears(2)).mandateId
+        val controller = record("CTL", titled(block, "Контрольор"), elected, elected.plusYears(2)).mandateId
         // a member added later cuts nobody short: the others are within their own dates
         val added = record("MB", newcomer, took, took.plusYears(2))
         assertThat(added.succeeded).isEmpty()
@@ -207,7 +216,7 @@ class MandateAdministrationIT {
         // by-elected in that term sits on keeps the office — nobody was elected to succeed them — and recording the
         // colleague ended nothing.
         val hall = entrance()
-        val (a, b) = listOf("Член А", "Член Б").map { party(it) }
+        val (a, b) = listOf("Член А", "Член Б").map { titled(hall, it) }
         fun seat(who: UUID, from: LocalDate, to: LocalDate) = (administration.record(operator, hall, RecordMandate("MB", who, from, to, "Протокол")) as MandateAnswer.Done).value
         val termOfAEnds = today.minusMonths(1)
         seat(a, termOfAEnds.minusYears(2), termOfAEnds)
@@ -221,7 +230,7 @@ class MandateAdministrationIT {
         assertThat(acting).contains(""""partyId":"$a"""").contains("\"EXPIRED_ACTING\"").contains(""""actingSince":"$termOfAEnds"""")
         mvc.perform(get("/api/identity/entrances/$hall/mandates").by("login-$run-nobody")).andExpect(status().isForbidden)
         // … until somebody is elected once A's term is over: recording them ends A on their first day, and B sits on.
-        val c = party("Член В")
+        val c = titled(hall, "Член В")
         assertThat(seat(c, today.minusDays(3), today.plusYears(1)).succeeded).containsExactly(mandateId(hall, a))
         assertThat(roles.holdersOn(hall, today.minusDays(4)).map { it.partyId }).containsExactlyInAnyOrder(a, b)
         assertThat(roles.holdersOn(hall, today).map { it.partyId }).containsExactlyInAnyOrder(b, c)
@@ -236,11 +245,11 @@ class MandateAdministrationIT {
     @Test
     fun `PM-FUND-004 the chair is stored on a board member's mandate and its entry, one at a time, kept as the mandate is — and the table refuses it on any other office`() {
         val block = entrance()
-        val chair = party("Председател")
+        val chair = titled(block, "Председател")
         val recorded = (administration.record(operator, block, RecordMandate("MB", chair, today, today.plusYears(2), "Протокол № 7", chair = true)) as MandateAnswer.Done).value.mandateId
         assertThat(jdbc.queryForObject("SELECT chair FROM identity_org.management_mandate WHERE id = ?", Boolean::class.java, recorded)).isTrue()
         assertThat(jdbc.queryForObject("SELECT chair FROM identity_org.mandate_act WHERE mandate_id = ? AND act = 'RECORDED'", Boolean::class.java, recorded)).isTrue()
-        assertThatThrownBy { administration.record(operator, block, RecordMandate("MB", party("Втори"), today, today.plusYears(2), "Протокол № 8", chair = true)) }
+        assertThatThrownBy { administration.record(operator, block, RecordMandate("MB", titled(block, "Втори"), today, today.plusYears(2), "Протокол № 8", chair = true)) }
             .isInstanceOf(MandateChairTaken::class.java)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(1)
         assertThat(acts(block)).containsExactly("RECORDED")
@@ -250,6 +259,28 @@ class MandateAdministrationIT {
         assertThatThrownBy {
             jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, chair) VALUES (gen_random_uuid(), ?, 'CTL', ?, ?, ?, 'п', true)", block, chair, today, today.plusYears(1))
         }.hasMessageContaining("management_mandate_chair_is_a_board_member")
+    }
+
+    @Test
+    fun `PM-GOV-006 only an owner or a user sits on the board or the control board — an occupant, or a title not yet begun, is a 400 naming the rule and nothing is stored`() {
+        val block = entrance()
+        val mandates = "/api/identity/entrances/$block/mandates"
+        val owner = titled(block, "Собственик")
+        val user = titled(block, "Ползвател", role = "USR")
+        val later = titled(block, "Бъдещ собственик", since = today.plusDays(1))
+        // an occupant of the owner's unit: in the household, named in the book, holding no title
+        val occupant = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Наемател')", it, block) }
+        jdbc.update("INSERT INTO registry.household_member (id, entrance_id, unit_id, party_id, is_child_under_6, valid_from) SELECT gen_random_uuid(), ?, unit_id, ?, false, '2000-01-01' FROM registry.title WHERE party_id = ?", block, occupant, owner)
+
+        for ((office, who) in listOf("MB" to occupant, "CTL" to occupant, "MB" to later, "CTL" to later, "MB" to party("Другаде")))
+            mvc.perform(json(mandates, aMandate(office, who, today, today.plusYears(1))).by("operator-m"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-006"))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(0)
+        assertThat(acts(block)).isEmpty()
+
+        mvc.perform(json(mandates, aMandate("MB", owner, today, today.plusYears(1))).by("operator-m")).andExpect(status().isOk)
+        mvc.perform(json(mandates, aMandate("CTL", user, today, today.plusYears(1))).by("operator-m")).andExpect(status().isOk)
+        assertThat(roles.holdersOn(block, today).map { it.partyId to it.role }).containsExactlyInAnyOrder(owner to Role.MB, user to Role.CTL)
     }
 
     @Test

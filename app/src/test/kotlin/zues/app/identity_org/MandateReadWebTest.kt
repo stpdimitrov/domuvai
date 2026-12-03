@@ -64,6 +64,7 @@ class MandateReadWebTest {
     @MockitoBean lateinit var acts: MandateActLog
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames         // the registry's; unanswered here, so the ids alone
+    @MockitoBean lateinit var titles: TitleHolders      // the registry's; nothing is recorded here
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean lateinit var standing: MandateStanding     // the real one, watched
 
     private val entrance = UUID.randomUUID()

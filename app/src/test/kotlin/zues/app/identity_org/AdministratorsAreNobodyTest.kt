@@ -123,7 +123,7 @@ class AdministratorsAreNobodyTest {
         val tied = Asking(operator, managersParty)
         assertThat(LoginAdministration(logins, policy, administrators, loginActs, clock).tie(tied, "login-x", UUID.randomUUID())).isEqualTo(LoginAnswer.Refused("PM-SEC-001"))
         assertThat(LoginAdministration(logins, policy, administrators, loginActs, clock).untie(tied, "login-manager", null)).isEqualTo(LoginAnswer.Refused("PM-SEC-001"))
-        assertThat(MandateAdministration(store, policy, mandateActs, clock).record(tied, entrance, RecordMandate("BM", managersParty, today, today.plusMonths(6), "Протокол")))
+        assertThat(MandateAdministration(store, policy, mandateActs, clock, { _, _, _ -> false }).record(tied, entrance, RecordMandate("BM", managersParty, today, today.plusMonths(6), "Протокол")))
             .isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         verifyNoInteractions(logins, store)
     }

@@ -53,6 +53,9 @@ class MandateOutOfOrder(message: String) : RuntimeException(message)
 /** The entrance has a chair of the board on one of the days the new chair would be in force: there is one chair at a time. */
 class MandateChairTaken(message: String) : RuntimeException(message)
 
+/** The party holds no title in the entrance on the mandate's first day: only an owner or a user sits on the board or the control board. */
+class MandateHolderUntitled(message: String) : RuntimeException(message)
+
 /** A protocol reference is a line, as the table has it. */
 const val PROTOCOL_REF_MAX = 500
 
@@ -147,6 +150,7 @@ class MandateAdministration(
     private val policy: Policy,
     private val acts: MandateActLog,
     private val clock: Clock,
+    private val titles: TitleHolders,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
@@ -161,6 +165,7 @@ class MandateAdministration(
     // Rule: PM-SEC-001
     // Rule: PM-GOV-004
     // Rule: PM-FUND-004
+    // Rule: PM-GOV-006
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = request.body?.let(::kept), partyId = request.partyId, chair = request.chair)))
@@ -175,6 +180,11 @@ class MandateAdministration(
             "the mandate is longer than a mandate of this office may be on its first day" + (TERM_RULE[body]?.let { " ($it)" } ?: " (the cashier's term is the law module's, not yet confirmed)")
         }
         val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
+        // Only an owner or a user sits on the management or control board: the title in force on the mandate's first day.
+        // The sole manager and the cashier are no board — a firm may be the manager.
+        if (body in BOARDS && !titles.holdsTitle(entranceId, party, from)) {
+            throw MandateHolderUntitled("the party holds no title as owner or user in the entrance on $from: only owners and users sit on the management or control board")
+        }
         // A successor is recorded after what it succeeds, so that recording it ends the predecessor — never the other
         // way round, where nothing would. A sole manager stands beside no other executive mandate from the same day on;
         // a board member beside no manager's.
@@ -287,6 +297,9 @@ class MandateAdministration(
     private companion object {
         val OFFICES = listOf("BM", "MB", "CTL", "CSH")
         val EXECUTIVE = listOf("BM", "MB")
+        /** The management board's members and the controller or control board (Rule: PM-GOV-006). */
+        // Rule: PM-GOV-006
+        val BOARDS = listOf("MB", "CTL")
         val GOVERNED_BY = Action.RECORD_MANDATE.governedBy
         const val KEPT_MAX = 64
         const val FOREIGN_KEY_VIOLATION = "23503"
