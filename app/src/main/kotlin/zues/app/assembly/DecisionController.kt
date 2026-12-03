@@ -58,8 +58,14 @@ data class DecisionView(
     val mergedBy: UUID? = null,
 )
 
-/** The day an assembly's protocol was posted, as entered (PM-GA-023). */
-data class PostProtocol(val postedOn: LocalDate)
+/**
+ * The day an assembly's protocol was posted (PM-GA-023), and the place its notice was posted at (PM-GA-020): a new
+ * posting is refused without it. Optional in the schema only so a client that does not send it yet still compiles.
+ */
+data class PostProtocol(val postedOn: LocalDate, val place: String? = null)
+
+/** A protocol's posting as entered: its day, its place (none on one entered before the place was asked), and the last day to seek annulment. */
+data class ProtocolPostingView(val id: UUID, val postedOn: LocalDate, val place: String?, val annulmentCloses: String)
 
 /** An item is closed by whoever runs the assembly — closing ends the vote record, so it is that record's line (RECORD_VOTE). */
 @Service
@@ -208,13 +214,15 @@ class AbsenteeMergeController(private val merges: AbsenteeMergeService, private 
 }
 
 /**
- * The day an assembly's protocol was posted under чл. 16 ал. 7 (PM-GA-023): the 30 days to seek annulment of its
- * decisions run from it. Entered once, by whoever runs the assembly (PM-SEC-001); anybody else is a 403 naming the rule.
+ * The day an assembly's protocol was posted under чл. 16 ал. 7 (PM-GA-023), and where: the posting is the notice that
+ * the minutes were drawn up (PM-GA-020), and the time to seek annulment of its decisions runs from it — answered with
+ * its last day. Entered once, by whoever runs the assembly (PM-SEC-001); anybody else is a 403 naming the rule.
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting")
 class ProtocolPostingController(private val postings: ProtocolPostingService, private val who: WhoAsks) {
 
+    // Rule: PM-GA-020
     // Rule: PM-GA-023
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
@@ -223,8 +231,9 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
     fun record(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: PostProtocol,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
-    ): Map<String, Any> =
-        postings.record(who.of(signedIn), entranceId, assemblyId, idempotencyKey, request.postedOn).let { mapOf("id" to it.id, "postedOn" to it.postedOn) }
+    ): ProtocolPostingView =
+        postings.record(who.of(signedIn), entranceId, assemblyId, idempotencyKey, request.postedOn, request.place)
+            .let { ProtocolPostingView(it.id, it.postedOn, it.place, annulmentCloses(it.postedOn.toString())) }
 
     @ExceptionHandler(ActRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
@@ -242,4 +251,9 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
     @ExceptionHandler(BlankIdempotencyKey::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: BlankIdempotencyKey): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
+
+    /** A posting that names no place → 400, naming the rule (PM-GA-020). */
+    @ExceptionHandler(NoticeWithoutPlace::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onNoPlace(e: NoticeWithoutPlace): Map<String, String> = mapOf("error" to (e.message ?: "no place"), "rule" to "PM-GA-020")
 }

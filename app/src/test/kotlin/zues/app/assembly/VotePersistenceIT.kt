@@ -31,6 +31,8 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 import zues.app.identity_org.Logins
 import zues.kernel.toSofiaDate
+import zues.law.constantOn
+import zues.law.statutoryDeadline
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
@@ -440,8 +442,27 @@ class VotePersistenceIT {
         signedIn(person()) { read("${m.base}/agenda/${m.item}/decision").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
     }
 
-    private fun postProtocol(m: Meeting, on: String, key: String? = UUID.randomUUID().toString()): ResultActions =
-        mvc.perform(post("${m.base}/protocol-posting", """{"postedOn":"$on"}""", key))
+    private fun postProtocol(m: Meeting, on: String, key: String? = UUID.randomUUID().toString(), place: String? = "the notice board by the lift"): ResultActions =
+        mvc.perform(post("${m.base}/protocol-posting", if (place == null) """{"postedOn":"$on"}""" else """{"postedOn":"$on","place":"$place"}""", key))
+
+    @Test
+    fun `PM-GA-020 the protocol's posting is the notice - refused without the place it was posted at, entered with it, and answered with the last day to seek annulment from the law's GA_ANNULMENT_DAYS`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        signedIn(m.manager) {
+            postProtocol(m, today, place = null).andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GA-020"))
+            postProtocol(m, today, place = "   ").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GA-020"))
+            postProtocol(m, today, place = " the notice board by the lift ").andExpect(status().isCreated)   // nothing was entered before it: once per assembly
+                .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").value("the notice board by the lift"))
+                .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(today, constantOn("GA_ANNULMENT_DAYS", today).value.toInt(), today)))
+        }
+        val assembly = m.base.substringAfterLast('/')
+        assertThat(jdbc.queryForObject("SELECT place FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", String::class.java, assembly)).isEqualTo("the notice board by the lift")
+        jdbc.update("UPDATE assembly.protocol_posting SET place = 'elsewhere' WHERE assembly_id = ?::uuid", assembly)       // never edited
+        assertThat(jdbc.queryForObject("SELECT place FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", String::class.java, assembly)).isEqualTo("the notice board by the lift")
+        // a posting entered before the place was asked keeps none
+        assertThat(jdbc.queryForObject("SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'assembly' AND table_name = 'protocol_posting' AND column_name = 'place'", String::class.java)).isEqualTo("YES")
+    }
 
     @Test
     fun `PM-GA-023 the protocol's posting starts the countdown - entered once by whoever runs the assembly, never edited - and the decision reads PROVISIONAL with its final day`() {
@@ -457,6 +478,7 @@ class VotePersistenceIT {
         signedIn(m.manager) {
             postProtocol(m, LocalDate.parse(today).plusDays(1).toString()).andExpect(status().isConflict)        // not a day to come
             postProtocol(m, today).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.annulmentCloses").value(standing(today, today, today).annulmentCloses!!))   // the posting's last day is the countdown's
             postProtocol(m, today).andExpect(status().isConflict)                                                // entered once
         }
         val expected = standing(today, today, today)

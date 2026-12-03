@@ -3053,6 +3053,9 @@
       },
       "PostProtocol": {
         "properties": {
+          "place": {
+            "type": "string"
+          },
           "postedOn": {
             "format": "date",
             "type": "string"
@@ -3123,6 +3126,30 @@
           "mapping",
           "missingRequired",
           "unmappedColumns"
+        ],
+        "type": "object"
+      },
+      "ProtocolPostingView": {
+        "properties": {
+          "annulmentCloses": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "postedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "annulmentCloses",
+          "id",
+          "postedOn"
         ],
         "type": "object"
       },
@@ -6190,8 +6217,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {},
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProtocolPostingView"
                 }
               }
             },
@@ -6250,11 +6276,12 @@
             "description": "Conflict"
           }
         },
-        "summary": "Enter the day the assembly's protocol was posted (чл. 16 ал. 7) — the 30 days to seek annulment of its decisions run from it; once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409",
+        "summary": "Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409",
         "tags": [
           "assembly"
         ],
         "x-rules": [
+          "PM-GA-020",
           "PM-GA-023",
           "PM-SEC-001",
           "PM-SYS-014"
