@@ -531,6 +531,31 @@ class VotePersistenceIT {
         assertThat(entries()).isEqualTo(log)
     }
 
+    @Test
+    fun `PM-SEC-004 every read of the minutes is entered - served or refused, who and when - and no role changes or deletes an entry`() {
+        val m = opened()
+        val minutes = "${m.base}/minutes"
+        val entries = { jdbc.queryForList("SELECT actor, login_subject, assembly_id::text, outcome, rule_id FROM assembly.minutes_read WHERE entrance_id = ?::uuid ORDER BY at, id", m.entranceId) }
+        val id = m.base.substringAfterLast('/')
+        signedIn(m.manager) {
+            read(minutes).andExpect(status().isOk).andExpect(jsonPath("$.place").value("фоайето")).andExpect(jsonPath("$.representedPct").value("75"))
+                .andExpect(jsonPath("$.attendance[0].attendeePartyId").value(m.owners[0].toString())).andExpect(jsonPath("$.attendance[0].idealParts").value("75"))
+        }
+        signedIn(m.owners[1]) { read(minutes).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002")) }
+        signedIn(m.manager) { read("${m.base.substringBeforeLast('/')}/${UUID.randomUUID()}/minutes").andExpect(status().isNotFound) }   // nothing there, nothing entered
+        read(minutes).andExpect(status().isOk)                                                               // sign-in switched off: given to nobody, and entered so
+        val log = entries()
+        assertThat(log.map { listOf(it["actor"], it["login_subject"], it["assembly_id"], it["outcome"], it["rule_id"]) }).containsExactly(
+            listOf(m.manager, "login-${m.manager}", id, "SERVED", "PM-SEC-001"),
+            listOf(m.owners[1], "login-${m.owners[1]}", id, "REFUSED", "PM-SEC-002"),
+            listOf(null, null, id, "OPEN", null),
+        )
+        assertThat(jdbc.update("UPDATE assembly.minutes_read SET outcome = 'REFUSED', rule_id = 'PM-SEC-002' WHERE entrance_id = ?::uuid", m.entranceId)).isZero()
+        assertThat(jdbc.update("DELETE FROM assembly.minutes_read WHERE entrance_id = ?::uuid", m.entranceId)).isZero()
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.minutes_read") }.isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThat(entries()).isEqualTo(log)
+    }
+
     private val scan = "ab".repeat(32)
 
     /** A ballot sent under [key] — a fresh one each time unless the test replays one; null sends none. */

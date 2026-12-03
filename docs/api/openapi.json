@@ -2267,6 +2267,177 @@
         ],
         "type": "object"
       },
+      "MinutesAttendanceView": {
+        "properties": {
+          "attendanceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "attendeePartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "counted": {
+            "type": "boolean"
+          },
+          "idealParts": {
+            "type": "string"
+          },
+          "represents": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "attendanceId",
+          "attendeePartyId",
+          "channel",
+          "counted",
+          "represents"
+        ],
+        "type": "object"
+      },
+      "MinutesDecisionView": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "majorityRuleId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "majorityRuleId",
+          "outcome",
+          "result"
+        ],
+        "type": "object"
+      },
+      "MinutesItemView": {
+        "properties": {
+          "agendaItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/MinutesDecisionView"
+          },
+          "ordinal": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "votes": {
+            "$ref": "#/components/schemas/MinutesVotesView"
+          }
+        },
+        "required": [
+          "agendaItemId",
+          "ordinal",
+          "text"
+        ],
+        "type": "object"
+      },
+      "MinutesView": {
+        "properties": {
+          "agenda": {
+            "items": {
+              "$ref": "#/components/schemas/MinutesItemView"
+            },
+            "type": "array"
+          },
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "attendance": {
+            "items": {
+              "$ref": "#/components/schemas/MinutesAttendanceView"
+            },
+            "type": "array"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "DATE",
+                "PLACE",
+                "AGENDA",
+                "ATTENDANCE",
+                "VOTES",
+                "DECISIONS"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "place": {
+            "type": "string"
+          },
+          "representedPct": {
+            "type": "string"
+          },
+          "sessionNo": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agenda",
+          "assemblyId",
+          "attendance",
+          "complete",
+          "date",
+          "missing",
+          "place",
+          "sessionNo"
+        ],
+        "type": "object"
+      },
+      "MinutesVotesView": {
+        "properties": {
+          "represented": {
+            "type": "string"
+          },
+          "tallyAbstain": {
+            "type": "string"
+          },
+          "tallyAgainst": {
+            "type": "string"
+          },
+          "tallyFor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "represented",
+          "tallyAbstain",
+          "tallyAgainst",
+          "tallyFor"
+        ],
+        "type": "object"
+      },
       "MissingReadingResponse": {
         "properties": {
           "item": {
@@ -5773,6 +5944,79 @@
         "x-rules": [
           "PM-GA-016",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_minutes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinutesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-021",
+          "PM-ORG-005",
+          "PM-SEC-001",
+          "PM-SEC-002"
         ]
       }
     },

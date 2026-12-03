@@ -21,6 +21,7 @@ import zues.app.assembly.AssemblyActs
 import zues.app.assembly.AssemblyService
 import zues.app.assembly.AttendanceService
 import zues.app.assembly.MinutesReading
+import zues.app.assembly.MinutesRecord
 import zues.app.assembly.NoticeService
 import zues.app.assembly.PetitionService
 import zues.app.assembly.ProxyService
@@ -93,6 +94,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
     @MockitoBean lateinit var minutes: MinutesReading
+    @MockitoBean lateinit var minutesRecord: MinutesRecord
     @MockitoBean lateinit var yearly: zues.app.assembly.YearlyAssembly
     @MockitoBean lateinit var imports: ImportService
     @MockitoBean lateinit var importGuard: zues.app.intake.ImportGuard
