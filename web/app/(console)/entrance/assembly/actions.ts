@@ -1,9 +1,11 @@
 "use server";
 
 import { createHash, randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { api } from "@/lib/api/client";
+import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
+import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { sofiaInstant } from "@/lib/sofia";
@@ -407,30 +409,34 @@ export async function mergeBallots(_: MergeState, form: FormData): Promise<Merge
   redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
 }
 
-export type ProtocolState = { refused?: string; values?: Record<string, string>; key?: string };
+export type ProtocolState = { refused?: string; values?: Record<string, string>; key?: string; posted?: Schemas["ProtocolPostingView"] };
 
 /**
- * Entering the day the assembly's protocol was posted (Rule: PM-GA-023, PM-SEC-001) — the api's act: the 30 days to
- * seek annulment of its decisions run from it. Whether this person runs the assembly, whether a sitting opened, whether
- * the day is from the sitting's to today and whether it is already entered are all the api's; so are the windows it
- * opens. The one thing asked here is that the person confirms it: the posting is entered once. A refusal is shown in
- * its words, the form kept.
+ * Entering the day the assembly's protocol was posted, and where (Rule: PM-GA-020, PM-GA-023, PM-SEC-001) — the api's
+ * act: the posting is the notice that the minutes were drawn up, and the time to seek annulment of its decisions runs
+ * from it. Whether this person runs the assembly, whether a sitting opened, whether the day is from the sitting's to
+ * today and whether it is already entered are all the api's; so is the last day to seek annulment. Asked here: a day, a
+ * place, and that the person confirms them: the posting is entered once. A refusal is shown in its words, the form
+ * kept. The posting the api answers with goes back to the form — it is where the place is shown: the decisions the page
+ * reads carry the day and the last day, not the place.
  */
+// Rule: PM-GA-020
 // Rule: PM-GA-023
 // Rule: PM-SEC-001
 // Rule: PM-SYS-014
 export async function postProtocol(_: ProtocolState, form: FormData): Promise<ProtocolState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "postedOn"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "postedOn", "place"].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly) || !UUID.test(key)) return { refused: "Събранието не е посочено.", values, key: randomUUID() };
-  if (!values.postedOn) return { refused: "Посочете деня, в който протоколът е обявен.", values, key };
-  if (form.get("final") !== "on") return { refused: "Потвърдете деня — обявяването се вписва веднъж.", values, key };
+  const posting = postingOf({ postedOn: values.postedOn, place: values.place });
+  if ("refused" in posting) return { refused: posting.refused, values, key };
+  if (form.get("final") !== "on") return { refused: "Потвърдете деня и мястото — обявяването се вписва веднъж.", values, key };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly }, header: { "Idempotency-Key": key } },
-      body: { postedOn: values.postedOn },
+      body: posting,
     }),
   );
   if (!answer?.data) {
@@ -439,7 +445,8 @@ export async function postProtocol(_: ProtocolState, form: FormData): Promise<Pr
       ? { refused: undoneBy(answer, "впишете обявяването на протокола"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "впишете обявяването на протокола") : unknownOutcome("вписването на обявяването"), values, key };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  revalidatePath("/entrance/assembly");                                    // the decisions above the form are read again
+  return { posted: answer.data };
 }
 
 export type ProxyState = { refused?: string; values?: Record<string, string>; key?: string };

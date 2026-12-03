@@ -338,10 +338,8 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
       {a.status === "OPEN" && [...a.agenda].sort((x, y) => x.ordinal - y.ordinal).map((i) => (
         <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} />
       ))}
-      {a.status === "OPEN" && !Object.values(decisions).some((d) => d.ok && d.data.protocolPostedOn) && (   // the posting is entered once; on which day and by whom are the api's (PM-GA-023, PM-SEC-001)
-        <div className="co-card" style={{ marginTop: 12 }}>
-          <ProtocolForm entrance={entrance} assembly={a.id} mintedKey={randomUUID()} />
-        </div>
+      {a.status === "OPEN" && (   // kept after the posting: the api's answer to it is shown there. On which day and by whom are the api's (PM-GA-023, PM-SEC-001)
+        <ProtocolForm key={a.id} entrance={entrance} assembly={a.id} mintedKey={randomUUID()} entered={Object.values(decisions).some((d) => d.ok && d.data.protocolPostedOn)} />
       )}
     </>
   );
