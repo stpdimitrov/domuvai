@@ -86,6 +86,10 @@ class MandateController(private val administration: MandateAdministration, priva
     fun onChairTaken(e: MandateChairTaken): Map<String, String> = mapOf("error" to (e.message ?: "the board has a chair"), "rule" to "PM-FUND-004")
 
     /** The mandate has an end already → 409: the day is recorded once. */
+    @ExceptionHandler(MandateHolderUntitled::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onUntitled(e: MandateHolderUntitled): Map<String, String> = mapOf("error" to (e.message ?: "no title"), "rule" to "PM-GOV-006")
+
     @ExceptionHandler(MandateAlreadyEnded::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onEnded(e: MandateAlreadyEnded): Map<String, String> = mapOf("error" to (e.message ?: "already ended"))

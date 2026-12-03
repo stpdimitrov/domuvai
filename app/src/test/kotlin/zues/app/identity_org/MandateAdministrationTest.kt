@@ -35,6 +35,8 @@ private const val THE_ISSUER = "https://id.example.test/realms/domuvai"
 class MandateAdministrationTest {
 
     private val store: MandateStore = mock()
+    /** Everybody holds a title here, save in the PM-GOV-006 tests, which give their own. */
+    private val titled = TitleHolders { _, _, _ -> true }
     private val acts: MandateActLog = mock()
     private val entrance = UUID.randomUUID()
     private val manager = Asking(Login(THE_ISSUER, "manager"), UUID.randomUUID())
@@ -45,7 +47,7 @@ class MandateAdministrationTest {
     private val policy = Policy(listOf(inTheEntrance, Administrators(THE_ISSUER, "operator")))
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
-    private val administration = MandateAdministration(store, policy, acts, clock)
+    private val administration = MandateAdministration(store, policy, acts, clock, titled)
 
     private val operator = Asking(Login(THE_ISSUER, "operator"), null)
     private val maria = UUID.randomUUID()
@@ -88,7 +90,7 @@ class MandateAdministrationTest {
     @Test
     fun `PM-SEC-001 nobody asking is refused unless sign-in is switched off in so many words — nothing recorded and nothing written`() {
         for (mode in listOf("", " ", "on", "of", "false", "off please")) {
-            val closed = MandateAdministration(store, policy, acts, clock, mode)
+            val closed = MandateAdministration(store, policy, acts, clock, titled, mode)
             assertThat(closed.record(Asking(null, null), entrance, aMandate())).describedAs("mode '$mode'").isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         }
         verifyNoInteractions(store, acts)
@@ -96,7 +98,7 @@ class MandateAdministrationTest {
 
     @Test
     fun `PM-SEC-001 with sign-in switched off only nobody asking is served — whoever is somebody is decided, and an end is refused`() {
-        val open = MandateAdministration(store, policy, acts, clock, "off")
+        val open = MandateAdministration(store, policy, acts, clock, titled, "off")
         assertThat(open.record(manager, entrance, aMandate())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         assertThat(open.record(Asking(null, UUID.randomUUID()), entrance, aMandate())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         assertThat(open.end(Asking(null, null), entrance, UUID.randomUUID(), from, "Протокол")).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
@@ -110,7 +112,7 @@ class MandateAdministrationTest {
 
     @Test
     fun `PM-SEC-004 with sign-in switched off a mandate and the ends it brings are each an entry naming nobody`() {
-        val open = MandateAdministration(store, policy, acts, clock, " OFF ")
+        val open = MandateAdministration(store, policy, acts, clock, titled, " OFF ")
         val earlier = held("BM", "2024-05-10", "2026-05-10")
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(earlier))
         whenever(store.end(earlier.id, from)).thenReturn(true)
@@ -320,7 +322,7 @@ class MandateAdministrationTest {
             override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> = emptySet()
             override fun administers(who: Asking, asAt: LocalDate) = (asAt == LocalDate.parse("2026-06-01")).also { asked += asAt }
         }
-        val sofia = MandateAdministration(store, Policy(listOf(dated)), acts, clock)
+        val sofia = MandateAdministration(store, Policy(listOf(dated)), acts, clock, titled)
         assertThat(sofia.record(operator, entrance, aMandate("CTL").copy(validFrom = LocalDate.parse("2020-01-01"), validTo = LocalDate.parse("2021-01-01")))).isInstanceOf(MandateAnswer.Done::class.java)
         assertThat(asked).containsOnly(LocalDate.parse("2026-06-01"))
         // an allowance with no login to put on the record is a refusal
@@ -328,7 +330,7 @@ class MandateAdministrationTest {
             override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> = emptySet()
             override fun administers(who: Asking, asAt: LocalDate) = true
         }
-        assertThat(MandateAdministration(store, Policy(listOf(anyone)), acts, clock).record(Asking(null, UUID.randomUUID()), entrance, aMandate())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        assertThat(MandateAdministration(store, Policy(listOf(anyone)), acts, clock, titled).record(Asking(null, UUID.randomUUID()), entrance, aMandate())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
     }
 
     private fun aChair(body: String = "MB") = aMandate(body).copy(chair = true)
@@ -392,5 +394,55 @@ class MandateAdministrationTest {
         assertThat(administration.record(manager, entrance, aChair())).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
         verify(acts).record(MandateAct("RECORD_REFUSED", entrance, manager.login!!, "PM-SEC-001", body = "MB", partyId = maria, chair = true))
         verifyNoInteractions(store)
+    }
+
+    /** Only the parties in [holders] hold a title in the entrance, and only from [since] on; every question asked is kept. */
+    private class Titles(private val holders: Set<UUID>, private val since: LocalDate) : TitleHolders {
+        val asked = mutableListOf<Triple<UUID, UUID, LocalDate>>()
+        override fun holdsTitle(entranceId: UUID, partyId: UUID, on: LocalDate): Boolean {
+            asked += Triple(entranceId, partyId, on)
+            return partyId in holders && !on.isBefore(since)
+        }
+    }
+
+    @Test
+    fun `PM-GOV-006 an occupant holding no title is refused a seat on the management board and on the control board — nothing stored, nothing recorded`() {
+        val titles = Titles(emptySet(), from)
+        val guarded = MandateAdministration(store, policy, acts, clock, titles)
+        for (office in listOf("MB", "CTL")) {
+            assertThatThrownBy { guarded.record(operator, entrance, aMandate(office)) }
+                .describedAs(office).isInstanceOf(MandateHolderUntitled::class.java).hasMessageContaining("owners and users")
+        }
+        assertThat(titles.asked).containsExactly(Triple(entrance, maria, from), Triple(entrance, maria, from))   // in this entrance, on the first day
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).end(any(), any())
+        verifyNoInteractions(acts)
+    }
+
+    @Test
+    fun `PM-GOV-006 a party holding a title on the mandate's first day sits on the board and on the control board`() {
+        val guarded = MandateAdministration(store, policy, acts, clock, Titles(setOf(maria), from))
+        for (office in listOf("MB", "CTL")) {
+            val done = (guarded.record(operator, entrance, aMandate(office)) as MandateAnswer.Done).value
+            verify(store).add(done.mandateId, entrance, office, maria, from, to, "Протокол № 3 от 10.05.2026", false)
+        }
+    }
+
+    @Test
+    fun `PM-GOV-006 a title that starts after the mandate's first day does not seat its holder`() {
+        val guarded = MandateAdministration(store, policy, acts, clock, Titles(setOf(maria), from.plusDays(1)))
+        assertThatThrownBy { guarded.record(operator, entrance, aMandate("MB")) }.isInstanceOf(MandateHolderUntitled::class.java)
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun `PM-GOV-006 the sole manager and the cashier are no board — their titles are not asked`() {
+        val titles = Titles(emptySet(), from)
+        val guarded = MandateAdministration(store, policy, acts, clock, titles)
+        for (office in listOf("BM", "CSH")) {
+            val done = (guarded.record(operator, entrance, aMandate(office)) as MandateAnswer.Done).value
+            verify(store).add(done.mandateId, entrance, office, maria, from, to, "Протокол № 3 от 10.05.2026", false)
+        }
+        assertThat(titles.asked).isEmpty()
     }
 }

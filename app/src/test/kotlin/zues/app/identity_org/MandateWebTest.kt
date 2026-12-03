@@ -72,6 +72,7 @@ class MandateWebTest {
     @MockitoBean lateinit var acts: MandateActLog
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames         // the registry's; unanswered here, so the ids alone
+    @MockitoBean lateinit var titles: TitleHolders      // the registry's; unanswered here, so nobody holds a title
 
     private val entrance = UUID.randomUUID()
     private val maria = UUID.randomUUID()
@@ -133,11 +134,23 @@ class MandateWebTest {
 
     @Test
     fun `PM-FUND-004 a chair on any office but the board is a 400, and a second chair in force beside the first a 409 naming the rule`() {
+        whenever(titles.holdsTitle(entrance, maria, LocalDate.parse("2026-05-10"))).thenReturn(true)     // an owner: PM-GOV-006 lets her sit on the board
         send(bearer(issuer, "operator"), aMandate.replace("}", ""","chair":true}""")).andExpect(status().isBadRequest)
         val chair = Mandate(UUID.randomUUID(), entrance, "MB", UUID.randomUUID(), LocalDate.parse("2025-05-10"), LocalDate.parse("2027-05-10"), null, chair = true)
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(chair))
         send(bearer(issuer, "operator"), aMandate.replace("\"BM\"", "\"MB\"").replace("}", ""","chair":true}"""))
             .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-FUND-004"))
+        verifyNoInteractions(acts)
+    }
+
+    @Test
+    fun `PM-GOV-006 a board member or a controller holding no title in the entrance is a 400 naming the rule, and nothing is stored`() {
+        for (office in listOf("MB", "CTL")) {
+            send(bearer(issuer, "operator"), aMandate.replace("\"BM\"", "\"$office\""))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-006"))
+        }
+        verify(titles, org.mockito.kotlin.times(2)).holdsTitle(entrance, maria, LocalDate.parse("2026-05-10"))
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
         verifyNoInteractions(acts)
     }
 }
@@ -157,6 +170,7 @@ class MandateOpenTest {
     @MockitoBean lateinit var acts: MandateActLog
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames         // the registry's; unanswered here, so the ids alone
+    @MockitoBean lateinit var titles: TitleHolders      // the registry's; unanswered here, so nobody holds a title
 
     private val entrance = UUID.randomUUID()
     private val url = "/api/identity/entrances/$entrance/mandates"
