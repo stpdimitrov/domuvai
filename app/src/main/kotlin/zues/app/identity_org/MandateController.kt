@@ -86,6 +86,7 @@ class MandateController(private val administration: MandateAdministration, priva
     fun onChairTaken(e: MandateChairTaken): Map<String, String> = mapOf("error" to (e.message ?: "the board has a chair"), "rule" to "PM-FUND-004")
 
     /** The party holds no title in the entrance on the mandate's first day → 400: only an owner or a user sits on a board. */
+    // Rule: PM-GOV-006
     @ExceptionHandler(MandateHolderUntitled::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onUntitled(e: MandateHolderUntitled): Map<String, String> = mapOf("error" to (e.message ?: "no title"), "rule" to "PM-GOV-006")

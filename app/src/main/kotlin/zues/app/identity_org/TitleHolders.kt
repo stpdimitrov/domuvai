@@ -9,6 +9,7 @@ import java.util.UUID
  *
  * Declared here, answered by the registry, which keeps the titles: this module cannot depend on it (ADR-003).
  */
+// Rule: PM-GOV-006
 fun interface TitleHolders {
     fun holdsTitle(entranceId: UUID, partyId: UUID, on: LocalDate): Boolean
 }

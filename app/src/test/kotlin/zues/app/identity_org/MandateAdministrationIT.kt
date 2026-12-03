@@ -188,6 +188,7 @@ class MandateAdministrationIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = 'identity_org.management_mandate'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%interval%'", Long::class.java)).isEqualTo(0)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = 'identity_org.management_mandate'::regclass AND conname = 'management_mandate_check'", Long::class.java)).isEqualTo(1)
         mvc.perform(json(mandates, aMandate("CTL", UUID.randomUUID(), today, today.plusYears(1))).by("operator-m")).andExpect(status().isBadRequest)
+        // BM, not a board: an unknown entrance holds no title, so a board member would be refused for that (PM-GOV-006) before the 404 is reached.
         mvc.perform(json("/api/identity/entrances/${UUID.randomUUID()}/mandates", aMandate("BM", petar, today, today.plusYears(1))).by("operator-m")).andExpect(status().isNotFound)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(2)
     }

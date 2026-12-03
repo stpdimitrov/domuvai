@@ -298,6 +298,7 @@ class MandateAdministration(
         val OFFICES = listOf("BM", "MB", "CTL", "CSH")
         val EXECUTIVE = listOf("BM", "MB")
         /** The management board's members and the controller or control board (Rule: PM-GOV-006). */
+        // Rule: PM-GOV-006
         val BOARDS = listOf("MB", "CTL")
         val GOVERNED_BY = Action.RECORD_MANDATE.governedBy
         const val KEPT_MAX = 64
