@@ -1,8 +1,29 @@
 package zues.app.assembly
 
+import org.springframework.data.annotation.Id
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import org.springframework.data.relational.core.mapping.Table
+import org.springframework.http.HttpStatus
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import zues.app.identity_org.WhoAsks
+import zues.app.policy.Action
+import zues.app.policy.Asking
 import zues.app.registry.HeldOn
+import zues.app.registry.Holdings
+import zues.app.registry.TitleRole
 import zues.kernel.CivilDate
 import java.math.BigDecimal
+import java.time.Clock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** The six things the minutes must record (Rule: PM-GA-021). */
@@ -62,4 +83,138 @@ fun broughtParts(register: List<Present>, owned: HeldOn, used: HeldOn): List<Min
         val unknown = (line.counted && line.represented.none { it in byOwner }) || titles.any { it.unitId in notWeighed }
         MinutesAttendance(line, if (unknown) null else represented(titles.map(::part), owned.holdings).total)
     }
+}
+
+/**
+ * One read of an assembly's minutes (Rule: PM-SEC-004), as a read of the votes is entered: who asked — the sign-in's
+ * party and login, either may be missing on a refusal — which assembly, when, and how it was decided ([VoteReadOutcome]).
+ * Insert-only: the table refuses to change.
+ */
+@Table("minutes_read")
+data class MinutesRead(
+    @Id val id: UUID,
+    val entranceId: UUID,
+    val assemblyId: UUID,
+    val actor: UUID?,
+    val loginIssuer: String?,
+    val loginSubject: String?,
+    val at: Instant,
+    val outcome: String,            // VoteReadOutcome
+    val ruleId: String?,
+)
+
+/**
+ * What an assembly's minutes must record, gathered from what is stored and derived when read (ADR-001). Each person's
+ * holding is in it, so it is the votes' readers' — the manager, the board, the controller — asked before anything is read.
+ * Every answer is entered (Rule: PM-SEC-004): a refusal, kept though the read fails; a served read, in the same
+ * transaction as the minutes — no entry, no minutes; with sign-in switched off, as given to nobody. An assembly that is
+ * not there, or did not meet, serves nothing and enters nothing.
+ */
+@Service
+class MinutesRecord(
+    private val reads: AssemblyReads,
+    private val assemblies: AssemblyRepository,
+    private val sittings: SittingRepository,
+    private val attendance: AttendanceService,
+    private val agenda: AgendaItemRepository,
+    private val decisions: DecisionRepository,
+    private val holdings: Holdings,
+    private val aggregates: JdbcAggregateTemplate,
+    private val clock: Clock,
+) {
+    /** A [NoSuchElementException] while no sitting of the assembly opened: it did not meet, so there are no minutes. */
+    // Rule: PM-GA-021
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-002
+    // Rule: PM-SEC-004
+    @Transactional(noRollbackFor = [ActRefused::class])
+    fun read(who: Asking, entranceId: UUID, assemblyId: UUID): MinutesContent {
+        val decision = reads.decided(entranceId, who, Action.READ_VOTES)
+        if (decision != null && !decision.allowed) {
+            entered(entranceId, assemblyId, who, VoteReadOutcome.REFUSED, decision.ruleId)
+            throw ActRefused(decision.ruleId)
+        }
+        val assembly = assemblies.findById(assemblyId).filter { it.entranceId == entranceId }
+            .orElseThrow { NoSuchElementException("no assembly $assemblyId in entrance $entranceId") }
+        val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).firstOrNull { it.quorumMet }
+            ?: throw NoSuchElementException("no sitting of assembly $assemblyId opened: there are no minutes")
+        entered(entranceId, assemblyId, who, if (decision == null) VoteReadOutcome.OPEN else VoteReadOutcome.SERVED, decision?.ruleId)
+        fun held(role: TitleRole) = holdings.inForce(entranceId, sitting.weighedOn, role)
+        return MinutesContent(
+            sitting.sessionNo, sitting.weighedOn.toString(), assembly.place, sitting.represented,
+            broughtParts(attendance.register(entranceId, assemblyId, sitting.sessionNo), held(TitleRole.OWN), held(TitleRole.USR)),
+            agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map { MinutesItem(it, decisions.findByAgendaItemId(it.id)) },
+        )
+    }
+
+    // Rule: PM-SEC-004
+    private fun entered(entranceId: UUID, assemblyId: UUID, who: Asking, outcome: VoteReadOutcome, ruleId: String?) {
+        aggregates.insert(
+            MinutesRead(UUID.randomUUID(), entranceId, assemblyId, who.party, who.login?.issuer, who.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), outcome.name, ruleId),
+        )
+    }
+}
+
+/** A line of the register: who was present and how, whom they represented, and the ideal parts they brought — none where they cannot be weighed. */
+data class MinutesAttendanceView(
+    val attendanceId: UUID,
+    val attendeePartyId: UUID,
+    val channel: String,
+    val counted: Boolean,
+    val represents: List<UUID>,
+    val idealParts: String?,
+)
+
+/** How the sitting voted on an item, on ideal parts, and the represented share it was counted against. */
+data class MinutesVotesView(val represented: String, val tallyFor: String, val tallyAgainst: String, val tallyAbstain: String)
+
+/** What the sitting decided on an item: the majority applied, the result line and the outcome. Where it stands since is the decision's own read. */
+data class MinutesDecisionView(val id: UUID, val majorityRuleId: String, val result: String, val outcome: String)
+
+data class MinutesItemView(val agendaItemId: UUID, val ordinal: Int, val text: String, val votes: MinutesVotesView?, val decision: MinutesDecisionView?)
+
+/** The six the minutes record, which of them are [missing], and whether none is. */
+data class MinutesView(
+    val assemblyId: UUID,
+    val sessionNo: Int,
+    val date: String,
+    val place: String,
+    val representedPct: String?,
+    val attendance: List<MinutesAttendanceView>,
+    val agenda: List<MinutesItemView>,
+    val missing: List<MinutesPart>,
+    val complete: Boolean,
+)
+
+/** What an assembly's minutes must record (PM-GA-021), to the manager, the board and the controller only; anybody else is a 403 naming PM-SEC-002. */
+@RestController
+@RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes")
+class MinutesController(private val minutes: MinutesRecord, private val who: WhoAsks) {
+
+    // Rule: PM-GA-021
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-002
+    @GetMapping
+    fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): MinutesView =
+        minutes.read(who.of(signedIn), entranceId, assemblyId).let { m ->
+            MinutesView(assemblyId, m.sessionNo, m.date, m.place, m.representedPct?.percent(), m.attendance.map(::view), m.agenda.map(::view), m.missing, m.complete)
+        }
+
+    private fun view(line: MinutesAttendance) = line.present.let { p ->
+        MinutesAttendanceView(p.attendance.id, p.attendance.attendeePartyId, p.attendance.channel, p.counted, p.represented.sortedBy { it.toString() }, line.idealParts?.percent())
+    }
+
+    private fun view(line: MinutesItem) = MinutesItemView(
+        line.item.id, line.item.ordinal, line.item.text,
+        line.decision?.let { MinutesVotesView(it.represented.percent(), it.tallyFor.percent(), it.tallyAgainst.percent(), it.tallyAbstain.percent()) },
+        line.decision?.let { MinutesDecisionView(it.id, it.majorityRuleId, it.basis.lines().first().substringAfter(": "), it.outcome) },
+    )
+
+    @ExceptionHandler(ActRefused::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onRefused(e: ActRefused): Map<String, String> = mapOf("error" to (e.message ?: "not allowed"), "rule" to e.ruleId)
+
+    @ExceptionHandler(NoSuchElementException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 }
