@@ -35,5 +35,6 @@ test("PM-GA-023 the last day to seek annulment and the place are shown as the AP
   assert.match(form, /if \(state\.posted\) \{[^]*postedFacts\(state\.posted\)\.map/);
   assert.ok(form.indexOf("if (state.posted)") < form.indexOf("if (entered) return null;"));   // the answer outlasts the reread page
   assert.match(page, /a\.status === "OPEN" && \(\s*<ProtocolForm key=\{a\.id\}/);
+  assert.match(page, /entered=\{Object\.values\(decisions\)\.some\(\(d\) => d\.ok && d\.data\.protocolPostedOn\)\} \/>/);   // posted once: no form where a decision carries it
   assert.doesNotMatch(`${form}${post}${read("./protocol.ts")}`, /\b30\b|setDate|getTime|Date\.parse|new Date/);
 });
