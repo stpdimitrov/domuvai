@@ -49,6 +49,12 @@ class MandateController(private val administration: MandateAdministration, priva
     fun record(@PathVariable entranceId: UUID, @RequestBody request: RecordMandate, signedIn: JwtAuthenticationToken?): MandateRecorded =
         done(administration.record(who.of(signedIn), entranceId, request))
 
+    /** A management board elected as one act: every member's mandate, or none (PM-GOV-003). */
+    // Rule: PM-GOV-003
+    @PostMapping("/board")
+    fun elect(@PathVariable entranceId: UUID, @RequestBody request: ElectBoard, signedIn: JwtAuthenticationToken?): BoardElected =
+        done(administration.elect(who.of(signedIn), entranceId, request))
+
     @PostMapping("/{mandateId}/end")
     fun end(@PathVariable entranceId: UUID, @PathVariable mandateId: UUID, @RequestBody request: EndMandate, signedIn: JwtAuthenticationToken?): MandateEnded =
         done(administration.end(who.of(signedIn), entranceId, mandateId, request.on, request.protocolRef))
@@ -90,6 +96,12 @@ class MandateController(private val administration: MandateAdministration, priva
     @ExceptionHandler(MandateHolderUntitled::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onUntitled(e: MandateHolderUntitled): Map<String, String> = mapOf("error" to (e.message ?: "no title"), "rule" to "PM-GOV-006")
+
+    /** A board of an even number of members, or fewer than the law's minimum on its first day → 400, naming the rule; nothing is stored. */
+    // Rule: PM-GOV-003
+    @ExceptionHandler(BoardSizeUnlawful::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onBoardSize(e: BoardSizeUnlawful): Map<String, String> = mapOf("error" to (e.message ?: "the board's size"), "rule" to "PM-GOV-003")
 
     /** The mandate has an end already → 409: the day is recorded once. */
     @ExceptionHandler(MandateAlreadyEnded::class)

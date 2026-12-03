@@ -284,6 +284,34 @@ class MandateAdministrationIT {
     }
 
     @Test
+    fun `PM-GOV-003 saving a 4-member board is a 400 naming the rule and nothing is stored — a board of 3 is in force, its chair marked`() {
+        val block = entrance()
+        val board = "/api/identity/entrances/$block/mandates/board"
+        val owners = List(4) { titled(block, "Член $it") }
+        fun elect(members: List<UUID>) =
+            """{"members":[${members.joinToString(",") { "\"$it\"" }}],"chair":"${members[0]}","validFrom":"$today","validTo":"${today.plusYears(1)}","protocolRef":"Протокол № 4 от $today"}"""
+        mvc.perform(json(board, elect(owners)).by("operator-m")).andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-003"))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(0)
+        assertThat(acts(block)).isEmpty()
+
+        mvc.perform(json(board, elect(owners.take(3))).by("operator-m")).andExpect(status().isOk)
+        assertThat(roles.holdersOn(block, today).map { it.partyId to it.role }).containsExactlyInAnyOrderElementsOf(owners.take(3).map { it to Role.MB })
+        assertThat(jdbc.queryForList("SELECT party_id FROM identity_org.management_mandate WHERE entrance_id = ? AND chair", UUID::class.java, block)).containsExactly(owners[0])
+        assertThat(acts(block)).containsExactly("RECORDED", "RECORDED", "RECORDED")
+    }
+
+    @Test
+    fun `PM-GOV-003 a board is every member's mandate or none — a member whose entry cannot be written leaves nothing of the board stored`() {
+        val block = entrance()
+        val members = List(3) { titled(block, "Член $it") }
+        doThrow(IllegalStateException("the entry could not be written")).whenever(log).record(argThat { act == "RECORDED" && partyId == members[1] })
+        assertThatThrownBy { administration.elect(operator, block, ElectBoard(members, null, today, today.plusYears(1), "Протокол № 4")) }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(0)
+        assertThat(acts(block)).isEmpty()
+        reset(log)
+    }
+
+    @Test
     fun `PM-SEC-004 the act and its entry stand or fall together, and the record is never changed or removed`() {
         val block = entrance()
         val maria = party("Мария Иванова")

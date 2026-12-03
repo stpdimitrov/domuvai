@@ -445,4 +445,100 @@ class MandateAdministrationTest {
         }
         assertThat(titles.asked).isEmpty()
     }
+
+    /** The parties a board is elected from, as many as asked, each named once. */
+    private fun parties(n: Int) = List(n) { UUID.randomUUID() }
+    private fun aBoard(members: List<UUID>, chair: UUID? = null, on: LocalDate = from) =
+        ElectBoard(members, chair, on, on.plusYears(2), "  Протокол № 4 от $on ")
+    private fun nothingStored() {
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(acts, never()).record(argThat { act == "RECORDED" || act == "ENDED" })
+    }
+
+    @Test
+    fun `PM-GOV-003 saving a 4-member board is rejected, and so is a board of 2 — nothing of either is stored or entered`() {
+        for (n in listOf(4, 2, 6, 0, 1)) {
+            assertThatThrownBy { administration.elect(operator, entrance, aBoard(parties(n))) }.describedAs("a board of $n")
+                .isInstanceOf(BoardSizeUnlawful::class.java).hasMessageContaining("odd")
+        }
+        nothingStored()
+    }
+
+    @Test
+    fun `PM-GOV-003 a board of 3 and a board of 5 are recorded — every member's mandate and its entry, the chair marked once`() {
+        for (n in listOf(3, 5)) {
+            val members = parties(n)
+            val done = (administration.elect(operator, entrance, aBoard(members, chair = members[1])) as MandateAnswer.Done).value
+            assertThat(done.mandateIds).hasSize(n).doesNotHaveDuplicates()
+            members.forEachIndexed { i, member ->
+                verify(store).add(done.mandateIds[i], entrance, "MB", member, from, from.plusYears(2), "Протокол № 4 от $from", i == 1)
+                verify(acts).record(MandateAct("RECORDED", entrance, operator.login!!, "PM-SEC-001", done.mandateIds[i], "MB", member, from, from.plusYears(2), protocolRef = "Протокол № 4 от $from", chair = i == 1))
+            }
+        }
+    }
+
+    @Test
+    fun `PM-GOV-003 the minimum is the law's in force on the board's first day — a dated change moves it`() {
+        val raised = LocalDate.parse("2026-01-01")
+        // a law that raises the minimum to 5 from 2026: everything else as the law module has it
+        val law = { code: String, on: String -> if (code == "BOARD_MIN_MEMBERS" && on >= raised.toString()) 5.0 else zues.law.numberOn(code, on) }
+        val dated = MandateAdministration(store, policy, acts, clock, titled, law)
+        assertThatThrownBy { dated.elect(operator, entrance, aBoard(parties(3), on = raised)) }.isInstanceOf(BoardSizeUnlawful::class.java).hasMessageContaining("at least 5")
+        nothingStored()
+        assertThat(dated.elect(operator, entrance, aBoard(parties(3), on = raised.minusDays(1)))).isInstanceOf(MandateAnswer.Done::class.java)   // the day before, 3 is enough
+        assertThat(dated.elect(operator, entrance, aBoard(parties(5), on = raised))).isInstanceOf(MandateAnswer.Done::class.java)
+        // a day the law holds no minimum for is not judged on another day's
+        val silent = MandateAdministration(store, policy, acts, clock, titled, { code: String, on: String -> if (code == "BOARD_MIN_MEMBERS") throw NoSuchElementException(code) else zues.law.numberOn(code, on) })
+        assertThatThrownBy { silent.elect(operator, entrance, aBoard(parties(3))) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no board minimum")
+    }
+
+    @Test
+    fun `PM-GOV-003 one member holding no title refuses the whole board — nothing of it is stored`() {
+        val members = parties(3)
+        val titles = Titles(setOf(members[0], members[2]), from)
+        val guarded = MandateAdministration(store, policy, acts, clock, titles)
+        assertThatThrownBy { guarded.elect(operator, entrance, aBoard(members)) }.isInstanceOf(MandateHolderUntitled::class.java)
+        nothingStored()
+        assertThat(titles.asked.map { it.second }).contains(members[1])
+    }
+
+    @Test
+    fun `PM-GOV-004 a board elected as one act ends what it succeeds on its first day — an earlier manager and a board whose dates ran out — each end entered once`() {
+        val oldManager = held("BM", "2024-05-10", "2026-05-10")
+        val oldMember = held("MB", "2024-05-10", "2026-05-10")
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(oldManager, oldMember))
+        whenever(store.end(any(), eq(from))).thenReturn(true)
+        val done = (administration.elect(operator, entrance, aBoard(parties(3))) as MandateAnswer.Done).value
+        assertThat(done.succeeded).containsExactly(oldManager.id, oldMember.id)
+        for (earlier in listOf(oldManager, oldMember)) {
+            verify(store).end(earlier.id, from)
+            verify(acts).record(MandateAct("ENDED", entrance, operator.login!!, "PM-GOV-004", earlier.id, onDay = from, succeededBy = done.mandateIds[0]))
+        }
+    }
+
+    @Test
+    fun `PM-GOV-003 a board is elected by the administrator alone, from a whole protocol — anything lacking is said, and nothing stored`() {
+        assertThat(administration.elect(manager, entrance, aBoard(parties(3)))).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        verify(acts).record(MandateAct("RECORD_REFUSED", entrance, manager.login!!, "PM-SEC-001", body = "MB"))
+        val three = parties(3)
+        val lacking = listOf(
+            ElectBoard(), aBoard(three).copy(members = null), aBoard(three).copy(members = listOf(three[0], null, three[2])),
+            aBoard(listOf(three[0], three[1], three[0])), aBoard(three, chair = UUID.randomUUID()),
+            aBoard(three).copy(validFrom = null), aBoard(three).copy(validTo = null), aBoard(three).copy(validTo = from),
+            aBoard(three).copy(validTo = from.plusYears(term("MANDATE_TERM_YEARS", from)).plusDays(1)), aBoard(three).copy(protocolRef = " "),
+        )
+        for (request in lacking) assertThatThrownBy { administration.elect(operator, entrance, request) }.describedAs("$request").isInstanceOf(IllegalArgumentException::class.java)
+        nothingStored()
+    }
+
+    @Test
+    fun `PM-FUND-004 a board elected as one act stands beside no other chair, and behind no manager recorded from its first day on`() {
+        whenever(store.beginsNoEarlier(entrance, listOf("BM"), from)).thenReturn(true)
+        assertThatThrownBy { administration.elect(operator, entrance, aBoard(parties(3))) }.isInstanceOf(MandateOutOfOrder::class.java)
+        whenever(store.beginsNoEarlier(entrance, listOf("BM"), from)).thenReturn(false)
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(Mandate(UUID.randomUUID(), entrance, "MB", UUID.randomUUID(), from.minusYears(1), from.plusYears(1), null, chair = true)))
+        val members = parties(3)
+        assertThatThrownBy { administration.elect(operator, entrance, aBoard(members, chair = members[0])) }.isInstanceOf(MandateChairTaken::class.java)
+        nothingStored()
+    }
 }
