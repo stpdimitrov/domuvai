@@ -59,7 +59,7 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
     call is validated against its 409 (the seeded period is billed) with the board's token, and refused for the controller.
 
 Expects the entrance tools/seed_demo.py creates, and the build in web/.next (or --next-dir).
-Usage, in CI — a real issuer, the api closed (E2E_PASSWORD and E2E_API_TOKEN in the environment):
+Usage, in CI — a real issuer, the api closed (E2E_PASSWORD, E2E_API_TOKEN, E2E_MANAGER_TOKEN and E2E_PERSON_TOKEN in the environment):
   check_e2e.py --api URL --web URL --open-web URL --closed-web URL --bad-contact-web URL --contact ADDRESS --entrance ID
                --issuer URL --user LOGIN --subject ID
 Usage, on a machine with no issuer — --web told to run without sign-in, the api open; sign-in itself is not checked:
@@ -2847,6 +2847,8 @@ def main():
     # On a machine with no issuer: --web runs without sign-in, the api open, and nobody is signed in or out.
     if os.environ.get("CI") and not args.user:
         sys.exit("e2e: in CI the chain is checked signed in — give --user, --subject, --issuer, E2E_PASSWORD and E2E_API_TOKEN")
+    if args.user and os.environ.get("E2E_API_TOKEN") and not os.environ.get("E2E_PERSON_TOKEN"):
+        sys.exit("e2e: signed in, the second seeded entrance is read as its manager, the person signing in — give E2E_PERSON_TOKEN (as_person)")
     signin_web = (args.signin_web or (web if args.user else "")).rstrip("/")
     open_web = (args.open_web or ("" if args.user else web)).rstrip("/")
     if not signin_web or not open_web or (args.user and not (args.issuer and args.subject and os.environ.get("E2E_PASSWORD"))):

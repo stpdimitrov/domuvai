@@ -77,6 +77,7 @@ jobs:
           # entered here, with the API open as the seed's are: in the closed API only an entrance's manager or board enters the book.
           ENTRANCE="$entrance" python3 - <<'PY'
           import datetime, json, os, urllib.request
+          from zoneinfo import ZoneInfo
           API = "http://localhost:8080"
           def call(method, path, body=None):
               request = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
@@ -84,8 +85,8 @@ jobs:
               with urllib.request.urlopen(request, timeout=60) as response:
                   raw = response.read().decode()
                   return json.loads(raw) if raw else None
-          entrance, today = os.environ["ENTRANCE"], datetime.date.today()
-          first, last = str(today - datetime.timedelta(days=2)), str(today + datetime.timedelta(days=365))   # in force today, in Sofia as here
+          entrance, today = os.environ["ENTRANCE"], datetime.datetime.now(ZoneInfo("Europe/Sofia")).date()
+          first, last = str(today - datetime.timedelta(days=2)), str(today + datetime.timedelta(days=365))   # in force on Sofia's today, as the API reads it
           used = [u["id"] for u in call("GET", f"/api/registry/entrances/{entrance}/units") if u["designation"] == "ап. 6"]
           assert len(used) == 1, f"the seeded entrance holds {len(used)} units named ап. 6"
           holders = {"BOARD_PARTY": "Иван Петров (управителен съвет)", "MANAGER_PARTY": "Проверката (управителен съвет)",
