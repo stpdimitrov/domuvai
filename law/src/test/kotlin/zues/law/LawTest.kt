@@ -126,4 +126,15 @@ class LawTest {
         assertThrows(NoSuchElementException::class.java) { constantOn("GA_MINUTES_DAYS", "2026-09-02") }
         assertThrows(NoSuchElementException::class.java) { constantInForce("GA_MINUTE_DAYS", "2026-09-03") }   // a code the law does not have is never a none
     }
+
+    @Test
+    fun `PM-GA-025 a decision is executed within 14 days of its announcement, held from the catalogue's baseline and for no earlier day`() {
+        val c = constantInForce("GA_EXECUTION_DAYS", "2026-09-03")!!
+        assertEquals("14", c.value)
+        assertEquals("PM-GA-025", c.rule)
+        assertEquals("чл. 38 ал. 1 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertNotNull(c.todoLegal)        // the number is confirmed, the day it came into force is not
+        assertNull(constantInForce("GA_EXECUTION_DAYS", "2026-09-02"))
+    }
 }
