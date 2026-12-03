@@ -1187,8 +1187,9 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
 def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
     """
     WEB-48b (PM-GA-009, PM-GA-010, PM-GA-011, PM-SEC-001) on the draft assembly_screen convened, with an item on its agenda.
-    Signed in as a board member, who holds no title, appointing a proxy is the API's 403 in its words, the form kept, nothing
-    registered. Signed in as the seeded owner (`--owner-user`): items the assembly does not have are the API's 400 in its
+    Signed in as a board member the form is there and nothing is registered — the board member is not asked to appoint
+    one: PM-GOV-006 seats only an owner or a user, and a user may appoint a proxy (PM-GA-009), so the one who held no
+    title and was refused is gone from the fixture (T-14). Signed in as the seeded owner (`--owner-user`): items the assembly does not have are the API's 400 in its
     words; a proxy for the whole agenda, appointed through the page for oneself, is registered as the API keeps it — read
     back with the check's own token and validated against the contract, and shown in the register; a second one for the same
     principal is the API's 409. The agent is the fund's holder, a registered party — a third party, which anybody may be.
@@ -1203,10 +1204,7 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
     status, page = fetch(web, here)
     failures = [f"{here}: HTTP {status}"] if status != 200 else []
     failures += [f"{here}: the proxy form is missing"] if 'name="agentPartyId"' not in page else []
-    s, back, refused = submit_form(web, here, page, 'name="agentPartyId"', {**fields, "agentPartyId": agent})
-    failures += [] if s == 200 and not back and "Нямате право да впишете пълномощно:" in visible_text(refused) and f'value="{agent}"' in refused else [
-        f"{here}: PM-SEC-001 — a board member appointing a proxy answered HTTP {s} → {back or 'the page'}, without the API's 403 in its words, or the form not kept"]
-    failures += [] if registered() == [] else [f"{here}: a proxy was registered for a board member"]
+    failures += [] if registered() == [] else [f"{here}: a proxy is registered before anybody appointed one"]
     if not owner:
         print("—   /entrance/assembly  the owner's proxy NOT checked: no --owner-user")
         return failures
