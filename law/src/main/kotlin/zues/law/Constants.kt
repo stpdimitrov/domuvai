@@ -150,6 +150,13 @@ private val CONSTANTS: List<Constant> = listOf(
         "GA_MINUTES_DAYS", "7", CATALOGUE_BASELINE, "чл. 16 ЗУЕС", true, rule = "PM-GA-019",
         todoLegal = "Confirm the day this period came into force: the catalogue states the number as of its baseline only.",
     ),
+    // PM-GA-025 — a decision is executed within the term it states, or within 14 days of its announcement. The number
+    // is confirmed, the day it came into force is not, so it is held from the catalogue's baseline.
+    // TODO(legal): PM-GA-025 — the day this period came into force.
+    Constant(
+        "GA_EXECUTION_DAYS", "14", CATALOGUE_BASELINE, "чл. 38 ал. 1 ЗУЕС", true, rule = "PM-GA-025",
+        todoLegal = "Confirm the day this period came into force: the catalogue states the number as of its baseline only.",
+    ),
 )
 
 /**
