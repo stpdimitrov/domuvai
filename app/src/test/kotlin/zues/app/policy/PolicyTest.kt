@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            26 to listOf(
+            27 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -47,6 +47,8 @@ class PolicyTest {
                 "READ_UNIT_BOOK_DATA MB PM-BOOK-006",
                 "READ_UNIT_BOOK_DATA CTL PM-BOOK-006",
                 "READ_UNIT_BOOK_DATA OWN PM-BOOK-006 own unit",
+                "DISCLOSE_BOOK BM PM-SEC-003",
+                "DISCLOSE_BOOK MB PM-SEC-003",
                 "ANONYMISE_BOOK BM PM-BOOK-010",
                 "ANONYMISE_BOOK MB PM-BOOK-010",
                 "TIE_LOGIN SYS_ADMIN PM-SEC-001",

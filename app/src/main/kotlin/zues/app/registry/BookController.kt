@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -29,6 +30,7 @@ import java.util.UUID
 class BookController(
     private val access: BookAccessService,
     private val lists: BookLists,
+    private val disclosures: BookDisclosures,
     private val who: WhoAsks,
     private val clock: Clock,
 ) {
@@ -56,6 +58,27 @@ class BookController(
     @PostMapping("/retention")
     fun applyRetention(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): RetentionApplied =
         lists.anonymiseDue(entranceId, LocalDate.parse(toSofiaDate(clock.instant())), who.of(signedIn)).orForbidden()
+
+    /**
+     * Disclose the book to the Ministry of Interior on its lawful request (PM-SEC-003): the request recorded — the body,
+     * the officer's name and position, the legal basis with the request's reference and date, the units, all or listed —
+     * and the extract for those units its answer, as of today in Sofia. The extract is produced nowhere else. The manager
+     * and the board only; anyone else is a 403, and a request missing a field a 400 with nothing stored.
+     */
+    @PostMapping("/disclosures")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun disclose(@PathVariable entranceId: UUID, @RequestBody request: DisclosureRequest, signedIn: JwtAuthenticationToken?): BookDisclosed =
+        disclosures.disclose(entranceId, who.of(signedIn), request).orForbidden()
+
+    /** The entrance's disclosures to the Ministry of Interior, oldest first — for the manager, the board and the controller (PM-SEC-003). */
+    @GetMapping("/disclosures")
+    fun disclosures(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<BookDisclosureView> =
+        disclosures.list(entranceId, who.of(signedIn)).orForbidden()
+
+    /** A disclosure request missing a field, or naming a unit not the entrance's → 400 naming the rule; nothing is stored. */
+    @ExceptionHandler(DisclosureIncomplete::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onIncomplete(e: DisclosureIncomplete): Map<String, String> = mapOf("error" to (e.message ?: "incomplete"), "rule" to "PM-SEC-003")
 
     /** No such entrance. */
     @ExceptionHandler(NoSuchElementException::class)

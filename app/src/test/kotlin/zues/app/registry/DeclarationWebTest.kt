@@ -34,6 +34,7 @@ class DeclarationWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var filing: DeclarationFiling
     @MockitoBean lateinit var lists: BookLists
+    @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var logins: Logins
 
     @TestConfiguration

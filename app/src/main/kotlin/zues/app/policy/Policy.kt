@@ -22,6 +22,9 @@ enum class Action(val governedBy: String) {
     /** the book's entry for one unit — what its owner declared for it: its owners, its household */
     READ_UNIT_BOOK_DATA("PM-BOOK-006"),
 
+    /** disclosing the book's extract to the Ministry of Interior, on a lawful request recorded with it */
+    DISCLOSE_BOOK("PM-SEC-003"),
+
     /** anonymising what the book holds past its retention window — irreversible */
     ANONYMISE_BOOK("PM-BOOK-010"),
 
@@ -203,12 +206,13 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 26
+        const val MATRIX_VERSION = 27
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
          * own data — nobody else. Anonymising it: the manager and the board, who keep it — the controller reads and
-         * does not write (PM-GOV-008). Who a login is, who holds an entrance's offices, and what the general assembly decided
+         * does not write (PM-GOV-008). Disclosing its extract to the Ministry of Interior on a lawful request: the manager
+         * and the board, who keep it and record the request — not the controller, who writes nothing (PM-SEC-003). Who a login is, who holds an entrance's offices, and what the general assembly decided
          * on paper before the entrance came here: the deployment's administrator — and nobody else (the last the owner's
          * decision on #396, 2026-10-31). The owners' petition: an owner of the entrance on the day, signing for themselves, and no
          * office as such (PM-GA-003). A holder of a right of use is not among them pending counsel: whether they may
@@ -268,6 +272,8 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_UNIT_BOOK_DATA, Role.MB, "PM-BOOK-006"),
             Permit(Action.READ_UNIT_BOOK_DATA, Role.CTL, "PM-BOOK-006"),
             Permit(Action.READ_UNIT_BOOK_DATA, Role.OWN, "PM-BOOK-006", ownUnitOnly = true),
+            Permit(Action.DISCLOSE_BOOK, Role.BM, "PM-SEC-003"),
+            Permit(Action.DISCLOSE_BOOK, Role.MB, "PM-SEC-003"),
             Permit(Action.ANONYMISE_BOOK, Role.BM, "PM-BOOK-010"),
             Permit(Action.ANONYMISE_BOOK, Role.MB, "PM-BOOK-010"),
             Permit(Action.TIE_LOGIN, Role.SYS_ADMIN, "PM-SEC-001"),
