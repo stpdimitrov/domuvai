@@ -289,10 +289,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions. For anyone holding a role in the entrance; anybody else is a 403 */
+        /** The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_execution_tasks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_execution_tasks_taskId_court_acts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1650,6 +1667,18 @@ export interface components {
             urgencyReason?: string;
             urgent: boolean;
         };
+        CourtActView: {
+            /** Format: date */
+            actedOn: string;
+            caseNumber: string;
+            court: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CHALLENGE" | "STAY" | "LIFTING";
+            /** Format: uuid */
+            lifts?: string;
+        };
         DecisionView: {
             absenteeCloses: string;
             /** Format: uuid */
@@ -1755,6 +1784,16 @@ export interface components {
         EndStayRequest: {
             on: string;
         };
+        EnterCourtAct: {
+            /** Format: date */
+            actedOn: string;
+            caseNumber?: string;
+            court?: string;
+            /** @enum {string} */
+            kind: "CHALLENGE" | "STAY" | "LIFTING";
+            /** Format: uuid */
+            lifts?: string;
+        };
         EntranceArrears: {
             /** Format: int64 */
             advanceMinor: number;
@@ -1788,6 +1827,7 @@ export interface components {
             assemblyId: string;
             basis: string;
             basisHash: string;
+            courtActs: components["schemas"]["CourtActView"][];
             /** Format: uuid */
             decisionId: string;
             /** Format: date */
@@ -1798,6 +1838,7 @@ export interface components {
             lawVersion: string;
             /** Format: date */
             statedTerm?: string;
+            status: string;
             subject: string;
         };
         FeeSheetDryRunRequest: {
@@ -4298,8 +4339,114 @@ export interface operations {
                     "application/json": components["schemas"]["ExecutionTaskView"][];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_execution_tasks_taskId_court_acts: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterCourtAct"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtActView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
