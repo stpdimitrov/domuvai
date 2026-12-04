@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { chairWords, endingOf, endRefused, mandateOf, OFFICE, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "./mandate.ts";
+import { boardOf, boardRefused, chairWords, endingOf, endRefused, mandateOf, OFFICE, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "./mandate.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/mandates/${f}`, import.meta.url), "utf8");
 const [actions, forms, page] = ["actions.ts", "MandateForms.tsx", "page.tsx"].map(source);
@@ -61,7 +61,7 @@ test("PM-GOV-005 the election's due day is shown as the API answered, in its sta
 });
 
 test("PM-SEC-001 only the administrator records and ends mandates: the API's refusal in its words, no role gate, no outcome guessed", () => {
-  for (const refused of [recordRefused, endRefused, tieRefused, untieRefused]) {
+  for (const refused of [recordRefused, boardRefused, endRefused, tieRefused, untieRefused]) {
     const text = refused(said(403, "само администраторът"));
     assert.match(text, /^Нямате право да /);
     assert.match(text, /само администраторът/);
@@ -71,11 +71,11 @@ test("PM-SEC-001 only the administrator records and ends mandates: the API's ref
   assert.match(untieRefused(said(403, "x")), /^Нямате право да развържете вход:/);
   // every form is offered whoever signs in, and the page gates nothing on a role
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<RecordForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<TieForm \/>\s*<UntieForm \/>/);
+  assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<TieForm \/>\s*<UntieForm \/>/);
   // a write that got no answer is not said to be done or undone
-  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 4);
+  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 5);
   // … and each one answers before the data is read, in its own action
-  for (const name of ["record", "end", "tie", "untie"]) {
+  for (const name of ["record", "elect", "end", "tie", "untie"]) {
     const body = new RegExp(`export async function ${name}\\(([^]*?)\\n}\\n`).exec(actions)?.[1] ?? "";
     assert.match(body, /if \(!answer\) return \{ values, refused: unknownOutcome\([^]*?if \(!answer\.data\)/, name);
   }
@@ -104,4 +104,45 @@ test("PM-SEC-001 a login is tied to a party and untied as typed — an issuer on
   // nothing in the tie's or the untie's code gates on who asks, and an untie of a login tied to none is shown as "nothing done"
   assert.doesNotMatch(code(library), /\b(SYS_ADMIN|isAdmin|administers)\b/);
   assert.match(forms, /state\.done\.untied \?/);
+});
+
+const [A, B, C, D] = ["a", "b", "c", "d"].map((x) => ID.replace(/^./, x));
+const elected = { members: [A, B, C].join("\r\n"), chair: "", protocolRef: " протокол 4 ", validFrom: "2026-10-01", validTo: "2026-12-31" };
+const boardForm = /export function BoardForm\(([^]*?)\n}\n/.exec(forms)?.[1] ?? "";
+const electAction = /export async function elect\(([^]*?)\n}\n/.exec(actions)?.[1] ?? "";
+
+test("PM-GOV-003 a 4-member board is sent as named and the API's 400 is shown with the rule, the form kept, nothing shown recorded", () => {
+  const four = boardOf({ ...elected, members: [A, B, C, D].join("\n") });
+  assert.deepEqual(four, { members: [A, B, C, D], protocolRef: "протокол 4", validFrom: "2026-10-01", validTo: "2026-12-31" });
+  const words = "a management board has an odd number of members, at least 3 on 2026-10-01 — 4 named; a sole manager is the alternative";
+  assert.equal(boardRefused({ error: { error: words, rule: "PM-GOV-003" }, response: { status: 400 } }), `Системата не прие това: PM-GOV-003: ${words}`);
+  // the refusal returns with the values and no `done`, before anything is read as recorded, and the form shows it
+  assert.match(electAction, /if \(!answer\.data\) return \{ values, refused: boardRefused\(answer\) \};\s*return \{ done:/);
+  assert.match(boardForm, /\{state\.refused && <div className="wide as-refused" role="alert">\{state\.refused\}<\/div>\}/);
+  assert.match(boardForm, /<form action=\{act\} key=\{JSON\.stringify\(v\)\}/);
+  assert.match(electAction, /\["entrance", "members", "chair", "protocolRef", "validFrom", "validTo"\]/);
+  for (const field of ["members", "chair", "validFrom", "validTo", "protocolRef"]) assert.match(boardForm, new RegExp(`name="${field}" defaultValue=\\{v\\.${field}\\}`), field);
+});
+
+test("PM-GOV-003 a 3-member board goes to the board's endpoint, and its mandates and what they succeeded are shown", () => {
+  assert.deepEqual((boardOf(elected) as { members: string[] }).members, [A, B, C]);
+  assert.deepEqual((boardOf({ ...elected, members: ` ${A}, ${B};${C} ` }) as { members: string[] }).members, [A, B, C]);
+  assert.match(electAction, /const body: components\["schemas"\]\["ElectBoard"\] = typed;/);
+  assert.match(electAction, /api\.POST\("\/api\/identity\/entrances\/\{entranceId\}\/mandates\/board"/);
+  assert.match(electAction, /return \{ done: \{ mandateIds: answer\.data\.mandateIds, succeeded: answer\.data\.succeeded \} \};/);
+  assert.match(boardForm, /state\.done\.mandateIds\.map/);
+  assert.match(boardForm, /state\.done\.succeeded\.map/);
+});
+
+test("PM-GOV-003 the web judges no board's size: none, one, an even count and a member named twice are all sent, and the page holds no number of it", () => {
+  for (const members of [[], [A], [A, B], [A, A, B]]) assert.deepEqual((boardOf({ ...elected, members: members.join("\n") }) as { members: string[] }).members, members);
+  for (const bad of [{ members: `${A}\n7` }, { protocolRef: " " }, { validFrom: "" }, { validTo: "утре" }]) assert.ok("refused" in boardOf({ ...elected, ...bad }), JSON.stringify(bad));
+  for (const s of [library, actions, forms].map(code)) assert.doesNotMatch(s, /members\.length|\.size\b|%\s*2|нечет|трима|BOARD_MIN/);
+});
+
+test("PM-FUND-004 a board's chair is sent for one member only, and only when named", () => {
+  assert.equal((boardOf({ ...elected, chair: ` ${B} ` }) as { chair?: string }).chair, B);
+  assert.ok(!("chair" in boardOf(elected)));
+  assert.ok("refused" in boardOf({ ...elected, chair: `${A} ${B}` }));   // two chairs cannot be said
+  assert.equal((boardForm.match(/name="chair"/g) ?? []).length, 1);
 });
