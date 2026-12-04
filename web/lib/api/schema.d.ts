@@ -455,6 +455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a management board elected as one act from its protocol — every member's mandate or none; only the deployment's administrator. An even number of members, or fewer than the law's minimum on the board's first day, is a 400 naming PM-GOV-003, and so is nothing stored; a member holding no title as owner or user is a 400 naming PM-GOV-006. One member may be marked the chair. The board ends the mandates it succeeds. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_mandates_board"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/end": {
         parameters: {
             query?: never;
@@ -1412,6 +1429,10 @@ export interface components {
             receivedOn: string;
             signature: string;
         };
+        BoardElected: {
+            mandateIds: string[];
+            succeeded: string[];
+        };
         BookAccessView: {
             /** Format: uuid */
             actor?: string;
@@ -1642,6 +1663,16 @@ export interface components {
             /** Format: int32 */
             rowsParsed: number;
             violations: string[];
+        };
+        ElectBoard: {
+            /** Format: uuid */
+            chair?: string;
+            members?: string[];
+            protocolRef?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
         };
         EndMandate: {
             /** Format: date */
@@ -4982,6 +5013,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MandateRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElectBoard"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardElected"];
                 };
             };
             /** @description Bad Request */
