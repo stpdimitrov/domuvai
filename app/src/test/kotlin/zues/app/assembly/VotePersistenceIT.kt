@@ -1066,6 +1066,7 @@ class VotePersistenceIT {
         signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("$[0].status").value("STAYED")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31")) }
         signedIn(m.manager) {
             courtAct(m, task, "LIFTING", today, lifts = courtActs(task).first { it["kind"] == "CHALLENGE" }["id"]).andExpect(status().isNotFound)   // only a stay is lifted
+            courtAct(m, task, "LIFTING", LocalDate.parse(today).minusDays(1).toString(), lifts = stay).andExpect(status().isConflict)   // not before its order
             courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isCreated).andExpect(jsonPath("$.lifts").value(stay))
             courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isConflict)                  // a stay is lifted once
         }

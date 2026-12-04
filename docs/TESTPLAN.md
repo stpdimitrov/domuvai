@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **117** (50%) |
-| Remaining | **116** |
+| Proved by a test named after the rule | **118** (51%) |
+| Remaining | **115** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -48,7 +48,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-26 rule(s) remaining across 3 slice(s).
+25 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · VOTE · 8 rule(s) · ⚠ 1 unconfirmed
 
