@@ -484,15 +484,17 @@ class VotePersistenceIT {
             read("${m.base}/protocol-posting").andExpect(status().isOk)
                 .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").value("the notice board by the lift"))
         }
-        val earlier = opened()   // a posting as one entered before the place was asked: its row names none
+        val earlier = opened()   // a posting as one entered before the place was asked: its row names none, its day days before it was recorded
+        val before = LocalDate.parse(today).minusDays(10).toString()
         jdbc.update(
             """INSERT INTO assembly.protocol_posting (id, entrance_id, assembly_id, posted_on, posted_by, login_issuer, login_subject, recorded_at)
                VALUES (gen_random_uuid(), ?, ?::uuid, ?::date, ?, ?, 'login-earlier', now())""",
-            earlier.entranceId, earlier.base.substringAfterLast('/'), today, earlier.manager, realm,
+            earlier.entranceId, earlier.base.substringAfterLast('/'), before, earlier.manager, realm,
         )
         signedIn(earlier.manager) {
             read("${earlier.base}/protocol-posting").andExpect(status().isOk)
-                .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").doesNotExist())
+                .andExpect(jsonPath("$.postedOn").value(before)).andExpect(jsonPath("$.place").doesNotExist())
+                .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(before, constantOn("GA_ANNULMENT_DAYS", before).value.toInt(), before)))   // from the posting's day, not today
         }
     }
 

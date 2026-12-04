@@ -6576,7 +6576,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For anyone holding a role in the entrance; anybody else is a 403",
+        "summary": "The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For the entrance's owners, users, manager, board, controller and cashier; anybody else is a 403",
         "tags": [
           "assembly"
         ],

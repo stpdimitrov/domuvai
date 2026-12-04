@@ -247,6 +247,8 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): ProtocolPostingView =
         view(postings.read(who.of(signedIn), entranceId, assemblyId))
 
+    // Rule: PM-GA-020
+    // Rule: PM-GA-023
     private fun view(posting: ProtocolPosting) =
         ProtocolPostingView(posting.id, posting.postedOn, posting.place, annulmentCloses(posting.postedOn.toString()))
 
