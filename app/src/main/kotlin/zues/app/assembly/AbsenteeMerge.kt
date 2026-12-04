@@ -99,6 +99,8 @@ class AbsenteeMergeService(
     private val majorities: Majorities,
     private val aggregates: JdbcAggregateTemplate,
     private val keys: VoteRequestKeys,
+    private val postings: ProtocolPostingRepository,
+    private val executions: ExecutionTasks,
     private val clock: Clock,
 ) {
     /**
@@ -165,6 +167,7 @@ class AbsenteeMergeService(
                 CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made,
             ),
         )
+        postings.findByAssemblyId(assemblyId)?.let(executions::open)   // merged after the protocol's posting: adopted now, its task from that day (PM-GA-025)
         return decision to stored
     }
 }

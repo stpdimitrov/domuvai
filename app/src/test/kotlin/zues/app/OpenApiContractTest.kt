@@ -106,6 +106,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var mandateAdministration: MandateAdministration
     @MockitoBean lateinit var mandateReading: MandateReading
     @MockitoBean lateinit var whoAsks: WhoAsks
+    @MockitoBean lateinit var executionTasks: zues.app.assembly.ExecutionTasks
     @MockitoBean lateinit var moneyAccess: MoneyAccess
     @MockitoBean lateinit var headcount: HeadcountCheckService
     @MockitoBean lateinit var issuedPeriods: IssuedPeriodsService

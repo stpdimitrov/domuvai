@@ -58,9 +58,12 @@ data class Decision(
     val loginSubject: String,
     /** The keyed request that closed the item (Rule: PM-SYS-014); none on a decision stored before the close took a key. */
     val requestKeyId: UUID? = null,
+    /** The calendar date the decision states as its term (Rule: PM-GA-025); none where it states none. */
+    val statedTerm: LocalDate? = null,
 )
 
 interface DecisionRepository : ListCrudRepository<Decision, UUID> {
+    fun findByAssemblyId(assemblyId: UUID): List<Decision>
     fun existsByAgendaItemId(agendaItemId: UUID): Boolean
     fun findByAgendaItemId(agendaItemId: UUID): Decision?
     fun findByRequestKeyId(requestKeyId: UUID): Decision?
@@ -133,6 +136,8 @@ class DecisionService(
     private val holdings: Holdings,
     private val majorities: Majorities,
     private val keys: VoteRequestKeys,
+    private val postings: ProtocolPostingRepository,
+    private val executions: ExecutionTasks,
     private val clock: Clock,
 ) {
     /**
@@ -142,17 +147,21 @@ class DecisionService(
      * after the opening counts, and their vote with them. After this no vote on the item is taken or corrected (PM-VOTE-014).
      * Closed under [key] (PM-SYS-014): the same request under the same key — an answer lost, the form sent again — stores
      * nothing more and is answered with the decision the first one made, even once the item is closed; the same key for
-     * another request or operation is an [IdempotencyKeyReused].
+     * another request or operation is an [IdempotencyKeyReused]. The term the decision states, if it states one
+     * ([statedTerm], PM-GA-025), is stored with it and is part of the request; an item closed once the protocol is
+     * posted gets its execution task as it closes.
      */
     // Rule: PM-VOTE-016
+    // Rule: PM-GA-025
     // Rule: PM-VOTE-014
     // Rule: PM-VOTE-011
     // Rule: PM-SYS-014
     @Transactional
-    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor): Decision {
+    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null): Decision {
         val idempotencyKey = VoteRequestKeys.keyOf(key)   // a blank key is a 400, said once the policy has been asked
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
-        val asked = VoteRequestKeys.hash(assemblyId, itemId, by.party)
+        // a close that states no term hashes as before the term was asked, so its key still replays
+        val asked = if (statedTerm == null) VoteRequestKeys.hash(assemblyId, itemId, by.party) else VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.CLOSE_ITEM, asked)) {   // decided under the assembly's lock
             is KeyDecision.Replay -> return checkNotNull(decisions.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's decision is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -183,14 +192,16 @@ class DecisionService(
             casts.map { "${it.partyId} ${it.unitId} ${it.weight.stripTrailingZeros().toPlainString()} ${it.choice} by ${it.voteId}" }.sorted() +
             present.basis.lines().drop(1).map { PRESENT + it }).joinToString("\n")
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.CLOSE_ITEM, asked)   // kept with the decision, in this transaction
-        return aggregates.insert(
+        val decision = aggregates.insert(
             Decision(
                 UUID.randomUUID(), entranceId, assemblyId, item.id, sitting.sessionNo, rule.id, rule.denominator.name, rule.comparison.name,
                 BigDecimal(rule.thresholdPct), present.representedPct, result.forParts, result.againstParts, result.abstainParts,
                 if (result.passed) "PASSED" else "NOT_PASSED", "PROVISIONAL", basis,
                 MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) },
-                CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made,
+                CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made, statedTerm,
             ),
         )
+        postings.findByAssemblyId(assemblyId)?.let(executions::open)   // closed after the protocol's posting: its task from that day (PM-GA-025)
+        return decision
     }
 }
