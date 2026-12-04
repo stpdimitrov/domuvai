@@ -76,7 +76,7 @@ class ExecutionTaskTest {
             mock { on { findByAssemblyIdOrderByOrdinal(assembly) } doReturn emptyList() },
             mock(),
             mock { on { findByAssemblyId(assembly) } doReturn listOf(held) },
-            aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
+            mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
         )
         assertThat(tasks.open(posted).map { it.decisionId }).containsExactly(later.id)
         val inserted = argumentCaptor<ExecutionTask>()

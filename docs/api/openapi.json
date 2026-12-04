@@ -1045,6 +1045,44 @@
         ],
         "type": "object"
       },
+      "CourtActView": {
+        "properties": {
+          "actedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "caseNumber": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "CHALLENGE",
+              "STAY",
+              "LIFTING"
+            ],
+            "type": "string"
+          },
+          "lifts": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actedOn",
+          "caseNumber",
+          "court",
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
       "DecisionView": {
         "properties": {
           "absenteeCloses": {
@@ -1323,6 +1361,37 @@
         ],
         "type": "object"
       },
+      "EnterCourtAct": {
+        "properties": {
+          "actedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "caseNumber": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "CHALLENGE",
+              "STAY",
+              "LIFTING"
+            ],
+            "type": "string"
+          },
+          "lifts": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actedOn",
+          "kind"
+        ],
+        "type": "object"
+      },
       "EntranceArrears": {
         "properties": {
           "advanceMinor": {
@@ -1419,6 +1488,12 @@
           "basisHash": {
             "type": "string"
           },
+          "courtActs": {
+            "items": {
+              "$ref": "#/components/schemas/CourtActView"
+            },
+            "type": "array"
+          },
           "decisionId": {
             "format": "uuid",
             "type": "string"
@@ -1441,6 +1516,9 @@
             "format": "date",
             "type": "string"
           },
+          "status": {
+            "type": "string"
+          },
           "subject": {
             "type": "string"
           }
@@ -1450,11 +1528,13 @@
           "assemblyId",
           "basis",
           "basisHash",
+          "courtActs",
           "decisionId",
           "dueOn",
           "engineVersion",
           "id",
           "lawVersion",
+          "status",
           "subject"
         ],
         "type": "object"
@@ -6934,6 +7014,19 @@
             },
             "description": "OK"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "403": {
             "content": {
               "application/json": {
@@ -6946,15 +7039,158 @@
               }
             },
             "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
-        "summary": "The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions. For anyone holding a role in the entrance; anybody else is a 403",
+        "summary": "The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403",
         "tags": [
           "assembly"
         ],
         "x-rules": [
+          "PM-GA-024",
           "PM-GA-025",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_execution_tasks_taskId_court_acts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterCourtAct"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourtActView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-024",
+          "PM-SEC-001",
+          "PM-SYS-014"
         ]
       }
     },

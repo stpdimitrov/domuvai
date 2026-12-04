@@ -270,14 +270,40 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/execution-tasks")
-class ExecutionTaskController(private val tasks: ExecutionTasks, private val who: WhoAsks) {
+class ExecutionTaskController(private val tasks: ExecutionTasks, private val courtActs: CourtActs, private val who: WhoAsks) {
 
+    // Rule: PM-GA-024
     // Rule: PM-GA-025
     // Rule: PM-SEC-001
     @GetMapping
     fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<ExecutionTaskView> = tasks.of(who.of(signedIn), entranceId)
 
+    /** A challenge filed, a stay ordered or a stay lifted, entered against the task (PM-GA-024), by whoever runs its assembly. */
+    // Rule: PM-GA-024
+    // Rule: PM-SEC-001
+    // Rule: PM-SYS-014
+    @PostMapping("/{taskId}/court-acts")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun enter(
+        @PathVariable entranceId: UUID, @PathVariable taskId: UUID, @RequestBody request: EnterCourtAct,
+        @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
+    ): CourtActView = courtActs.enter(who.of(signedIn), entranceId, taskId, idempotencyKey, request).view()
+
     @ExceptionHandler(ActRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onRefused(e: ActRefused): Map<String, String> = mapOf("error" to (e.message ?: "not allowed"), "rule" to e.ruleId)
+
+    @ExceptionHandler(NoSuchElementException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
+
+    /** A day after today, a stay lifted already or lifted before its order, a key reused. */
+    @ExceptionHandler(IllegalStateException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onConflict(e: IllegalStateException): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
+
+    /** A blank Idempotency-Key (PM-SYS-014), no court or case number, a lifting naming no stay (PM-GA-024) → 400. */
+    @ExceptionHandler(BlankIdempotencyKey::class, CourtActIncomplete::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
 }

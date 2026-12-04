@@ -54,8 +54,8 @@ import java.util.UUID
 class VotePersistenceIT {
 
     companion object {
-        /** The writes made under an Idempotency-Key (PM-SYS-014): a proxy, an attendance, an item's close, an absentee merge, a protocol posting. */
-        private val KEYED = listOf("/proxies", "/attendance", "/decision", "/absentee-merge", "/protocol-posting")
+        /** The writes made under an Idempotency-Key (PM-SYS-014): a proxy, an attendance, an item's close, an absentee merge, a protocol posting, a court's act. */
+        private val KEYED = listOf("/proxies", "/attendance", "/decision", "/absentee-merge", "/protocol-posting", "/court-acts")
 
         @Container
         @JvmStatic
@@ -980,7 +980,7 @@ class VotePersistenceIT {
         assertThat(jdbc.update("DELETE FROM assembly.execution_task WHERE id = ?", task["id"])).isZero()
         assertThat(jdbc.update("UPDATE assembly.decision SET stated_term = NULL WHERE agenda_item_id = ?::uuid", m.item)).isZero()
         assertThat(tasks(m).single()["due_on"].toString()).isEqualTo("2027-03-31")
-        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_task") }.hasMessageContaining("is not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_task CASCADE") }.hasMessageContaining("is not emptied")   // its court acts with it: refused all the same
     }
 
     @Test
@@ -1025,5 +1025,59 @@ class VotePersistenceIT {
         clock.by = Duration.ofDays(12)
         signedIn(m.manager) { merge(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED")) }
         assertThat(tasks(m).single()["due_on"].toString()).isEqualTo(fourteen)           // from the posting's day, not the merge's
+    }
+
+    private fun courtAct(m: Meeting, task: Any?, kind: String, on: String, lifts: Any? = null, court: String = "Районен съд София", key: String? = UUID.randomUUID().toString()): ResultActions =
+        mvc.perform(post("/api/assembly/entrances/${m.entranceId}/execution-tasks/$task/court-acts",
+            """{"kind":"$kind","court":"$court","caseNumber":"1234/2026","actedOn":"$on"${lifts?.let { ""","lifts":"$it"""" } ?: ""}}""", key))
+
+    private fun courtActs(task: Any?) = jdbc.queryForList("SELECT * FROM assembly.execution_court_act WHERE task_id = ?", task)
+
+    @Test
+    fun `PM-GA-024 a challenge leaves the execution task running and its due day as it is - a court stay makes it STAYED until it is lifted - entries never edited`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val tomorrow = LocalDate.parse(today).plusDays(1).toString()
+        val tasksOf = "/api/assembly/entrances/${m.entranceId}/execution-tasks"
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, body = """{"statedTerm":"2027-03-31"}""").andExpect(status().isCreated)
+            postProtocol(m, today).andExpect(status().isCreated)
+        }
+        val task = tasks(m).single()["id"]
+        signedIn(m.owners[2]) { courtAct(m, task, "CHALLENGE", today).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
+        signedIn(person()) { courtAct(m, task, "CHALLENGE", today).andExpect(status().isForbidden) }
+        val key = UUID.randomUUID().toString()
+        signedIn(m.manager) {
+            courtAct(m, task, "CHALLENGE", today, key = key).andExpect(status().isCreated).andExpect(jsonPath("$.kind").value("CHALLENGE"))
+            courtAct(m, task, "CHALLENGE", today, key = key).andExpect(status().isCreated)                   // a replay enters nothing more
+            courtAct(m, task, "STAY", today, court = " ").andExpect(status().isBadRequest)                    // no court named
+            courtAct(m, task, "LIFTING", today).andExpect(status().isBadRequest)                              // a lifting names its stay
+            courtAct(m, task, "STAY", tomorrow).andExpect(status().isConflict)                                // not yet ordered
+            courtAct(m, UUID.randomUUID(), "CHALLENGE", today).andExpect(status().isNotFound)
+        }
+        assertThat(courtActs(task)).hasSize(1)
+        assertThat(tasks(m).single()["due_on"].toString()).isEqualTo("2027-03-31")
+        signedIn(m.owners[2]) {
+            read(tasksOf).andExpect(jsonPath("$[0].status").value("RUNNING")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))
+                .andExpect(jsonPath("$[0].courtActs[0].kind").value("CHALLENGE")).andExpect(jsonPath("$[0].courtActs[0].caseNumber").value("1234/2026"))
+        }
+        val stay = signedIn(m.manager) { json.readTree(courtAct(m, task, "STAY", today).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText() }
+        signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("$[0].status").value("STAYED")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31")) }
+        signedIn(m.manager) {
+            courtAct(m, task, "LIFTING", today, lifts = courtActs(task).first { it["kind"] == "CHALLENGE" }["id"]).andExpect(status().isNotFound)   // only a stay is lifted
+            courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isCreated).andExpect(jsonPath("$.lifts").value(stay))
+            courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isConflict)                  // a stay is lifted once
+        }
+        signedIn(m.owners[2]) {
+            read(tasksOf).andExpect(jsonPath("$[0].status").value("RUNNING")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))   // no new due day computed
+                .andExpect(jsonPath("$[0].courtActs.length()").value(3))
+        }
+        val first = courtActs(task).first { it["kind"] == "CHALLENGE" }
+        assertThat(keyRow(m, key).single()["operation"]).isEqualTo("ENTER_COURT_ACT")
+        assertThat(jdbc.update("UPDATE assembly.execution_court_act SET acted_on = acted_on - 1 WHERE id = ?", first["id"])).isZero()
+        assertThat(jdbc.update("DELETE FROM assembly.execution_court_act WHERE task_id = ?", task)).isZero()
+        assertThat(courtActs(task)).hasSize(3)
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_court_act") }.hasMessageContaining("is not emptied")
     }
 }
