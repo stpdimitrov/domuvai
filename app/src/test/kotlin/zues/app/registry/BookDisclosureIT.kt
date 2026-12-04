@@ -111,7 +111,10 @@ class BookDisclosureIT {
         jdbc.update("DELETE FROM registry.book_disclosure WHERE id = ?", id)
         assertThat(jdbc.queryForObject("SELECT legal_basis FROM registry.book_disclosure WHERE id = ?", String::class.java, id)).isEqualTo("чл. 7, ал. 4 ЗУЕС")
         assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.book_disclosure_unit WHERE book_disclosure = ?", Int::class.java, id)).isEqualTo(1)
-        assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_disclosure_unit, registry.book_disclosure") }.hasMessageContaining("not emptied")
+        jdbc.update("UPDATE registry.book_disclosure_unit SET unit_id = ? WHERE book_disclosure = ?", flat1, id)
+        assertThat(jdbc.queryForList("SELECT unit_id FROM registry.book_disclosure_unit WHERE book_disclosure = ?", UUID::class.java, id)).containsExactly(flat2)
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_disclosure_unit") }.hasMessageContaining("not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_disclosure CASCADE") }.hasMessageContaining("not emptied")
 
         // the list: to the manager and the controller, not to an owner
         mvc.perform(get("/api/registry/entrances/$entrance/book/disclosures").by("login-controller"))

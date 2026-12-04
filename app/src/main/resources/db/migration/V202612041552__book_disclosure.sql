@@ -2,6 +2,7 @@
 -- body, the officer's name and position), on what legal basis (as the request states it, with its reference and date),
 -- for which units (all, or those listed), the Sofia day it was disclosed, and who disclosed it.
 -- Rule: PM-SEC-004 — append-only, as registry.book_access is: an UPDATE or a DELETE changes nothing, a TRUNCATE is refused.
+-- The same limit as book_access: the database's owner can still drop these guards, until the application connects as a role of its own.
 CREATE TABLE registry.book_disclosure (
   id                 uuid PRIMARY KEY,
   entrance_id        uuid NOT NULL REFERENCES registry.entrance(id),
@@ -21,7 +22,7 @@ CREATE TABLE registry.book_disclosure (
 );
 CREATE INDEX book_disclosure_entrance ON registry.book_disclosure (entrance_id, at);
 
--- The units a disclosure lists, when it does not cover them all: each one of the entrance's own.
+-- The units a disclosure lists, when it does not cover them all. That each is the entrance's own is checked by the application.
 CREATE TABLE registry.book_disclosure_unit (
   book_disclosure  uuid NOT NULL REFERENCES registry.book_disclosure(id),
   unit_id          uuid NOT NULL REFERENCES registry.unit(id),

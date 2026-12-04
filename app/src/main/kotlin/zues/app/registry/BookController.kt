@@ -65,12 +65,14 @@ class BookController(
      * and the extract for those units its answer, as of today in Sofia. The extract is produced nowhere else. The manager
      * and the board only; anyone else is a 403, and a request missing a field a 400 with nothing stored.
      */
+    // Rule: PM-SEC-003
     @PostMapping("/disclosures")
     @ResponseStatus(HttpStatus.CREATED)
     fun disclose(@PathVariable entranceId: UUID, @RequestBody request: DisclosureRequest, signedIn: JwtAuthenticationToken?): BookDisclosed =
         disclosures.disclose(entranceId, who.of(signedIn), request).orForbidden()
 
     /** The entrance's disclosures to the Ministry of Interior, oldest first — for the manager, the board and the controller (PM-SEC-003). */
+    // Rule: PM-SEC-003
     @GetMapping("/disclosures")
     fun disclosures(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<BookDisclosureView> =
         disclosures.list(entranceId, who.of(signedIn)).orForbidden()

@@ -92,6 +92,7 @@ data class BookDisclosed(val disclosure: BookDisclosureView, val extract: Condom
 
 /** Rule: PM-SEC-003 — every field present, each a line, the units all or listed and the entrance's own, the request not after the day it is answered. */
 object DisclosureValidation {
+    // Rule: PM-SEC-003
     fun check(request: DisclosureRequest, entranceUnits: Set<UUID>, today: LocalDate) {
         val texts = mapOf(
             "requestingBody" to request.requestingBody, "officerName" to request.officerName, "officerPosition" to request.officerPosition,
@@ -141,7 +142,8 @@ class BookDisclosures(
     fun disclose(entranceId: UUID, who: Asking, request: DisclosureRequest): BookAnswer<BookDisclosed> {
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val today = LocalDate.parse(toSofiaDate(now))
-        val purpose = "disclosed to ${request.requestingBody?.trim()}, request ${request.requestReference?.trim()} of ${request.requestDate}".take(PURPOSE_MAX)
+        val purpose = listOfNotNull("a disclosure to the Ministry of Interior", request.requestingBody?.trim()?.ifEmpty { null }, request.requestReference?.trim()?.ifEmpty { null })
+            .joinToString(", ").take(PURPOSE_MAX)
         return access.decided(
             entranceId, who, purpose, BookAccessKind.DISCLOSURE, today, Action.DISCLOSE_BOOK,
             check = { DisclosureValidation.check(request, units.findByEntranceId(entranceId).mapTo(mutableSetOf()) { it.id }, today) },
@@ -160,10 +162,11 @@ class BookDisclosures(
     }
 
     /** Rule: PM-SEC-003 — the entrance's disclosures, oldest first, for whoever may read the book: the manager, the board and the controller. */
+    // Rule: PM-SEC-003
     @Transactional(readOnly = true)
     fun list(entranceId: UUID, who: Asking): BookAnswer<List<BookDisclosureView>> {
         val decision = policy.decide(who, Action.READ_BOOK, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
-        if (!decision.allowed || who.party == null) return BookAnswer.Refused(decision.ruleId)
+        if (!decision.allowed || who.party == null) return BookAnswer.Refused(Action.READ_BOOK.governedBy)
         return BookAnswer.Served(disclosures.findByEntranceIdOrderByAtAscIdAsc(entranceId).map(::BookDisclosureView))
     }
 }
