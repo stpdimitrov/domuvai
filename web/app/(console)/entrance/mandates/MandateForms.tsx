@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { OFFICE } from "@/lib/mandate";
-import { end, record, tie, untie, type MandateState } from "./actions";
+import { elect, end, record, tie, untie, type MandateState } from "./actions";
 
 const FORM = { margin: "16px 24px" } as const;
 
@@ -39,6 +39,37 @@ export function RecordForm({ entrance }: { entrance: string }) {
         </div>
       )}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Впиши мандата"}</button></div>
+    </form>
+  );
+}
+
+/**
+ * A management board elected as one act from its protocol (WEB-71) — works without a script. The page holds no size of a
+ * board and checks none (Rule: PM-GOV-003): the API's refusal is shown in its words and the fields kept. The members are
+ * typed, as on the one-member form: only the administrator records a mandate, and the administrator reads no book, so
+ * there is no party read to pick from (Rule: PM-SEC-001, PM-SEC-002). One chair field: one chair at most (PM-FUND-004).
+ */
+// Rule: PM-GOV-003, PM-FUND-004, PM-SEC-001, PM-SEC-002
+export function BoardForm({ entrance }: { entrance: string }) {
+  const [state, act, pending] = useActionState<MandateState<{ mandateIds: string[]; succeeded: string[] }>, FormData>(elect, {});
+  const v = state.values ?? {};
+  return (
+    <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
+      <input type="hidden" name="entrance" value={entrance} />
+      <div className="wide acct-title">Избор на управителен съвет</div>
+      <div className="wide as-hint">Целият съвет се вписва наведнъж, по протокола за избора. Колко членове може да има, решава системата. За попълване на едно място използвайте формата за един мандат.</div>
+      <label className="wide">Номера на лицата, членове на съвета (по един на ред)<textarea name="members" defaultValue={v.members} rows={5} spellCheck={false} /></label>
+      <label className="wide">Номер на председателя (по избор, един от членовете)<input type="text" name="chair" defaultValue={v.chair} maxLength={36} autoComplete="off" /></label>
+      <label>От (първи ден)<input type="date" name="validFrom" defaultValue={v.validFrom} required /></label>
+      <label>До (ден)<input type="date" name="validTo" defaultValue={v.validTo} required /></label>
+      <label className="wide">Протокол<input type="text" name="protocolRef" defaultValue={v.protocolRef} maxLength={200} required /></label>
+      {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
+      {state.done && (
+        <div className="wide" role="status">
+          Управителният съвет е вписан. Мандати: {state.done.mandateIds.map((m) => <code key={m}>{m} </code>)}{state.done.succeeded.length > 0 && <> Приключва мандатите: {state.done.succeeded.map((s) => <code key={s}>{s} </code>)}</>}
+        </div>
+      )}
+      <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Впиши управителния съвет"}</button></div>
     </form>
   );
 }
