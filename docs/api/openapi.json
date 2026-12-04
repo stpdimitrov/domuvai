@@ -6490,6 +6490,102 @@
       }
     },
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolPostingView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For anyone holding a role in the entrance; anybody else is a 403",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-020",
+          "PM-GA-023",
+          "PM-SEC-001"
+        ]
+      },
       "post": {
         "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting",
         "parameters": [
