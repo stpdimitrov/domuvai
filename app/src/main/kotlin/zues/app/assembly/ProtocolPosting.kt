@@ -94,7 +94,8 @@ fun standing(decidedOn: CivilDate, protocolPostedOn: CivilDate?, today: CivilDat
  * (RECORD_VOTE), once, for an assembly whose sitting opened, on a day from that sitting's to today, at a place named
  * (PM-GA-020; none, or a blank one, is a [NoticeWithoutPlace], said once the policy has been asked). Entered under an `Idempotency-Key`
  * (PM-SYS-014): the same request under the same key stores nothing more and is answered with the posting it first made;
- * the same key for another request or operation is an [IdempotencyKeyReused].
+ * the same key for another request or operation is an [IdempotencyKeyReused]. Posting it announces the decisions: each
+ * adopted one gets its execution task (PM-GA-025) — a replay, answered with the first posting, opens none.
  */
 @Service
 class ProtocolPostingService(
@@ -104,9 +105,11 @@ class ProtocolPostingService(
     private val postings: ProtocolPostingRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val keys: VoteRequestKeys,
+    private val executions: ExecutionTasks,
     private val clock: Clock,
 ) {
     // Rule: PM-GA-020
+    // Rule: PM-GA-025
     // Rule: PM-GA-023
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
@@ -128,8 +131,10 @@ class ProtocolPostingService(
         check(postedOn in sitting.weighedOn..today) { "the protocol is posted from the sitting's day, ${sitting.weighedOn}, to today, $today" }
         check(postings.findByAssemblyId(assemblyId) == null) { "the protocol's posting is entered: it is entered once (PM-GA-023)" }
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.POST_PROTOCOL, asked)   // kept with the posting, in this transaction
-        return aggregates.insert(
+        val posting = aggregates.insert(
             ProtocolPosting(UUID.randomUUID(), entranceId, assemblyId, postedOn, by.party, by.loginIssuer, by.loginSubject, clock.instant().truncatedTo(ChronoUnit.MICROS), made, where),
         )
+        executions.open(posting)   // the announcement: each adopted decision's execution task, in this transaction (PM-GA-025)
+        return posting
     }
 }

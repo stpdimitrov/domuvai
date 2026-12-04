@@ -312,7 +312,7 @@ class VotePersistenceIT {
         assertThat(rows(other)).hasSize(1)
     }
 
-    private fun close(m: Meeting, key: String? = UUID.randomUUID().toString()): ResultActions = mvc.perform(post("${m.base}/agenda/${m.item}/decision", "", key))
+    private fun close(m: Meeting, key: String? = UUID.randomUUID().toString(), body: String = ""): ResultActions = mvc.perform(post("${m.base}/agenda/${m.item}/decision", body, key))
 
     private fun decisions(m: Meeting) = jdbc.queryForList("SELECT * FROM assembly.decision WHERE agenda_item_id = ?::uuid", m.item)
 
@@ -499,7 +499,7 @@ class VotePersistenceIT {
         jdbc.update("UPDATE assembly.protocol_posting SET posted_on = posted_on - 60 WHERE assembly_id = ?::uuid", m.base.substringAfterLast('/'))
         jdbc.update("DELETE FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", m.base.substringAfterLast('/'))
         assertThat(jdbc.queryForObject("SELECT posted_on::text FROM assembly.protocol_posting WHERE assembly_id = ?::uuid", String::class.java, m.base.substringAfterLast('/'))).isEqualTo(today)
-        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.protocol_posting") }.isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.protocol_posting CASCADE") }.hasMessageContaining("is not emptied")   // its execution tasks with it: refused all the same
     }
 
     @Test
@@ -944,5 +944,86 @@ class VotePersistenceIT {
         assertThat(row["id"]).isEqualTo(first.get("id").asText())
         assertThat(keyRow(m, key).single()["operation"]).isEqualTo("POST_PROTOCOL")
         assertThat(row["request_key_id"]).isEqualTo(keyRow(m, key).single()["id"])
+    }
+
+    private fun tasks(m: Meeting) = jdbc.queryForList("SELECT * FROM assembly.execution_task WHERE assembly_id = ?::uuid", m.base.substringAfterLast('/'))
+
+    @Test
+    fun `PM-GA-025 posting the protocol opens the adopted decision's execution task - due on the term it states, with its basis and versions - none before, none on a replay, never edited`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val key = UUID.randomUUID().toString()
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, body = """{"statedTerm":"2027-03-31"}""").andExpect(status().isCreated)
+        }
+        assertThat(decisions(m).single()["stated_term"].toString()).isEqualTo("2027-03-31")
+        assertThat(tasks(m)).isEmpty()                                                                    // not yet announced: no task
+        signedIn(m.owners[2]) { read("/api/assembly/entrances/${m.entranceId}/execution-tasks").andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0)) }
+        signedIn(m.manager) {
+            postProtocol(m, today, key).andExpect(status().isCreated)
+            postProtocol(m, today, key).andExpect(status().isCreated)                                     // a replay opens no second task
+        }
+        val task = tasks(m).single()
+        val due = executionDue(today, "2027-03-31")!!
+        assertThat(listOf(task["due_on"].toString(), task["basis"], task["basis_hash"], task["law_version"], task["engine_version"]))
+            .containsExactly("2027-03-31", due.basis, due.basisHash, zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
+        assertThat(task["decision_id"]).isEqualTo(decisions(m).single()["id"])
+        signedIn(m.owners[2]) {
+            read("/api/assembly/entrances/${m.entranceId}/execution-tasks").andExpect(status().isOk)
+                .andExpect(jsonPath("$[0].subject").value("Ремонт на покрива")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))
+                .andExpect(jsonPath("$[0].statedTerm").value("2027-03-31")).andExpect(jsonPath("$[0].basisHash").value(due.basisHash))
+                .andExpect(jsonPath("$[0].agendaItemId").value(m.item))
+        }
+        signedIn(person()) { read("/api/assembly/entrances/${m.entranceId}/execution-tasks").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
+        assertThat(jdbc.update("UPDATE assembly.execution_task SET due_on = due_on + 30 WHERE id = ?", task["id"])).isZero()
+        assertThat(jdbc.update("DELETE FROM assembly.execution_task WHERE id = ?", task["id"])).isZero()
+        assertThat(jdbc.update("UPDATE assembly.decision SET stated_term = NULL WHERE agenda_item_id = ?::uuid", m.item)).isZero()
+        assertThat(tasks(m).single()["due_on"].toString()).isEqualTo("2027-03-31")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_task") }.hasMessageContaining("is not emptied")
+    }
+
+    @Test
+    fun `PM-GA-025 a rejected item gets no execution task, and an adopted one stating no term is due 14 days from the posting's day`() {
+        val today = toSofiaDate(Instant.now())
+        val rejected = opened()
+        val adopted = opened()
+        signedIn(rejected.manager) {
+            vote(rejected, rejected.owners[0], "AGAINST").andExpect(status().isCreated)
+            close(rejected).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("NOT_PASSED"))
+            postProtocol(rejected, today).andExpect(status().isCreated)
+        }
+        signedIn(adopted.manager) {
+            vote(adopted, adopted.owners[0], "FOR").andExpect(status().isCreated)
+            close(adopted).andExpect(status().isCreated)
+            postProtocol(adopted, today).andExpect(status().isCreated)
+        }
+        assertThat(tasks(rejected)).isEmpty()
+        assertThat(tasks(adopted).single()["due_on"].toString())
+            .isEqualTo(statutoryDeadline(today, constantOn("GA_EXECUTION_DAYS", today).value.toInt(), today))
+    }
+
+    @Test
+    fun `PM-GA-025 an item closed or merged after the protocol's posting gets its task as it is - due from the posting's day`() {
+        val today = toSofiaDate(Instant.now())
+        val fourteen = statutoryDeadline(today, constantOn("GA_EXECUTION_DAYS", today).value.toInt(), today)
+        val late = opened()
+        signedIn(late.manager) {
+            postProtocol(late, today).andExpect(status().isCreated)
+            vote(late, late.owners[0], "FOR").andExpect(status().isCreated)
+            close(late).andExpect(status().isCreated)
+        }
+        assertThat(tasks(late).single()["due_on"].toString()).isEqualTo(fourteen)
+        val m = opened(absenteeEligible = true)
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))
+            postProtocol(m, today).andExpect(status().isCreated)
+            ballot(m, m.owners[2], today, choice = "FOR").andExpect(status().isCreated)
+        }
+        assertThat(tasks(m)).isEmpty()                                                    // tagged for absentee ballots, not merged: not settled
+        clock.by = Duration.ofDays(12)
+        signedIn(m.manager) { merge(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED")) }
+        assertThat(tasks(m).single()["due_on"].toString()).isEqualTo(fourteen)           // from the posting's day, not the merge's
     }
 }

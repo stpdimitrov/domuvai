@@ -101,7 +101,7 @@ export interface paths {
         /** An item's stored decision — the majority applied, the tally on ideal parts, the represented share, the sitting, the result line to 2 decimals naming its denominator, the status on today's legal date — PROVISIONAL until day 7 after the sitting and the 30 days after the protocol's posting have closed, then FINAL — an item tagged for absentee ballots only once they are merged, then shown as the merged decision naming the one it supersedes — with each window's last day and the final day; never how each owner voted; for anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403, an item not closed a 404 */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         put?: never;
-        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409 */
+        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         delete?: never;
         options?: never;
@@ -205,7 +205,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409 */
+        /** Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409. Posting it announces the decisions: each one adopted gets its execution task, in the same transaction — a replay opens none */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting"];
         delete?: never;
         options?: never;
@@ -276,6 +276,23 @@ export interface paths {
         put?: never;
         /** Weigh the quorum of the sitting the assembly is at, once, and open the assembly if it is met — by whoever runs it: the first not before the hour the notice stated, the postponed one an hour after the first fell short at the reduced share, the last on the following day at any share */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_sittings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/execution-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions. For anyone holding a role in the entrance; anybody else is a 403 */
+        get: operations["get_assembly_entrances_entranceId_execution_tasks"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1533,6 +1550,10 @@ export interface components {
             /** Format: int64 */
             totalMinor: number;
         };
+        CloseItem: {
+            /** Format: date */
+            statedTerm?: string;
+        };
         CommitDisbursementRequest: {
             /** Format: int64 */
             amountMinor: number;
@@ -1707,6 +1728,25 @@ export interface components {
             id: string;
             label: string;
             managementForm: string;
+        };
+        ExecutionTaskView: {
+            /** Format: uuid */
+            agendaItemId: string;
+            /** Format: uuid */
+            assemblyId: string;
+            basis: string;
+            basisHash: string;
+            /** Format: uuid */
+            decisionId: string;
+            /** Format: date */
+            dueOn: string;
+            engineVersion: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date */
+            statedTerm?: string;
+            subject: string;
         };
         FeeSheetDryRunRequest: {
             /** Format: int32 */
@@ -3253,7 +3293,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CloseItem"];
+            };
+        };
         responses: {
             /** @description Created */
             201: {
@@ -4171,6 +4215,39 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_execution_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionTaskView"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

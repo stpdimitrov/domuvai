@@ -58,6 +58,9 @@ data class DecisionView(
     val mergedBy: UUID? = null,
 )
 
+/** Closing an item: the calendar date the decision states as its term, if it states one (PM-GA-025). No body states none. */
+data class CloseItem(val statedTerm: LocalDate? = null)
+
 /**
  * The day an assembly's protocol was posted (PM-GA-023), and the place its notice was posted at (PM-GA-020): a new
  * posting is refused without it. Optional in the schema only so a client that does not send it yet still compiles.
@@ -82,9 +85,9 @@ class DecisionActs(
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
     @Transactional
-    fun close(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String): Decision {
+    fun close(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, statedTerm: LocalDate? = null): Decision {
         val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
-        return decisions.close(entranceId, assemblyId, itemId, key, by)
+        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm)
     }
 
     /** The decision on [itemId], for anyone who reads the entrance's assemblies — asked before anything is read. None yet is a 404. */
@@ -140,12 +143,14 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     // Rule: PM-VOTE-016
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
+    // Rule: PM-GA-025
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun close(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
-    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey))
+        @RequestBody(required = false) request: CloseItem?,
+    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm))
 
     // Rule: PM-VOTE-011
     // Rule: PM-VOTE-013
@@ -256,4 +261,23 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
     @ExceptionHandler(NoticeWithoutPlace::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onNoPlace(e: NoticeWithoutPlace): Map<String, String> = mapOf("error" to (e.message ?: "no place"), "rule" to "PM-GA-020")
+}
+
+/**
+ * The entrance's execution tasks (PM-GA-025): one per decision adopted, opened as its protocol was posted, with the day
+ * it is to be executed by and how that was reached. Read by anyone holding a role in the entrance (PM-SEC-001); anybody
+ * else is a 403 naming the rule.
+ */
+@RestController
+@RequestMapping("/api/assembly/entrances/{entranceId}/execution-tasks")
+class ExecutionTaskController(private val tasks: ExecutionTasks, private val who: WhoAsks) {
+
+    // Rule: PM-GA-025
+    // Rule: PM-SEC-001
+    @GetMapping
+    fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<ExecutionTaskView> = tasks.of(who.of(signedIn), entranceId)
+
+    @ExceptionHandler(ActRefused::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onRefused(e: ActRefused): Map<String, String> = mapOf("error" to (e.message ?: "not allowed"), "rule" to e.ruleId)
 }
