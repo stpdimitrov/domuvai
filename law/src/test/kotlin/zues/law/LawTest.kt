@@ -66,6 +66,15 @@ class LawTest {
     }
 
     @Test
+    fun `PM-GOV-003 a management board has at least 3 members, a confirmed figure, in force since the statute`() {
+        assertEquals("3", constantOn("BOARD_MIN_MEMBERS", "2009-01-01").value)
+        assertEquals("3", constantOn("BOARD_MIN_MEMBERS", "2026-12-03").value)
+        assertEquals("PM-GOV-003", constantOn("BOARD_MIN_MEMBERS", "2026-12-03").rule)
+        assertTrue(constantOn("BOARD_MIN_MEMBERS", "2026-12-03").verified)
+        assertTrue(runCatching { constantOn("BOARD_MIN_MEMBERS", "2008-12-31") }.isFailure)   // no minimum before the statute: stop and ask
+    }
+
+    @Test
     fun `PM-GOV-007 the controller's term is 2 years, a confirmed figure — and the cashier's is not confirmed`() {
         assertEquals("2", constantOn("CONTROL_TERM_YEARS", "2026-10-11").value)
         assertEquals("PM-GOV-007", constantOn("CONTROL_TERM_YEARS", "2026-10-11").rule)

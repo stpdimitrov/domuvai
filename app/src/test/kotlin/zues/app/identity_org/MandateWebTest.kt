@@ -144,6 +144,17 @@ class MandateWebTest {
     }
 
     @Test
+    fun `PM-GOV-003 saving a 4-member board is a 400 naming the rule and nothing is stored — a board of 3 is recorded`() {
+        whenever(titles.holdsTitle(any(), any(), any())).thenReturn(true)
+        fun board(n: Int) = """{"members":[${List(n) { "\"${UUID.randomUUID()}\"" }.joinToString(",")}],"validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"Протокол № 4"}"""
+        send(bearer(issuer, "operator"), board(4), "$url/board").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-003"))
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verifyNoInteractions(acts)
+        send(bearer(issuer, "operator"), board(3), "$url/board").andExpect(status().isOk).andExpect(jsonPath("$.mandateIds.length()").value(3))
+        send(bearer(issuer, "manager"), board(3), "$url/board").andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `PM-GOV-006 a board member or a controller holding no title in the entrance is a 400 naming the rule, and nothing is stored`() {
         for (office in listOf("MB", "CTL")) {
             send(bearer(issuer, "operator"), aMandate.replace("\"BM\"", "\"$office\""))

@@ -1,5 +1,6 @@
 package zues.app.identity_org
 
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -12,6 +13,7 @@ import zues.app.policy.Login
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
+import zues.law.LegalDate
 import zues.law.numberOn
 import java.sql.SQLException
 import java.sql.Timestamp
@@ -31,6 +33,22 @@ data class RecordMandate(
     val protocolRef: String? = null,
     val chair: Boolean? = null,
 )
+
+/**
+ * A management board elected as one act, as the protocol gives it (PM-GOV-003): every member, the one of them who chairs
+ * it (PM-FUND-004; nobody marked if absent), one first day, one last, one protocol. Each field may be missing: what is
+ * missing is said only to whoever may record.
+ */
+data class ElectBoard(
+    val members: List<UUID?>? = null,
+    val chair: UUID? = null,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+    val protocolRef: String? = null,
+)
+
+/** The board's mandates, one per member in the order the protocol names them, and the mandates the board succeeded. */
+data class BoardElected(val mandateIds: List<UUID>, val succeeded: List<UUID>)
 
 /** The mandate recorded, and the mandates it succeeded — each ended on the day this one starts. */
 data class MandateRecorded(val mandateId: UUID, val succeeded: List<UUID>)
@@ -55,6 +73,9 @@ class MandateChairTaken(message: String) : RuntimeException(message)
 
 /** The party holds no title in the entrance on the mandate's first day: only an owner or a user sits on the board or the control board. */
 class MandateHolderUntitled(message: String) : RuntimeException(message)
+
+/** The board elected has an even number of members, or fewer than the law's minimum on its first day: none of it is recorded. */
+class BoardSizeUnlawful(message: String) : RuntimeException(message)
 
 /** A protocol reference is a line, as the table has it. */
 const val PROTOCOL_REF_MAX = 500
@@ -151,8 +172,16 @@ class MandateAdministration(
     private val acts: MandateActLog,
     private val clock: Clock,
     private val titles: TitleHolders,
-    @Value("\${domuvai.auth.mode:}") mode: String = "",
+    /** The law module's number in force on a legal date (Rule: PM-SYS-002): the law's own, save where a test dates a change. */
+    private val lawOn: (String, LegalDate) -> Double,
+    mode: String = "",
 ) {
+    @Autowired
+    constructor(
+        mandates: MandateStore, policy: Policy, acts: MandateActLog, clock: Clock, titles: TitleHolders,
+        @Value("\${domuvai.auth.mode:}") mode: String = "",
+    ) : this(mandates, policy, acts, clock, titles, ::numberOn, mode)
+
     private val open = mode.trim().equals("off", ignoreCase = true)
 
     /**
@@ -176,40 +205,125 @@ class MandateAdministration(
         val from = requireNotNull(request.validFrom) { "the mandate's first day is required" }
         val to = requireNotNull(request.validTo) { "the day the mandate runs up to is required" }
         require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
+        withinTerm(body, from, to)
+        val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
+        seated(entranceId, body, party, from)
+        inOrder(entranceId, body, from)
+        val recorded = Mandate(UUID.randomUUID(), entranceId, body, party, from, to, null, chair)
+        if (chair) oneChair(recorded)
+        stored(login, recorded, protocol)
+        return MandateAnswer.Done(MandateRecorded(recorded.id, succession(login, listOf(recorded))))
+    }
+
+    /**
+     * Records a management board elected as one act (Rule: PM-GOV-003): every member's mandate, or none. A board has an
+     * odd number of members, no fewer than the law's minimum on its first day — refused otherwise, before anything is
+     * stored; a sole manager is the alternative, recorded as one. Each member sits as a single board member does — an
+     * owner or a user on the first day (PM-GOV-006), one chair at a time (PM-FUND-004), after any manager (the order
+     * [record] keeps) — and the board ends what a board member it holds would succeed (PM-GOV-004). A by-election that
+     * replaces one member is [record]'s.
+     */
+    // Rule: PM-SEC-001
+    // Rule: PM-GOV-003
+    // Rule: PM-GOV-004
+    // Rule: PM-GOV-006
+    // Rule: PM-FUND-004
+    @Transactional
+    fun elect(by: Asking, entranceId: UUID, request: ElectBoard): MandateAnswer<BoardElected> {
+        val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = BOARD)))
+        val members = requireNotNull(request.members) { "the board's members are required" }.map { requireNotNull(it) { "every member is a party's id" } }
+        require(members.toSet().size == members.size) { "each member is named once" }
+        require(request.chair == null || request.chair in members) { "the chair of the board is one of its members (PM-FUND-004)" }
+        val from = requireNotNull(request.validFrom) { "the board's first day is required" }
+        val to = requireNotNull(request.validTo) { "the day the board's mandate runs up to is required" }
+        require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
+        withinTerm(BOARD, from, to)
+        val protocol = protocolOf(request.protocolRef) { "the protocol that elected the board is required, in at most $PROTOCOL_REF_MAX characters" }
+        lawfulSize(members.size, from)
+        members.forEach { seated(entranceId, BOARD, it, from) }
+        inOrder(entranceId, BOARD, from)
+        val board = members.map { Mandate(UUID.randomUUID(), entranceId, BOARD, it, from, to, null, it == request.chair) }
+        board.filter { it.chair }.forEach(::oneChair)
+        board.forEach { stored(login, it, protocol) }
+        return MandateAnswer.Done(BoardElected(board.map { it.id }, succession(login, board)))
+    }
+
+    /**
+     * A board of [count] members may be elected on [firstDay] (Rule: PM-GOV-003): an odd number, and no fewer than the
+     * law's minimum in force on that day (Rule: PM-SYS-002). That the count is odd is the rule's structure and lives here;
+     * the minimum is the law module's, and no figure of it lives here.
+     */
+    // Rule: PM-GOV-003
+    private fun lawfulSize(count: Int, firstDay: LocalDate) {
+        val minimum = wholeOn(BOARD_MIN_MEMBERS, firstDay) { "the law holds no board minimum on $firstDay" }
+        if (count % 2 == 0 || count < minimum) {
+            throw BoardSizeUnlawful("a management board has an odd number of members, at least $minimum on $firstDay — $count named; a sole manager is the alternative")
+        }
+    }
+
+    /** The mandate runs no longer than a mandate of its office may on its first day. */
+    // Rule: PM-GOV-004
+    // Rule: PM-GOV-007
+    private fun withinTerm(body: String, from: LocalDate, to: LocalDate) =
         require(!to.isAfter(from.plusYears(termYears(body, from)))) {
             "the mandate is longer than a mandate of this office may be on its first day" + (TERM_RULE[body]?.let { " ($it)" } ?: " (the cashier's term is the law module's, not yet confirmed)")
         }
-        val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
-        // Only an owner or a user sits on the management or control board: the title in force on the mandate's first day.
-        // The sole manager and the cashier are no board — a firm may be the manager.
+
+    /**
+     * Only an owner or a user sits on the management or control board: the title in force on the mandate's first day.
+     * The sole manager and the cashier are no board — a firm may be the manager.
+     */
+    // Rule: PM-GOV-006
+    private fun seated(entranceId: UUID, body: String, party: UUID, from: LocalDate) {
         if (body in BOARDS && !titles.holdsTitle(entranceId, party, from)) {
             throw MandateHolderUntitled("the party holds no title as owner or user in the entrance on $from: only owners and users sit on the management or control board")
         }
-        // A successor is recorded after what it succeeds, so that recording it ends the predecessor — never the other
-        // way round, where nothing would. A sole manager stands beside no other executive mandate from the same day on;
-        // a board member beside no manager's.
+    }
+
+    /**
+     * A successor is recorded after what it succeeds, so that recording it ends the predecessor — never the other way
+     * round, where nothing would. A sole manager stands beside no other executive mandate from the same day on; a board
+     * member beside no manager's.
+     */
+    private fun inOrder(entranceId: UUID, body: String, from: LocalDate) {
         val besideOrBehind = when (body) {
             "BM" -> mandates.beginsNoEarlier(entranceId, EXECUTIVE, from)
-            "MB" -> mandates.beginsNoEarlier(entranceId, listOf("BM"), from)
+            BOARD -> mandates.beginsNoEarlier(entranceId, listOf("BM"), from)
             else -> false
         }
         if (besideOrBehind) throw MandateOutOfOrder("the entrance has an executive mandate from $from or later: mandates are recorded in the order they began")
+    }
 
-        val id = UUID.randomUUID()
-        val recorded = Mandate(id, entranceId, body, party, from, to, null, chair)
-        if (chair) chairBeside(recorded)?.let { throw MandateChairTaken("the board's chair from ${it.validFrom} is in force on a day this mandate would be: one chair at a time") }
+    /** No other chair of the board is in force on a day this one would be (Rule: PM-FUND-004). */
+    // Rule: PM-FUND-004
+    private fun oneChair(recorded: Mandate) {
+        chairBeside(recorded)?.let { throw MandateChairTaken("the board's chair from ${it.validFrom} is in force on a day this mandate would be: one chair at a time") }
+    }
+
+    /** Stores the mandate and its entry (Rule: PM-SEC-004). The table's word on it — an unregistered entrance or party — is said to the administrator. */
+    private fun stored(login: Login?, m: Mandate, protocol: String) {
+        val party = checkNotNull(m.partyId) { "this api records a party's mandate, never a firm's" }
         try {
-            mandates.add(id, entranceId, body, party, from, to, protocol, chair)
+            mandates.add(m.id, m.entranceId, m.body, party, m.validFrom, m.validTo, protocol, m.chair)
         } catch (e: DataIntegrityViolationException) {
-            throw explained(e, entranceId, party)
+            throw explained(e, m.entranceId, party)
         }
-        acts.record(MandateAct("RECORDED", entranceId, login, GOVERNED_BY, id, body, party, from, to, protocolRef = protocol, chair = chair))
-        // Which mandates the new one ends is [Mandate.succeeds]' to say — the same question the reading side asks, of a
-        // manager or a board member within their own dates as past them. A firm's mandate is not this api's to end.
-        val succeeded = mandates.ofEntrance(entranceId)
-            .filter { it.succeededAt == null && it.body in EXECUTIVE && recorded.succeeds(it) }.map { it.id }.filter { mandates.end(it, from) }
-        succeeded.forEach { acts.record(MandateAct("ENDED", entranceId, login, "PM-GOV-004", it, onDay = from, succeededBy = id)) }
-        return MandateAnswer.Done(MandateRecorded(id, succeeded))
+        acts.record(MandateAct("RECORDED", m.entranceId, login, GOVERNED_BY, m.id, m.body, party, m.validFrom, m.validTo, protocolRef = protocol, chair = m.chair))
+    }
+
+    /**
+     * Ends, on their first day, the mandates the new ones succeed, each an entry naming the first new mandate that
+     * succeeds it (Rule: PM-GOV-004). Which those are is [Mandate.succeeds]' to say — the same question the reading side
+     * asks, of a manager or a board member within their own dates as past them. A firm's mandate is not this api's to end.
+     */
+    // Rule: PM-GOV-004
+    private fun succession(login: Login?, recorded: List<Mandate>): List<UUID> {
+        val first = recorded.first()
+        val ends = mandates.ofEntrance(first.entranceId).filter { it.succeededAt == null && it.body in EXECUTIVE }
+            .mapNotNull { earlier -> recorded.firstOrNull { it.succeeds(earlier) }?.let { earlier.id to it.id } }
+            .filter { (earlier, _) -> mandates.end(earlier, first.validFrom) }
+        ends.forEach { (earlier, by) -> acts.record(MandateAct("ENDED", first.entranceId, login, "PM-GOV-004", earlier, onDay = first.validFrom, succeededBy = by)) }
+        return ends.map { it.first }
     }
 
     /**
@@ -250,14 +364,21 @@ class MandateAdministration(
     // TODO(legal): PM-GOV-004 — the cashier's term (CASHIER_TERM_YEARS) is unconfirmed: the catalogue gives the cashier none.
     private fun termYears(office: String, firstDay: LocalDate): Long {
         val code = requireNotNull(TERM[office]) { "no term is known for the office $office" }
-        val years = try {
-            numberOn(code, firstDay.toString())
+        return wholeOn(code, firstDay) { "the law holds no term for this office on $firstDay" }
+    }
+
+    /**
+     * A whole number of the law module's in force on [day] (Rule: PM-SYS-002). A day the law has none for cannot be
+     * judged, and is not judged on some other day's: the caller's error, [lacking] saying which.
+     */
+    private fun wholeOn(code: String, day: LocalDate, lacking: () -> String): Long {
+        val number = try {
+            lawOn(code, day.toString())
         } catch (e: NoSuchElementException) {
-            // A day the law module has no term for: the mandate cannot be judged, and is not recorded on some other day's.
-            throw IllegalArgumentException("the law holds no term for this office on $firstDay")
+            throw IllegalArgumentException(lacking())
         }
-        check(years % 1.0 == 0.0) { "$code is not a whole number of years: $years" }   // never cut short silently
-        return years.toLong()
+        check(number % 1.0 == 0.0) { "$code is not a whole number: $number" }   // never cut short silently
+        return number.toLong()
     }
 
     /** The administrator's login when the policy allows them, or null. Only a login can be allowed: there is nobody else to put on the record. */
@@ -297,6 +418,9 @@ class MandateAdministration(
     private companion object {
         val OFFICES = listOf("BM", "MB", "CTL", "CSH")
         val EXECUTIVE = listOf("BM", "MB")
+        const val BOARD = "MB"
+        /** The law module's constant for the fewest members a management board has (Rule: PM-GOV-003). */
+        const val BOARD_MIN_MEMBERS = "BOARD_MIN_MEMBERS"
         /** The management board's members and the controller or control board (Rule: PM-GOV-006). */
         // Rule: PM-GOV-006
         val BOARDS = listOf("MB", "CTL")

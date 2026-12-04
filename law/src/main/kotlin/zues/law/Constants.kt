@@ -98,6 +98,9 @@ private val CONSTANTS: List<Constant> = listOf(
     // PM-GOV-004 — the management board's and the manager's mandate runs no longer than this, in years. The statute
     // states the figure, so it is confirmed.
     Constant("MANDATE_TERM_YEARS", "2", "2009-01-01", "чл. 19, чл. 21 ЗУЕС", true, rule = "PM-GOV-004"),
+    // PM-GOV-003 — the fewest members a management board has. The statute states the figure, so it is confirmed. That the
+    // count is odd is the rule's structure, not a number: it is the engine's, beside the rule.
+    Constant("BOARD_MIN_MEMBERS", "3", "2009-01-01", "чл. 19 ЗУЕС", true, rule = "PM-GOV-003"),
     // PM-GOV-004 (acceptance) — how many days before a mandate's term ends the election is called due. The statute names
     // no such period: it is the catalogue's reminder, a product number. Unconfirmed.
     Constant(

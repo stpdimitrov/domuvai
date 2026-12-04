@@ -487,6 +487,29 @@
         ],
         "type": "object"
       },
+      "BoardElected": {
+        "properties": {
+          "mandateIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "succeeded": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mandateIds",
+          "succeeded"
+        ],
+        "type": "object"
+      },
       "BookAccessView": {
         "properties": {
           "actor": {
@@ -1239,6 +1262,33 @@
           "rowsParsed",
           "violations"
         ],
+        "type": "object"
+      },
+      "ElectBoard": {
+        "properties": {
+          "chair": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "EndMandate": {
@@ -8049,6 +8099,109 @@
         "x-rules": [
           "PM-FUND-004",
           "PM-GOV-004",
+          "PM-SEC-001",
+          "PM-SEC-004",
+          "PM-SEC-011"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/board": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_board",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElectBoard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardElected"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a management board elected as one act from its protocol — every member's mandate or none; only the deployment's administrator. An even number of members, or fewer than the law's minimum on the board's first day, is a 400 naming PM-GOV-003, and so is nothing stored; a member holding no title as owner or user is a 400 naming PM-GOV-006. One member may be marked the chair. The board ends the mandates it succeeds. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-FUND-004",
+          "PM-GOV-003",
+          "PM-GOV-004",
+          "PM-GOV-006",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"
