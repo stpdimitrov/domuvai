@@ -182,9 +182,10 @@ ON_A_PAYMENT = {("GET", "/api/money/entrances/{entranceId}/payments/{paymentId}"
 ON_A_PETITION = {("POST", "/api/assembly/entrances/{entranceId}/petitions"), ("GET", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}"),
                  ("POST", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}/signatures"),
                  ("POST", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}/assembly")}
-# Mandates are recorded and ended by the deployment's administrator through the page (WEB-49): mandates_screen checks them
+# Mandates are recorded and ended, and a board elected (WEB-71), by the deployment's administrator through the page (WEB-49): mandates_screen checks them
 # itself, against the API's own list. Listed here so that the web calls nothing this check does not cover.
 ON_A_MANDATE = {("POST", "/api/identity/entrances/{entranceId}/mandates"), ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/end"),
+                ("POST", "/api/identity/entrances/{entranceId}/mandates/board"),
                 ("POST", "/api/identity/logins"), ("POST", "/api/identity/logins/untie")}
 # A paper decision is recorded by the deployment's administrator through the page (WEB-54): paper_decisions_screen checks it against the API's own list.
 ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-decisions")}
@@ -2211,6 +2212,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     mandate for `--spare-party` (a user of the entrance holding no other office: PM-GOV-006) is recorded through the page and read back in
     the API's list, then ended on its own first day — which leaves it no day in force, so the board stays as seeded; ending
     it a second time is the API's "once" in its words.
+    WEB-71 (PM-GOV-003) — a board of two elected through the page is the API's 400 naming the rule, the form kept, nothing recorded.
     WEB-62 (PM-FUND-004) — the administrator records a board member's mandate marked chair for `--spare-party`, the page lists the mark
     beside it alone, a second chair is the API's 409 in its words with the form kept, and it is ended on its first day.
     WEB-49b (PM-SEC-001) — logins tied and untied: a board member tying a login (for no party, as the record above) is the API's 403 in its words, the form kept.
@@ -2222,7 +2224,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     listed = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates")[1]) if CARRIED.get(api) else []
     status, page = fetch(web, path)
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
-    for what, marker in (("recording", "Впиши мандата"), ("ending", "Запиши края"), ("tying", "Свържи входа"), ("untying", "Развържи входа")):
+    for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("tying", "Свържи входа"), ("untying", "Развържи входа")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
     offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
     failures += [] if offered == ["BM", "MB", "CTL", "CSH"] else [f"{path}: offers the offices {offered}, not the API's BM, MB, CTL, CSH"]
@@ -2245,6 +2247,9 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     s, _, refused = submit_form(web, path, page, "Впиши мандата", {"body": "CTL", "party": NO_ONE, "validFrom": first, "validTo": last, "protocolRef": protocol})
     failures += [] if s == 200 and "Нямате право да впишете мандат:" in visible_text(refused) and f'value="{protocol}"' in refused else [f"{path}: a board member recording a mandate answered HTTP {s} without the API's 403 in its words, or the form not kept"]
     failures += [] if listed() == before else [f"{path}: a refused attempt changed the API's mandates"]
+    # PM-SEC-001 — nor elects a board
+    s, _, refused = submit_form(web, path, page, "Впиши управителния съвет", {"members": NO_ONE, "chair": "", "validFrom": first, "validTo": last, "protocolRef": protocol})
+    failures += [] if s == 200 and "Нямате право да впишете управителен съвет:" in visible_text(refused) and f'value="{protocol}"' in refused and listed() == before else [f"{path}: a board member electing a board answered HTTP {s} without the API's 403 in its words, the form not kept, or a mandate recorded"]
     # PM-SEC-001 — nor does a board member tie a login: the API's 403 in its words, the form kept
     spare = f"e2e-spare-{uuid.uuid4().hex[:8]}"
     s, _, refused = submit_form(web, path, page, "Свържи входа", {"party": NO_ONE, "subject": spare})
@@ -2261,6 +2266,10 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
         failures += [] if "<datalist" not in own_page and "data-picks" not in own_page else [f"{path}: PM-SEC-002 — the administrator reads no book, and the mandate form is offered a picker"]
         failures += [f"{path}: the administrator's page does not show {m['partyId'][:8]} for the mandate {m['mandateId']}" for m in before if m["partyId"][:8] not in seen]
         failures += [f"{path}: PM-SEC-002 — the administrator's page shows {m['partyName']!r} beside an id" for m in named if beside(seen, m["partyName"], m["partyId"])]
+        # WEB-71 (PM-GOV-003) — a board of two is the API's 400 naming the rule, the form kept, nothing recorded
+        two = {"members": f"{uuid.uuid4()}\n{uuid.uuid4()}", "chair": "", "validFrom": first, "validTo": last, "protocolRef": protocol}
+        s, _, small = submit_form(web, path, page, "Впиши управителния съвет", two)
+        failures += [] if s == 200 and word(visible_text(small)) and "PM-GOV-003" in visible_text(small) and f'value="{protocol}"' in small and two["members"] in small and listed() == before else [f"{path}: a board of two answered HTTP {s} without the API's 400 naming PM-GOV-003, the form not kept, or a mandate recorded: {visible_text(small)[:200]!r}"]
         s, _, recorded = submit_form(web, path, page, "Впиши мандата", {"body": "CTL", "party": spare_party, "validFrom": first, "validTo": last, "protocolRef": protocol})
         made = re.search(r"Мандатът е вписан\. Номер: ([0-9a-f-]{36})", visible_text(recorded))
         if s != 200 or not made:
