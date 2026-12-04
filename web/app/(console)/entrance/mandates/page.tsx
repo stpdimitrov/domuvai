@@ -5,7 +5,7 @@ import { entranceAt, reach } from "@/lib/console";
 import PartyName from "@/app/(console)/PartyName";
 import { chairWords, OFFICE } from "@/lib/mandate";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { EndForm, RecordForm, TieForm, UntieForm } from "./MandateForms";
+import { BoardForm, EndForm, RecordForm, TieForm, UntieForm } from "./MandateForms";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
@@ -15,12 +15,12 @@ const date = (iso: string) => iso.split("-").reverse().join(".");
 const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_DUE: "изборът се дължи", EXPIRED_ACTING: "изпълнява след срока" };
 
 /**
- * The mandates in force at the entrance today, and the forms that record one and end one (WEB-49), and tie a login to a party and untie it (WEB-49b).
+ * The mandates in force at the entrance today, and the forms that record one and end one (WEB-49), elect a management board as one act (WEB-71, Rule: PM-GOV-003), and tie a login to a party and untie it (WEB-49b).
  * "Today", the term and when an election is due are the API's (Rule: PM-GOV-004, PM-GOV-005) — shown as answered, no date
  * arithmetic here. Only the deployment's administrator may record or end one (Rule: PM-SEC-001): every form is
  * offered, and a refusal is shown in the API's words.
  */
-// Rule: PM-GOV-004, PM-GOV-005, PM-FUND-004, PM-SEC-001
+// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-FUND-004, PM-SEC-001
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
@@ -52,6 +52,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
             <div className="as-hint">Името стои до номера на лицето, когато системата го дава; иначе се показва само номерът.</div>
           </div>
           <RecordForm entrance={view.entrance.id} />
+          <BoardForm entrance={view.entrance.id} />
           <EndForm entrance={view.entrance.id} />
           <TieForm />
           <UntieForm />

@@ -35,6 +35,27 @@ export function mandateOf(t: { body: string; party: string; protocolRef: string;
   return { body, partyId, protocolRef, validFrom, validTo, ...(body === "MB" && t.chair && { chair: true }) };
 }
 
+/** The request's `ElectBoard`, as typed. */
+export type NewBoard = { members: string[]; chair?: string; protocolRef: string; validFrom: string; validTo: string };
+
+/**
+ * Rule: PM-GOV-003 — a management board elected as one act, as typed: the members' ids (apart by lines, spaces, commas or
+ * semicolons), at most one chair's id, the term and the protocol. How many a board may have is the API's alone (its 400 in
+ * its words): the web counts no member and holds no number — whatever was named is sent, none and the same one twice too.
+ * Rule: PM-FUND-004 — one chair field, so one chair at most; whether the chair is among the members is the API's to say.
+ */
+// Rule: PM-GOV-003, PM-FUND-004
+export function boardOf(t: { members: string; chair: string; protocolRef: string; validFrom: string; validTo: string }): NewBoard | { refused: string } {
+  const members = t.members.split(/[\s,;]+/).filter(Boolean);
+  const [chair, protocolRef, validFrom, validTo] = [t.chair.trim(), t.protocolRef.trim(), t.validFrom.trim(), t.validTo.trim()];
+  const bad = members.find((m) => !UUID.test(m));
+  if (bad) return { refused: `„${bad}“ не е номер на лице във вида, в който го дава системата.` };
+  if (chair && !UUID.test(chair)) return { refused: "За председател посочете номера на едно лице, във вида, в който го дава системата." };
+  if (!protocolRef) return { refused: "Посочете протокола, с който е избран управителният съвет." };
+  if (!DAY.test(validFrom) || !DAY.test(validTo)) return { refused: "Посочете първия ден на мандата и деня, до който важи, като дати." };
+  return { members, ...(chair && { chair }), protocolRef, validFrom, validTo };
+}
+
 /** Rule: PM-FUND-004 — the words beside a standing mandate: said only where the API marks the board's chair, inferred from nothing else. */
 // Rule: PM-FUND-004
 export const chairWords = (m: { chair?: boolean }): string => (m.chair === true ? "председател на УС" : "");
@@ -77,6 +98,8 @@ type Answer = { error?: unknown; response: { status: number } };
 /** Rule: PM-SEC-001 — only the deployment's administrator records or ends a mandate, ties or unties a login: anybody else is the API's 403, in its words, nothing said to be done. */
 // Rule: PM-SEC-001
 export const recordRefused = (answer: Answer): string => undoneBy(answer, "впишете мандат");
+// Rule: PM-SEC-001
+export const boardRefused = (answer: Answer): string => undoneBy(answer, "впишете управителен съвет");
 // Rule: PM-SEC-001
 export const endRefused = (answer: Answer): string => undoneBy(answer, "приключите мандат");
 // Rule: PM-SEC-001

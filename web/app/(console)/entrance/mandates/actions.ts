@@ -3,7 +3,7 @@
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { reach } from "@/lib/console";
-import { endingOf, endRefused, mandateOf, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "@/lib/mandate";
+import { boardOf, boardRefused, endingOf, endRefused, mandateOf, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "@/lib/mandate";
 import { unknownOutcome } from "@/lib/refusal";
 
 /** What a form here holds after a submission: the API's refusal in its words, the form as typed, and what the API did. */
@@ -30,6 +30,24 @@ export async function record(_: MandateState<{ mandateId: string; succeeded: str
   if (!answer) return { values, refused: unknownOutcome("вписването на мандата") };
   if (!answer.data) return { values, refused: recordRefused(answer) };
   return { done: { mandateId: answer.data.mandateId, succeeded: answer.data.succeeded } };
+}
+
+/**
+ * A management board elected as one act (WEB-71). Rule: PM-GOV-003 — the board's size is the API's: its 400 is shown in its
+ * words, led by the rule, and nothing is said to be recorded; so are an untitled member (PM-GOV-006), a second chair
+ * (PM-FUND-004) and anybody but the administrator (PM-SEC-001).
+ */
+// Rule: PM-GOV-003, PM-GOV-006, PM-FUND-004, PM-SEC-001
+export async function elect(_: MandateState<{ mandateIds: string[]; succeeded: string[] }>, form: FormData): Promise<MandateState<{ mandateIds: string[]; succeeded: string[] }>> {
+  const values = fields(form, ["entrance", "members", "chair", "protocolRef", "validFrom", "validTo"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = boardOf({ members: values.members, chair: values.chair, protocolRef: values.protocolRef, validFrom: values.validFrom, validTo: values.validTo });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["ElectBoard"] = typed;
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/mandates/board", { params: { path: { entranceId: values.entrance } }, body }));
+  if (!answer) return { values, refused: unknownOutcome("вписването на управителния съвет") };
+  if (!answer.data) return { values, refused: boardRefused(answer) };
+  return { done: { mandateIds: answer.data.mandateIds, succeeded: answer.data.succeeded } };
 }
 
 /** A mandate's end recorded (WEB-49): the day it ended, once, and the protocol — the API's rules (Rule: PM-GOV-004, PM-SEC-001) in its words. */
