@@ -932,6 +932,15 @@
         ],
         "type": "object"
       },
+      "CloseItem": {
+        "properties": {
+          "statedTerm": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CommitDisbursementRequest": {
         "properties": {
           "amountMinor": {
@@ -1504,6 +1513,62 @@
           "id",
           "label",
           "managementForm"
+        ],
+        "type": "object"
+      },
+      "ExecutionTaskView": {
+        "properties": {
+          "agendaItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "statedTerm": {
+            "format": "date",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agendaItemId",
+          "assemblyId",
+          "basis",
+          "basisHash",
+          "decisionId",
+          "dueOn",
+          "engineVersion",
+          "id",
+          "lawVersion",
+          "subject"
         ],
         "type": "object"
       },
@@ -5481,6 +5546,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseItem"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -5545,7 +5619,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409",
+        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none",
         "tags": [
           "assembly"
         ],
@@ -5555,6 +5629,7 @@
           "PM-VOTE-012",
           "PM-VOTE-014",
           "PM-VOTE-016",
+          "PM-GA-025",
           "PM-SEC-001",
           "PM-SYS-014"
         ]
@@ -6439,13 +6514,14 @@
             "description": "Conflict"
           }
         },
-        "summary": "Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409",
+        "summary": "Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409. Posting it announces the decisions: each one adopted gets its execution task, in the same transaction — a replay opens none",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-020",
           "PM-GA-023",
+          "PM-GA-025",
           "PM-SEC-001",
           "PM-SYS-014"
         ]
@@ -6939,6 +7015,58 @@
           "PM-GA-013",
           "PM-GA-014",
           "PM-GA-015",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/execution-tasks": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_execution_tasks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExecutionTaskView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions. For anyone holding a role in the entrance; anybody else is a 403",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-025",
           "PM-SEC-001"
         ]
       }
