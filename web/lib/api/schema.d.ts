@@ -1106,6 +1106,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/book/disclosures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's disclosures of the book to the Ministry of Interior, oldest first — for the manager, the board and the controller */
+        get: operations["get_registry_entrances_entranceId_book_disclosures"];
+        put?: never;
+        /** Disclose the book to the Ministry of Interior on its lawful request — the request recorded with the requesting body, the officer's name and position, the legal basis with the request's reference and date, and the units, all or listed; the extract for those units, as of today in Sofia, is its answer and produced nowhere else; the manager and the board only (403), a missing field a 400 with nothing stored; append-only and logged */
+        post: operations["post_registry_entrances_entranceId_book_disclosures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/book/retention": {
         parameters: {
             query?: never;
@@ -1467,6 +1485,29 @@ export interface components {
             purpose: string;
             ruleId?: string;
         };
+        BookDisclosed: {
+            disclosure: components["schemas"]["BookDisclosureView"];
+            extract: components["schemas"]["CondominiumBook"];
+        };
+        BookDisclosureView: {
+            /** Format: uuid */
+            actor: string;
+            allUnits: boolean;
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            disclosedOn: string;
+            /** Format: uuid */
+            id: string;
+            legalBasis: string;
+            officerName: string;
+            officerPosition: string;
+            /** Format: date */
+            requestDate: string;
+            requestReference: string;
+            requestingBody: string;
+            unitIds: string[];
+        };
         BookMember: {
             childUnder6: boolean;
             /** Format: date */
@@ -1673,6 +1714,17 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
             status: string;
+        };
+        DisclosureRequest: {
+            allUnits?: boolean;
+            legalBasis?: string;
+            officerName?: string;
+            officerPosition?: string;
+            /** Format: date */
+            requestDate?: string;
+            requestReference?: string;
+            requestingBody?: string;
+            unitIds?: string[];
         };
         DryRunReport: {
             differences: components["schemas"]["UnitDiff"][];
@@ -7534,6 +7586,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverdueDeclaration"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_book_disclosures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookDisclosureView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_book_disclosures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisclosureRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookDisclosed"];
                 };
             };
             /** @description Bad Request */

@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **116** (50%) |
-| Remaining | **117** |
+| Proved by a test named after the rule | **117** (50%) |
+| Remaining | **116** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -48,7 +48,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-27 rule(s) remaining across 3 slice(s).
+26 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · VOTE · 9 rule(s) · ⚠ 1 unconfirmed
 
@@ -79,12 +79,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GOV-018` | MUST | Deactivating a mandate without a handover act raises a blocking task. |
 | `PM-GOV-009` | SHOULD | Declining a nomination requires a reason code. |
 
-### S-G2-03 · `policy` · SEC · 8 rule(s) · ⚠ 1 unconfirmed
+### S-G2-03 · `policy` · SEC · 7 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
-| `PM-SEC-003` | MUST | Disclosure record with legal basis and requesting officer. |
 | `PM-SEC-005` | MUST | Purpose is attached to each data category. |
 | `PM-SEC-006` | MUST | Onboarding checklist includes the data agreement. |
 | `PM-SEC-007` | MUST | Request workflow with a 30-day clock. |

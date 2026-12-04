@@ -63,6 +63,8 @@ enum class BookAccessKind {
     HEADCOUNT_READ,
     /** who lives with a principal was tested, for a proxy called a member of their household; REFUSED where the one registering it is told nothing */
     HOUSEHOLD_CHECK,
+    /** the book's extract was disclosed to the Ministry of Interior, on a recorded lawful request (Rule: PM-SEC-003) */
+    DISCLOSURE,
 }
 
 /** Reads only: an entry is written once, through the aggregate template, and never saved over or deleted. */
@@ -233,9 +235,10 @@ class BookAccessService(
     /**
      * The decision first, then its entry, then — only if allowed — what was asked for. A reader the policy refuses
      * learns nothing else: not whether the entrance is registered, nor what was wrong with the request. The refusal is
-     * entered wherever there is an entrance to enter it under.
+     * entered wherever there is an entrance to enter it under. [check] is what else an allowed request must satisfy
+     * before anything is entered: it throws, and nothing is.
      */
-    private fun <T> decided(entranceId: UUID, who: Asking, purpose: String, kind: BookAccessKind, bookDate: LocalDate?, action: Action, entersServed: Boolean = true, serve: () -> T): BookAnswer<T> {
+    internal fun <T> decided(entranceId: UUID, who: Asking, purpose: String, kind: BookAccessKind, bookDate: LocalDate?, action: Action, entersServed: Boolean = true, check: () -> Unit = {}, serve: () -> T): BookAnswer<T> {
         val now = clock.instant()
         val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(now)))
         // A served read is a party's: an allowance to a login tied to no party would have nobody to put on the record.
@@ -244,6 +247,7 @@ class BookAccessService(
         val why = purpose.trim()
         if (served) {
             if (!registered) throw NoSuchElementException("no entrance $entranceId")
+            check()
             if (why.isEmpty()) throw BookAccessRefused("a purpose is required to read the book (PM-BOOK-007)")
             if (why.length > PURPOSE_MAX) throw BookAccessRefused("a purpose is at most $PURPOSE_MAX characters (PM-BOOK-007)")
         }
