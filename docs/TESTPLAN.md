@@ -78,12 +78,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GOV-018` | MUST | Deactivating a mandate without a handover act raises a blocking task. |
 | `PM-GOV-009` | SHOULD | Declining a nomination requires a reason code. |
 
-### S-G2-03 · `policy` · SEC · 8 rule(s) · ⚠ 1 unconfirmed
+### S-G2-03 · `policy` · SEC · 7 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
-| `PM-SEC-003` | MUST | Disclosure record with legal basis and requesting officer. |
 | `PM-SEC-005` | MUST | Purpose is attached to each data category. |
 | `PM-SEC-006` | MUST | Onboarding checklist includes the data agreement. |
 | `PM-SEC-007` | MUST | Request workflow with a 30-day clock. |

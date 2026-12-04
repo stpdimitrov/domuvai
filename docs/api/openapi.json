@@ -559,6 +559,85 @@
         ],
         "type": "object"
       },
+      "BookDisclosed": {
+        "properties": {
+          "disclosure": {
+            "$ref": "#/components/schemas/BookDisclosureView"
+          },
+          "extract": {
+            "$ref": "#/components/schemas/CondominiumBook"
+          }
+        },
+        "required": [
+          "disclosure",
+          "extract"
+        ],
+        "type": "object"
+      },
+      "BookDisclosureView": {
+        "properties": {
+          "actor": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "allUnits": {
+            "type": "boolean"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "disclosedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "legalBasis": {
+            "type": "string"
+          },
+          "officerName": {
+            "type": "string"
+          },
+          "officerPosition": {
+            "type": "string"
+          },
+          "requestDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "requestReference": {
+            "type": "string"
+          },
+          "requestingBody": {
+            "type": "string"
+          },
+          "unitIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "allUnits",
+          "at",
+          "disclosedOn",
+          "id",
+          "legalBasis",
+          "officerName",
+          "officerPosition",
+          "requestDate",
+          "requestReference",
+          "requestingBody",
+          "unitIds"
+        ],
+        "type": "object"
+      },
       "BookMember": {
         "properties": {
           "childUnder6": {
@@ -1269,6 +1348,40 @@
           "purpose",
           "status"
         ],
+        "type": "object"
+      },
+      "DisclosureRequest": {
+        "properties": {
+          "allUnits": {
+            "type": "boolean"
+          },
+          "legalBasis": {
+            "type": "string"
+          },
+          "officerName": {
+            "type": "string"
+          },
+          "officerPosition": {
+            "type": "string"
+          },
+          "requestDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "requestReference": {
+            "type": "string"
+          },
+          "requestingBody": {
+            "type": "string"
+          },
+          "unitIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "DryRunReport": {
@@ -12023,6 +12136,168 @@
           "PM-BOOK-003",
           "PM-BOOK-011",
           "PM-BOOK-006",
+          "PM-BOOK-007"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/book/disclosures": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_book_disclosures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BookDisclosureView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The entrance's disclosures of the book to the Ministry of Interior, oldest first — for the manager, the board and the controller",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-SEC-003",
+          "PM-BOOK-006"
+        ]
+      },
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_book_disclosures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisclosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookDisclosed"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Disclose the book to the Ministry of Interior on its lawful request — the request recorded with the requesting body, the officer's name and position, the legal basis with the request's reference and date, and the units, all or listed; the extract for those units, as of today in Sofia, is its answer and produced nowhere else; the manager and the board only (403), a missing field a 400 with nothing stored; append-only and logged",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-SEC-003",
+          "PM-SEC-004",
           "PM-BOOK-007"
         ]
       }

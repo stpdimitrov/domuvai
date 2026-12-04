@@ -78,6 +78,7 @@ class BookWebTest {
 
     @MockitoBean lateinit var access: BookAccessService
     @MockitoBean lateinit var lists: BookLists
+    @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var logins: Logins
 
     private val entranceId = UUID.randomUUID()
@@ -233,6 +234,33 @@ class BookWebTest {
             .andExpect(jsonPath("$[1].loginIssuer").value(ISSUER))
             .andExpect(jsonPath("$[1].actor").doesNotExist())
     }
+
+    private val request = """{"requestingBody":"МВР — 03 РУ София","officerName":"инсп. Георги Георгиев","officerPosition":"разузнавач",
+        "legalBasis":"чл. 7, ал. 4 ЗУЕС","requestReference":"рег. № 1234","requestDate":"2026-05-28","allUnits":true}"""
+
+    @Test
+    fun `PM-SEC-003 a disclosure is recorded by the manager the sign-in names, and answered with its record and the extract`() {
+        whenever(logins.partyOf(ISSUER, "login-manager")).thenReturn(manager)
+        val asked = DisclosureRequest("МВР — 03 РУ София", "инсп. Георги Георгиев", "разузнавач", "чл. 7, ал. 4 ЗУЕС", "рег. № 1234", LocalDate.parse("2026-05-28"), true, null)
+        val record = BookDisclosureView(UUID.randomUUID(), "МВР — 03 РУ София", "инсп. Георги Георгиев", "разузнавач", "чл. 7, ал. 4 ЗУЕС", "рег. № 1234",
+            LocalDate.parse("2026-05-28"), true, emptyList(), LocalDate.parse("2026-06-01"), Instant.parse("2026-05-31T21:30:00Z"), manager)
+        whenever(disclosures.disclose(entranceId, theManager, asked)).thenReturn(BookAnswer.Served(BookDisclosed(record, aBook())))
+        mvc.perform(post("$url/disclosures").contentType("application/json").content(request).by("login-manager"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.disclosure.legalBasis").value("чл. 7, ал. 4 ЗУЕС"))
+            .andExpect(jsonPath("$.disclosure.officerName").value("инсп. Георги Георгиев"))
+            .andExpect(jsonPath("$.extract.units[0].designation").value("ап. 1"))
+    }
+
+    @Test
+    fun `PM-SEC-003 a request missing a field is a 400 naming the rule, and one the policy refuses a 403`() {
+        whenever(logins.partyOf(ISSUER, "login-manager")).thenReturn(manager)
+        whenever(disclosures.disclose(eq(entranceId), eq(theManager), any())).thenThrow(DisclosureIncomplete("legalBasis is required (PM-SEC-003)"))
+        mvc.perform(post("$url/disclosures").contentType("application/json").content("{}").by("login-manager"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-SEC-003"))
+        whenever(disclosures.list(entranceId, Asking(Login(ISSUER, "login-owner"), null))).thenReturn(BookAnswer.Refused("PM-BOOK-006"))
+        mvc.perform(get("$url/disclosures").by("login-owner")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-BOOK-006"))
+    }
 }
 
 /** Sign-in switched off: there is no token, so nobody is asking — the service is handed nobody, and what it refuses is a 403. */
@@ -248,6 +276,7 @@ class BookOpenTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var access: BookAccessService
     @MockitoBean lateinit var lists: BookLists
+    @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var logins: Logins
 
     @Test

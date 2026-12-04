@@ -48,6 +48,11 @@ RUNNING = {
    ('Read the Book of the Condominium as of a date — the id of each party beside the name, never an identity number; only the manager, the board and the controller of the entrance, as the sign-in says who is asking; the read says why, and is logged whether served or refused (403)', ['PM-BOOK-001', 'PM-BOOK-002', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-BOOK-011']),
  ('get', '/api/registry/entrances/{entranceId}/book/access-log'):
    ("Export who read the entrance's book or was refused it, why and when — oldest first; read by whoever may read the book, and logged too", ['PM-BOOK-006', 'PM-BOOK-007']),
+ ('post', '/api/registry/entrances/{entranceId}/book/disclosures'):
+   ("Disclose the book to the Ministry of Interior on its lawful request — the request recorded with the requesting body, the officer's name and position, the legal basis with the request's reference and date, and the units, all or listed; the extract for those units, as of today in Sofia, is its answer and produced nowhere else; the manager and the board only (403), a missing field a 400 with nothing stored; append-only and logged",
+    ['PM-SEC-003', 'PM-SEC-004', 'PM-BOOK-007']),
+ ('get', '/api/registry/entrances/{entranceId}/book/disclosures'):
+   ("The entrance's disclosures of the book to the Ministry of Interior, oldest first — for the manager, the board and the controller", ['PM-SEC-003', 'PM-BOOK-006']),
  ('post', '/api/registry/entrances/{entranceId}/book/retention'):
    ("Anonymise residents' links to named persons and animals' passport numbers past their retention window — today in Sofia, irreversible; run by the entrance's manager and board only, and logged whether run or refused (403)",
     ['PM-BOOK-010', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-GOV-008']),
