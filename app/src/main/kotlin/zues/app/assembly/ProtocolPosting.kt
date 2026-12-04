@@ -107,7 +107,22 @@ class ProtocolPostingService(
     private val keys: VoteRequestKeys,
     private val executions: ExecutionTasks,
     private val clock: Clock,
+    private val reads: AssemblyReads,
 ) {
+    /**
+     * The posting as entered, for anyone who reads the entrance's assemblies — the notice is posted publicly — asked
+     * before anything is read. A protocol not yet posted, or an assembly not of this entrance, is a 404.
+     */
+    // Rule: PM-GA-020
+    // Rule: PM-GA-023
+    // Rule: PM-SEC-001
+    @Transactional(readOnly = true)
+    fun read(who: Asking, entranceId: UUID, assemblyId: UUID): ProtocolPosting {
+        reads.require(entranceId, who)
+        return postings.findByAssemblyId(assemblyId)?.takeIf { it.entranceId == entranceId }
+            ?: throw NoSuchElementException("no protocol posting is entered for assembly $assemblyId in entrance $entranceId")
+    }
+
     // Rule: PM-GA-020
     // Rule: PM-GA-025
     // Rule: PM-GA-023

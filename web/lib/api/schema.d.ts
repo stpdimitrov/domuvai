@@ -203,7 +203,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For the entrance's owners, users, manager, board, controller and cashier; anybody else is a 403 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting"];
         put?: never;
         /** Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409. Posting it announces the decisions: each one adopted gets its execution task, in the same transaction — a replay opens none */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting"];
@@ -3917,6 +3918,73 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_posting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolPostingView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -474,6 +474,51 @@ class VotePersistenceIT {
     }
 
     @Test
+    fun `PM-GA-020 the posting is read back - its day and the place the notice was posted at - and no place on one entered before it was asked`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        signedIn(m.manager) {
+            postProtocol(m, today).andExpect(status().isCreated)
+        }
+        signedIn(m.owners[2]) {
+            read("${m.base}/protocol-posting").andExpect(status().isOk)
+                .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").value("the notice board by the lift"))
+        }
+        val earlier = opened()   // a posting as one entered before the place was asked: its row names none, its day days before it was recorded
+        val before = LocalDate.parse(today).minusDays(10).toString()
+        jdbc.update(
+            """INSERT INTO assembly.protocol_posting (id, entrance_id, assembly_id, posted_on, posted_by, login_issuer, login_subject, recorded_at)
+               VALUES (gen_random_uuid(), ?, ?::uuid, ?::date, ?, ?, 'login-earlier', now())""",
+            earlier.entranceId, earlier.base.substringAfterLast('/'), before, earlier.manager, realm,
+        )
+        signedIn(earlier.manager) {
+            read("${earlier.base}/protocol-posting").andExpect(status().isOk)
+                .andExpect(jsonPath("$.postedOn").value(before)).andExpect(jsonPath("$.place").doesNotExist())
+                .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(before, constantOn("GA_ANNULMENT_DAYS", before).value.toInt(), before)))   // from the posting's day, not today
+        }
+    }
+
+    @Test
+    fun `PM-GA-023 the posting is read with the last day to seek annulment - a 404 until it is entered or through another entrance, a 403 for a stranger`() {
+        val m = opened()
+        val other = opened()
+        val today = toSofiaDate(Instant.now())
+        val posting = "${m.base}/protocol-posting"
+        signedIn(m.owners[2]) { read(posting).andExpect(status().isNotFound) }
+        signedIn(person()) { read(posting).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }   // asked before anything is read
+        signedIn(m.manager) { postProtocol(m, today).andExpect(status().isCreated) }
+        signedIn(m.owners[2]) {
+            read(posting).andExpect(status().isOk)
+                .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(today, constantOn("GA_ANNULMENT_DAYS", today).value.toInt(), today)))
+        }
+        signedIn(person()) { read(posting).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
+        signedIn(other.manager) {                                                                          // their entrance, this assembly: nothing there
+            read("/api/assembly/entrances/${other.entranceId}/assemblies/${m.base.substringAfterLast('/')}/protocol-posting").andExpect(status().isNotFound)
+            read(posting).andExpect(status().isForbidden)
+        }
+    }
+
+    @Test
     fun `PM-GA-023 the protocol's posting starts the countdown - entered once by whoever runs the assembly, never edited - and the decision reads PROVISIONAL with its final day`() {
         val m = opened()
         val today = toSofiaDate(Instant.now())

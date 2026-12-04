@@ -221,7 +221,8 @@ class AbsenteeMergeController(private val merges: AbsenteeMergeService, private 
 /**
  * The day an assembly's protocol was posted under чл. 16 ал. 7 (PM-GA-023), and where: the posting is the notice that
  * the minutes were drawn up (PM-GA-020), and the time to seek annulment of its decisions runs from it — answered with
- * its last day. Entered once, by whoever runs the assembly (PM-SEC-001); anybody else is a 403 naming the rule.
+ * its last day. Entered once, by whoever runs the assembly (PM-SEC-001); anybody else is a 403 naming the rule. Read
+ * back by anyone who reads the entrance's assemblies; until it is entered the read is a 404.
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting")
@@ -237,8 +238,19 @@ class ProtocolPostingController(private val postings: ProtocolPostingService, pr
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: PostProtocol,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
     ): ProtocolPostingView =
-        postings.record(who.of(signedIn), entranceId, assemblyId, idempotencyKey, request.postedOn, request.place)
-            .let { ProtocolPostingView(it.id, it.postedOn, it.place, annulmentCloses(it.postedOn.toString())) }
+        view(postings.record(who.of(signedIn), entranceId, assemblyId, idempotencyKey, request.postedOn, request.place))
+
+    // Rule: PM-GA-020
+    // Rule: PM-GA-023
+    // Rule: PM-SEC-001
+    @GetMapping
+    fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): ProtocolPostingView =
+        view(postings.read(who.of(signedIn), entranceId, assemblyId))
+
+    // Rule: PM-GA-020
+    // Rule: PM-GA-023
+    private fun view(posting: ProtocolPosting) =
+        ProtocolPostingView(posting.id, posting.postedOn, posting.place, annulmentCloses(posting.postedOn.toString()))
 
     @ExceptionHandler(ActRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
