@@ -206,6 +206,7 @@ data class FundFloor(val on: LegalDate, val minimumWage: Constant, val share: Co
  * Rule: PM-FUND-002, PM-SYS-002 — the fund's floor on the legal date, or none while no minimum wage is in force then.
  * [table] is the law's own; a test passes another.
  */
+// Rule: PM-FUND-002, PM-SYS-002
 // TODO(legal): PM-FUND-002 — no national minimum wage is sourced: until one is, no floor is in force on any day.
 fun fundFloorOn(on: LegalDate, table: List<Constant> = CONSTANTS): FundFloor? {
     val wage = constantInForce(MINIMUM_WAGE_MINOR, on, table) ?: return null

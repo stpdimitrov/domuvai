@@ -38,6 +38,7 @@ const val FLOOR_NOT_CHECKED = "floor not checked: no minimum wage in force — T
 // Rule: PM-FUND-002
 fun fundFloorBasis(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate, floor: FundFloor?): Map<String, Any?> {
     floor ?: return sortedMapOf("checked" to false, "note" to FLOOR_NOT_CHECKED)
+    if (units.isEmpty()) return sortedMapOf("checked" to false, "note" to "floor not checked: the entrance has no unit to charge (PM-FUND-002)")
     val charged = fundCharges(entranceId, decisionId, lines, units, on)
     units.minByOrNull { charged.getValue(it.unitId.toString()) }?.let { lowest ->
         val charge = charged.getValue(lowest.unitId.toString())
@@ -70,9 +71,9 @@ fun fundFloorBasis(entranceId: UUID, decisionId: String, lines: List<AdoptedLine
 
 private fun Constant.dated() = sortedMapOf("code" to code, "value" to value, "inForceFrom" to inForceFrom, "source" to source, "verified" to verified)
 
+// Rule: PM-FUND-002
 /** Each unit's monthly fund charge by its id, as the engine bills the fund lines on [on]. The fund is not per person. */
 private fun fundCharges(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate): Map<String, Long> {
-    if (units.isEmpty()) return emptyMap()
     val fund = lines.filter { it.stream == CostStream.REPAIR_FUND.name }.map {
         TariffLine(CostStream.REPAIR_FUND, AllocationKey.valueOf(it.key), decisionId, it.rateMinor, it.totalMinor, it.item?.let(CostItem::valueOf))
     }
@@ -88,7 +89,11 @@ private fun fundCharges(entranceId: UUID, decisionId: String, lines: List<Adopte
     return run.charges.associate { it.unitId to it.total.amountMinor }
 }
 
-/** The entrance's monthly fund contribution, by ideal parts, that brings its smallest share up to [floorMinor]: exact, up. */
+// Rule: PM-FUND-002
+/**
+ * An entrance monthly fund contribution, by ideal parts, at which the smallest share reaches [floorMinor] before any
+ * rounding: exact, up. It meets the floor; the engine's half-up rounding may let one a cent or so lower meet it too.
+ */
 private fun contributionMeeting(floorMinor: Long, units: List<UnitForCharging>): Long? {
     val smallest = units.minOf { IdealParts.of(it.idealParts).ppmPct.toLong() }
     if (smallest == 0L) return null                                     // a unit with no share is never reached by ideal parts
