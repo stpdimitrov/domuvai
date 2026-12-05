@@ -36,6 +36,23 @@ export function entranceOf(t: { label: string; managementForm: string; address: 
   return { label, managementForm, ...(address && { address }), ...(condominiumId && { condominiumId }) };
 }
 
+/**
+ * Rule: PM-BOOK-011 — what a picker calls each entrance: its label. A label is unique only within one building, so where two
+ * listed entrances share one, those and only those also carry a short number: the first characters of the entrance's id,
+ * four or as many more as tell it from the others of that label (#618). No address and nothing about a person.
+ */
+// Rule: PM-BOOK-011
+export function entranceNames(entrances: { id: string; label: string }[]): { id: string; name: string }[] {
+  const seen = (label: string) => label.replace(/\s+/g, " ").trim();   // as an <option> shows it: spacing does not tell two apart
+  return entrances.map(({ id, label }) => {
+    const namesakes = entrances.filter((o) => seen(o.label) === seen(label) && o.id !== id);
+    if (namesakes.length === 0) return { id, name: label };
+    let length = 4;
+    while (length < id.length && namesakes.some((o) => o.id.startsWith(id.slice(0, length)))) length++;
+    return { id, name: `${label} · № ${id.slice(0, length)}` };
+  });
+}
+
 /** The request's `RegisterPartyRequest`, as typed. */
 export type NewParty = { entranceId: string; fullName: string; idType?: string; idValue?: string };
 
