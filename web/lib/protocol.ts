@@ -34,6 +34,7 @@ export function postedFacts(posted: Posted): [string, string][] {
  * so the form is [open]; or any other answer, or none, said in the API's words, with no form offered.
  */
 // Rule: PM-GA-020
+// Rule: PM-GA-023
 // Rule: PM-SEC-001
 export function postingRead(read: { ok: true; data: Posted } | { ok: false; by: Refused | null }): { posted?: Posted; open: boolean; failed?: string } {
   if (read.ok) return { posted: read.data, open: false };

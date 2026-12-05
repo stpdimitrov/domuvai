@@ -23,7 +23,8 @@ test("PM-GA-020 the API's 400 for a posting without a place is shown in its word
   const answer = { error: { error, rule: "PM-GA-020" }, response: { status: 400 } };
   assert.equal(undoneBy(answer, "впишете обявяването на протокола"), `Системата не прие това: ${error}`);
   assert.match(post, /refused: undoneBy\(answer, "впишете обявяването на протокола"\), values/);
-  assert.match(form, /\{state\.refused && <div className="as-refused" role="alert">\{state\.refused\}<\/div>\}/);
+  assert.match(form, /<form action=\{act\}[^]*\{state\.refused && <div className="as-refused" role="alert">\{state\.refused\}<\/div>\}/);   // in the form
+  assert.match(form, /if \(posted\) \{\s*return \(\s*<>\s*\{state\.refused && <div className="as-refused" role="alert">/);   // and above a posting the reread shows
 });
 
 test("PM-GA-023 the last day to seek annulment and the place are shown as the API answered them", () => {
