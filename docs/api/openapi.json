@@ -72,6 +72,39 @@
         ],
         "type": "object"
       },
+      "AccountsLine": {
+        "properties": {
+          "budgetExpenseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "budgetIncomeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expenseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expensesRecorded": {
+            "type": "boolean"
+          },
+          "incomeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expenseMinor",
+          "expensesRecorded",
+          "incomeMinor",
+          "kind"
+        ],
+        "type": "object"
+      },
       "AddAgendaItemRequest": {
         "properties": {
           "absenteeEligible": {
@@ -274,6 +307,51 @@
         ],
         "type": "object"
       },
+      "AnnualAccountsView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "budgetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AccountsLine"
+            },
+            "type": "array"
+          },
+          "matchesLedger": {
+            "type": "boolean"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "basisHash",
+          "decisionId",
+          "entranceId",
+          "id",
+          "lines",
+          "matchesLedger",
+          "year"
+        ],
+        "type": "object"
+      },
       "AppointProxyRequest": {
         "properties": {
           "agentKind": {
@@ -310,6 +388,22 @@
           "form",
           "items",
           "scope"
+        ],
+        "type": "object"
+      },
+      "ApproveAccounts": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decisionId",
+          "year"
         ],
         "type": "object"
       },
@@ -10364,6 +10458,203 @@
           "PM-FEE-017",
           "PM-ORG-002",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/annual-accounts": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_annual_accounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveAccounts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnualAccountsView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the general assembly's approval of an ended calendar year's accounts, as the passed decision of the entrance that approved them: the year's postings per charge kind (income credited, expense debited) beside its budget where one is recorded, frozen with their basis; one per year, never altered — for the manager and the board",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-013",
+          "PM-REG-011",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/annual-accounts/{year}": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_annual_accounts_year",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnualAccountsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The approved accounts of a year as the assembly approved them, and whether the year's postings still sum to them (`matchesLedger` false once a posting is dated into the year since) — read as the fund is",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-013",
+          "PM-REG-011",
+          "PM-SEC-002"
         ]
       }
     },

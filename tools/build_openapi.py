@@ -236,6 +236,15 @@ RUNNING = {
    ("The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the "
     "expense debited, each with its variance (actual less budget); a kind whose expenses money does not post yet "
     "(management, maintenance) says so — read as the fund is", ['PM-FEE-013', 'PM-GOV-008', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/annual-accounts'):
+   ("Record the general assembly's approval of an ended calendar year's accounts, as the passed decision of the entrance "
+    "that approved them: the year's postings per charge kind (income credited, expense debited) beside its budget where "
+    "one is recorded, frozen with their basis; one per year, never altered — for the manager and the board",
+    ['PM-FEE-013', 'PM-REG-011', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/annual-accounts/{year}'):
+   ("The approved accounts of a year as the assembly approved them, and whether the year's postings still sum to them "
+    "(`matchesLedger` false once a posting is dated into the year since) — read as the fund is",
+    ['PM-FEE-013', 'PM-REG-011', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/fund/measures'):
    ("Record a remedial measure of the building's technical passport the fund is planned against — a code (the text a "
     "passport-measure disbursement names), a title, the planned year, the estimated cost in EUR minor units and the "

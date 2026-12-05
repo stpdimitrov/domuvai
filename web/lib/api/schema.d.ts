@@ -728,6 +728,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/annual-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the general assembly's approval of an ended calendar year's accounts, as the passed decision of the entrance that approved them: the year's postings per charge kind (income credited, expense debited) beside its budget where one is recorded, frozen with their basis; one per year, never altered — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_annual_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/annual-accounts/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The approved accounts of a year as the assembly approved them, and whether the year's postings still sum to them (`matchesLedger` false once a posting is dated into the year since) — read as the fund is */
+        get: operations["get_money_entrances_entranceId_annual_accounts_year"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/arrears": {
         parameters: {
             query?: never;
@@ -1491,6 +1525,18 @@ export interface components {
             unitId: string;
             weight: string;
         };
+        AccountsLine: {
+            /** Format: int64 */
+            budgetExpenseMinor?: number;
+            /** Format: int64 */
+            budgetIncomeMinor?: number;
+            /** Format: int64 */
+            expenseMinor: number;
+            expensesRecorded: boolean;
+            /** Format: int64 */
+            incomeMinor: number;
+            kind: string;
+        };
         AddAgendaItemRequest: {
             absenteeEligible?: boolean;
             itemType: string;
@@ -1554,6 +1600,20 @@ export interface components {
         AnimalsRegisteredResponse: {
             animalIds: string[];
         };
+        AnnualAccountsView: {
+            basisHash: string;
+            /** Format: uuid */
+            budgetId?: string;
+            decisionId: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            lines: components["schemas"]["AccountsLine"][];
+            matchesLedger: boolean;
+            /** Format: int32 */
+            year: number;
+        };
         AppointProxyRequest: {
             agentKind: string;
             /** Format: uuid */
@@ -1564,6 +1624,11 @@ export interface components {
             /** Format: uuid */
             principalPartyId?: string;
             scope: string;
+        };
+        ApproveAccounts: {
+            decisionId: string;
+            /** Format: int32 */
+            year: number;
         };
         AssemblySummaryView: {
             convenedAs: string;
@@ -6480,6 +6545,143 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_annual_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveAccounts"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualAccountsView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_annual_accounts_year: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualAccountsView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
