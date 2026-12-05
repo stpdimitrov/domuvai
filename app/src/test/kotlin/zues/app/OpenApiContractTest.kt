@@ -134,6 +134,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var registrations: zues.app.registry.Registrations
     @MockitoBean lateinit var ownership: OwnershipService
     @MockitoBean lateinit var myUnits: zues.app.registry.MyUnits
+    @MockitoBean lateinit var bindingDecisions: zues.app.registry.BindingDecisionsRead
     @MockitoBean lateinit var registry: RegistryService
 
     @TestConfiguration
