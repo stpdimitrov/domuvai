@@ -43,8 +43,9 @@ export function entranceOf(t: { label: string; managementForm: string; address: 
  */
 // Rule: PM-BOOK-011
 export function entranceNames(entrances: { id: string; label: string }[]): { id: string; name: string }[] {
+  const seen = (label: string) => label.replace(/\s+/g, " ").trim();   // as an <option> shows it: spacing does not tell two apart
   return entrances.map(({ id, label }) => {
-    const namesakes = entrances.filter((o) => o.label === label && o.id !== id);
+    const namesakes = entrances.filter((o) => seen(o.label) === seen(label) && o.id !== id);
     if (namesakes.length === 0) return { id, name: label };
     let length = 4;
     while (length < id.length && namesakes.some((o) => o.id.startsWith(id.slice(0, length)))) length++;

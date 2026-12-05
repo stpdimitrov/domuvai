@@ -72,6 +72,8 @@ test("PM-BOOK-011 only entrances sharing a label carry a short number, the first
   // ids that start alike: as many characters as it takes, and no more for the one already told apart
   const [x, y] = ["abcd1111-0000-4000-8000-000000000001", "abcd1122-0000-4000-8000-000000000002"];
   assert.deepEqual(names(e(x, "А"), e(y, "А"), e(c, "А")), ["А · № abcd111", "А · № abcd112", "А · № c52e"]);
+  // labels that differ only in spacing read the same in a list, so both are numbered
+  assert.deepEqual(names(e(a, "Вход  А"), e(c, " Вход А ")), ["Вход  А · № 0e1f", " Вход А  · № c52e"]);
   // another label's id that starts alike does not lengthen the number
   assert.deepEqual(names(e(x, "А"), e(c, "А"), e(y, "Б")), ["А · № abcd", "А · № c52e", "Б"]);
 });
