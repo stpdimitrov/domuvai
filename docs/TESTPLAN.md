@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **123** (53%) |
-| Remaining | **110** |
+| Proved by a test named after the rule | **124** (53%) |
+| Remaining | **109** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -98,7 +98,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-68 rule(s) remaining across 8 slice(s).
+67 rule(s) remaining across 8 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -124,7 +124,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 | `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
-### S-G4-03 · `compliance` · REG · 12 rule(s) · ⚠ 3 unconfirmed
+### S-G4-03 · `compliance` · REG · 11 rule(s) · ⚠ 3 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -138,7 +138,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-REG-008` | MUST | Filing status is `FILED` only with an acknowledgement reference or upload. |
 | `PM-REG-009` | MUST | Missing month raises a compliance flag; PDF is archived and hash-stamped. |
 | `PM-REG-010` | MUST | Ledger export matches the posted reports exactly. |
-| `PM-REG-011` | MUST | Approval is recorded as a decision, not a status toggle. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
 ### S-G4-04 · `identity-org` · PMC · 10 rule(s) · ⚠ 3 unconfirmed

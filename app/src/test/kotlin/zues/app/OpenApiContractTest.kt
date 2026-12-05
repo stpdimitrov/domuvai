@@ -119,6 +119,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var fund: FundAccountService
     @MockitoBean lateinit var tariffVersions: zues.app.money.TariffVersions
     @MockitoBean lateinit var budgets: zues.app.money.Budgets
+    @MockitoBean lateinit var annualAccounts: zues.app.money.AnnualAccountsService
     @MockitoBean lateinit var fundAdequacies: zues.app.money.FundAdequacies
     @MockitoBean lateinit var fundView: FundService
     @MockitoBean lateinit var fundHandover: FundHandoverService
