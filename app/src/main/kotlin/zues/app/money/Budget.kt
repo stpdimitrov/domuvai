@@ -34,7 +34,11 @@ data class RecordBudget(val decisionId: String, val year: Int, val lines: List<B
 
 data class BudgetView(val id: UUID, val decisionId: String, val year: Int, val lines: List<BudgetLine>)
 
-/** One charge kind, budgeted against what the ledger holds for the year. A variance is actual less budget. */
+/**
+ * One charge kind, budgeted against what the ledger holds for the year. A variance is actual less budget.
+ * `expensesRecorded` is false where nothing in money posts that kind's expenses yet — management and maintenance
+ * today — so its actual expense is not what was spent, only what was posted: none. It turns true when a slice posts them.
+ */
 data class BudgetVsActualLine(
     val kind: String,
     val budgetIncomeMinor: Long,
@@ -43,6 +47,7 @@ data class BudgetVsActualLine(
     val budgetExpenseMinor: Long,
     val actualExpenseMinor: Long,
     val expenseVarianceMinor: Long,
+    val expensesRecorded: Boolean,
 )
 
 data class BudgetVsActual(val entranceId: UUID, val year: Int, val budgetId: UUID, val decisionId: String, val lines: List<BudgetVsActualLine>)
@@ -72,14 +77,17 @@ class BudgetConflict(message: String) : RuntimeException(message)
  * was credited to the kind's income account (what its charge runs raised), expense what was debited to its expense
  * account. Pure. Every writer posts EUR (PM-FEE-016); a posting in anything else stops the read rather than add it.
  */
-// Rule: PM-FEE-013
+// Rule: PM-FEE-013, PM-FEE-016
 fun budgetVsActual(lines: List<BudgetLine>, postings: List<PostingRow>): List<BudgetVsActualLine> {
     check(postings.all { it.currency == "EUR" }) { "a posting not in EUR is not summed with EUR (PM-FEE-016)" }
     val held = postings.groupBy { it.account }.mapValues { (_, ps) -> ps.sumOf { it.amountMinor } }
     return lines.map {
         val income = -(held[Ledger.incomeAccount(it.kind)] ?: 0)                            // an income is a credit: below zero
         val expense = held[Ledger.expenseAccount(it.kind)] ?: 0
-        BudgetVsActualLine(it.kind, it.incomeMinor, income, income - it.incomeMinor, it.expenseMinor, expense, expense - it.expenseMinor)
+        BudgetVsActualLine(
+            it.kind, it.incomeMinor, income, income - it.incomeMinor, it.expenseMinor, expense, expense - it.expenseMinor,
+            it.kind in Ledger.EXPENSES_POSTED,
+        )
     }
 }
 
@@ -123,6 +131,7 @@ class Budgets(
     // Rule: PM-FEE-013
     @Transactional(readOnly = true)
     fun vsActual(entranceId: UUID, year: Int): BudgetVsActual {
+        require(year in 1..9999) { "a budget's year is a calendar year, not $year" }
         val budget = budgets.findByEntranceIdAndYear(entranceId, year)
             ?: throw NoSuchElementException("this entrance has no budget for $year")
         val held = postings.findByEntranceIdAndValueDateBetween(entranceId, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))

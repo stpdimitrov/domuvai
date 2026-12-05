@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -106,14 +107,14 @@ class BudgetTest {
         )
         val report = budgetVsActual(service.record(entrance, RecordBudget("GA-1", 2027, lines)).lines, held)
         assertThat(report).containsExactly(
-            BudgetVsActualLine("MANAGEMENT", 60_000, 0, -60_000, 60_000, 0, -60_000),
-            BudgetVsActualLine("MAINTENANCE", 240_000, 23_000, -217_000, 230_000, 0, -230_000),
-            BudgetVsActualLine("REPAIR_FUND", 120_000, 5_000, -115_000, 50_000, 70_000, 20_000),
+            BudgetVsActualLine("MANAGEMENT", 60_000, 0, -60_000, 60_000, 0, -60_000, expensesRecorded = false),
+            BudgetVsActualLine("MAINTENANCE", 240_000, 23_000, -217_000, 230_000, 0, -230_000, expensesRecorded = false),
+            BudgetVsActualLine("REPAIR_FUND", 120_000, 5_000, -115_000, 50_000, 70_000, 20_000, expensesRecorded = true),
         )
     }
 
     @Test
-    fun `PM-FEE-013 a posting not in EUR stops the read rather than be summed`() {
+    fun `PM-FEE-016 a posting not in EUR stops the budget read rather than be summed with EUR`() {
         assertThatThrownBy { budgetVsActual(lines, listOf(leg("INCOME:MAINTENANCE", -1).copy(currency = "BGN"))) }
             .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("PM-FEE-016")
     }
@@ -129,6 +130,19 @@ class BudgetTest {
         assertThat(report.decisionId).isEqualTo("GA-1")
         assertThat(report.lines.first { it.kind == "MANAGEMENT" }.actualIncomeMinor).isEqualTo(100)
         assertThatThrownBy { service.vsActual(entrance, 2028) }.isInstanceOf(NoSuchElementException::class.java)
+        assertThatThrownBy { service.vsActual(entrance, 1_000_000_000) }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `PM-FEE-013 a budget is recorded only by who keeps the accounts, and read as the fund is`() {
+        val access: MoneyAccess = mock { on { keep(any<UUID>(), org.mockito.kotlin.anyOrNull()) } doThrow MoneyWriteForbidden("PM-SEC-001") }
+        val mvc = MockMvcBuilders.standaloneSetup(BudgetController(service, access, mock())).setControllerAdvice(MoneyRefusals()).build()
+        val path = "/api/money/entrances/$entrance/budgets"
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(RecordBudget("GA-1", 2027, lines))))
+            .andExpect(status().isForbidden)
+        verify(aggregates, never()).insert(any<BudgetRow>())
+        mvc.perform(get("$path/2030/vs-actual")).andExpect(status().isNotFound)
+        verify(access).fund(org.mockito.kotlin.eq(entrance), org.mockito.kotlin.anyOrNull())
     }
 
     @Test

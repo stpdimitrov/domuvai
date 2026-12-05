@@ -57,7 +57,7 @@ class BudgetIT {
     private fun paperDecision(entrance: UUID): String {
         val recorded = send(
             "/api/assembly/entrances/$entrance/paper-decisions",
-            """{"decisionText":"Вноска за поддръжка","protocolDate":"2026-12-10","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
+            """{"decisionText":"Вноска за поддръжка","protocolDate":"2026-11-10","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
         ).andExpect(status().isCreated).andReturn().response.contentAsString
         return json.readTree(recorded).get("id").asText()
     }

@@ -769,7 +769,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget) — read as the fund is */
+        /** The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget); a kind whose expenses money does not post yet (management, maintenance) says so — read as the fund is */
         get: operations["get_money_entrances_entranceId_budgets_year_vs_actual"];
         put?: never;
         post?: never;
@@ -1711,6 +1711,7 @@ export interface components {
             budgetIncomeMinor: number;
             /** Format: int64 */
             expenseVarianceMinor: number;
+            expensesRecorded: boolean;
             /** Format: int64 */
             incomeVarianceMinor: number;
             kind: string;

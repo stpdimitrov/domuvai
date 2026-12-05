@@ -952,6 +952,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "expensesRecorded": {
+            "type": "boolean"
+          },
           "incomeVarianceMinor": {
             "format": "int64",
             "type": "integer"
@@ -966,6 +969,7 @@
           "budgetExpenseMinor",
           "budgetIncomeMinor",
           "expenseVarianceMinor",
+          "expensesRecorded",
           "incomeVarianceMinor",
           "kind"
         ],
@@ -10359,7 +10363,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget) — read as the fund is",
+        "summary": "The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget); a kind whose expenses money does not post yet (management, maintenance) says so — read as the fund is",
         "tags": [
           "money"
         ],
