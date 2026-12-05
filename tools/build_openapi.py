@@ -226,6 +226,13 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/tariff-versions'):
    ("The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the "
     "one in force then: the latest begun by that month unless its own last month has passed", ['PM-FEE-012', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/budgets'):
+   ("Record the entrance's annual budget for a calendar year — one line per charge kind (management, maintenance, the "
+    "repair fund), each a budgeted income and expense in EUR minor units — under a passed decision of the entrance; one "
+    "per year, never altered — for the manager and the board", ['PM-FEE-013', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/budgets/{year}/vs-actual'):
+   ("The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the "
+    "expense debited, each with its variance (actual less budget) — read as the fund is", ['PM-FEE-013', 'PM-GOV-008', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/journal'):
    ("The entrance's double-entry journal from one date to another, both included — each journal whole, its legs "
     "summing to zero, with what wrote it where money knows; optionally only the journals that touch one account",

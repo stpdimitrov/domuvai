@@ -848,6 +848,129 @@
         ],
         "type": "object"
       },
+      "BudgetLine": {
+        "properties": {
+          "expenseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incomeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expenseMinor",
+          "incomeMinor",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "BudgetView": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLine"
+            },
+            "type": "array"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decisionId",
+          "id",
+          "lines",
+          "year"
+        ],
+        "type": "object"
+      },
+      "BudgetVsActual": {
+        "properties": {
+          "budgetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetVsActualLine"
+            },
+            "type": "array"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "budgetId",
+          "decisionId",
+          "entranceId",
+          "lines",
+          "year"
+        ],
+        "type": "object"
+      },
+      "BudgetVsActualLine": {
+        "properties": {
+          "actualExpenseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "actualIncomeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "budgetExpenseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "budgetIncomeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expenseVarianceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incomeVarianceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actualExpenseMinor",
+          "actualIncomeMinor",
+          "budgetExpenseMinor",
+          "budgetIncomeMinor",
+          "expenseVarianceMinor",
+          "incomeVarianceMinor",
+          "kind"
+        ],
+        "type": "object"
+      },
       "CancelDisbursementRequest": {
         "properties": {
           "reason": {
@@ -3820,6 +3943,29 @@
         "required": [
           "attendeePartyId",
           "channel"
+        ],
+        "type": "object"
+      },
+      "RecordBudget": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLine"
+            },
+            "type": "array"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decisionId",
+          "lines",
+          "year"
         ],
         "type": "object"
       },
@@ -10024,6 +10170,202 @@
         "x-rules": [
           "PM-DEBT-001",
           "PM-DEBT-002",
+          "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/budgets": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_budgets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBudget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the entrance's annual budget for a calendar year — one line per charge kind (management, maintenance, the repair fund), each a budgeted income and expense in EUR minor units — under a passed decision of the entrance; one per year, never altered — for the manager and the board",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-013",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_budgets_year_vs_actual",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetVsActual"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget) — read as the fund is",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-013",
+          "PM-GOV-008",
           "PM-SEC-002"
         ]
       }

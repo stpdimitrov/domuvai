@@ -745,6 +745,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the entrance's annual budget for a calendar year — one line per charge kind (management, maintenance, the repair fund), each a budgeted income and expense in EUR minor units — under a passed decision of the entrance; one per year, never altered — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_budgets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the expense debited, each with its variance (actual less budget) — read as the fund is */
+        get: operations["get_money_entrances_entranceId_budgets_year_vs_actual"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/charge-runs": {
         parameters: {
             query?: never;
@@ -1640,6 +1674,46 @@ export interface components {
             parties: components["schemas"]["BookParty"][];
             /** Format: uuid */
             unitId: string;
+        };
+        BudgetLine: {
+            /** Format: int64 */
+            expenseMinor: number;
+            /** Format: int64 */
+            incomeMinor: number;
+            kind: string;
+        };
+        BudgetView: {
+            decisionId: string;
+            /** Format: uuid */
+            id: string;
+            lines: components["schemas"]["BudgetLine"][];
+            /** Format: int32 */
+            year: number;
+        };
+        BudgetVsActual: {
+            /** Format: uuid */
+            budgetId: string;
+            decisionId: string;
+            /** Format: uuid */
+            entranceId: string;
+            lines: components["schemas"]["BudgetVsActualLine"][];
+            /** Format: int32 */
+            year: number;
+        };
+        BudgetVsActualLine: {
+            /** Format: int64 */
+            actualExpenseMinor: number;
+            /** Format: int64 */
+            actualIncomeMinor: number;
+            /** Format: int64 */
+            budgetExpenseMinor: number;
+            /** Format: int64 */
+            budgetIncomeMinor: number;
+            /** Format: int64 */
+            expenseVarianceMinor: number;
+            /** Format: int64 */
+            incomeVarianceMinor: number;
+            kind: string;
         };
         CancelDisbursementRequest: {
             reason: string;
@@ -2554,6 +2628,12 @@ export interface components {
             /** Format: uuid */
             attendeePartyId: string;
             channel: string;
+        };
+        RecordBudget: {
+            decisionId: string;
+            lines: components["schemas"]["BudgetLine"][];
+            /** Format: int32 */
+            year: number;
         };
         RecordHouseRules: {
             /** Format: date */
@@ -6308,6 +6388,143 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_budgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBudget"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_budgets_year_vs_actual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetVsActual"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
