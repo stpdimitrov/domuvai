@@ -24,6 +24,7 @@ import java.util.UUID
 class BookEntries(
     private val registry: RegistryService,
     private val ownership: OwnershipService,
+    private val ownerUserRights: OwnerUserRightsEntries,
     private val policy: Policy,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
@@ -51,6 +52,11 @@ class BookEntries(
     // Rule: PM-SEC-004 — the entry records the signed-in party who made it; null with sign-in off
     fun absences(entranceId: UUID, unitId: UUID, absences: List<RegisterAbsence>, who: Asking): List<UUID> =
         entered(entranceId, who) { registry.registerAbsence(entranceId, unitId, absences, who.party) }
+
+    // Rule: PM-BOOK-005
+    // Rule: PM-BOOK-002 — agreed owner–user rights; the entry records the signed-in party who made it (PM-SEC-004)
+    fun ownerUserRights(entranceId: UUID, unitId: UUID, entry: RecordOwnerUserRights, who: Asking): UUID =
+        entered(entranceId, who) { ownerUserRights.record(entranceId, unitId, entry, who.party) }
 
     /** The day is read only once the caller may enter it: a refused caller is refused, whatever they sent. */
     // Rule: PM-BOOK-005

@@ -25,8 +25,8 @@ class UnitsListTest {
     private val held = mutableMapOf<UUID, Set<Held>>()
     private val policy = Policy(listOf(RoleSource { who, entranceId, _ -> held[who.party].orEmpty().filter { it.entranceId == entranceId }.toSet() }))
     private val registry: RegistryService = mock()
-    private val book = BookEntries(registry, mock(), policy, Clock.systemUTC())
-    private val open = BookEntries(registry, mock(), policy, Clock.systemUTC(), mode = "off")
+    private val book = BookEntries(registry, mock(), mock(), policy, Clock.systemUTC())
+    private val open = BookEntries(registry, mock(), mock(), policy, Clock.systemUTC(), mode = "off")
     private val units = listOf(PropertyUnit(flat, entrance, "ап. 1", "APARTMENT", null, BigDecimal("100.0000"), separateEntrance = false))
 
     init {

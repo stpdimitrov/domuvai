@@ -687,6 +687,46 @@
         ],
         "type": "object"
       },
+      "BookOwnerUserRights": {
+        "properties": {
+          "agreedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "documentRef": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "ownerPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "terms": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "userPartyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreedOn",
+          "entryId",
+          "ownerPartyId",
+          "terms",
+          "userPartyId"
+        ],
+        "type": "object"
+      },
       "BookParty": {
         "properties": {
           "name": {
@@ -741,6 +781,12 @@
             },
             "type": "array"
           },
+          "ownerUserRights": {
+            "items": {
+              "$ref": "#/components/schemas/BookOwnerUserRights"
+            },
+            "type": "array"
+          },
           "parties": {
             "items": {
               "$ref": "#/components/schemas/BookParty"
@@ -759,6 +805,7 @@
           "householdCount",
           "idealParts",
           "nonUse",
+          "ownerUserRights",
           "parties",
           "unitId"
         ],
@@ -3093,6 +3140,18 @@
         ],
         "type": "object"
       },
+      "OwnerUserRightsRecordedResponse": {
+        "properties": {
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
       "PaperDecisionReadView": {
         "properties": {
           "actor": {
@@ -3678,6 +3737,33 @@
           },
           "validTo": {
             "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordOwnerUserRights": {
+        "properties": {
+          "agreedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "corrects": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "documentRef": {
+            "type": "string"
+          },
+          "ownerPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "terms": {
+            "type": "string"
+          },
+          "userPartyId": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -13322,6 +13408,115 @@
         "x-rules": [
           "PM-BOOK-008",
           "PM-BOOK-005"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_units_unitId_owner_user_rights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordOwnerUserRights"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerUserRightsRecordedResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Enter in the book rights a unit's owner and user agreed — the day agreed, the owner and the user (parties of the entrance; an unknown one, or one of another entrance, is the same 400), the terms as a short text and an optional document reference; no split of charges. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-BOOK-002",
+          "PM-BOOK-005",
+          "PM-BOOK-011",
+          "PM-SEC-004"
         ]
       }
     },

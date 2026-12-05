@@ -31,6 +31,21 @@ data class BookMember(
     val to: LocalDate?,
 )
 
+/**
+ * Rights the owner and the user of the unit agreed (PM-BOOK-002 "agreed owner–user rights"), as entered and not since
+ * corrected: the day agreed, the two parties by name — never an identity number (PM-BOOK-011) — the terms, the document.
+ */
+data class BookOwnerUserRights(
+    val entryId: UUID,
+    val agreedOn: LocalDate,
+    val ownerPartyId: UUID,
+    val ownerName: String?,
+    val userPartyId: UUID,
+    val userName: String?,
+    val terms: String,
+    val documentRef: String?,
+)
+
 /** A closed span of declared non-use (PM-BOOK-002 "periods of non-use"). */
 data class BookNonUse(val from: LocalDate, val to: LocalDate)
 
@@ -50,6 +65,7 @@ data class BookUnitEntry(
     val household: List<BookMember>,
     val nonUse: List<BookNonUse>,
     val complete: Boolean,
+    val ownerUserRights: List<BookOwnerUserRights> = emptyList(),
 )
 
 /**

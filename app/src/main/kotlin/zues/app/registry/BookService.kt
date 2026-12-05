@@ -19,6 +19,7 @@ class BookService(
     private val absences: AbsenceDeclarationRepository,
     private val entrances: EntranceRepository,
     private val partyRepository: PartyRepository,
+    private val ownerUserRights: OwnerUserRightsRepository,
 ) {
     // Rule: PM-BOOK-002, PM-BOOK-011
     @Transactional(readOnly = true)
@@ -26,7 +27,11 @@ class BookService(
         if (!entrances.existsById(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         val ownersByUnit = ownership.ownersAsOf(entranceId, on).groupBy { it.unitId }
         val residents = household.findByEntranceId(entranceId).filter { current(it.validFrom, it.validTo, on) }
-        val nameById = partyRepository.findAllById(residents.mapNotNull { it.partyId }.distinct()).associate { it.id to it.fullName }
+        // Rule: PM-BOOK-002 — the agreed owner–user rights in force on the book's date
+        val rights = OwnerUserRightsInForce.on(ownerUserRights.findByEntranceId(entranceId), on)
+        val named = residents.mapNotNull { it.partyId } + rights.flatMap { listOf(it.ownerPartyId, it.userPartyId) }
+        val nameById = partyRepository.findAllById(named.distinct()).associate { it.id to it.fullName }
+        val rightsByUnit = rights.groupBy { it.unitId }
         val householdByUnit = residents.groupBy { it.unitId }
         val entries = units.findByEntranceId(entranceId).map { unit ->
             val parties = (ownersByUnit[unit.id] ?: emptyList())
@@ -46,6 +51,9 @@ class BookService(
                 household = members,
                 nonUse = nonUse,
                 complete = BookCompleteness.complete(unit.idealPartsPct.toPlainString(), ownerNames),
+                ownerUserRights = rightsByUnit[unit.id].orEmpty().map {
+                    BookOwnerUserRights(it.id, it.agreedOn, it.ownerPartyId, nameById[it.ownerPartyId], it.userPartyId, nameById[it.userPartyId], it.terms, it.documentRef)
+                },
             )
         }
         return CondominiumBook(entranceId, on, entries, complete = entries.isNotEmpty() && entries.all { it.complete })

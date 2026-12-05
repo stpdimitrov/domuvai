@@ -31,6 +31,7 @@ class AbsenceWebTest {
 
     @MockitoBean lateinit var registry: RegistryService
     @MockitoBean lateinit var ownership: OwnershipService
+    @MockitoBean lateinit var ownerUserRights: OwnerUserRightsEntries
     @MockitoBean lateinit var policy: Policy
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var clock: Clock
