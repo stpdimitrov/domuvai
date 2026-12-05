@@ -49,8 +49,8 @@ interface CourtActRepository : ListCrudRepository<CourtAct, UUID> {
 /**
  * Where a task's execution stands on [today], by the acts of a court entered against it: STAYED while a stay ordered on
  * or before [today] is not lifted by then — from the order's day up to the day before its lifting; RUNNING otherwise. A
- * challenge changes nothing: filing one does not suspend the decision's execution. The due day is never recomputed here:
- * what it becomes once a stay is lifted is not settled (owner question #611).
+ * challenge changes nothing: filing one does not suspend the decision's execution. The due day it resumes with once
+ * lifted is [resumedDue]'s.
  */
 // Rule: PM-GA-024
 fun executionStatus(acts: List<CourtAct>, today: LocalDate): String {
@@ -74,7 +74,8 @@ class CourtActIncomplete(message: String) : IllegalArgumentException(message)
  * Entering a court's act against an execution task — by whoever runs the assembly, as they record its votes
  * (RECORD_VOTE), under an `Idempotency-Key` (PM-SYS-014): the same request again stores nothing more and is answered with
  * the act it first entered; the same key for another request is an [IdempotencyKeyReused]. The day is no later than
- * today; a lifting names a stay of the same task, not lifted yet, and falls on or after its order.
+ * today; a lifting names a stay of the same task, not lifted yet, and falls on or after its order. The lifting that
+ * leaves no stay of the task in force stores the due day the task resumes with, beside the task ([resumedDue]).
  */
 @Service
 class CourtActs(
@@ -88,6 +89,7 @@ class CourtActs(
     private val clock: Clock,
 ) {
     // Rule: PM-GA-024
+    // Rule: PM-GA-025
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
     @Transactional
@@ -117,9 +119,14 @@ class CourtActs(
             check(request.actedOn >= stay.actedOn) { "a stay is lifted on or after its order, ${stay.actedOn}" }
         }
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.ENTER_COURT_ACT, asked)
-        return aggregates.insert(
+        val at = clock.instant().truncatedTo(ChronoUnit.MICROS)
+        val act = aggregates.insert(
             CourtAct(UUID.randomUUID(), entranceId, taskId, request.kind, court, caseNumber, request.actedOn, request.lifts,
-                by.party, by.loginIssuer, by.loginSubject, clock.instant().truncatedTo(ChronoUnit.MICROS), made),
+                by.party, by.loginIssuer, by.loginSubject, at, made),
         )
+        if (act.kind == CourtActKind.LIFTING) resumedDue(task.dueOn, courtActs.findByTaskId(taskId))?.let { (due, days) ->
+            aggregates.insert(RecomputedDue(UUID.randomUUID(), entranceId, taskId, act.id, LocalDate.parse(due.dueOn), days, due.basis, due.basisHash, due.lawVersion, due.engineVersion, at))
+        }
+        return act
     }
 }

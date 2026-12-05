@@ -1870,6 +1870,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             lawVersion: string;
+            recomputedDue?: components["schemas"]["RecomputedDueView"];
             /** Format: date */
             statedTerm?: string;
             status: string;
@@ -2472,6 +2473,18 @@ export interface components {
             item: string;
             quantity: string;
             unitId: string;
+        };
+        RecomputedDueView: {
+            basis: string;
+            basisHash: string;
+            /** Format: date */
+            dueOn: string;
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: uuid */
+            liftingId: string;
+            /** Format: int32 */
+            stayedDays: number;
         };
         RecordAttendanceRequest: {
             /** Format: uuid */
