@@ -117,6 +117,9 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's internal rules: their versions, and the one in force on a day */
     READ_HOUSE_RULES("PM-SEC-001"),
+
+    /** an entrance's documented deviations from a statutory precondition, each with the act it let through — compliance reporting */
+    READ_DEVIATIONS("PM-SYS-006"),
 }
 
 /**
@@ -206,7 +209,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 27
+        const val MATRIX_VERSION = 28
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -246,7 +249,10 @@ class Policy(private val sources: List<RoleSource>) {
          * board and the controller, who reads everything (PM-GOV-008) — not the administrator, who records the decisions,
          * nor an owner as such (the owner's decision Q1a on #497, 2026-11-22). An entrance's internal rules: a version is
          * recorded by the administrator, and read by the owners, the holders of use, the manager, the board, the
-         * controller and the administrator — no cashier (the owner's decision of 2026-11-29).
+         * controller and the administrator — no cashier (the owner's decision of 2026-11-29). An entrance's documented
+         * deviations from a statutory precondition — compliance reporting: the manager and the board, who answer for them
+         * (PM-SYS-006), and the controller, who reads everything (PM-GOV-008) — no owner as such, nor the administrator,
+         * pending the owner's answer.
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -368,6 +374,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_HOUSE_RULES, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_HOUSE_RULES, Role.CTL, "PM-SEC-001"),
             Permit(Action.READ_HOUSE_RULES, Role.SYS_ADMIN, "PM-SEC-001"),
+            Permit(Action.READ_DEVIATIONS, Role.BM, "PM-SYS-006"),
+            Permit(Action.READ_DEVIATIONS, Role.MB, "PM-SYS-006"),
+            Permit(Action.READ_DEVIATIONS, Role.CTL, "PM-GOV-008"),
         )
     }
 }

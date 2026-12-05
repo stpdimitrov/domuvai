@@ -1288,6 +1288,54 @@
         ],
         "type": "object"
       },
+      "DeviationView": {
+        "properties": {
+          "act": {
+            "type": "string"
+          },
+          "actId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "precondition": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "act",
+          "actId",
+          "entranceId",
+          "id",
+          "module",
+          "precondition",
+          "reason",
+          "recordedAt",
+          "recordedBy"
+        ],
+        "type": "object"
+      },
       "DisbursementView": {
         "properties": {
           "amountMinor": {
@@ -8182,6 +8230,58 @@
         ]
       }
     },
+    "/api/compliance/entrances/{entranceId}/deviations": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_deviations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeviationView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-SYS-006",
+          "PM-GOV-008"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/internal-rules": {
       "get": {
         "operationId": "get_identity_entrances_entranceId_internal_rules",
@@ -13594,6 +13694,10 @@
     {
       "description": "",
       "name": "assembly"
+    },
+    {
+      "description": "",
+      "name": "compliance"
     },
     {
       "description": "",

@@ -53,6 +53,9 @@ RUNNING = {
     ['PM-SEC-003', 'PM-SEC-004', 'PM-BOOK-007']),
  ('get', '/api/registry/entrances/{entranceId}/book/disclosures'):
    ("The entrance's disclosures of the book to the Ministry of Interior, oldest first — for the manager, the board and the controller", ['PM-SEC-003', 'PM-BOOK-006']),
+ ('get', '/api/compliance/entrances/{entranceId}/deviations'):
+   ("The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else)",
+    ['PM-SYS-006', 'PM-GOV-008']),
  ('post', '/api/registry/entrances/{entranceId}/book/retention'):
    ("Anonymise residents' links to named persons and animals' passport numbers past their retention window — today in Sofia, irreversible; run by the entrance's manager and board only, and logged whether run or refused (403)",
     ['PM-BOOK-010', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-GOV-008']),
