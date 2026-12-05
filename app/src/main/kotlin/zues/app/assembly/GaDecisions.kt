@@ -1,6 +1,11 @@
 package zues.app.assembly
 
 import org.springframework.stereotype.Component
+import zues.app.registry.BindingDecision
+import zues.app.registry.BindingDecisions
+import zues.app.registry.DecisionSource
+import zues.kernel.toSofiaDate
+import java.time.LocalDate
 import java.util.UUID
 
 /** The assembly's published answer on its decisions. Money depends on this port, never on `assembly`'s tables (ADR-003). */
@@ -41,5 +46,36 @@ class GaDecisionsAdapter(
     private companion object {
         const val PASSED = "PASSED"
         const val ANNULLED = "ANNULLED"
+    }
+}
+
+/**
+ * Registry's [BindingDecisions] port, answered from assembly's own tables (ADR-003): every item closed at a sitting —
+ * an absentee merge's outcome in place of the sitting's (PM-VOTE-013) — and every decision recorded from a paper
+ * protocol. In force is exactly what [GaDecisions.passed] answers, so the two can never disagree.
+ */
+@Component
+class BindingDecisionsAdapter(
+    private val decisions: DecisionRepository,
+    private val merged: MergedDecisionRepository,
+    private val agenda: AgendaItemRepository,
+    private val paper: PaperDecisionRepository,
+    private val standing: GaDecisions,
+) : BindingDecisions {
+    // Rule: PM-ORG-012
+    // Rule: PM-VOTE-013
+    // ponytail: one standing lookup per decision; batch it if an entrance's history grows past a few hundred
+    override fun of(entranceId: UUID): List<BindingDecision> {
+        val sitting = decisions.findByEntranceId(entranceId)
+        val texts = agenda.findAllById(sitting.map { it.agendaItemId }).associate { it.id to it.text }
+        val mergedOutcome = merged.findByEntranceId(entranceId).associate { it.supersedes to it.outcome }
+        return sitting.map {
+            BindingDecision(
+                it.id, LocalDate.parse(toSofiaDate(it.decidedAt)), texts.getValue(it.agendaItemId), DecisionSource.SITTING,
+                adopted = (mergedOutcome[it.id] ?: it.outcome) == "PASSED", inForce = standing.passed(entranceId, it.id.toString()),
+            )
+        } + paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map {
+            BindingDecision(it.id, it.protocolDate, it.decisionText, DecisionSource.PAPER, adopted = true, inForce = standing.passed(entranceId, it.id.toString()))
+        }
     }
 }

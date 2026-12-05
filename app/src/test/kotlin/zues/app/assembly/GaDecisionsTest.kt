@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import zues.app.registry.DecisionSource
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -104,5 +105,33 @@ class GaDecisionsTest {
     fun `PM-FEE-012 a merged decision is the entrance's and stands only as its decision stands`() {
         assertThat(passed(mergedInto(taken("PASSED", of = UUID.randomUUID()), "PASSED").id)).isFalse()
         assertThat(passed(mergedInto(taken("PASSED", "ANNULLED"), "PASSED").id)).isFalse()
+    }
+
+    @Test
+    fun `PM-ORG-012 an entrance's history is every decision it took, adopted or not, in force only where it stands`() {
+        val agenda: AgendaItemRepository = mock()
+        val adopted = taken("PASSED")
+        val rejected = taken("NOT_PASSED")
+        val annulled = taken("PASSED", "ANNULLED")
+        val turned = taken("PASSED")
+        val merge = mergedInto(turned, "NOT_PASSED")
+        val elsewhere = taken("PASSED", of = UUID.randomUUID())
+        val onPaper = recorded()
+        val sitting = listOf(adopted, rejected, annulled, turned)
+        whenever(decisions.findByEntranceId(entrance)).thenReturn(sitting)
+        whenever(decisions.findByEntranceId(elsewhere.entranceId)).thenReturn(listOf(elsewhere))
+        whenever(merged.findByEntranceId(entrance)).thenReturn(listOf(merge))
+        whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(onPaper))
+        whenever(agenda.findAllById(any())).thenReturn(sitting.map { AgendaItem(it.agendaItemId, entrance, it.assemblyId, 1, "item of ${it.id}", "ORDINARY", "PM-GA-012") })
+
+        val history = BindingDecisionsAdapter(decisions, merged, agenda, paper, port).of(entrance)
+
+        assertThat(history.map { listOf(it.id, it.text, it.source, it.decidedOn, it.adopted, it.inForce) }).containsExactlyInAnyOrder(
+            listOf(adopted.id, "item of ${adopted.id}", DecisionSource.SITTING, LocalDate.EPOCH, true, true),
+            listOf(rejected.id, "item of ${rejected.id}", DecisionSource.SITTING, LocalDate.EPOCH, false, false),
+            listOf(annulled.id, "item of ${annulled.id}", DecisionSource.SITTING, LocalDate.EPOCH, true, false),
+            listOf(turned.id, "item of ${turned.id}", DecisionSource.SITTING, LocalDate.EPOCH, false, false),
+            listOf(onPaper.id, "text", DecisionSource.PAPER, LocalDate.EPOCH, true, true),
+        )
     }
 }

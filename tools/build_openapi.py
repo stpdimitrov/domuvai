@@ -55,6 +55,9 @@ RUNNING = {
     ['PM-SEC-003', 'PM-SEC-004', 'PM-BOOK-007']),
  ('get', '/api/registry/entrances/{entranceId}/book/disclosures'):
    ("The entrance's disclosures of the book to the Ministry of Interior, oldest first — for the manager, the board and the controller", ['PM-SEC-003', 'PM-BOOK-006']),
+ ('get', '/api/registry/entrances/{entranceId}/binding-decisions'):
+   ("The entrance's GA decisions, every one, oldest first, each with its day, its text, where it was taken, whether it was adopted and whether it is in force — what binds a new owner, user and occupant; read by those who hold a role in the entrance (403 to anyone else)",
+    ['PM-ORG-012', 'PM-SEC-001', 'PM-SEC-002']),
  ('get', '/api/compliance/entrances/{entranceId}/deviations'):
    ("The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-006', 'PM-GOV-008']),
