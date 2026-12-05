@@ -34,13 +34,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-FEE-013` | MUST | Budget vs actual report is a first-class screen. |
 | `PM-FUND-011` | SHOULD | Multi-year plan with a funding gap indicator. |
 
-### S-G1-03 · `registry` · BOOK · ORG · 6 rule(s)
+### S-G1-03 · `registry` · BOOK · ORG · 5 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-ORG-006` | MUST | Marking an entrance `CLOSED_COMPLEX` swaps GA-driven fee rules for contract-driven ones and requires an uploaded registered contract. |
 | `PM-ORG-007` | MUST | Missing entry reference raises a compliance flag on ownership change. |
-| `PM-ORG-012` | MUST | New owner onboarding shows all in-force decisions and outstanding plans. |
 | `PM-BOOK-009` | SHOULD | Declaration submitted online lands as a pending entry for manager approval. |
 | `PM-ORG-008` | SHOULD | Roof, façade, stairwell, lift shaft are seeded per building type. |
 | `PM-ORG-010` | MAY | Shared asset costs allocate across participating entrances before per-unit split. |

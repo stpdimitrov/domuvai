@@ -487,6 +487,43 @@
         ],
         "type": "object"
       },
+      "BindingDecision": {
+        "properties": {
+          "adopted": {
+            "type": "boolean"
+          },
+          "decidedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForce": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "SITTING",
+              "PAPER"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adopted",
+          "decidedOn",
+          "id",
+          "inForce",
+          "source",
+          "text"
+        ],
+        "type": "object"
+      },
       "BoardElected": {
         "properties": {
           "mandateIds": {
@@ -12122,6 +12159,59 @@
         "x-rules": [
           "PM-ORG-001",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/binding-decisions": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_binding_decisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BindingDecision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's GA decisions, every one, oldest first, each with its day, its text, where it was taken, whether it was adopted and whether it is in force — what binds a new owner, user and occupant; read by those who hold a role in the entrance (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-012",
+          "PM-SEC-001",
+          "PM-SEC-002"
         ]
       }
     },

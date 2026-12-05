@@ -120,6 +120,9 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's documented deviations from a statutory precondition, each with the act it let through — compliance reporting */
     READ_DEVIATIONS("PM-SYS-006"),
+
+    /** an entrance's GA decisions, every one with whether it is in force — what binds a new owner, user and occupant; read by those who read its assemblies (#247) */
+    READ_BINDING_DECISIONS("PM-ORG-012"),
 }
 
 /**
@@ -209,7 +212,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 28
+        const val MATRIX_VERSION = 29
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -377,6 +380,12 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_DEVIATIONS, Role.BM, "PM-SYS-006"),
             Permit(Action.READ_DEVIATIONS, Role.MB, "PM-SYS-006"),
             Permit(Action.READ_DEVIATIONS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.OWN, "PM-ORG-012"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.USR, "PM-ORG-012"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.BM, "PM-SEC-001"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.MB, "PM-SEC-001"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.READ_BINDING_DECISIONS, Role.CSH, "PM-SEC-001"),
         )
     }
 }

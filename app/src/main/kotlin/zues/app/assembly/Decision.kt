@@ -64,6 +64,7 @@ data class Decision(
 
 interface DecisionRepository : ListCrudRepository<Decision, UUID> {
     fun findByAssemblyId(assemblyId: UUID): List<Decision>
+    fun findByEntranceId(entranceId: UUID): List<Decision>
     fun existsByAgendaItemId(agendaItemId: UUID): Boolean
     fun findByAgendaItemId(agendaItemId: UUID): Decision?
     fun findByRequestKeyId(requestKeyId: UUID): Decision?
