@@ -1848,7 +1848,7 @@ def statement_screen(api, web, entrance):
 def execution_screen(api, web, entrance):
     """
     WEB-74 (PM-GA-025, PM-GA-024) — `/entrance/execution`: every task the API lists is shown with its subject and its due
-    day, the recomputed one where served. None listed — this chain posts no protocol on the seeded entrance — is said so.
+    day, the recomputed one where served — never labelled a deadline while a court's stay holds (PM-GA-024). None listed — this chain posts no protocol on the seeded entrance — is said so.
     """
     path = f"/entrance/execution?entrance={entrance}"
     e_status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/execution-tasks")
@@ -1857,7 +1857,7 @@ def execution_screen(api, web, entrance):
     tasks = json.loads(raw)
     status, page = fetch(web, path)
     text = visible_text(page)
-    want = [w for t in tasks for w in (t["subject"], "Изпълнение до " + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
+    want = [w for t in tasks for w in (t["subject"], ("Спрян срок " if t["status"] == "STAYED" else "Изпълнение до ") + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма задачи за изпълнение."] if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-025 the execution tasks: {len(tasks)} as the API lists them")

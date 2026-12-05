@@ -18,7 +18,8 @@ export const day = (iso: string) => iso.split("-").reverse().join(".");
 export function dueOf(task: Task) {
   const { dueOn, basis, basisHash, lawVersion } = task.recomputedDue ?? task;
   const resumed = task.recomputedDue ? { stayedDays: task.recomputedDue.stayedDays, postedDueOn: day(task.dueOn) } : null;
-  return { dueOn: day(dueOn), basis, basisHash, lawVersion, resumed };
+  const label = task.status === "STAYED" ? "Спрян срок" : "Изпълнение до";   // a stayed term's day is no live deadline (PM-GA-024)
+  return { label, dueOn: day(dueOn), basis, basisHash, lawVersion, resumed };
 }
 
 const STATUS: Record<string, { text: string; kind: "calm" | "warn" }> = {

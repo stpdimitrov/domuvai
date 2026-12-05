@@ -17,7 +17,7 @@ function Task({ task, entrance }: { task: Schemas["ExecutionTaskView"]; entrance
   return (
     <article className="co-card as-facts" style={{ margin: "16px 24px" }}>
       <div><strong>{task.subject}</strong> <span className={`badge ${status.kind}`}>{status.text}</span></div>
-      <div><span className="k">Изпълнение до</span><span className="num">{due.dueOn}</span></div>
+      <div><span className="k">{due.label}</span><span className="num">{due.dueOn}</span></div>
       {due.resumed && (
         <div><span className="k">След спиране</span>добавени дни: {due.resumed.stayedDays} · срок при обявяването: {due.resumed.postedDueOn}</div>
       )}

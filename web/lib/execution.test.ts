@@ -14,12 +14,12 @@ const posted = {
 const resumed = { dueOn: "2026-11-26", basis: "due 2026-11-16 as posted", basisHash: "bb", lawVersion: "1.4", engineVersion: "2", liftingId: "l", stayedDays: 10 };
 
 test("PM-GA-025 a task's due day and basis are the API's, from the posting until it serves a recomputed one", () => {
-  assert.deepEqual(dueOf(posted), { dueOn: "16.11.2026", basis: "announced 2026-11-02", basisHash: "aa", lawVersion: "1.3", resumed: null });
+  assert.deepEqual(dueOf(posted), { label: "Изпълнение до", dueOn: "16.11.2026", basis: "announced 2026-11-02", basisHash: "aa", lawVersion: "1.3", resumed: null });
 });
 
 test("PM-GA-025 after a lifted stay the recomputed day is shown with its own basis, the stayed days and the posting's day beside it", () => {
   assert.deepEqual(dueOf({ ...posted, recomputedDue: resumed }), {
-    dueOn: "26.11.2026", basis: "due 2026-11-16 as posted", basisHash: "bb", lawVersion: "1.4",
+    label: "Изпълнение до", dueOn: "26.11.2026", basis: "due 2026-11-16 as posted", basisHash: "bb", lawVersion: "1.4",
     resumed: { stayedDays: 10, postedDueOn: "16.11.2026" },
   });
 });
@@ -38,6 +38,17 @@ test("PM-GA-024 a challenge is said to pause nothing; a court's stay is said to 
   assert.deepEqual(statusOf("RUNNING"), { text: "не е спряно от съд", kind: "calm" });
   assert.deepEqual(statusOf("STAYED"), { text: "спряно от съд — срокът не тече", kind: "warn" });
   assert.deepEqual(statusOf("OTHER"), { text: "OTHER", kind: "warn" });   // a code not known is shown as it came
+});
+
+test("PM-GA-024 a stayed task's day is not labelled as a deadline to execute by", () => {
+  assert.equal(dueOf(posted).label, "Изпълнение до");
+  assert.equal(dueOf({ ...posted, status: "STAYED" }).label, "Спрян срок");
+  assert.equal(dueOf({ ...posted, status: "STAYED", recomputedDue: resumed }).label, "Спрян срок");
+});
+
+test("PM-GA-025 the page shows what the library says: the label, the day in force and each court act", () => {
+  for (const used of [/dueOf\(task\)/, /\{due\.label\}/, /\{due\.dueOn\}/, /actWords\(a\)/]) assert.match(page, used);
+  assert.doesNotMatch(code(page), /task\.dueOn|Изпълнение до/);
 });
 
 test("PM-GA-024 the stayed state is the API's status, never read off the court acts", () => {
