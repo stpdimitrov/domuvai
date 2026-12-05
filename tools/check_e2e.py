@@ -295,6 +295,7 @@ CALLS = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
     ("GET", "/api/assembly/entrances/{entranceId}/execution-tasks"): lambda e: (f"/api/assembly/entrances/{e}/execution-tasks", None),   # WEB-74
+    ("GET", "/api/registry/entrances/{entranceId}/binding-decisions"): lambda e: (f"/api/registry/entrances/{e}/binding-decisions", None),   # WEB-75
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/profile"): lambda e: (
         f"/api/intake/entrances/{e}/fee-sheet/profile", {"csv": INTAKE_SHEET}),
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/dry-run"): lambda e: (
@@ -1864,6 +1865,29 @@ def execution_screen(api, web, entrance):
     return failures
 
 
+def binding_decisions_screen(api, web, entrance):
+    """
+    WEB-75 (PM-ORG-012) — `/entrance/binding-decisions`: every decision the API lists is shown with its words and its day,
+    as many in force as the API says. None listed is said so.
+    """
+    path = f"/entrance/binding-decisions?entrance={entrance}"
+    d_status, raw = fetch(api, f"/api/registry/entrances/{entrance}/binding-decisions")
+    if d_status != 200:
+        return [f"{path}: the API's read answers HTTP {d_status}"]
+    decisions = json.loads(raw)
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    want = [w for d in decisions for w in (" ".join(d["text"].split()), ".".join(reversed(d["decidedOn"].split("-"))))]
+    failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма записани решения на общото събрание."] if w not in text]
+    stand = sum(d["inForce"] for d in decisions)
+    shown = len(re.findall(r'class="badge calm">в сила<', page))
+    if shown != stand:
+        failures.append(f"{path}: shows {shown} decisions in force, the API says {stand}")
+    print(f"{'ok ' if not failures else 'BAD'} PM-ORG-012 the decision history: {len(decisions)} as the API lists them, {stand} in force")
+    return failures
+
+
 def fund_accounts_screen(api, web, entrance):
     """
     WEB-41 (PM-FUND-004, PM-FUND-001) — `/entrance/fund/accounts`: every account the API lists for the entrance is
@@ -2968,6 +2992,7 @@ def main():
     failures += intake_screen(api, web, entrance)
     failures += statement_screen(api, web, entrance)
     failures += execution_screen(api, web, entrance)
+    failures += binding_decisions_screen(api, web, entrance)
     failures += fund_accounts_screen(api, web, entrance)
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
