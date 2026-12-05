@@ -1,5 +1,8 @@
 package zues.law
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+
 /**
  * @zues/law — the only place a legal number exists. ADR-001.
  *
@@ -14,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.7.0"   // 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.8.0"   // 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -160,15 +163,55 @@ private val CONSTANTS: List<Constant> = listOf(
         "GA_EXECUTION_DAYS", "14", CATALOGUE_BASELINE, "чл. 38 ал. 1 ЗУЕС", true, rule = "PM-GA-025",
         todoLegal = "Confirm the day this period came into force: the catalogue states the number as of its baseline only.",
     ),
+    // PM-FUND-002 — the fund's monthly contribution is not less than this share of the national minimum wage, in
+    // percent. The rule states the share; its base (per unit, per owner or per household) is open with counsel
+    // (RULES.md §7 Q3) and is read per unit meanwhile (owner, 2026-12-05). Unconfirmed.
+    Constant(
+        FUND_FLOOR_SHARE_PCT, "1", "2009-01-01", "чл. 50 ЗУЕС", false, rule = "PM-FUND-002",
+        todoLegal = "Confirm the share and its base — per unit, per owner or per household (RULES.md §7 Q3).",
+    ),
 )
 
+/** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
+const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
+
+/** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
+const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
+
 /**
- * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early. A code
- * the law does not have is an error, never a none. Rule: PM-SYS-002
+ * Codes the law names whose value nobody has sourced yet: no dated row, so nothing is in force on any day and the
+ * lookup answers none — never a plausible number standing in for it.
  */
-fun constantInForce(code: String, on: LegalDate): Constant? {
-    val dated = CONSTANTS.filter { it.code == code }.ifEmpty { throw NoSuchElementException("no constant $code — stop and ask (PM-SYS-001)") }
+// TODO(legal): PM-FUND-002 — the national minimum wage by the day each figure came into force, with its source (the
+// Council of Ministers' decree), in EUR minor units; a pre-2026 BGN figure keeps its original amount (ADR-006).
+private val AWAITING_VALUE: Set<String> = setOf(MINIMUM_WAGE_MINOR)
+
+/**
+ * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early, or no
+ * value is sourced for it yet. A code the law does not have is an error, never a none. Rule: PM-SYS-002
+ */
+fun constantInForce(code: String, on: LegalDate, table: List<Constant> = CONSTANTS): Constant? {
+    val dated = table.filter { it.code == code }
+    if (dated.isEmpty() && code !in AWAITING_VALUE) throw NoSuchElementException("no constant $code — stop and ask (PM-SYS-001)")
     return dated.filter { it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
+}
+
+/**
+ * The lowest monthly fund contribution in force on [on]: [share] percent of [minimumWage], in EUR minor units, rounded
+ * up to the cent, so a contribution at [floorMinor] is never below the exact share (owner, 2026-12-05).
+ */
+data class FundFloor(val on: LegalDate, val minimumWage: Constant, val share: Constant, val floorMinor: Long)
+
+/**
+ * Rule: PM-FUND-002, PM-SYS-002 — the fund's floor on the legal date, or none while no minimum wage is in force then.
+ * [table] is the law's own; a test passes another.
+ */
+// TODO(legal): PM-FUND-002 — no national minimum wage is sourced: until one is, no floor is in force on any day.
+fun fundFloorOn(on: LegalDate, table: List<Constant> = CONSTANTS): FundFloor? {
+    val wage = constantInForce(MINIMUM_WAGE_MINOR, on, table) ?: return null
+    val share = constantInForce(FUND_FLOOR_SHARE_PCT, on, table) ?: return null
+    val floor = BigDecimal(wage.value).multiply(BigDecimal(share.value)).movePointLeft(2).setScale(0, RoundingMode.CEILING)   // percent → share; up to the cent
+    return FundFloor(on, wage, share, floor.longValueExact())
 }
 
 /** The value in force on the legal date — never today's value. Rule: PM-SYS-002 */

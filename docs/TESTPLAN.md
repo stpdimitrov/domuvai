@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **118** (51%) |
-| Remaining | **115** |
+| Proved by a test named after the rule | **119** (51%) |
+| Remaining | **114** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-15 rule(s) remaining across 3 slice(s).
+14 rule(s) remaining across 3 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 6 rule(s) · ⚠ 1 unconfirmed
 
@@ -27,11 +27,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-SYS-008` | SHOULD | One number a manager can act on. |
 | `PM-SYS-011` | SHOULD | Tasks appear without anyone remembering to create them. |
 
-### S-G1-02 · `money` · FEE · FUND · 3 rule(s) · ⚠ 1 unconfirmed
+### S-G1-02 · `money` · FEE · FUND · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-FUND-002` | MUST ⚠ | Minimum wage is a dated configuration value; a below-minimum tariff is rejected with the computed floor shown. |
 | `PM-FEE-013` | MUST | Budget vs actual report is a first-class screen. |
 | `PM-FUND-011` | SHOULD | Multi-year plan with a funding gap indicator. |
 

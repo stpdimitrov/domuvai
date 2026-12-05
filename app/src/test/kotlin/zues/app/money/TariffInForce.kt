@@ -27,7 +27,7 @@ fun versionRow(
 /** The real [TariffVersions] over whatever [rows] answers when asked; every entrance sees the same rows. */
 fun tariffVersionsOver(rows: () -> List<TariffVersionRow>): TariffVersions {
     val repository: TariffVersionRepository = mock { on { findByEntranceId(any()) } doAnswer { rows() } }
-    return TariffVersions(repository, mock(), mock(), jacksonObjectMapper())
+    return TariffVersions(repository, mock(), mock(), jacksonObjectMapper(), mock(), mock())
 }
 
 /**

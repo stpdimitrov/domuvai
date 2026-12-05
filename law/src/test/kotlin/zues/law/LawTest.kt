@@ -146,4 +146,27 @@ class LawTest {
         assertNotNull(c.todoLegal)        // the number is confirmed, the day it came into force is not
         assertNull(constantInForce("GA_EXECUTION_DAYS", "2026-09-02"))
     }
+    // Test figures for the minimum wage, never the law's: none is sourced (TODO(legal): PM-FUND-002).
+    private fun wage(minor: String, from: LegalDate) = Constant(MINIMUM_WAGE_MINOR, minor, from, "a test figure", false, rule = "PM-FUND-002")
+    private fun withShare(vararg wages: Constant) = wages.toList() + constantOn(FUND_FLOOR_SHARE_PCT, "2026-12-05")
+
+    @Test
+    fun `PM-FUND-002 the floor is 1 percent of the minimum wage in force on the legal date, rounded up to the cent`() {
+        val table = withShare(wage("62000", "2025-01-01"), wage("62001", "2026-01-01"))
+        val share = constantOn(FUND_FLOOR_SHARE_PCT, "2026-12-05")
+        assertEquals("1", share.value)
+        assertFalse(share.verified)
+        assertNotNull(share.todoLegal)                                           // the share's base is open with counsel
+        assertEquals(620L, fundFloorOn("2025-12-31", table)!!.floorMinor)        // 1% of 620.00 is exactly 6.20
+        val floor = fundFloorOn("2026-01-01", table)!!                           // the figure in force that day, not today's
+        assertEquals(621L, floor.floorMinor)                                     // 1% of 620.01 is 6.2001: up, never down
+        assertEquals("2026-01-01", floor.minimumWage.inForceFrom)
+        assertNull(fundFloorOn("2024-12-31", table))                             // no wage in force yet: no floor
+    }
+
+    @Test
+    fun `PM-FUND-002 the minimum wage is a dated value the law names, and none is held until one is sourced`() {
+        assertNull(constantInForce(MINIMUM_WAGE_MINOR, "2026-12-05"))            // named: a none, never a throw
+        assertNull(fundFloorOn("2026-12-05"))                                    // so no floor is in force on any day
+    }
 }
