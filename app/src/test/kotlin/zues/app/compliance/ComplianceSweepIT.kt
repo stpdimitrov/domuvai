@@ -1,0 +1,74 @@
+package zues.app.compliance
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.ApplicationContext
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.utility.DockerImageName
+import zues.app.registry.RegisterEntrance
+import zues.app.registry.RegistryService
+import java.time.LocalDate
+
+/**
+ * The sweep against real PostgreSQL (PM-SYS-011): an entrance with no assembly gets its year's task once, with its
+ * basis, however often the sweep runs; the run is recorded; nothing it wrote is edited, deleted or emptied
+ * (PM-SEC-004); and the api, started without the worker switch, schedules nothing. Docker-gated — runs in CI.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest
+class ComplianceSweepIT {
+
+    companion object {
+        @Container
+        @JvmStatic
+        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
+        }
+    }
+
+    @Autowired lateinit var registry: RegistryService
+    @Autowired lateinit var sweep: ComplianceSweep
+    @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var context: ApplicationContext
+
+    @Test
+    fun `PM-SYS-011 PM-SEC-004 the sweep raises an entrance's year task once, records its runs, and never edits, deletes or empties them`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 5", "А", "GA")).entranceId
+        val first = sweep.run()
+        sweep.run()
+        val today = first.sweptOn
+
+        val tasks = sweep.of(entrance, today)
+        assertThat(tasks).hasSize(1)
+        assertThat(tasks.single().task.subject).isEqualTo(today.year.toString())
+        assertThat(tasks.single().task.dueOn).isEqualTo(LocalDate.of(today.year, 12, 31))
+        assertThat(tasks.single().state).isEqualTo(TaskState.UPCOMING)
+        assertThat(first.failed).isZero()
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM compliance.sweep_run", Int::class.java)).isEqualTo(2)
+
+        val id = tasks.single().task.id
+        assertThat(jdbc.update("UPDATE compliance.statutory_task SET due_on = due_on + 1 WHERE id = ?", id)).isZero()
+        assertThat(jdbc.update("DELETE FROM compliance.statutory_task WHERE id = ?", id)).isZero()
+        assertThat(jdbc.update("DELETE FROM compliance.sweep_run")).isZero()
+        listOf("statutory_task_met", "statutory_task", "sweep_run").forEach { table ->
+            assertThatThrownBy { jdbc.execute("TRUNCATE compliance.$table CASCADE") }.hasMessageContaining("not emptied")
+        }
+
+        assertThat(context.getBeanNamesForType(NightlySweep::class.java)).isEmpty()
+    }
+}
