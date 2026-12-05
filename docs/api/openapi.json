@@ -11657,18 +11657,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": {
-                        "type": "string"
-                      },
-                      "type": "object"
-                    }
-                  ]
+                  "additionalProperties": {},
+                  "type": "object"
                 }
               }
             },
@@ -11748,18 +11738,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": {
-                        "type": "string"
-                      },
-                      "type": "object"
-                    }
-                  ]
+                  "additionalProperties": {},
+                  "type": "object"
                 }
               }
             },

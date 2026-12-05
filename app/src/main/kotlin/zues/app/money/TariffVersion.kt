@@ -196,7 +196,7 @@ class TariffVersionController(private val tariffs: TariffVersions, private val a
     /** No passed decision of the entrance, a malformed month, or a malformed line → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid tariff version"))
+    fun onInvalid(e: IllegalArgumentException): Map<String, Any?> = mapOf("error" to (e.message ?: "invalid tariff version"))   // one 400 shape with the floor's
 
     /** A fund contribution that leaves a unit below the floor → 400, with the floor shown (PM-FUND-002). */
     @ExceptionHandler(FundBelowFloor::class)
