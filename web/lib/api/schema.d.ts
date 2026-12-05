@@ -1330,6 +1330,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter in the book a temporary occupant of a unit — a display name and the stay's first and last day (the last on or after the first); any stay, with no length cut-off; no identity number or address. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book */
+        post: operations["post_registry_entrances_entranceId_units_unitId_temporary_occupants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/units/{unitId}/titles": {
         parameters: {
             query?: never;
@@ -1627,6 +1644,15 @@ export interface components {
             role: string;
             share: string;
         };
+        BookTemporaryOccupant: {
+            displayName: string;
+            /** Format: uuid */
+            entryId: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
         BookUnitEntry: {
             builtAreaM2?: string;
             complete: boolean;
@@ -1638,6 +1664,7 @@ export interface components {
             nonUse: components["schemas"]["BookNonUse"][];
             ownerUserRights: components["schemas"]["BookOwnerUserRights"][];
             parties: components["schemas"]["BookParty"][];
+            temporaryOccupants: components["schemas"]["BookTemporaryOccupant"][];
             /** Format: uuid */
             unitId: string;
         };
@@ -2617,6 +2644,15 @@ export interface components {
             validFrom: string;
             validTo?: string;
         };
+        RecordTemporaryOccupant: {
+            /** Format: uuid */
+            corrects?: string;
+            displayName?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
         RecordVoteRequest: {
             choice: string;
             correction?: string;
@@ -2777,6 +2813,10 @@ export interface components {
             lines: components["schemas"]["AdoptedLine"][];
             validFrom: string;
             validTo?: string;
+        };
+        TemporaryOccupantRecordedResponse: {
+            /** Format: uuid */
+            entryId: string;
         };
         TieLogin: {
             /** Format: uuid */
@@ -8779,6 +8819,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerUserRightsRecordedResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_units_unitId_temporary_occupants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTemporaryOccupant"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryOccupantRecordedResponse"];
                 };
             };
             /** @description Bad Request */

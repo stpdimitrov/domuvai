@@ -73,6 +73,8 @@ data class HouseholdRegisteredResponse(val memberIds: List<UUID>)
 
 data class OwnerUserRightsRecordedResponse(val entryId: UUID)
 
+data class TemporaryOccupantRecordedResponse(val entryId: UUID)
+
 data class RegisterAnimalsRequest(val animals: List<NewAnimalRequest>)
 
 data class NewAnimalRequest(
@@ -166,6 +168,17 @@ class RegistryController(private val registrations: Registrations, private val b
         @RequestBody request: RecordOwnerUserRights,
         signedIn: JwtAuthenticationToken?,
     ): OwnerUserRightsRecordedResponse = OwnerUserRightsRecordedResponse(book.ownerUserRights(entranceId, unitId, request, who.of(signedIn)))
+
+    /** A temporary occupant of a unit — a display name and the stay's days, never edited; a correction names the entry it replaces. */
+    // Rule: PM-BOOK-002
+    @PostMapping("/{entranceId}/units/{unitId}/temporary-occupants")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun recordTemporaryOccupant(
+        @PathVariable entranceId: UUID,
+        @PathVariable unitId: UUID,
+        @RequestBody request: RecordTemporaryOccupant,
+        signedIn: JwtAuthenticationToken?,
+    ): TemporaryOccupantRecordedResponse = TemporaryOccupantRecordedResponse(book.temporaryOccupant(entranceId, unitId, request, who.of(signedIn)))
 
     @PostMapping("/{entranceId}/units/{unitId}/animals")
     @ResponseStatus(HttpStatus.CREATED)

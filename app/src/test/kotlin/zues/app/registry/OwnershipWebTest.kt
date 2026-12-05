@@ -25,6 +25,7 @@ class OwnershipWebTest {
 
     @MockitoBean lateinit var ownership: OwnershipService
     @MockitoBean lateinit var ownerUserRights: OwnerUserRightsEntries
+    @MockitoBean lateinit var temporaryOccupants: TemporaryOccupantEntries
     @MockitoBean lateinit var lists: BookLists
     @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var logins: zues.app.identity_org.Logins

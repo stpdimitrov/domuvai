@@ -25,6 +25,7 @@ class BookEntries(
     private val registry: RegistryService,
     private val ownership: OwnershipService,
     private val ownerUserRights: OwnerUserRightsEntries,
+    private val temporaryOccupants: TemporaryOccupantEntries,
     private val policy: Policy,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
@@ -57,6 +58,11 @@ class BookEntries(
     // Rule: PM-BOOK-002 — agreed owner–user rights; the entry records the signed-in party who made it (PM-SEC-004)
     fun ownerUserRights(entranceId: UUID, unitId: UUID, entry: RecordOwnerUserRights, who: Asking): UUID =
         entered(entranceId, who) { ownerUserRights.record(entranceId, unitId, entry, who.party) }
+
+    // Rule: PM-BOOK-005
+    // Rule: PM-BOOK-002 — a temporary occupant; the entry records the signed-in party who made it (PM-SEC-004)
+    fun temporaryOccupant(entranceId: UUID, unitId: UUID, entry: RecordTemporaryOccupant, who: Asking): UUID =
+        entered(entranceId, who) { temporaryOccupants.record(entranceId, unitId, entry, who.party) }
 
     /** The day is read only once the caller may enter it: a refused caller is refused, whatever they sent. */
     // Rule: PM-BOOK-005

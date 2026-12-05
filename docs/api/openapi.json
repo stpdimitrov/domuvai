@@ -788,6 +788,32 @@
         ],
         "type": "object"
       },
+      "BookTemporaryOccupant": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "entryId",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "BookUnitEntry": {
         "properties": {
           "builtAreaM2": {
@@ -830,6 +856,12 @@
             },
             "type": "array"
           },
+          "temporaryOccupants": {
+            "items": {
+              "$ref": "#/components/schemas/BookTemporaryOccupant"
+            },
+            "type": "array"
+          },
           "unitId": {
             "format": "uuid",
             "type": "string"
@@ -844,6 +876,7 @@
           "nonUse",
           "ownerUserRights",
           "parties",
+          "temporaryOccupants",
           "unitId"
         ],
         "type": "object"
@@ -3997,6 +4030,26 @@
         ],
         "type": "object"
       },
+      "RecordTemporaryOccupant": {
+        "properties": {
+          "corrects": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordVoteRequest": {
         "properties": {
           "choice": {
@@ -4527,6 +4580,18 @@
           "id",
           "lines",
           "validFrom"
+        ],
+        "type": "object"
+      },
+      "TemporaryOccupantRecordedResponse": {
+        "properties": {
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
         ],
         "type": "object"
       },
@@ -13736,6 +13801,115 @@
           }
         },
         "summary": "Enter in the book rights a unit's owner and user agreed — the day agreed, the owner and the user (parties of the entrance; an unknown one, or one of another entrance, is the same 400), the terms as a short text and an optional document reference; no split of charges. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-BOOK-002",
+          "PM-BOOK-005",
+          "PM-BOOK-011",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_units_unitId_temporary_occupants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTemporaryOccupant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryOccupantRecordedResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Enter in the book a temporary occupant of a unit — a display name and the stay's first and last day (the last on or after the first); any stay, with no length cut-off; no identity number or address. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book",
         "tags": [
           "registry"
         ],
