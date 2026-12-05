@@ -112,6 +112,7 @@ ON_AN_ASSEMBLY = {
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-merge"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),   # WEB-72
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies"),   # appointed through the page by the seeded owner (WEB-48b; proxies_on)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies"),
@@ -1540,7 +1541,8 @@ def protocol_before_open(api, web, here, of):
     WEB-34 (PM-GA-023, PM-SEC-001) on the same noticed assembly: no sitting opened, so the page offers no protocol
     posting; a posting by the board's other member (not the person who convened it) is the API's 403 naming PM-SEC-001.
     The convener's own 409 (no sitting opened) is not asked: the convener signs in only through the web, and the API asks
-    the policy before the state, so every bearer this check holds is a 403. A posting after an opened sitting cannot be
+    the policy before the state, so every bearer this check holds is a 403. The read of the posting, as the check's
+    controller, is the API's 404 — not posted (WEB-72). A posting after an opened sitting cannot be
     reached here (the API's clock is real); it is the assembly lane's rule-named tests (DecisionStandingTest,
     VotePersistenceIT).
     """
@@ -1551,6 +1553,8 @@ def protocol_before_open(api, web, here, of):
     status, said = fetch(api, path, body=body, headers={**as_board(), "Idempotency-Key": str(uuid.uuid4())})   # PM-SYS-014: a posting carries a key
     if status != 403 or "PM-SEC-001" not in said:
         failures.append(f"{path}: PM-SEC-001 — a posting by a board member who does not run the assembly answers HTTP {status} {said[:120]!r} — expected the API's 403 naming PM-SEC-001")
+    if (read := fetch(api, path)[0]) != 404:
+        failures.append(f"{path}: PM-GA-020 — the posting of an assembly with no posted protocol reads HTTP {read} — expected a 404")
     return failures
 
 

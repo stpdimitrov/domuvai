@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { postedFacts } from "@/lib/protocol";
+import { postedFacts, type Posted } from "@/lib/protocol";
 import { postProtocol, type ProtocolState } from "./actions";
 
 /**
@@ -9,22 +9,27 @@ import { postProtocol, type ProtocolState } from "./actions";
  * (PM-GA-020): the time to seek annulment of its decisions runs from it (PM-GA-023), and it is entered once, so the
  * person confirms it first. It works without a script: the server's action answers either with the posting as the api
  * entered it — day, place and the last day to seek annulment — or with the api's refusal and the fields as filled.
- * [entered]: a decision the page read already carries a posting, so there is no form to offer.
+ * [read]: the posting as the page read it from the api — shown, with no form. [open]: the api answered that the protocol
+ * is not posted yet. A refusal or an unclear outcome stays on screen whichever the next read says.
  */
 // Rule: PM-GA-020
 // Rule: PM-GA-023
 // Rule: PM-SYS-014 (the key the action sends)
-export default function ProtocolForm({ entrance, assembly, mintedKey, entered }: { entrance: string; assembly: string; mintedKey: string; entered: boolean }) {
+export default function ProtocolForm({ entrance, assembly, mintedKey, read, open }: { entrance: string; assembly: string; mintedKey: string; read?: Posted; open: boolean }) {
   const [state, act, pending] = useActionState<ProtocolState, FormData>(postProtocol, {});
   const v = state.values ?? {};
-  if (state.posted) {
+  const posted = read ?? state.posted;
+  if (posted) {
     return (
-      <div className="co-card as-facts" style={{ marginTop: 12 }} role="status">
-        {postedFacts(state.posted).map(([name, value]) => <div key={name}><span className="k">{name}</span>{value}</div>)}
-      </div>
+      <>
+        {state.refused && <div className="as-refused" role="alert">{state.refused}</div>}
+        <div className="co-card as-facts" style={{ marginTop: 12 }} role="status">
+          {postedFacts(posted).map(([name, value]) => <div key={name}><span className="k">{name}</span>{value}</div>)}
+        </div>
+      </>
     );
   }
-  if (entered) return null;
+  if (!open && !state.refused) return null;
   return (
     <div className="co-card" style={{ marginTop: 12 }}>
       <form action={act} key={JSON.stringify(state)} className="as-form">

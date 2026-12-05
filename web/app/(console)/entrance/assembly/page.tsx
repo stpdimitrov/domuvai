@@ -4,6 +4,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, reach, type EntranceAt } from "@/lib/console";
 import { nameFor } from "@/lib/partyName";
+import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
 import { refused, unanswered, type Refused } from "@/lib/refusal";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
@@ -42,6 +43,8 @@ type Shown = {
   votes: Record<string, Part<Schemas["VoteView"][]>>;
   /** Each agenda item's decision, by item id — read on an OPEN assembly only; the API's 404 is an item not closed yet. */
   decisions: Record<string, Part<Schemas["DecisionView"]>>;
+  /** The protocol's posting, read on an OPEN assembly only; the API's 404 is a protocol not posted yet. */
+  posting: Part<Schemas["ProtocolPostingView"]>;
 };
 type Loaded =
   | {
@@ -74,16 +77,19 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies", of)),
     ]);
-    const items = assembly?.data?.status === "OPEN" ? assembly.data.agenda : [];
+    const open = assembly?.data?.status === "OPEN" ? assembly.data : undefined;
+    const items = open?.agenda ?? [];
     const ofItem = (itemId: string) => ({ params: { path: { ...of.params.path, itemId } } });
-    const [votes, decisions] = await Promise.all([
+    const [votes, decisions, posting] = await Promise.all([
       Promise.all(items.map((i) => reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/votes", ofItem(i.id))))),
       Promise.all(items.map((i) => reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", ofItem(i.id))))),
+      open ? reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting", of)) : null,   // Rule: PM-GA-020
     ]);
     return {
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
+      posting: part(posting),
     };
   };
   const year = Number(sofiaTime(new Date().toISOString()).slice(6, 10));   // the calendar year in Sofia (PM-SYS-004), not this server's
@@ -248,10 +254,12 @@ function Listed({ entrance, listed, year, asked }: {
   );
 }
 
+// Rule: PM-GA-020
 // Rule: PM-GA-023
 // Rule: PM-SEC-001
 function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance: string; voided: Voided; myself?: string }) {
   const { assembly, quorum, attendance, proxies, votes, decisions } = shown;
+  const protocol = postingRead(shown.posting);
   if (!assembly.ok) return <div className="as-note" style={FAILED}>{unanswered(assembly.by, "събранието")}</div>;
   const a = assembly.data;
   const status = STATUS[a.status] ?? { text: a.status, kind: "warn" as const };
@@ -338,8 +346,12 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
       {a.status === "OPEN" && [...a.agenda].sort((x, y) => x.ordinal - y.ordinal).map((i) => (
         <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} />
       ))}
-      {a.status === "OPEN" && (   // kept after the posting: the api's answer to it is shown there. On which day and by whom are the api's (PM-GA-023, PM-SEC-001)
-        <ProtocolForm key={a.id} entrance={entrance} assembly={a.id} mintedKey={randomUUID()} entered={Object.values(decisions).some((d) => d.ok && d.data.protocolPostedOn)} />
+      {a.status === "OPEN" && (   // the posting as the api reads it, or the form while it answers 404. On which day, by whom and who may read it are the api's (PM-GA-023, PM-SEC-001)
+        <>
+          <div style={{ margin: "20px 0 0", ...HEADING }}>Обявяване на протокола</div>
+          {protocol.failed && <div className="as-note" style={FAILED}>{protocol.failed}</div>}
+          <ProtocolForm key={a.id} entrance={entrance} assembly={a.id} mintedKey={randomUUID()} read={protocol.posted} open={protocol.open} />
+        </>
       )}
     </>
   );
