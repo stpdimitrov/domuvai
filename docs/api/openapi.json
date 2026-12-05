@@ -90,6 +90,47 @@
         ],
         "type": "object"
       },
+      "AdequacyYear": {
+        "properties": {
+          "closingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gapMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inflowMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "measuresMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "openingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "underfunded": {
+            "type": "boolean"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "closingMinor",
+          "gapMinor",
+          "inflowMinor",
+          "measuresMinor",
+          "openingMinor",
+          "underfunded",
+          "year"
+        ],
+        "type": "object"
+      },
       "AdoptedLine": {
         "properties": {
           "item": {
@@ -2076,6 +2117,62 @@
         ],
         "type": "object"
       },
+      "FundAdequacy": {
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "availableMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "firstUnderfundedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "from": {
+            "type": "string"
+          },
+          "largestGapMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/MeasureRemaining"
+            },
+            "type": "array"
+          },
+          "unitsCounted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/AdequacyYear"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "assumptions",
+          "availableMinor",
+          "entranceId",
+          "from",
+          "largestGapMinor",
+          "measures",
+          "unitsCounted",
+          "years"
+        ],
+        "type": "object"
+      },
       "FundView": {
         "properties": {
           "availableMinor": {
@@ -2851,6 +2948,75 @@
           "field",
           "rule",
           "value"
+        ],
+        "type": "object"
+      },
+      "MeasureRemaining": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "costMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disbursedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "remainingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "costMinor",
+          "disbursedMinor",
+          "plannedYear",
+          "remainingMinor",
+          "title"
+        ],
+        "type": "object"
+      },
+      "MeasureView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "costMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "passportReference": {
+            "type": "string"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "costMinor",
+          "id",
+          "passportReference",
+          "plannedYear",
+          "title"
         ],
         "type": "object"
       },
@@ -4049,6 +4215,35 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RecordMeasure": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "costMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "passportReference": {
+            "type": "string"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "costMinor",
+          "passportReference",
+          "plannedYear",
+          "title"
+        ],
         "type": "object"
       },
       "RecordOwnerUserRights": {
@@ -11014,6 +11209,95 @@
         ]
       }
     },
+    "/api/money/entrances/{entranceId}/fund/adequacy": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_fund_adequacy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundAdequacy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The fund projected year by year, from this month to the last year a measure is planned for: the available balance, plus the tariff's billed fund contribution, less each measure's remaining cost; a year closing below zero is flagged underfunded with its gap, and the assumptions are stated — read as the fund is",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FUND-011",
+          "PM-FUND-009",
+          "PM-SEC-002"
+        ]
+      }
+    },
     "/api/money/entrances/{entranceId}/fund/disbursements": {
       "post": {
         "operationId": "post_money_entrances_entranceId_fund_disbursements",
@@ -11645,6 +11929,104 @@
           "PM-FUND-010",
           "PM-GOV-008",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/fund/measures": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_fund_measures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMeasure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasureView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a remedial measure of the building's technical passport the fund is planned against — a code (the text a passport-measure disbursement names), a title, the planned year, the estimated cost in EUR minor units and the passport reference; one per code, never altered — for the manager and the board",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FUND-011",
+          "PM-SEC-001"
         ]
       }
     },

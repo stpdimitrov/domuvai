@@ -73,7 +73,7 @@ private fun Constant.dated() = sortedMapOf("code" to code, "value" to value, "in
 
 // Rule: PM-FUND-002
 /** Each unit's monthly fund charge by its id, as the engine bills the fund lines on [on]. The fund is not per person. */
-private fun fundCharges(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate): Map<String, Long> {
+internal fun fundCharges(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate): Map<String, Long> {
     val fund = lines.filter { it.stream == CostStream.REPAIR_FUND.name }.map {
         TariffLine(CostStream.REPAIR_FUND, AllocationKey.valueOf(it.key), decisionId, it.rateMinor, it.totalMinor, it.item?.let(CostItem::valueOf))
     }
