@@ -128,7 +128,7 @@ class OwnerUserRightsTest {
     }
 
     @Test
-    fun `PM-BOOK-002 the book shows the entries agreed by its date that nothing corrects, a correction in the place of the one it replaces`() {
+    fun `PM-BOOK-002 the book shows the entries agreed by its date that nothing of that date corrects, a correction in the place of the one it replaces`() {
         fun at(day: String, corrects: UUID? = null) = OwnerUserRights(UUID.randomUUID(), entranceId, unit.id, owner.id, user.id, LocalDate.parse(day), "т", null, corrects, null, now)
         val wrong = at("2026-01-10")
         val fixed = at("2026-02-01", corrects = wrong.id)
@@ -136,6 +136,6 @@ class OwnerUserRightsTest {
         val later = at("2026-06-01")
 
         assertThat(OwnerUserRightsInForce.on(listOf(later, fixed, other, wrong), LocalDate.parse("2026-02-01"))).containsExactly(other, fixed)
-        assertThat(OwnerUserRightsInForce.on(listOf(later, fixed, other, wrong), LocalDate.parse("2026-01-31"))).containsExactly(other)
+        assertThat(OwnerUserRightsInForce.on(listOf(later, fixed, other, wrong), LocalDate.parse("2026-01-31"))).containsExactly(wrong, other)
     }
 }

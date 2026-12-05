@@ -110,10 +110,10 @@ class OwnerUserRightsEntries(
 
 /** Which entries the book shows on a day, pure so it is proved without a database. */
 object OwnerUserRightsInForce {
-    /** Those agreed on or before [on] that no entry corrects — a correction replaces the entry, whatever day it states. */
+    /** Those agreed on or before [on] that no entry of that day or earlier corrects: a later correction does not rewrite what stood on [on]. */
     // Rule: PM-BOOK-002
     fun on(entries: List<OwnerUserRights>, on: LocalDate): List<OwnerUserRights> {
-        val corrected = entries.mapNotNull { it.corrects }.toSet()
+        val corrected = entries.filter { it.agreedOn <= on }.mapNotNull { it.corrects }.toSet()
         return entries.filter { it.agreedOn <= on && it.id !in corrected }.sortedWith(compareBy({ it.agreedOn }, { it.enteredAt }))
     }
 }
