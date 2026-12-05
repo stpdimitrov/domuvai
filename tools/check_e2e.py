@@ -120,6 +120,8 @@ ON_AN_ASSEMBLY = {
 # The calls that keep an entrance's accounts or enter its book — for the manager and the board only (G-3, G-1, PM-SEC-001).
 KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"),   # WEB-60: the version in force the charges screen shows
                      ("POST", "/api/money/entrances/{entranceId}/tariff-versions"),   # WEB-61: a version recorded from the console
+                     ("POST", "/api/money/entrances/{entranceId}/budgets"),           # WEB-76: a year's budget recorded from the console
+                     ("POST", "/api/money/entrances/{entranceId}/annual-accounts"),   # WEB-76: a year's accounts approved from the console
                      ("POST", "/api/money/entrances/{entranceId}/charge-runs/preview"),
                      ("POST", "/api/money/entrances/{entranceId}/charge-runs"),
                      ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/profile"),
@@ -155,6 +157,10 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/tariff-versions"): 400,   # a decision nothing passed: refused, nothing recorded; tariff_record records one through the page
                      ("POST", "/api/money/entrances/{entranceId}/charge-runs"): 409,   # September is seeded as billed: a bill is not reissued
+                     ("GET", "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual"): 404,   # no budget is seeded: budget_screen checks the page says so (WEB-76)
+                     ("GET", "/api/money/entrances/{entranceId}/annual-accounts/{year}"): 404,     # no accounts are approved in the seed either (WEB-76)
+                     ("POST", "/api/money/entrances/{entranceId}/budgets"): 400,          # a decision nothing passed: refused, nothing recorded (WEB-76)
+                     ("POST", "/api/money/entrances/{entranceId}/annual-accounts"): 400,  # the same: no approval without a passed decision (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/payments"): 409,      # dated before the seeded payments: the demo stays as seeded
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -269,6 +275,11 @@ CALLS = {
     ("GET", "/api/money/entrances/{entranceId}/tariff-versions"): lambda e: (f"/api/money/entrances/{e}/tariff-versions?period=2026-09", None),
     ("POST", "/api/money/entrances/{entranceId}/tariff-versions"): lambda e: (   # a decision nothing passed: refused, nothing recorded
         f"/api/money/entrances/{e}/tariff-versions", {"decisionId": NO_ONE, "validFrom": "2031-06", "lines": [{"stream": "MANAGEMENT", "key": "PER_PERSON", "rateMinor": 100}], "consumption": []}),
+    ("GET", "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual"): lambda e: (f"/api/money/entrances/{e}/budgets/2026/vs-actual", None),   # WEB-76
+    ("GET", "/api/money/entrances/{entranceId}/annual-accounts/{year}"): lambda e: (f"/api/money/entrances/{e}/annual-accounts/2025", None),     # WEB-76
+    ("POST", "/api/money/entrances/{entranceId}/budgets"): lambda e: (   # a decision nothing passed: refused, nothing recorded
+        f"/api/money/entrances/{e}/budgets", {"decisionId": NO_ONE, "year": 2031, "lines": [{"kind": k, "incomeMinor": 100, "expenseMinor": 0} for k in ("MANAGEMENT", "MAINTENANCE", "REPAIR_FUND")]}),
+    ("POST", "/api/money/entrances/{entranceId}/annual-accounts"): lambda e: (f"/api/money/entrances/{e}/annual-accounts", {"decisionId": NO_ONE, "year": 2025}),
     ("POST", "/api/money/entrances/{entranceId}/charge-runs/preview"): lambda e: (
         f"/api/money/entrances/{e}/charge-runs/preview", {"period": "2026-09", "legalDate": "2026-09-01"}),
     ("POST", "/api/money/entrances/{entranceId}/charge-runs"): lambda e: (
@@ -1865,6 +1876,30 @@ def execution_screen(api, web, entrance):
     return failures
 
 
+def budget_screen(api, web, entrance):
+    """
+    WEB-76 (PM-FEE-013, PM-REG-011) — `/entrance/budget`: for a year with no budget and no approval (none is seeded),
+    the page says so for each, in the words the screen uses, and offers the form that records each. With a budget or an
+    approval the API's, the page shows its decision instead.
+    """
+    path = f"/entrance/budget?entrance={entrance}&year=2025"
+    b_status, b_raw = fetch(api, f"/api/money/entrances/{entrance}/budgets/2025/vs-actual")
+    a_status, a_raw = fetch(api, f"/api/money/entrances/{entrance}/annual-accounts/2025")
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    for got, raw, missing, form in ((b_status, b_raw, "Няма приет бюджет за 2025.", "Запиши бюджета"), (a_status, a_raw, "Годишният отчет за 2025 не е приет.", "Запиши приемането")):
+        if got == 404:
+            failures += [f"{path}: does not say {w!r}" for w in (missing, form) if w not in text]
+        elif got == 200:
+            decision = json.loads(raw)["decisionId"]
+            failures += [] if decision in text else [f"{path}: does not show the decision {decision!r}, the API's"]
+        else:
+            failures.append(f"{path}: the API's read answers HTTP {got}")
+    print(f"{'ok ' if not failures else 'BAD'} PM-FEE-013 PM-REG-011 the budget and accounts screen: budget {b_status}, accounts {a_status}")
+    return failures
+
+
 def binding_decisions_screen(api, web, entrance):
     """
     WEB-75 (PM-ORG-012) — `/entrance/binding-decisions`: every decision the API lists is shown with its words and its day,
@@ -2993,6 +3028,7 @@ def main():
     failures += statement_screen(api, web, entrance)
     failures += execution_screen(api, web, entrance)
     failures += binding_decisions_screen(api, web, entrance)
+    failures += budget_screen(api, web, entrance)
     failures += fund_accounts_screen(api, web, entrance)
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
