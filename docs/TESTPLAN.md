@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **119** (51%) |
-| Remaining | **114** |
+| Proved by a test named after the rule | **120** (52%) |
+| Remaining | **113** |
 | Proposed slices at ~10 rules each | **15** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-14 rule(s) remaining across 3 slice(s).
+13 rule(s) remaining across 3 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 6 rule(s) · ⚠ 1 unconfirmed
 
