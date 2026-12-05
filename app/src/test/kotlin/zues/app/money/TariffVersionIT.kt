@@ -106,4 +106,14 @@ class TariffVersionIT {
         assertThat(jdbc.queryForObject("SELECT valid_from FROM money.tariff_version WHERE entrance_id = ?", LocalDate::class.java, entrance))
             .isEqualTo(LocalDate.of(2027, 1, 1))
     }
+
+    @Test
+    fun `PM-FUND-002 a version keeps its basis, its hash and the versions that read it — unchecked while no minimum wage is in force`() {
+        val entrance = entrance()
+        record(entrance, paperDecision(entrance), "2027-01").andExpect(status().isCreated)
+        val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, law_version, engine_version FROM money.tariff_version WHERE entrance_id = ?", entrance)
+        assertThat(row["basis"] as String).contains(FLOOR_NOT_CHECKED)
+        assertThat(row["basis_hash"] as String).matches("[0-9a-f]{64}")
+        assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
+    }
 }

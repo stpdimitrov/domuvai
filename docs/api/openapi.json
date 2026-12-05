@@ -11657,9 +11657,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
+                  "additionalProperties": {},
                   "type": "object"
                 }
               }
@@ -11740,9 +11738,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
+                  "additionalProperties": {},
                   "type": "object"
                 }
               }

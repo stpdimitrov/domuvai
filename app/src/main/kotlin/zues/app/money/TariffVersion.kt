@@ -22,9 +22,12 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
+import zues.app.registry.Units
 import zues.law.AllocationKey
+import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.ENGINE_VERSION
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -61,7 +64,11 @@ data class TariffVersionView(
 /** The adopted tariff as stored in the row's `lines` column. */
 data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>)
 
-/** Mapped unqualified; the search_path resolves `tariff_version` to `money.tariff_version`. Never altered. */
+/**
+ * Mapped unqualified; the search_path resolves `tariff_version` to `money.tariff_version`. Never altered. A version
+ * recorded since FUND-02 carries its [basis] — what it was checked against, the fund's floor included (PM-FUND-002) —
+ * its hash and the law and engine versions that read it; one recorded before has none.
+ */
 @Table("tariff_version")
 data class TariffVersionRow(
     @Id val id: UUID,
@@ -70,6 +77,10 @@ data class TariffVersionRow(
     val validFrom: LocalDate,
     val validTo: LocalDate?,
     val lines: JsonbValue,
+    val basis: JsonbValue? = null,
+    val basisHash: String? = null,
+    val lawVersion: String? = null,
+    val engineVersion: String? = null,
 )
 
 interface TariffVersionRepository : ListCrudRepository<TariffVersionRow, UUID> {
@@ -93,8 +104,10 @@ class TariffVersions(
     private val aggregates: JdbcAggregateTemplate,
     private val decisions: GaDecisions,
     private val json: ObjectMapper,
+    private val units: Units,
+    private val floors: FundFloors,
 ) {
-    // Rule: PM-FEE-012
+    // Rule: PM-FEE-012, PM-FUND-002
     @Transactional
     fun record(entranceId: UUID, request: RecordTariffVersion): TariffVersionView {
         val from = month(request.validFrom).atDay(1)
@@ -109,9 +122,21 @@ class TariffVersions(
         if (versions.findByEntranceId(entranceId).any { it.validFrom == from }) {
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
+        val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
+        val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
+            entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
+        )
+        val basis = BasisJson.canonical(
+            sortedMapOf(
+                "entranceId" to entranceId.toString(), "decisionId" to request.decisionId, "legalDate" to from.toString(),
+                "validFrom" to request.validFrom, "validTo" to request.validTo,
+                "lines" to request.lines, "consumption" to request.consumption, "fundFloor" to fundFloor,
+            ),
+        )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
             JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption))),
+            JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION,
         )
         aggregates.insert(row)
         return row.view()
@@ -171,7 +196,12 @@ class TariffVersionController(private val tariffs: TariffVersions, private val a
     /** No passed decision of the entrance, a malformed month, or a malformed line → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid tariff version"))
+    fun onInvalid(e: IllegalArgumentException): Map<String, Any?> = mapOf("error" to (e.message ?: "invalid tariff version"))   // one 400 shape with the floor's
+
+    /** A fund contribution that leaves a unit below the floor → 400, with the floor shown (PM-FUND-002). */
+    @ExceptionHandler(FundBelowFloor::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onBelowFloor(e: FundBelowFloor): Map<String, Any?> = e.shown
 
     /** A version already begins that month, or the table's unique key on a raced one → 409. Any other integrity violation is not this. */
     @ExceptionHandler(TariffVersionConflict::class, DuplicateKeyException::class)

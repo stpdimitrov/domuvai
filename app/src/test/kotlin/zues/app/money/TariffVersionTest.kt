@@ -4,6 +4,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
@@ -12,7 +13,21 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import zues.app.assembly.GaDecisions
+import zues.app.registry.UnitForCharging
+import zues.app.registry.Units
+import zues.law.CATALOGUE_VERSION
+import zues.law.Constant
+import zues.law.ENGINE_VERSION
+import zues.law.FUND_FLOOR_SHARE_PCT
+import zues.law.MINIMUM_WAGE_MINOR
+import zues.law.constantOn
+import zues.law.fundFloorOn
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -24,7 +39,22 @@ class TariffVersionTest {
     private val versions: TariffVersionRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
     private val decisions: GaDecisions = mock { on { passed(any(), any()) } doReturn true }
-    private val tariffs = TariffVersions(versions, aggregates, decisions, jacksonObjectMapper())
+    private val units: Units = mock {
+        on { forEntrance(any(), any()) } doReturn listOf(
+            UnitForCharging(UUID.randomUUID(), "1", "60.0000", false),
+            UnitForCharging(UUID.randomUUID(), "2", "40.0000", false),
+        )
+    }
+    private val floors: FundFloors = mock()                                             // no minimum wage in force, as the law holds today
+    private val tariffs = TariffVersions(versions, aggregates, decisions, jacksonObjectMapper(), units, floors)
+
+    /** A floor of 6.21: 1% of a test minimum wage of 620.01, up to the cent. A test figure, never the law's (TODO(legal): PM-FUND-002). */
+    private fun floorInForce() = whenever(floors.on(any())).thenReturn(
+        fundFloorOn("2027-01-01", listOf(Constant(MINIMUM_WAGE_MINOR, "62001", "2026-01-01", "a test figure", false), constantOn(FUND_FLOOR_SHARE_PCT, "2027-01-01"))),
+    )
+
+    private fun fund(totalMinor: Long) = maintenance + AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = totalMinor)
+    private fun stored() = argumentCaptor<TariffVersionRow>().also { verify(aggregates).insert(it.capture()) }.firstValue
 
     private fun row(from: String, to: String? = null) = TariffVersionRow(
         UUID.randomUUID(), entrance, "GA-$from", YearMonth.parse(from).atDay(1), to?.let { YearMonth.parse(it).atEndOfMonth() }, JsonbValue("{}"),
@@ -100,5 +130,49 @@ class TariffVersionTest {
             assertThatThrownBy { tariffs.record(entrance, request) }.isInstanceOf(IllegalArgumentException::class.java)
         }
         verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FUND-002 a fund contribution that leaves a unit below the floor is refused, with the floor and the contribution that meets it shown`() {
+        floorInForce()
+        val refused = assertThrows<FundBelowFloor> { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = fund(1_500))) }.shown
+        assertThat(refused["floorMinor"]).isEqualTo(621L)                               // 1% of 620.01, up
+        assertThat(refused["unit"]).isEqualTo("2")                                      // the smallest share decides
+        assertThat(refused["unitChargeMinor"]).isEqualTo(600L)                          // 40% of 15.00
+        assertThat(refused["entranceContributionMinor"]).isEqualTo(1_553L)              // 6.21 / 40% = 15.525, up
+        assertThat(refused["legalDate"]).isEqualTo("2027-01-01")
+        verify(floors).on(LocalDate.of(2027, 1, 1))                                     // the version's first day, not the clock's
+        assertThrows<FundBelowFloor> { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance)) }   // no fund line pays nothing
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FUND-002 a fund contribution at the floor is recorded, and its basis names the floor, the wage and the versions`() {
+        floorInForce()
+        tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = fund(1_553)))   // unit 2 pays 6.21, the floor exactly
+        val row = stored()
+        assertThat(row.basis!!.json).contains("\"checked\":true", "\"floorMinor\":621", "\"value\":\"62001\"", "\"unitsChecked\":2")
+        assertThat(row.basisHash).isEqualTo(BasisJson.hash(row.basis!!.json))
+        assertThat(listOf(row.lawVersion, row.engineVersion)).containsExactly(CATALOGUE_VERSION, ENGINE_VERSION)
+    }
+
+    @Test
+    fun `PM-FUND-002 with no minimum wage in force the version is recorded, and its basis says the floor was not checked`() {
+        tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance))
+        assertThat(stored().basis!!.json).contains("\"checked\":false", FLOOR_NOT_CHECKED)
+        verify(units, never()).forEntrance(any(), any())                               // nothing is read that nothing checks
+    }
+
+    @Test
+    fun `PM-FUND-002 the refusal answers 400 with the computed floor in its body`() {
+        floorInForce()
+        MockMvcBuilders.standaloneSetup(TariffVersionController(tariffs, mock(), mock())).build()
+            .perform(
+                post("/api/money/entrances/$entrance/tariff-versions").contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"decisionId":"GA-2027-1","validFrom":"2027-01","lines":[{"stream":"REPAIR_FUND","key":"BY_IDEAL_PARTS","totalMinor":1500}]}"""),
+            )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.floorMinor").value(621)).andExpect(jsonPath("$.entranceContributionMinor").value(1553))
+            .andExpect(jsonPath("$.rule").value("PM-FUND-002"))
     }
 }

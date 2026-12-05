@@ -1,0 +1,102 @@
+package zues.app.money
+
+import org.springframework.stereotype.Component
+import zues.app.registry.UnitForCharging
+import zues.charges.PropertyUnit
+import zues.charges.Tariff
+import zues.charges.TariffLine
+import zues.charges.computeChargeRun
+import zues.kernel.IdealParts
+import zues.law.AllocationKey
+import zues.law.Constant
+import zues.law.CostItem
+import zues.law.CostStream
+import zues.law.FundFloor
+import zues.law.fundFloorOn
+import java.time.LocalDate
+import java.util.UUID
+
+/** The fund's floor the law holds for a day: a seam, so a test can hold a minimum wage the law has no figure for yet. */
+@Component
+class FundFloors {
+    // Rule: PM-FUND-002
+    fun on(day: LocalDate): FundFloor? = fundFloorOn(day.toString())
+}
+
+/** A version whose fund contribution leaves a unit below the floor: refused, with the floor [shown] (PM-FUND-002). */
+class FundBelowFloor(val shown: Map<String, Any?>) : RuntimeException(shown["error"] as String)
+
+/** What a version's basis says when no floor could be checked (owner, 2026-12-05). */
+const val FLOOR_NOT_CHECKED = "floor not checked: no minimum wage in force — TODO(legal): PM-FUND-002"
+
+/**
+ * Rule: PM-FUND-002 — what a tariff version beginning [on] records about the fund's floor. With no [floor] in force it is
+ * recorded unchecked, and says so. Otherwise every unit's monthly fund charge, as the engine bills the version's fund
+ * lines on [on] with nobody counted, reaches the floor, or the version is refused with the floor shown. Per unit is the
+ * owner's reading (2026-12-05); counsel may revisit it (RULES.md §7 Q3).
+ */
+// Rule: PM-FUND-002
+fun fundFloorBasis(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate, floor: FundFloor?): Map<String, Any?> {
+    floor ?: return sortedMapOf("checked" to false, "note" to FLOOR_NOT_CHECKED)
+    if (units.isEmpty()) return sortedMapOf("checked" to false, "note" to "floor not checked: the entrance has no unit to charge (PM-FUND-002)")
+    val charged = fundCharges(entranceId, decisionId, lines, units, on)
+    units.minByOrNull { charged.getValue(it.unitId.toString()) }?.let { lowest ->
+        val charge = charged.getValue(lowest.unitId.toString())
+        if (charge < floor.floorMinor) {
+            throw FundBelowFloor(
+                sortedMapOf(
+                    "error" to "unit ${lowest.designation} would pay $charge minor units a month into the fund, below the floor of " +
+                        "${floor.floorMinor}: ${floor.share.value}% of the minimum wage in force on $on, up to the cent (PM-FUND-002)",
+                    "rule" to "PM-FUND-002",
+                    "legalDate" to on.toString(),
+                    "floorMinor" to floor.floorMinor,
+                    "minimumWageMinor" to floor.minimumWage.value.toLong(),
+                    "sharePct" to floor.share.value,
+                    "unit" to lowest.designation,
+                    "unitChargeMinor" to charge,
+                    "entranceContributionMinor" to contributionMeeting(floor.floorMinor, units),
+                ),
+            )
+        }
+    }
+    return sortedMapOf(
+        "checked" to true,
+        "floorMinor" to floor.floorMinor,
+        "rounding" to "up to the cent",
+        "minimumWage" to floor.minimumWage.dated(),
+        "share" to floor.share.dated(),
+        "unitsChecked" to units.size,
+    )
+}
+
+private fun Constant.dated() = sortedMapOf("code" to code, "value" to value, "inForceFrom" to inForceFrom, "source" to source, "verified" to verified)
+
+// Rule: PM-FUND-002
+/** Each unit's monthly fund charge by its id, as the engine bills the fund lines on [on]. The fund is not per person. */
+private fun fundCharges(entranceId: UUID, decisionId: String, lines: List<AdoptedLine>, units: List<UnitForCharging>, on: LocalDate): Map<String, Long> {
+    val fund = lines.filter { it.stream == CostStream.REPAIR_FUND.name }.map {
+        TariffLine(CostStream.REPAIR_FUND, AllocationKey.valueOf(it.key), decisionId, it.rateMinor, it.totalMinor, it.item?.let(CostItem::valueOf))
+    }
+    val run = try {
+        computeChargeRun(
+            entranceId.toString(),
+            units.map { PropertyUnit(it.unitId.toString(), it.designation, IdealParts.of(it.idealParts), occupants = 0) },
+            Tariff(entranceId.toString(), on.toString().take(7), on.toString(), fund),
+        )
+    } catch (e: IllegalStateException) {
+        throw IllegalArgumentException(e.message)                       // a fund line the engine would not bill is the caller's to fix
+    }
+    return run.charges.associate { it.unitId to it.total.amountMinor }
+}
+
+// Rule: PM-FUND-002
+/**
+ * An entrance monthly fund contribution, by ideal parts, at which the smallest share reaches [floorMinor] before any
+ * rounding: exact, up. It meets the floor; the engine's half-up rounding may let one a cent or so lower meet it too.
+ */
+private fun contributionMeeting(floorMinor: Long, units: List<UnitForCharging>): Long? {
+    val smallest = units.minOf { IdealParts.of(it.idealParts).ppmPct.toLong() }
+    if (smallest == 0L) return null                                     // a unit with no share is never reached by ideal parts
+    val whole = IdealParts.WHOLE.ppmPct.toLong()
+    return (floorMinor * whole + smallest - 1) / smallest
+}
