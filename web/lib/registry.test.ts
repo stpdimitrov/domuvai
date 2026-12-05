@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { entranceOf, entranceRefused, ID_TYPE, MANAGEMENT_FORM, partyOf, partyRefused } from "./registry.ts";
+import { entranceNames, entranceOf, entranceRefused, ID_TYPE, MANAGEMENT_FORM, partyOf, partyRefused } from "./registry.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const [actions, forms, page] = ["actions.ts", "RegistryForms.tsx", "page.tsx"].map((f) => read(`../app/(console)/(firm)/registry/${f}`));
@@ -53,13 +53,27 @@ test("PM-BOOK-011 a party is sent with an optional identity that is not kept in 
   assert.match(code(actions), /done: \{ partyId: answer\.data\.partyId, fullName: body\.fullName \}/);
 });
 
-test("PM-BOOK-011 the party's entrance is picked from the list by its label alone: no field to type an id into", () => {
+test("PM-BOOK-011 the party's entrance is picked from the list by name: no field to type an id into", () => {
   // every control the forms name "entranceId", by its tag: the picker, and no input — typed or hidden — beside it
   assert.deepEqual([...code(forms).matchAll(/<(\w+)\b[^<>]*\bname=\{?"entranceId"/g)].map((m) => m[1]), ["select"]);
   assert.match(code(forms), /<select name="entranceId" defaultValue=\{v\.entranceId \?\? ""\} required>\s*<option value="">изберете вход<\/option>/);   // nothing preselected
-  assert.match(code(forms), /\{entrances\.map\(\(e\) => <option key=\{e\.id\} value=\{e\.id\}>\{e\.label\}<\/option>\)\}/);   // shown: the label, nothing else
+  assert.match(code(forms), /\{entranceNames\(entrances\)\.map\(\(e\) => <option key=\{e\.id\} value=\{e\.id\}>\{e\.name\}<\/option>\)\}/);   // shown: the name, nothing else
   assert.match(code(page), /listed\.entrances\.map\(\(\{ id, label \}\) => \(\{ id, label \}\)\)/);   // handed to the browser: no more than that
   assert.deepEqual(partyOf({ entranceId: "", fullName: "Иван", idType: "", idValue: "" }), { refused: "Изберете входа." });
+});
+
+test("PM-BOOK-011 only entrances sharing a label carry a short number, the first characters of the id that tell them apart", () => {
+  const e = (id: string, label: string) => ({ id, label });
+  const [a, b, c] = ["0e1f6c2a-0000-4000-8000-000000000001", "7b3d9a10-0000-4000-8000-000000000002", "c52e0f44-0000-4000-8000-000000000003"];
+  const names = (...list: { id: string; label: string }[]) => entranceNames(list).map((n) => n.name);
+  // a label listed once is the label alone; the two that share one — and only those — are numbered, each keeping its id
+  assert.deepEqual(entranceNames([e(a, "А"), e(b, "Б"), e(c, "А")]), [{ id: a, name: "А · № 0e1f" }, { id: b, name: "Б" }, { id: c, name: "А · № c52e" }]);
+  assert.deepEqual(names(e(a, "А"), e(b, "Б")), ["А", "Б"]);
+  // ids that start alike: as many characters as it takes, and no more for the one already told apart
+  const [x, y] = ["abcd1111-0000-4000-8000-000000000001", "abcd1122-0000-4000-8000-000000000002"];
+  assert.deepEqual(names(e(x, "А"), e(y, "А"), e(c, "А")), ["А · № abcd111", "А · № abcd112", "А · № c52e"]);
+  // another label's id that starts alike does not lengthen the number
+  assert.deepEqual(names(e(x, "А"), e(c, "А"), e(y, "Б")), ["А · № abcd", "А · № c52e", "Б"]);
 });
 
 test("PM-SEC-001 the picker offers what the entrances() read returns, unfiltered; a failed or empty list says so in its place", () => {

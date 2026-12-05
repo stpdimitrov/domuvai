@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useActionState } from "react";
-import { ID_TYPE, MANAGEMENT_FORM } from "@/lib/registry";
+import { entranceNames, ID_TYPE, MANAGEMENT_FORM } from "@/lib/registry";
 import { registerEntrance, registerParty, type RegistryState } from "./actions";
 
 const FORM = { margin: "16px 24px" } as const;
@@ -36,7 +36,8 @@ export function EntranceForm() {
 /**
  * A party registered (WEB-50). The identity number, when given, goes to the API and is neither kept in the form nor shown back
  * (Rule: PM-BOOK-011); who may register is the API's (Rule: PM-SEC-001). Its entrance is picked from the API's list and named by
- * its label alone (WEB-65, Rule: PM-BOOK-011); with no list to pick from, [unpicked] says why and no id is typed in its place.
+ * its label (WEB-65), with a short number where another listed entrance has the same one (WEB-73, Rule: PM-BOOK-011); with no
+ * list to pick from, [unpicked] says why and no id is typed in its place.
  */
 // Rule: PM-BOOK-011, PM-SEC-001
 export function PartyForm({ entrances, unpicked }: { entrances: { id: string; label: string }[]; unpicked?: ReactNode }) {
@@ -50,7 +51,7 @@ export function PartyForm({ entrances, unpicked }: { entrances: { id: string; la
         <label className="wide">Вход
           <select name="entranceId" defaultValue={v.entranceId ?? ""} required>
             <option value="">изберете вход</option>
-            {entrances.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+            {entranceNames(entrances).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
       )}
