@@ -1116,7 +1116,7 @@ class VotePersistenceIT {
             courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isConflict)                  // a stay is lifted once
         }
         signedIn(m.owners[2]) {
-            read(tasksOf).andExpect(jsonPath("$[0].status").value("RUNNING")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))   // no new due day computed
+            read(tasksOf).andExpect(jsonPath("$[0].status").value("RUNNING")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))   // lifted the day it was ordered: no day added
                 .andExpect(jsonPath("$[0].courtActs.length()").value(3))
         }
         val first = courtActs(task).first { it["kind"] == "CHALLENGE" }
@@ -1124,6 +1124,46 @@ class VotePersistenceIT {
         assertThat(jdbc.update("UPDATE assembly.execution_court_act SET acted_on = acted_on - 1 WHERE id = ?", first["id"])).isZero()
         assertThat(jdbc.update("DELETE FROM assembly.execution_court_act WHERE task_id = ?", task)).isZero()
         assertThat(courtActs(task)).hasSize(3)
-        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_court_act") }.hasMessageContaining("is not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_court_act CASCADE") }.hasMessageContaining("is not emptied")   // its recomputed due day with it: refused all the same
+    }
+
+    @Test
+    fun `PM-GA-025 a lifted stay's days are added to the due day - stored beside the task with its own basis - the task never edited`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val ordered = LocalDate.parse(today).minusDays(10).toString()
+        val tasksOf = "/api/assembly/entrances/${m.entranceId}/execution-tasks"
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, body = """{"statedTerm":"2027-03-31"}""").andExpect(status().isCreated)
+            postProtocol(m, today).andExpect(status().isCreated)
+        }
+        val task = tasks(m).single()["id"]
+        val recomputed = { jdbc.queryForList("SELECT * FROM assembly.execution_due_recomputed WHERE task_id = ?", task) }
+        val stay = signedIn(m.manager) { json.readTree(courtAct(m, task, "STAY", ordered).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText() }
+        assertThat(recomputed()).isEmpty()
+        signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("$[0].status").value("STAYED")).andExpect(jsonPath("$[0].recomputedDue").doesNotExist()) }
+        val lifting = signedIn(m.manager) { json.readTree(courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText() }
+        val due = statutoryDeadline("2027-03-31", 10, today)
+        val row = recomputed().single()
+        assertThat(listOf(row["due_on"].toString(), row["stayed_days"], row["lifting_id"].toString())).containsExactly(due, 10, lifting)
+        assertThat(row["basis_hash"]).isEqualTo(MessageDigest.getInstance("SHA-256").digest((row["basis"] as String).toByteArray()).joinToString("") { "%02x".format(it) })
+        assertThat(tasks(m).single()["due_on"].toString()).isEqualTo("2027-03-31")                        // the task is never edited
+        signedIn(m.owners[2]) {
+            read(tasksOf).andExpect(jsonPath("$[0].status").value("RUNNING")).andExpect(jsonPath("$[0].dueOn").value("2027-03-31"))
+                .andExpect(jsonPath("$[0].recomputedDue.dueOn").value(due)).andExpect(jsonPath("$[0].recomputedDue.stayedDays").value(10))
+                .andExpect(jsonPath("$[0].recomputedDue.liftingId").value(lifting)).andExpect(jsonPath("$[0].recomputedDue.basis").value(row["basis"]))
+                .andExpect(jsonPath("$[0].recomputedDue.lawVersion").value(row["law_version"])).andExpect(jsonPath("$[0].recomputedDue.engineVersion").value(row["engine_version"]))
+        }
+        val again = signedIn(m.manager) {                                                                  // a second stay, ordered and lifted today: counted from the posting's day again
+            val second = json.readTree(courtAct(m, task, "STAY", today).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText()
+            json.readTree(courtAct(m, task, "LIFTING", today, lifts = second).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText()
+        }
+        assertThat(recomputed().map { it["stayed_days"] }).containsExactly(10, 10)
+        signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("$[0].recomputedDue.liftingId").value(again)).andExpect(jsonPath("$[0].recomputedDue.dueOn").value(due)) }
+        assertThat(jdbc.update("UPDATE assembly.execution_due_recomputed SET due_on = due_on + 1 WHERE task_id = ?", task)).isZero()
+        assertThat(jdbc.update("DELETE FROM assembly.execution_due_recomputed WHERE task_id = ?", task)).isZero()
+        assertThat(recomputed().map { it["due_on"].toString() }).containsExactly(due, due)
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_due_recomputed") }.hasMessageContaining("is not emptied")
     }
 }

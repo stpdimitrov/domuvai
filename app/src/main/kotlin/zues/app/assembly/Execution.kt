@@ -48,7 +48,7 @@ fun executionDue(announcedOn: CivilDate?, statedTerm: CivilDate?): ExecutionDue?
     return dueWithBasis(dueOn, "announced $announcedOn; no term stated: ${law.code} ${law.value} in force from ${law.inForceFrom} (${law.source}); due $dueOn")
 }
 
-private fun dueWithBasis(dueOn: CivilDate, basis: String) = ExecutionDue(
+internal fun dueWithBasis(dueOn: CivilDate, basis: String) = ExecutionDue(
     dueOn, basis, MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) },
     CATALOGUE_VERSION, ENGINE_VERSION,
 )
@@ -96,12 +96,13 @@ fun executionTask(decision: Decision, posting: ProtocolPosting, recordedAt: Inst
 /**
  * An execution task as read: the decision and the item it decided (its text the subject), the due day and how it was
  * reached; where its execution stands today ([status], RUNNING or STAYED, PM-GA-024) and the acts of a court entered
- * against it, by day. The due day is the one the posting gave, stay or no stay.
+ * against it, by day. [dueOn] is the one the posting gave; [recomputedDue] the one it resumed with once its stays were
+ * last lifted, if they were.
  */
 data class ExecutionTaskView(
     val id: UUID, val assemblyId: UUID, val decisionId: UUID, val agendaItemId: UUID, val subject: String, val statedTerm: LocalDate?,
     val dueOn: LocalDate, val basis: String, val basisHash: String, val lawVersion: String, val engineVersion: String,
-    val status: String, val courtActs: List<CourtActView>,
+    val status: String, val courtActs: List<CourtActView>, val recomputedDue: RecomputedDueView?,
 )
 
 @Service
@@ -111,6 +112,7 @@ class ExecutionTasks(
     private val merged: MergedDecisionRepository,
     private val tasks: ExecutionTaskRepository,
     private val courtActs: CourtActRepository,
+    private val resumed: RecomputedDueRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val reads: AssemblyReads,
     private val clock: Clock,
@@ -141,12 +143,13 @@ class ExecutionTasks(
         val decided = decisions.findAllById(found.map { it.decisionId }).associateBy { it.id }
         val items = agenda.findAllById(decided.values.map { it.agendaItemId }).associateBy { it.id }
         val acted = courtActs.findByEntranceIdOrderByActedOnAscRecordedAtAsc(entranceId).groupBy { it.taskId }
+        val latest = resumed.findByEntranceIdOrderByRecordedAt(entranceId).associateBy { it.taskId }   // the last one wins
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         return found.map { t ->
             val d = decided.getValue(t.decisionId)
             val its = acted[t.id].orEmpty()
             ExecutionTaskView(t.id, t.assemblyId, d.id, d.agendaItemId, items.getValue(d.agendaItemId).text, d.statedTerm, t.dueOn, t.basis, t.basisHash, t.lawVersion, t.engineVersion,
-                executionStatus(its, today), its.map { it.view() })
+                executionStatus(its, today), its.map { it.view() }, latest[t.id]?.view())
         }
     }
 }
