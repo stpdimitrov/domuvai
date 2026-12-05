@@ -866,6 +866,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/fund/adequacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The fund projected year by year, from this month to the last year a measure is planned for: the available balance, plus the tariff's billed fund contribution, less each measure's remaining cost; a year closing below zero is flagged underfunded with its gap, and the assumptions are stated — read as the fund is */
+        get: operations["get_money_entrances_entranceId_fund_adequacy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/fund/disbursements": {
         parameters: {
             query?: never;
@@ -946,6 +963,23 @@ export interface paths {
         get: operations["get_money_entrances_entranceId_fund_handover_statements_statementId"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/fund/measures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a remedial measure of the building's technical passport the fund is planned against — a code (the text a passport-measure disbursement names), a title, the planned year, the estimated cost in EUR minor units and the passport reference; one per code, never altered — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_fund_measures"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1461,6 +1495,21 @@ export interface components {
             absenteeEligible?: boolean;
             itemType: string;
             text: string;
+        };
+        AdequacyYear: {
+            /** Format: int64 */
+            closingMinor: number;
+            /** Format: int64 */
+            gapMinor: number;
+            /** Format: int64 */
+            inflowMinor: number;
+            /** Format: int64 */
+            measuresMinor: number;
+            /** Format: int64 */
+            openingMinor: number;
+            underfunded: boolean;
+            /** Format: int32 */
+            year: number;
         };
         AdoptedLine: {
             item?: string;
@@ -2076,6 +2125,22 @@ export interface components {
             mandateId?: string;
             purpose: string;
         };
+        FundAdequacy: {
+            assumptions: string[];
+            /** Format: int64 */
+            availableMinor: number;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int32 */
+            firstUnderfundedYear?: number;
+            from: string;
+            /** Format: int64 */
+            largestGapMinor: number;
+            measures: components["schemas"]["MeasureRemaining"][];
+            /** Format: int32 */
+            unitsCounted: number;
+            years: components["schemas"]["AdequacyYear"][];
+        };
         FundView: {
             /** Format: int64 */
             availableMinor: number;
@@ -2325,6 +2390,29 @@ export interface components {
             field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
             rule: string;
             value: string;
+        };
+        MeasureRemaining: {
+            code: string;
+            /** Format: int64 */
+            costMinor: number;
+            /** Format: int64 */
+            disbursedMinor: number;
+            /** Format: int32 */
+            plannedYear: number;
+            /** Format: int64 */
+            remainingMinor: number;
+            title: string;
+        };
+        MeasureView: {
+            code: string;
+            /** Format: int64 */
+            costMinor: number;
+            /** Format: uuid */
+            id: string;
+            passportReference: string;
+            /** Format: int32 */
+            plannedYear: number;
+            title: string;
         };
         MeteredPrice: {
             item: string;
@@ -2681,6 +2769,15 @@ export interface components {
             validFrom?: string;
             /** Format: date */
             validTo?: string;
+        };
+        RecordMeasure: {
+            code: string;
+            /** Format: int64 */
+            costMinor: number;
+            passportReference: string;
+            /** Format: int32 */
+            plannedYear: number;
+            title: string;
         };
         RecordOwnerUserRights: {
             /** Format: date */
@@ -6971,6 +7068,72 @@ export interface operations {
             };
         };
     };
+    get_money_entrances_entranceId_fund_adequacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundAdequacy"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_money_entrances_entranceId_fund_disbursements: {
         parameters: {
             query?: never;
@@ -7346,6 +7509,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HandoverStatementView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_fund_measures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMeasure"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeasureView"];
                 };
             };
             /** @description Bad Request */

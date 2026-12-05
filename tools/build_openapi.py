@@ -236,6 +236,14 @@ RUNNING = {
    ("The year's budget against the entrance's postings dated in that year — per charge kind, the income credited and the "
     "expense debited, each with its variance (actual less budget); a kind whose expenses money does not post yet "
     "(management, maintenance) says so — read as the fund is", ['PM-FEE-013', 'PM-GOV-008', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/fund/measures'):
+   ("Record a remedial measure of the building's technical passport the fund is planned against — a code (the text a "
+    "passport-measure disbursement names), a title, the planned year, the estimated cost in EUR minor units and the "
+    "passport reference; one per code, never altered — for the manager and the board", ['PM-FUND-011', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/fund/adequacy'):
+   ("The fund projected year by year, from this month to the last year a measure is planned for: the available balance, "
+    "plus the tariff's billed fund contribution, less each measure's remaining cost; a year closing below zero is flagged "
+    "underfunded with its gap, and the assumptions are stated — read as the fund is", ['PM-FUND-011', 'PM-FUND-009', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/journal'):
    ("The entrance's double-entry journal from one date to another, both included — each journal whole, its legs "
     "summing to zero, with what wrote it where money knows; optionally only the journals that touch one account",

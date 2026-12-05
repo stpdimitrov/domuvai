@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **122** (52%) |
-| Remaining | **111** |
-| Proposed slices at ~10 rules each | **15** |
+| Proved by a test named after the rule | **123** (53%) |
+| Remaining | **110** |
+| Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-11 rule(s) remaining across 3 slice(s).
+10 rule(s) remaining across 2 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 5 rule(s) · ⚠ 1 unconfirmed
 
@@ -26,13 +26,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-SYS-015` | MUST | Budget is a dated config value; a bundle regression breaks the build, not the pilot. |
 | `PM-SYS-008` | SHOULD | One number a manager can act on. |
 
-### S-G1-02 · `money` · FUND · 1 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-FUND-011` | SHOULD | Multi-year plan with a funding gap indicator. |
-
-### S-G1-03 · `registry` · BOOK · ORG · 5 rule(s)
+### S-G1-02 · `registry` · BOOK · ORG · 5 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
