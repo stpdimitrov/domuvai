@@ -114,8 +114,8 @@ class DeviationsIT {
         mvc.perform(get("/api/compliance/entrances/$entrance/deviations").with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SYS-006"))
 
-        jdbc.update("UPDATE compliance.precondition_deviation SET reason = 'другo' WHERE id = ?", taken.deviationId)
-        jdbc.update("DELETE FROM compliance.precondition_deviation WHERE id = ?", taken.deviationId)
+        assertThat(jdbc.update("UPDATE compliance.precondition_deviation SET reason = 'друго' WHERE id = ?", taken.deviationId)).isZero()
+        assertThat(jdbc.update("DELETE FROM compliance.precondition_deviation WHERE id = ?", taken.deviationId)).isZero()
         assertThat(jdbc.queryForObject("SELECT reason FROM compliance.precondition_deviation WHERE id = ?", String::class.java, taken.deviationId))
             .isEqualTo("the notice went up a day late")
         assertThatThrownBy { jdbc.execute("TRUNCATE compliance.precondition_deviation") }.hasMessageContaining("not emptied")
