@@ -1,0 +1,156 @@
+package zues.app.compliance
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.transaction.support.TransactionCallback
+import org.springframework.transaction.support.TransactionTemplate
+import zues.app.assembly.HeldInYear
+import zues.app.assembly.YearlyAssembly
+import zues.app.registry.Entrance
+import zues.app.registry.RegistryService
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.UUID
+
+/** The sweep over an in-memory store, assembly's answer stubbed — no Spring, no database (PM-SYS-011, PM-GA-001). */
+class ComplianceSweepTest {
+
+    private val entrance = UUID.randomUUID()
+    private val stored = mutableListOf<StatutoryTask>()
+    private val metRows = mutableListOf<StatutoryTaskMet>()
+    private val runs = mutableListOf<SweepRun>()
+    private val heldBy = mutableMapOf<Int, Int>()            // year → assemblies held
+    private val failing = mutableSetOf<UUID>()
+
+    private val registry = mock<RegistryService>()
+    private val yearly = mock<YearlyAssembly>()
+    private val tasks = mock<StatutoryTaskRepository>()
+    private val met = mock<StatutoryTaskMetRepository>()
+    private val aggregates = mock<JdbcAggregateTemplate>()
+    private val transactions = mock<TransactionTemplate>()
+
+    init {
+        whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] && it.ruleId == a.arguments[1] } }
+        whenever(tasks.findByEntranceIdOrderByDueOnAscSubjectAsc(any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] }.sortedBy { it.dueOn } }
+        whenever(met.findAllById(any())).thenAnswer { a -> val ids = (a.arguments[0] as Iterable<*>).toSet(); metRows.filter { it.taskId in ids } }
+        whenever(yearly.heldIn(any(), any())).thenAnswer { a ->
+            val id = a.arguments[0] as UUID
+            if (id in failing) throw IllegalStateException("assembly unreachable")
+            val year = a.arguments[1] as Int
+            val held = heldBy[year] ?: 0
+            HeldInYear(id, year, held, 1, "чл. 12 ЗУЕС", null, if (held > 0) LocalDate.of(year, 6, 1) else null)
+        }
+        whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
+            when (val row = a.arguments[0]) {
+                is StatutoryTask -> stored += row
+                is StatutoryTaskMet -> metRows += row
+                is SweepRun -> runs += row
+            }
+            a.arguments[0]
+        }
+        whenever(transactions.execute(anyOrNull<TransactionCallback<Any>>())).thenAnswer { a -> (a.arguments[0] as TransactionCallback<*>).doInTransaction(mock()) }
+    }
+
+    private fun entrances(vararg ids: UUID) =
+        whenever(registry.listEntrances()).thenReturn(ids.map { Entrance(it, UUID.randomUUID(), "A", "ASSOCIATION") })
+
+    /** A sweep at [instant] (UTC), as the worker runs it. */
+    private fun sweepAt(instant: String) =
+        ComplianceSweep(registry, yearly, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+
+    private fun stateOn(day: String) =
+        ComplianceSweep(registry, yearly, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+
+    @Test
+    fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
+        entrances(entrance)
+        val first = sweepAt("2026-03-01T22:15:00Z")                      // 00:15 on 2 March in Sofia
+        sweepAt("2026-03-02T22:15:00Z")
+
+        assertThat(stored).hasSize(1)
+        val task = stored.single()
+        assertThat(task.ruleId).isEqualTo("PM-GA-001")
+        assertThat(task.subject).isEqualTo("2026")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-12-31"))
+        assertThat(task.basis).contains("GA_ASSEMBLIES_PER_YEAR 1", "чл. 12 ЗУЕС", "swept on 2026-03-02", "due 2026-12-31")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(task.lawVersion).isEqualTo(zues.law.CATALOGUE_VERSION)
+        assertThat(task.engineVersion).isEqualTo(zues.law.ENGINE_VERSION)
+        assertThat(first.sweptOn).isEqualTo(LocalDate.parse("2026-03-02"))   // the Sofia day, not the UTC one (PM-SYS-004)
+        assertThat(runs.map { it.raised }).containsExactly(1, 0)
+        assertThat(stateOn("2026-03-02").single().state).isEqualTo(TaskState.UPCOMING)
+    }
+
+    @Test
+    fun `PM-GA-001 no assembly held by 31 December shows the year's task overdue on 1 January`() {
+        entrances(entrance)
+        sweepAt("2026-06-10T08:00:00Z")
+        sweepAt("2026-12-31T22:15:00Z")                                   // 00:15 on 1 January 2027 in Sofia
+
+        assertThat(stored.map { it.subject }).containsExactlyInAnyOrder("2026", "2027")
+        assertThat(stateOn("2026-12-31").first { it.task.subject == "2026" }.state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stateOn("2027-01-01").first { it.task.subject == "2026" }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(stateOn("2027-01-01").first { it.task.subject == "2027" }.state).isEqualTo(TaskState.UPCOMING)
+    }
+
+    @Test
+    fun `PM-GA-001 a year's task is met once an assembly is held in it, and a year already held raises none`() {
+        entrances(entrance)
+        sweepAt("2026-03-02T08:00:00Z")
+        heldBy[2026] = 1
+        sweepAt("2026-06-02T08:00:00Z")
+        sweepAt("2026-06-03T08:00:00Z")
+
+        assertThat(metRows).hasSize(1)
+        assertThat(metRows.single().basis).contains("held 1 of 1", "2026-06-01")
+        assertThat(stateOn("2027-01-01").single().state).isEqualTo(TaskState.MET)
+        assertThat(stateOn("2026-05-01").single().state).isEqualTo(TaskState.UPCOMING)    // not met before the day it was found
+        assertThat(runs.map { it.met }).containsExactly(0, 1, 0)
+
+        heldBy[2027] = 1
+        sweepAt("2027-02-01T08:00:00Z")
+        assertThat(stored.map { it.subject }).containsExactly("2026")
+    }
+
+    @Test
+    fun `PM-GA-001 an overdue year found held later reads overdue until the sweep finds it, met from then`() {
+        entrances(entrance)
+        sweepAt("2026-06-10T08:00:00Z")
+        sweepAt("2027-01-02T08:00:00Z")
+        heldBy[2026] = 1                                                  // a 2026 sitting entered after the year closed
+        sweepAt("2027-01-05T08:00:00Z")
+
+        assertThat(stateOn("2027-01-03").first { it.task.subject == "2026" }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(stateOn("2027-01-05").first { it.task.subject == "2026" }.metOn).isEqualTo(LocalDate.parse("2027-01-05"))
+    }
+
+    @Test
+    fun `PM-SYS-011 one entrance that fails does not hold back the rest, and the run records it`() {
+        val other = UUID.randomUUID()
+        failing += other
+        entrances(other, entrance)
+        val run = sweepAt("2026-03-02T08:00:00Z")
+
+        assertThat(stored.map { it.entranceId }).containsExactly(entrance)
+        assertThat(run.entrances).isEqualTo(2)
+        assertThat(run.failed).isEqualTo(1)
+        assertThat(run.raised).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-SYS-011 the sweep runs only in the worker, nightly in Sofia`() {
+        assertThat(NightlySweep::class.java.getAnnotation(ConditionalOnProperty::class.java).name).containsExactly("domuvai.worker.sweep")
+        val scheduled = NightlySweep::class.java.getMethod("nightly").getAnnotation(Scheduled::class.java)
+        assertThat(scheduled.cron).isEqualTo("0 15 0 * * *")
+        assertThat(scheduled.zone).isEqualTo("Europe/Sofia")
+    }
+}
