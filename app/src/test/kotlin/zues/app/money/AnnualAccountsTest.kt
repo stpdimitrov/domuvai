@@ -78,6 +78,12 @@ class AnnualAccountsTest {
     }
 
     @Test
+    fun `PM-FEE-013 an income or expense of no charge kind stops the accounts rather than be left out of them`() {
+        assertThatThrownBy { annualAccounts(listOf(leg("EXPENSE:CONCIERGE", 1)), null) }
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("EXPENSE:CONCIERGE")
+    }
+
+    @Test
     fun `PM-REG-011 approval is recorded as the passed decision that approved the year, with the frozen figures, basis and versions`() {
         whenever(budgets.findByEntranceIdAndYear(entrance, 2027)).thenReturn(budget)
         whenever(postings.findByEntranceIdAndValueDateBetween(entrance, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31))).thenReturn(year)

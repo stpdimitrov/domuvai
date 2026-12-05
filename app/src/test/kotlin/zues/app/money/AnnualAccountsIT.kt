@@ -100,8 +100,8 @@ class AnnualAccountsIT {
             assertThat(approve(entrance, cited).andExpect(status().isBadRequest).andReturn().response.contentAsString).contains("PM-REG-011")
         }
         approve(entrance, paperDecision(entrance)).andExpect(status().isCreated)
-        jdbc.update("UPDATE money.annual_accounts SET year = 2030 WHERE entrance_id = ?", entrance)
-        jdbc.update("DELETE FROM money.annual_accounts WHERE entrance_id = ?", entrance)
+        assertThat(jdbc.update("UPDATE money.annual_accounts SET year = 2030 WHERE entrance_id = ?", entrance)).isZero()
+        assertThat(jdbc.update("DELETE FROM money.annual_accounts WHERE entrance_id = ?", entrance)).isZero()
         org.assertj.core.api.Assertions.assertThatThrownBy { jdbc.execute("TRUNCATE money.annual_accounts") }.hasMessageContaining("is not emptied")
         val row = jdbc.queryForMap("SELECT year, basis_hash, law_version, engine_version FROM money.annual_accounts WHERE entrance_id = ?", entrance)
         assertThat(row["year"]).isEqualTo(2025)

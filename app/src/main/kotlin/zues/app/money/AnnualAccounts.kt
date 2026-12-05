@@ -80,14 +80,18 @@ class AccountsConflict(message: String) : RuntimeException(message)
 
 /**
  * Rule: PM-FEE-013 — a year's accounts, per charge kind, from the entrance's own [postings] dated in it, beside the
- * year's [budget] lines where one is recorded (null where none is). Pure. A posting not in EUR stops it (PM-FEE-016).
+ * year's [budget] lines where one is recorded (null where none is). Pure. A posting not in EUR stops it (PM-FEE-016), and so
+ * does an income or expense of no charge kind: the accounts leave nothing out unannounced.
  */
 // Rule: PM-FEE-013, PM-FEE-016
 fun annualAccounts(postings: List<PostingRow>, budget: List<BudgetLine>?): List<AccountsLine> {
     check(postings.all { it.currency == "EUR" }) { "a posting not in EUR is not summed with EUR (PM-FEE-016)" }
+    val kinds = CostStream.entries.map { it.name }
+    val unknown = postings.map { it.account }.filter { a -> (a.startsWith("INCOME:") || a.startsWith("EXPENSE:")) && a.substringAfter(':') !in kinds }
+    check(unknown.isEmpty()) { "an income or expense of no charge kind (${unknown.distinct()}) would be left out of the accounts" }
     val held = postings.groupBy { it.account }.mapValues { (_, ps) -> ps.sumOf { it.amountMinor } }
     val budgeted = budget?.associateBy { it.kind }
-    return CostStream.entries.map { it.name }.map { kind ->
+    return kinds.map { kind ->
         AccountsLine(
             kind,
             -(held[Ledger.incomeAccount(kind)] ?: 0),                                       // an income is a credit: below zero
