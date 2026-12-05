@@ -146,4 +146,15 @@ class BookServiceTest {
         assertThat(ownerless.temporaryOccupants).hasSize(2)
         assertThat(ownerless.complete).isFalse()
     }
+
+    @Test
+    fun `PM-BOOK-011 a temporary occupant in the book carries a display name and the stay's days — no identity number, no address`() {
+        val stay = TemporaryOccupant(UUID.randomUUID(), entranceId, unitId, "Елена Колева", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 9), null, partyId, Instant.parse("2026-03-01T08:00:00Z"))
+        whenever(occupants.findByEntranceId(entranceId)).thenReturn(listOf(stay))
+
+        val json = ObjectMapper().findAndRegisterModules().readTree(ObjectMapper().findAndRegisterModules().writeValueAsString(theBook().units.single().temporaryOccupants))
+
+        assertThat(json.single().fieldNames().asSequence().toList()).containsExactlyInAnyOrder("entryId", "displayName", "from", "to")
+        assertThat(json.toString()).doesNotContain(egn).doesNotContain(partyId.toString())
+    }
 }
