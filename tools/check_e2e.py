@@ -294,6 +294,7 @@ CALLS = {
     ("GET", "/api/money/units/{unitId}/open-debts"): lambda e: (f"/api/money/units/{a_unit(e)}/open-debts?asOf=2026-09-30", None),   # the payment form's pick list (WEB-53)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
+    ("GET", "/api/assembly/entrances/{entranceId}/execution-tasks"): lambda e: (f"/api/assembly/entrances/{e}/execution-tasks", None),   # WEB-74
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/profile"): lambda e: (
         f"/api/intake/entrances/{e}/fee-sheet/profile", {"csv": INTAKE_SHEET}),
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/dry-run"): lambda e: (
@@ -1844,6 +1845,25 @@ def statement_screen(api, web, entrance):
     return failures
 
 
+def execution_screen(api, web, entrance):
+    """
+    WEB-74 (PM-GA-025, PM-GA-024) — `/entrance/execution`: every task the API lists is shown with its subject and its due
+    day, the recomputed one where served — never labelled a deadline while a court's stay holds (PM-GA-024). None listed — this chain posts no protocol on the seeded entrance — is said so.
+    """
+    path = f"/entrance/execution?entrance={entrance}"
+    e_status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/execution-tasks")
+    if e_status != 200:
+        return [f"{path}: the API's read answers HTTP {e_status}"]
+    tasks = json.loads(raw)
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    want = [w for t in tasks for w in (t["subject"], ("Спрян срок " if t["status"] == "STAYED" else "Изпълнение до ") + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
+    failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма задачи за изпълнение."] if w not in text]
+    print(f"{'ok ' if not failures else 'BAD'} PM-GA-025 the execution tasks: {len(tasks)} as the API lists them")
+    return failures
+
+
 def fund_accounts_screen(api, web, entrance):
     """
     WEB-41 (PM-FUND-004, PM-FUND-001) — `/entrance/fund/accounts`: every account the API lists for the entrance is
@@ -2947,6 +2967,7 @@ def main():
     failures += assembly_screen(api, web, entrance, signed_in=bool(args.user), owner_party=args.owner_party, owner=owner)
     failures += intake_screen(api, web, entrance)
     failures += statement_screen(api, web, entrance)
+    failures += execution_screen(api, web, entrance)
     failures += fund_accounts_screen(api, web, entrance)
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
