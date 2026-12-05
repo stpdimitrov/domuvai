@@ -1296,6 +1296,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter in the book rights a unit's owner and user agreed — the day agreed, the owner and the user (parties of the entrance; an unknown one, or one of another entrance, is the same 400), the terms as a short text and an optional document reference; no split of charges. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book */
+        post: operations["post_registry_entrances_entranceId_units_unitId_owner_user_rights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/units/{unitId}/titles": {
         parameters: {
             query?: never;
@@ -1561,6 +1578,20 @@ export interface components {
             /** Format: date */
             to: string;
         };
+        BookOwnerUserRights: {
+            /** Format: date */
+            agreedOn: string;
+            documentRef?: string;
+            /** Format: uuid */
+            entryId: string;
+            ownerName?: string;
+            /** Format: uuid */
+            ownerPartyId: string;
+            terms: string;
+            userName?: string;
+            /** Format: uuid */
+            userPartyId: string;
+        };
         BookParty: {
             name: string;
             /** Format: uuid */
@@ -1577,6 +1608,7 @@ export interface components {
             householdCount: number;
             idealParts: string;
             nonUse: components["schemas"]["BookNonUse"][];
+            ownerUserRights: components["schemas"]["BookOwnerUserRights"][];
             parties: components["schemas"]["BookParty"][];
             /** Format: uuid */
             unitId: string;
@@ -2321,6 +2353,10 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        OwnerUserRightsRecordedResponse: {
+            /** Format: uuid */
+            entryId: string;
+        };
         PaperDecisionReadView: {
             /** Format: uuid */
             actor?: string;
@@ -2509,6 +2545,18 @@ export interface components {
             validFrom?: string;
             /** Format: date */
             validTo?: string;
+        };
+        RecordOwnerUserRights: {
+            /** Format: date */
+            agreedOn?: string;
+            /** Format: uuid */
+            corrects?: string;
+            documentRef?: string;
+            /** Format: uuid */
+            ownerPartyId?: string;
+            terms?: string;
+            /** Format: uuid */
+            userPartyId?: string;
         };
         RecordPaperDecision: {
             archiveLocation?: string;
@@ -8599,6 +8647,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StayEnded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_units_unitId_owner_user_rights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordOwnerUserRights"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerUserRightsRecordedResponse"];
                 };
             };
             /** @description Bad Request */

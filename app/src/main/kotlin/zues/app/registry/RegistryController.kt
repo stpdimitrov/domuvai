@@ -71,6 +71,8 @@ data class NewMemberRequest(
 
 data class HouseholdRegisteredResponse(val memberIds: List<UUID>)
 
+data class OwnerUserRightsRecordedResponse(val entryId: UUID)
+
 data class RegisterAnimalsRequest(val animals: List<NewAnimalRequest>)
 
 data class NewAnimalRequest(
@@ -153,6 +155,17 @@ class RegistryController(private val registrations: Registrations, private val b
         )
         return HouseholdRegisteredResponse(ids)
     }
+
+    /** Rights a unit's owner and user agreed — a dated entry, never edited; a correction names the entry it replaces. */
+    // Rule: PM-BOOK-002
+    @PostMapping("/{entranceId}/units/{unitId}/owner-user-rights")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun recordOwnerUserRights(
+        @PathVariable entranceId: UUID,
+        @PathVariable unitId: UUID,
+        @RequestBody request: RecordOwnerUserRights,
+        signedIn: JwtAuthenticationToken?,
+    ): OwnerUserRightsRecordedResponse = OwnerUserRightsRecordedResponse(book.ownerUserRights(entranceId, unitId, request, who.of(signedIn)))
 
     @PostMapping("/{entranceId}/units/{unitId}/animals")
     @ResponseStatus(HttpStatus.CREATED)

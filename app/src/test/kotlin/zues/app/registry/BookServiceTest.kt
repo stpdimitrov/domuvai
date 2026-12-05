@@ -26,7 +26,8 @@ class BookServiceTest {
     private val entrances: EntranceRepository = mock()
     private val ownership = OwnershipService(mock<JdbcAggregateTemplate>(), parties, titles, units, Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC))
     private val household: HouseholdMemberRepository = mock()
-    private val service = BookService(units, ownership, household, mock(), entrances, parties)
+    private val rights: OwnerUserRightsRepository = mock()
+    private val service = BookService(units, ownership, household, mock(), entrances, parties, rights)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -94,5 +95,29 @@ class BookServiceTest {
         assertThat(json).contains(partyId.toString()).doesNotContain(egn).doesNotContain("idValue").doesNotContain("idType")
         assertThat(ObjectMapper().findAndRegisterModules().valueToTree<com.fasterxml.jackson.databind.JsonNode>(members.single()).fieldNames().asSequence().toSet())
             .isEqualTo(setOf("memberId", "partyId", "name", "childUnder6", "from", "to"))
+    }
+
+    @Test
+    fun `PM-BOOK-002 the book shows a unit's agreed owner–user rights on its date by name — one agreed later absent, a corrected one replaced by its correction`() {
+        val userId = UUID.randomUUID()
+        val at = Instant.parse("2026-04-01T08:00:00Z")
+        fun rights(agreed: String, terms: String, corrects: UUID? = null) =
+            OwnerUserRights(UUID.randomUUID(), entranceId, unitId, partyId, userId, LocalDate.parse(agreed), terms, null, corrects, null, at)
+        val wrong = rights("2026-02-01", "ползва мазето")
+        val correction = rights("2026-02-01", "ползва мазето и тавана", corrects = wrong.id)
+        val parking = rights("2026-03-01", "паркомясто 4").copy(documentRef = "нот. акт № 12/2026")
+        val later = rights("2026-05-02", "още не е договорено")
+        whenever(rights.findByEntranceId(entranceId)).thenReturn(listOf(later, parking, correction, wrong))
+        whenever(parties.findAllById(any<Iterable<UUID>>())).thenReturn(listOf(Party(partyId, "Иван Петров", "EGN", egn), Party(userId, "Мария Иванова", null, null)))
+        whenever(entrances.existsById(entranceId)).thenReturn(true)
+        whenever(units.findByEntranceId(entranceId)).thenReturn(listOf(PropertyUnit(unitId, entranceId, "ап. 1", "FLAT", null, BigDecimal("60.0000"), false)))
+
+        val shown = service.forEntrance(entranceId, bookDate).units.single().ownerUserRights
+
+        assertThat(shown).containsExactly(
+            BookOwnerUserRights(correction.id, LocalDate.of(2026, 2, 1), partyId, "Иван Петров", userId, "Мария Иванова", "ползва мазето и тавана", null),
+            BookOwnerUserRights(parking.id, LocalDate.of(2026, 3, 1), partyId, "Иван Петров", userId, "Мария Иванова", "паркомясто 4", "нот. акт № 12/2026"),
+        )
+        assertThat(ObjectMapper().findAndRegisterModules().writeValueAsString(shown)).doesNotContain(egn)
     }
 }

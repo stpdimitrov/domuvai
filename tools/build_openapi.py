@@ -36,6 +36,8 @@ RUNNING = {
    ('List the units of an entrance — for anyone holding a role in it: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403', ['PM-ORG-001', 'PM-ORG-002', 'PM-ORG-003', 'PM-SEC-001']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household'):
    ("Register a unit's household — who counts for per-person charges — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403. A member may be named by a party registered in the entrance, so the book names them and a household proxy can be checked; an unknown party, or one of another entrance, is a 400 and nothing is stored", ['PM-FEE-005', 'PM-FEE-008', 'PM-BOOK-005', 'PM-BOOK-002', 'PM-BOOK-011', 'PM-GA-009']),
+ ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights'):
+   ("Enter in the book rights a unit's owner and user agreed — the day agreed, the owner and the user (parties of the entrance; an unknown one, or one of another entrance, is the same 400), the terms as a short text and an optional document reference; no split of charges. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a correction is a new entry naming the one it replaces, which then leaves the book", ['PM-BOOK-002', 'PM-BOOK-005', 'PM-BOOK-011', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/animals'):
    ('Record the animals kept in a unit — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-005', 'PM-FEE-009']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/absences'):
