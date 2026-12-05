@@ -417,8 +417,7 @@ export type ProtocolState = { refused?: string; values?: Record<string, string>;
  * from it. Whether this person runs the assembly, whether a sitting opened, whether the day is from the sitting's to
  * today and whether it is already entered are all the api's; so is the last day to seek annulment. Asked here: a day, a
  * place, and that the person confirms them: the posting is entered once. A refusal is shown in its words, the form
- * kept. The posting the api answers with goes back to the form — it is where the place is shown: the decisions the page
- * reads carry the day and the last day, not the place.
+ * kept. The posting the api answers with goes back to the form, and the page reads it again from the api.
  */
 // Rule: PM-GA-020
 // Rule: PM-GA-023
@@ -445,7 +444,7 @@ export async function postProtocol(_: ProtocolState, form: FormData): Promise<Pr
       ? { refused: undoneBy(answer, "впишете обявяването на протокола"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "впишете обявяването на протокола") : unknownOutcome("вписването на обявяването"), values, key };
   }
-  revalidatePath("/entrance/assembly");                                    // the decisions above the form are read again
+  revalidatePath("/entrance/assembly");                                    // the posting and the decisions are read again
   return { posted: answer.data };
 }
 
