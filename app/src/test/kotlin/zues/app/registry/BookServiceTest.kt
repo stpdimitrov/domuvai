@@ -27,7 +27,8 @@ class BookServiceTest {
     private val ownership = OwnershipService(mock<JdbcAggregateTemplate>(), parties, titles, units, Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC))
     private val household: HouseholdMemberRepository = mock()
     private val rights: OwnerUserRightsRepository = mock()
-    private val service = BookService(units, ownership, household, mock(), entrances, parties, rights)
+    private val occupants: TemporaryOccupantRepository = mock()
+    private val service = BookService(units, ownership, household, mock(), entrances, parties, rights, occupants)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -119,5 +120,41 @@ class BookServiceTest {
             BookOwnerUserRights(parking.id, LocalDate.of(2026, 3, 1), partyId, "Иван Петров", userId, "Мария Иванова", "паркомясто 4", "нот. акт № 12/2026"),
         )
         assertThat(ObjectMapper().findAndRegisterModules().writeValueAsString(shown)).doesNotContain(egn)
+    }
+
+    @Test
+    fun `PM-BOOK-002 the book shows a unit's temporary occupants begun by its date by display name — a corrected one replaced, a later one absent — and they do not make a unit complete`() {
+        val at = Instant.parse("2026-04-01T08:00:00Z")
+        fun stay(name: String, from: String, to: String, corrects: UUID? = null) =
+            TemporaryOccupant(UUID.randomUUID(), entranceId, unitId, name, LocalDate.parse(from), LocalDate.parse(to), corrects, null, at)
+        val wrong = stay("Георги Стойнов", "2026-02-01", "2026-02-10")
+        val fixed = stay("Георги Стоянов", "2026-02-01", "2026-02-10", corrects = wrong.id)
+        val summer = stay("Елена Колева", "2025-07-01", "2025-08-31")
+        val later = stay("Още не е дошъл", "2026-05-02", "2026-05-09")
+        whenever(occupants.findByEntranceId(entranceId)).thenReturn(listOf(later, fixed, summer, wrong))
+
+        val line = theBook().units.single()
+
+        assertThat(line.temporaryOccupants).containsExactly(
+            BookTemporaryOccupant(summer.id, "Елена Колева", LocalDate.of(2025, 7, 1), LocalDate.of(2025, 8, 31)),
+            BookTemporaryOccupant(fixed.id, "Георги Стоянов", LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 10)),
+        )
+        assertThat(line.householdCount).isZero()
+        assertThat(line.complete).isTrue()
+        whenever(titles.findByEntranceId(entranceId)).thenReturn(emptyList())
+        val ownerless = service.forEntrance(entranceId, bookDate).units.single()
+        assertThat(ownerless.temporaryOccupants).hasSize(2)
+        assertThat(ownerless.complete).isFalse()
+    }
+
+    @Test
+    fun `PM-BOOK-011 a temporary occupant in the book carries a display name and the stay's days — no identity number, no address`() {
+        val stay = TemporaryOccupant(UUID.randomUUID(), entranceId, unitId, "Елена Колева", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 9), null, partyId, Instant.parse("2026-03-01T08:00:00Z"))
+        whenever(occupants.findByEntranceId(entranceId)).thenReturn(listOf(stay))
+
+        val json = ObjectMapper().findAndRegisterModules().readTree(ObjectMapper().findAndRegisterModules().writeValueAsString(theBook().units.single().temporaryOccupants))
+
+        assertThat(json.single().fieldNames().asSequence().toList()).containsExactlyInAnyOrder("entryId", "displayName", "from", "to")
+        assertThat(json.toString()).doesNotContain(egn).doesNotContain(partyId.toString())
     }
 }

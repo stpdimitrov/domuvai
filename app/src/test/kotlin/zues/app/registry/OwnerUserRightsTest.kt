@@ -45,7 +45,7 @@ class OwnerUserRightsTest {
 
     private val roles = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> roles[who.party]?.let { setOf(Held(it, entrance, setOf(unit.id))) }.orEmpty() }))
-    private val book = BookEntries(mock(), mock(), OwnerUserRightsEntries(units, parties, rights, aggregates, clock), policy, clock)
+    private val book = BookEntries(mock(), mock(), OwnerUserRightsEntries(units, parties, rights, aggregates, clock), mock(), policy, clock)
     private fun person(role: Role?) = Asking(Login("https://id.example.test/realms/domuvai", UUID.randomUUID().toString()), UUID.randomUUID()).also { if (role != null) roles[it.party!!] = role }
     private val manager = person(Role.BM)
 

@@ -20,6 +20,7 @@ class BookService(
     private val entrances: EntranceRepository,
     private val partyRepository: PartyRepository,
     private val ownerUserRights: OwnerUserRightsRepository,
+    private val temporaryOccupants: TemporaryOccupantRepository,
 ) {
     // Rule: PM-BOOK-002, PM-BOOK-011
     @Transactional(readOnly = true)
@@ -32,6 +33,8 @@ class BookService(
         val named = residents.mapNotNull { it.partyId } + rights.flatMap { listOf(it.ownerPartyId, it.userPartyId) }
         val nameById = partyRepository.findAllById(named.distinct()).associate { it.id to it.fullName }
         val rightsByUnit = rights.groupBy { it.unitId }
+        // Rule: PM-BOOK-002 — the temporary occupants on record on the book's date, by display name only (PM-BOOK-011)
+        val occupantsByUnit = TemporaryOccupantsOnRecord.on(temporaryOccupants.findByEntranceId(entranceId), on).groupBy { it.unitId }
         val householdByUnit = residents.groupBy { it.unitId }
         val entries = units.findByEntranceId(entranceId).map { unit ->
             val parties = (ownersByUnit[unit.id] ?: emptyList())
@@ -54,6 +57,7 @@ class BookService(
                 ownerUserRights = rightsByUnit[unit.id].orEmpty().map {
                     BookOwnerUserRights(it.id, it.agreedOn, it.ownerPartyId, nameById[it.ownerPartyId], it.userPartyId, nameById[it.userPartyId], it.terms, it.documentRef)
                 },
+                temporaryOccupants = occupantsByUnit[unit.id].orEmpty().map { BookTemporaryOccupant(it.id, it.displayName, it.from, it.to) },
             )
         }
         return CondominiumBook(entranceId, on, entries, complete = entries.isNotEmpty() && entries.all { it.complete })
