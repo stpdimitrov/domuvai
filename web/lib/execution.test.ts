@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { actWords, dueOf, statusOf } from "./execution.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");   // the rules are quoted in the comments; what is scanned is the code
+const [library, page, sidebar] = ["./execution.ts", "../app/(console)/entrance/execution/page.tsx", "../app/(console)/entrance/EntranceSidebar.tsx"].map(read);
+
+const posted = {
+  id: "t", assemblyId: "a", agendaItemId: "i", decisionId: "d", subject: "Ремонт на покрива", courtActs: [], status: "RUNNING",
+  dueOn: "2026-11-16", basis: "announced 2026-11-02", basisHash: "aa", lawVersion: "1.3", engineVersion: "1",
+};
+const resumed = { dueOn: "2026-11-26", basis: "due 2026-11-16 as posted", basisHash: "bb", lawVersion: "1.4", engineVersion: "2", liftingId: "l", stayedDays: 10 };
+
+test("PM-GA-025 a task's due day and basis are the API's, from the posting until it serves a recomputed one", () => {
+  assert.deepEqual(dueOf(posted), { dueOn: "16.11.2026", basis: "announced 2026-11-02", basisHash: "aa", lawVersion: "1.3", resumed: null });
+});
+
+test("PM-GA-025 after a lifted stay the recomputed day is shown with its own basis, the stayed days and the posting's day beside it", () => {
+  assert.deepEqual(dueOf({ ...posted, recomputedDue: resumed }), {
+    dueOn: "26.11.2026", basis: "due 2026-11-16 as posted", basisHash: "bb", lawVersion: "1.4",
+    resumed: { stayedDays: 10, postedDueOn: "16.11.2026" },
+  });
+});
+
+test("PM-GA-025 the screen reads the entrance's tasks, keeps the API's order and computes no day of its own", () => {
+  assert.match(page, /api\.GET\("\/api\/assembly\/entrances\/\{entranceId\}\/execution-tasks"/);
+  assert.match(sidebar, /href: "\/entrance\/execution"/);
+  for (const s of [library, page].map(code)) assert.doesNotMatch(s, /\bDate\b|Date\.|sofiaToday|\.sort\(|\.toSorted\(|\b14\b|stayedDays\s*[-+*<>]/);
+});
+
+test("PM-GA-024 a challenge is said to pause nothing; a court's stay is said to stop the term", () => {
+  const act = { id: "c", court: "СРС", caseNumber: "123/2026", actedOn: "2026-11-05" };
+  assert.equal(actWords({ ...act, kind: "CHALLENGE" }), "05.11.2026 · оспорване — само по себе си не спира изпълнението · СРС, дело 123/2026");
+  assert.equal(actWords({ ...act, kind: "STAY" }), "05.11.2026 · съдът спира изпълнението · СРС, дело 123/2026");
+  assert.equal(actWords({ ...act, kind: "LIFTING" }), "05.11.2026 · спирането е отменено · СРС, дело 123/2026");
+  assert.deepEqual(statusOf("RUNNING"), { text: "не е спряно от съд", kind: "calm" });
+  assert.deepEqual(statusOf("STAYED"), { text: "спряно от съд — срокът не тече", kind: "warn" });
+  assert.deepEqual(statusOf("OTHER"), { text: "OTHER", kind: "warn" });   // a code not known is shown as it came
+});
+
+test("PM-GA-024 the stayed state is the API's status, never read off the court acts", () => {
+  assert.match(page, /statusOf\(task\.status\)/);
+  assert.doesNotMatch(code(page), /courtActs\.(some|find|filter)/);
+});
