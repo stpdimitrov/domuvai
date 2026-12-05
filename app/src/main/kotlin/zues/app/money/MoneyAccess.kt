@@ -67,7 +67,7 @@ class MoneyAccess(
     }
 
     /**
-     * Rule: PM-SEC-002 — an entrance's fund, its accounts, its handover statements and its operating account: reports of
+     * Rule: PM-SEC-002 — an entrance's fund, its accounts, its handover statements, its operating account and its budget against actuals: reports of
      * the condominium, read by the manager and the board (PM-SEC-001: by their role, in their entrance), the controller
      * (PM-GOV-008) and the entrance's owners (the owner's decision of 2026-10-21).
      */

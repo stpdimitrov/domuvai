@@ -49,6 +49,9 @@ object Ledger {
     fun incomeAccount(stream: String) = "INCOME:$stream"
     fun expenseAccount(stream: String) = "EXPENSE:$stream"
 
+    /** The kinds whose expenses money posts: only the fund's, by [forPayout]. Management and maintenance expenses are not recorded yet. */
+    val EXPENSES_POSTED = setOf(CostStream.REPAIR_FUND.name)
+
     /** The account a payment landed in: one of the entrance's bank accounts, or the cash box. */
     fun receivedAccount(into: ReceivedInto) = if (into == ReceivedInto.CASH) "CASH" else "BANK:${into.name}"
 
