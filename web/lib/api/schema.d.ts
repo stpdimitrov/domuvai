@@ -1073,6 +1073,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/binding-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's GA decisions, every one, oldest first, each with its day, its text, where it was taken, whether it was adopted and whether it is in force — what binds a new owner, user and occupant; read by those who hold a role in the entrance (403 to anyone else) */
+        get: operations["get_registry_entrances_entranceId_binding_decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/book": {
         parameters: {
             query?: never;
@@ -1515,6 +1532,17 @@ export interface components {
             ownerPartyId: string;
             receivedOn: string;
             signature: string;
+        };
+        BindingDecision: {
+            adopted: boolean;
+            /** Format: date */
+            decidedOn: string;
+            /** Format: uuid */
+            id: string;
+            inForce: boolean;
+            /** @enum {string} */
+            source: "SITTING" | "PAPER";
+            text: string;
         };
         BoardElected: {
             mandateIds: string[];
@@ -7723,6 +7751,39 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_binding_decisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingDecision"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

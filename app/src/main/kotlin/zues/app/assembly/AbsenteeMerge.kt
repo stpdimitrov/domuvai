@@ -54,6 +54,7 @@ data class MergedDecision(
 
 interface MergedDecisionRepository : ListCrudRepository<MergedDecision, UUID> {
     fun findBySupersedes(decisionId: UUID): MergedDecision?
+    fun findByEntranceId(entranceId: UUID): List<MergedDecision>
     fun findByRequestKeyId(requestKeyId: UUID): MergedDecision?
 }
 
