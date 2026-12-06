@@ -76,9 +76,11 @@ class FundDecisionIT {
         return UUID.fromString(entrance)
     }
 
-    private fun paperDecision(entrance: UUID) = created(
+    /** A paper decision of [entrance]; by default it lets works be paid for, with no ceiling (PM-FUND-006). */
+    private fun paperDecision(entrance: UUID, spending: String? = """{"purpose":"WORKS"}""") = created(
         "/api/assembly/entrances/$entrance/paper-decisions",
-        """{"decisionText":"Ремонт на покрива","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
+        """{"decisionText":"Ремонт на покрива","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"""" +
+            (spending?.let { ""","spending":$it""" } ?: "") + "}",
         "id",
     )
 
@@ -112,6 +114,30 @@ class FundDecisionIT {
         val entrance = entranceWithFund()
         disburse(entrance, onDecision("GA-2026-03-12-3"), key = "k-1").andExpect(status().isBadRequest)
         disburse(entrance, onDecision(paperDecision(entrance)), key = "k-1").andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `PM-FUND-006 a decision with no spending mark, or another purpose, is refused and nothing is recorded`() {
+        val entrance = entranceWithFund()
+        for (decision in listOf(paperDecision(entrance, spending = null), paperDecision(entrance, """{"purpose":"GA_PURPOSE"}"""))) {
+            val refused = disburse(entrance, onDecision(decision)).andExpect(status().isBadRequest).andReturn().response.contentAsString
+            assertThat(refused).contains(decision).contains("PM-FUND-006")
+        }
+        assertThat(disbursements.findByEntranceId(entrance)).isEmpty()
+    }
+
+    @Test
+    fun `PM-FUND-007 several disbursements on one decision stay within its ceiling, a cancelled one freeing its share`() {
+        val entrance = entranceWithFund()
+        val decision = paperDecision(entrance, """{"purpose":"WORKS","ceilingMinor":30000}""")
+        val first = json.readTree(disburse(entrance, onDecision(decision)).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText()
+        disburse(entrance, onDecision(decision)).andExpect(status().isConflict)                    // 20000 + 20000 > 30000
+        mvc.perform(
+            post("/api/money/entrances/$entrance/fund/disbursements/$first/cancel").header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("""{"reason":"офертата отпадна"}"""),
+        ).andExpect(status().isOk)
+        disburse(entrance, onDecision(decision)).andExpect(status().isCreated)
+        assertThat(disbursements.findByEntranceId(entrance).map { it.status }).containsExactlyInAnyOrder("CANCELLED", "COMMITTED")
     }
 
     @Test

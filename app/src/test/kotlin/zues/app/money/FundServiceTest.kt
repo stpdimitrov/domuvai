@@ -17,6 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.SpendingMark
+import zues.app.assembly.SpendingPurpose
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -81,11 +83,17 @@ class FundServiceTest {
         decision: String? = "GA-2026-7", emergency: String? = null, measure: String? = null, key: String = newKey(),
     ) = service.commit(entranceId, key, CommitDisbursement(amount, purpose, by, decision, emergency, measure))
 
+    /** The decision GA-2026-7 lets the fund be spent on [purpose], up to [ceiling] where one was voted. */
+    private fun marked(purpose: SpendingPurpose, ceiling: Long? = null) {
+        whenever(decisions.spending(any(), any())).thenReturn(SpendingMark(purpose, ceiling))
+    }
+
     @BeforeEach
     fun fundWithMoney() {
         whenever(accounts.findByEntranceId(entranceId)).thenReturn(listOf(operating, fund))     // the operating account comes first
         holding(inAccount = 50_000)
         whenever(decisions.passed(any(), any())).thenReturn(true)
+        marked(SpendingPurpose.WORKS)
         whenever(aggregates.insert(any<FundDisbursementRow>())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row } }
         whenever(aggregates.update(any<FundDisbursementRow>())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> updated += row } }
         whenever(aggregates.insert(any<PostingRow>())).thenAnswer { (it.arguments[0] as PostingRow).also { row -> journal += row } }
@@ -95,7 +103,9 @@ class FundServiceTest {
     fun `PM-FUND-006 a disbursement names a lawful purpose, and a passport measure names the measure`() {
         assertThat(commit(purpose = "WORKS").purpose).isEqualTo("WORKS")
         assertThat(inserted.last().fundAccountId).isEqualTo(fund.id)                            // the repair fund's account, not the operating one
+        marked(SpendingPurpose.GA_PURPOSE)
         assertThat(commit(purpose = "GA_PURPOSE").purpose).isEqualTo("GA_PURPOSE")
+        marked(SpendingPurpose.PASSPORT_MEASURE)
         assertThat(commit(purpose = "PASSPORT_MEASURE", measure = "ТП-2024 т. 3.2").passportMeasure).isEqualTo("ТП-2024 т. 3.2")
         assertThatThrownBy { commit(purpose = "PASSPORT_MEASURE") }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { commit(purpose = "PASSPORT_MEASURE", measure = "  ") }.isInstanceOf(IllegalArgumentException::class.java)
@@ -152,6 +162,56 @@ class FundServiceTest {
         assertThatThrownBy { commit(purpose = "PASSPORT_MEASURE", measure = "ТП-2024 т. 3.2") }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FUND-007")
         assertThat(inserted).isEmpty()
+    }
+
+    @Test
+    fun `PM-FUND-006 a decision that carries no spending mark lets nothing be spent, and nothing is stored or kept`() {
+        whenever(decisions.spending(entranceId, "GA-2026-7")).thenReturn(null)
+        assertThatThrownBy { commit() }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("GA-2026-7").hasMessageContaining("PM-FUND-006")
+        assertThat(inserted).isEmpty()
+        verify(aggregates, never()).insert(any<FundRequestKeyRow>())
+    }
+
+    @Test
+    fun `PM-FUND-006 a disbursement spends on the purpose its decision names, never another`() {
+        for (voted in SpendingPurpose.entries) {
+            marked(voted)
+            for (asked in DisbursementPurpose.entries.filter { it.name != voted.name }) {
+                assertThatThrownBy { commit(purpose = asked.name, measure = "ТП-2024 т. 3.2") }.isInstanceOf(IllegalArgumentException::class.java)
+                    .hasMessageContaining(voted.name).hasMessageContaining(asked.name).hasMessageContaining("PM-FUND-006")
+            }
+            assertThat(commit(purpose = voted.name, measure = "ТП-2024 т. 3.2").purpose).isEqualTo(voted.name)
+        }
+        assertThat(inserted).hasSize(SpendingPurpose.entries.size)
+    }
+
+    @Test
+    fun `PM-FUND-006 with no ceiling voted only the mark and its purpose are checked, whatever the decision has spent`() {
+        holding(inAccount = 50_000, rows = listOf(disbursement(9_000_000), disbursement(9_000_000, "PAID")))
+        assertThat(commit(amount = 9_000_000).status).isEqualTo("COMMITTED")
+    }
+
+    @Test
+    fun `PM-FUND-007 one decision behind several disbursements spends, committed and paid together, up to its ceiling and no further`() {
+        marked(SpendingPurpose.WORKS, ceiling = 50_000)
+        val other = disbursement(40_000).copy(decisionId = "GA-2026-8")                           // another decision's, not counted
+        holding(inAccount = 50_000, rows = listOf(disbursement(20_000), disbursement(15_000, "PAID"), disbursement(30_000, "CANCELLED"), other))
+        assertThatThrownBy { commit(amount = 15_001) }.isInstanceOf(OverCeiling::class.java)
+            .hasMessageContaining("GA-2026-7").hasMessageContaining("50000").hasMessageContaining("35000").hasMessageContaining("PM-FUND-006")
+        assertThat(inserted).isEmpty()
+        verify(aggregates, never()).insert(any<FundRequestKeyRow>())
+        assertThat(commit(amount = 15_000).amountMinor).isEqualTo(15_000)                          // exactly the ceiling
+    }
+
+    @Test
+    fun `PM-FUND-007 the ceiling is read under the entrance's lock, so two sign-offs cannot both pass it`() {
+        marked(SpendingPurpose.WORKS, ceiling = 50_000)
+        commit()
+        inOrder(jdbc, disbursements) {
+            verify(jdbc).queryForObject(lock, Int::class.java, "fund:$entranceId")
+            verify(disbursements).findByEntranceId(entranceId)
+        }
     }
 
     @Test

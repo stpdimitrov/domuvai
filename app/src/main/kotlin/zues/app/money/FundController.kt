@@ -103,8 +103,11 @@ class FundController(private val fund: FundService, private val access: MoneyAcc
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 
-    /** An emergency the available balance does not cover, an account holder nobody can sign for, or a disbursement already closed → 409. */
-    @ExceptionHandler(FundShortfall::class, FundUnsignable::class, DisbursementClosed::class)
+    /**
+     * An emergency the available balance does not cover, a decided one past its decision's ceiling, an account holder
+     * nobody can sign for, or a disbursement already closed → 409.
+     */
+    @ExceptionHandler(FundShortfall::class, OverCeiling::class, FundUnsignable::class, DisbursementClosed::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "conflicts with the fund's state"))
 
