@@ -11,9 +11,23 @@ import zues.law.numberOn
 import java.time.LocalDate
 import java.util.UUID
 
+/** How often a remuneration is due: the GA decision says per month or per year (Rule: PM-GOV-015). */
+enum class RemunerationPeriod { MONTH, YEAR }
+
+/**
+ * The remuneration a GA decision set for a mandate's office (Rule: PM-GOV-015): [amountMinor] EUR minor units per
+ * [period], set by the decision [decisionRef]. 0 is the GA's resolution to pay nothing — a value set, not a missing one;
+ * a mandate with no remuneration at all (null) is "not set".
+ */
+// Rule: PM-GOV-015
+data class Remuneration(val amountMinor: Long, val period: RemunerationPeriod, val decisionRef: String) {
+    val currency: String get() = "EUR"
+}
+
 /**
  * A mandate as the table holds it: a body's office in an entrance, a party's unless it is the firm's, with its dates.
- * [chair] marks the board member who chairs the management board (Rule: PM-FUND-004), from the mandate's own protocol.
+ * [chair] marks the board member who chairs the management board (Rule: PM-FUND-004), from the mandate's own protocol;
+ * [remuneration] what the GA set for it (Rule: PM-GOV-015), null where none is recorded.
  */
 data class Mandate(
     val id: UUID,
@@ -24,6 +38,7 @@ data class Mandate(
     val validTo: LocalDate,
     val succeededAt: LocalDate?,
     val chair: Boolean = false,
+    val remuneration: Remuneration? = null,
 ) {
     /** The role this office is — none for the firm's own mandate (`PMC`): firm staff hold nothing until their module exists. */
     val role: Role? get() = OFFICES[body]
@@ -143,6 +158,8 @@ data class Standing(val kind: StandingKind, val electBy: LocalDate? = null, val 
  * A mandate in force in an entrance on a date, with how it stands. The office-holder is a party's id — or nobody, where
  * the mandate names none — and [partyName] the registry's name for it, only where the reader may read the book
  * ([PartyNames]); absent otherwise. [chair] is the board member who chairs the management board that day (PM-FUND-004).
+ * [remuneration] is what the GA set for the office (PM-GOV-015) — absent where none is recorded, which is "not set";
+ * an amount of 0 is the GA's resolution to pay nothing.
  */
 data class StandingMandate(
     val mandateId: UUID,
@@ -153,6 +170,7 @@ data class StandingMandate(
     val standing: Standing,
     val partyName: String? = null,
     val chair: Boolean = false,
+    val remuneration: Remuneration? = null,
 )
 
 /** A party holding a role in an entrance on a date, and the mandate that says so. */
@@ -196,12 +214,13 @@ class MandateStanding(private val mandates: MandateStore) {
         constantOn(REMINDER, FAR_AHEAD)
     }
 
+    // Rule: PM-GOV-015
     @Transactional(readOnly = true)
     fun of(entranceId: UUID, on: LocalDate): List<StandingMandate> {
         val all = mandates.ofEntrance(entranceId)
         return all.mapNotNull { m ->
             val role = m.role ?: return@mapNotNull null
-            m.standingOn(on, all, ::reminderDays)?.let { StandingMandate(m.id, m.partyId, role, m.validFrom, m.validTo, it, chair = m.chair) }
+            m.standingOn(on, all, ::reminderDays)?.let { StandingMandate(m.id, m.partyId, role, m.validFrom, m.validTo, it, chair = m.chair, remuneration = m.remuneration) }
         }
     }
 
