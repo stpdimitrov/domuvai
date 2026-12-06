@@ -159,7 +159,10 @@ data class Standing(val kind: StandingKind, val electBy: LocalDate? = null, val 
  * the mandate names none — and [partyName] the registry's name for it, only where the reader may read the book
  * ([PartyNames]); absent otherwise. [chair] is the board member who chairs the management board that day (PM-FUND-004).
  * [remuneration] is what the GA set for the office (PM-GOV-015) — absent where none is recorded, which is "not set";
- * an amount of 0 is the GA's resolution to pay nothing.
+ * an amount of 0 is the GA's resolution to pay nothing. [electionDueBy] is the day a manager's or a board member's
+ * mandate expires — its `validTo`, no later than which the next election is to be scheduled (PM-GOV-005) — and
+ * [daysLeft] the calendar days from the legal today to it, negative once it has passed; both absent for the controller
+ * and the cashier, whose election the rule does not name.
  */
 data class StandingMandate(
     val mandateId: UUID,
@@ -171,6 +174,8 @@ data class StandingMandate(
     val partyName: String? = null,
     val chair: Boolean = false,
     val remuneration: Remuneration? = null,
+    val electionDueBy: LocalDate? = null,
+    val daysLeft: Long? = null,
 )
 
 /** A party holding a role in an entrance on a date, and the mandate that says so. */
