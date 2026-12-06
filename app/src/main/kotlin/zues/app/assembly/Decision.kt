@@ -60,6 +60,10 @@ data class Decision(
     val requestKeyId: UUID? = null,
     /** The calendar date the decision states as its term (Rule: PM-GA-025); none where it states none. */
     val statedTerm: LocalDate? = null,
+    /** The fund spending mark the decision carries (Rule: PM-FUND-006): its purpose, a [SpendingPurpose]; none where it spends no fund money. */
+    val spendingPurpose: String? = null,
+    /** The ceiling of that spending in EUR minor units, only where the assembly voted one. */
+    val spendingCeilingMinor: Long? = null,
 )
 
 interface DecisionRepository : ListCrudRepository<Decision, UUID> {
@@ -167,19 +171,25 @@ class DecisionService(
      * nothing more and is answered with the decision the first one made, even once the item is closed; the same key for
      * another request or operation is an [IdempotencyKeyReused]. The term the decision states, if it states one
      * ([statedTerm], PM-GA-025), is stored with it and is part of the request; an item closed once the protocol is
-     * posted gets its execution task as it closes.
+     * posted gets its execution task as it closes. So is the fund spending mark it carries, if it carries one
+     * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted.
      */
     // Rule: PM-VOTE-016
+    // Rule: PM-FUND-006
     // Rule: PM-GA-025
     // Rule: PM-VOTE-014
     // Rule: PM-VOTE-011
     // Rule: PM-SYS-014
     @Transactional
-    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null): Decision {
+    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null): Decision {
         val idempotencyKey = VoteRequestKeys.keyOf(key)   // a blank key is a 400, said once the policy has been asked
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         // a close that states no term hashes as before the term was asked, so its key still replays
-        val asked = if (statedTerm == null) VoteRequestKeys.hash(assemblyId, itemId, by.party) else VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
+        val asked = when {
+            spending != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending.purpose, spending.ceilingMinor)
+            statedTerm != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
+            else -> VoteRequestKeys.hash(assemblyId, itemId, by.party)
+        }
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.CLOSE_ITEM, asked)) {   // decided under the assembly's lock
             is KeyDecision.Replay -> return checkNotNull(decisions.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's decision is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -217,6 +227,7 @@ class DecisionService(
                 if (result.passed) "PASSED" else "NOT_PASSED", "PROVISIONAL", basis,
                 MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) },
                 CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made, statedTerm,
+                spending?.purpose?.name, spending?.ceilingMinor,
             ),
         )
         postings.findByAssemblyId(assemblyId)?.let(executions::open)   // closed after the protocol's posting: its task from that day (PM-GA-025)

@@ -101,7 +101,7 @@ export interface paths {
         /** An item's stored decision — the majority applied, the tally on ideal parts, the represented share, the sitting, the result line to 2 decimals naming its denominator, the status on today's legal date — PROVISIONAL until day 7 after the sitting and the 30 days after the protocol's posting have closed, then FINAL — an item tagged for absentee ballots only once they are merged, then shown as the merged decision naming the one it supersedes — with each window's last day and the final day; never how each owner voted; for anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403, an item not closed a 404 */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         put?: never;
-        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none */
+        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         delete?: never;
         options?: never;
@@ -327,7 +327,7 @@ export interface paths {
         /** List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_paper_decisions"];
         put?: never;
-        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409 */
+        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing */
         post: operations["post_assembly_entrances_entranceId_paper_decisions"];
         delete?: never;
         options?: never;
@@ -1909,6 +1909,7 @@ export interface components {
             totalMinor: number;
         };
         CloseItem: {
+            spending?: components["schemas"]["SpendingMark"];
             /** Format: date */
             statedTerm?: string;
         };
@@ -2005,6 +2006,7 @@ export interface components {
             result: string;
             /** Format: int32 */
             sessionNo: number;
+            spending?: components["schemas"]["SpendingMark"];
             status: string;
             /** Format: uuid */
             supersedes?: string;
@@ -2674,6 +2676,7 @@ export interface components {
             protocolRef: string;
             /** Format: date-time */
             recordedAt: string;
+            spending?: components["schemas"]["SpendingMark"];
         };
         PartyRegisteredResponse: {
             /** Format: uuid */
@@ -2871,6 +2874,7 @@ export interface components {
             /** Format: date */
             protocolDate?: string;
             protocolRef?: string;
+            spending?: components["schemas"]["SpendingMark"];
         };
         RecordPaymentRequest: {
             /** Format: int64 */
@@ -2997,6 +3001,12 @@ export interface components {
             weighedBy: string;
             /** Format: date */
             weighedOn: string;
+        };
+        SpendingMark: {
+            /** Format: int64 */
+            ceilingMinor?: number;
+            /** @enum {string} */
+            purpose: "WORKS" | "PASSPORT_MEASURE" | "GA_PURPOSE";
         };
         Standing: {
             /** Format: date */

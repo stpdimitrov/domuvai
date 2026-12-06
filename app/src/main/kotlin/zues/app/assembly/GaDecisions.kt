@@ -1,10 +1,13 @@
 package zues.app.assembly
 
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.stereotype.Component
 import zues.app.registry.BindingDecision
 import zues.app.registry.BindingDecisions
 import zues.app.registry.DecisionSource
 import zues.kernel.toSofiaDate
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -16,7 +19,46 @@ interface GaDecisions {
      * 2026-10-31); an unknown id, another entrance's and anything that is no decision's id answer the same.
      */
     fun passed(entranceId: UUID, decisionId: String): Boolean
+
+    /**
+     * The fund spending mark of [decisionId] (Rule: PM-FUND-006, PM-FUND-007): what the decision lets the fund be spent
+     * on and, if it voted one, up to how much — for exactly the decisions [passed] answers true, and none for any other
+     * or for a passed decision that carries no mark. Under a merged decision's id, its decision's mark (PM-VOTE-013).
+     */
+    fun spending(entranceId: UUID, decisionId: String): SpendingMark?
 }
+
+/** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
+enum class SpendingPurpose {
+    /** works under чл. 48–49 ЗУЕС, and equipment */
+    WORKS,
+    /** a measure the building's technical passport requires */
+    PASSPORT_MEASURE,
+    /** another purpose the general assembly decided */
+    GA_PURPOSE,
+}
+
+/**
+ * A decision's fund spending mark, entered as its item is closed or its paper protocol is recorded, and never edited
+ * (Rule: PM-FUND-006): the purpose, and a ceiling in EUR minor units only where the assembly voted one — optional, never
+ * required (the owner on #539, 2026-12-05: "539 A no cap"). A ceiling is whole cents, more than nothing (PM-FEE-016).
+ */
+data class SpendingMark(val purpose: SpendingPurpose, val ceilingMinor: Long? = null) {
+    init {
+        require(ceilingMinor == null || ceilingMinor > 0) { "a spending ceiling is an amount in EUR cents, more than nothing (PM-FUND-006)" }
+    }
+
+    companion object {
+        /** As a request sends it: a ceiling with a fraction of a cent is refused, never cut to a whole one (PM-FEE-016). */
+        @JvmStatic
+        @JsonCreator
+        fun of(@JsonProperty("purpose") purpose: SpendingPurpose, @JsonProperty("ceilingMinor") ceilingMinor: BigDecimal?): SpendingMark =
+            SpendingMark(purpose, ceilingMinor?.let { runCatching { it.longValueExact() }.getOrElse { _ -> throw IllegalArgumentException("a spending ceiling is whole EUR cents (PM-FEE-016)") } })
+    }
+}
+
+/** A spending mark as its two columns keep it; none where no purpose is kept. */
+internal fun markOf(purpose: String?, ceilingMinor: Long?): SpendingMark? = purpose?.let { SpendingMark(enumValueOf(it), ceilingMinor) }
 
 /**
  * Once an item's absentee ballots are merged its outcome is the merged decision's, whichever of the two ids is asked
@@ -38,6 +80,18 @@ class GaDecisionsAdapter(
             ?: return paper.findById(id).filter { it.entranceId == entranceId }.isPresent
         val outcome = (merge ?: merged.findBySupersedes(decision.id))?.outcome ?: decision.outcome
         return decision.entranceId == entranceId && decision.status != ANNULLED && outcome == PASSED
+    }
+
+    // Rule: PM-FUND-006
+    // Rule: PM-FUND-007
+    // Rule: PM-VOTE-013
+    override fun spending(entranceId: UUID, decisionId: String): SpendingMark? {
+        if (!passed(entranceId, decisionId)) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+        val (purpose, ceiling) = taken?.let { it.spendingPurpose to it.spendingCeilingMinor }
+            ?: paper.findById(id).map { it.spendingPurpose to it.spendingCeilingMinor }.orElseThrow()
+        return markOf(purpose, ceiling)
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */

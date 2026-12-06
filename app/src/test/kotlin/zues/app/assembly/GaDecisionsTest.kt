@@ -1,6 +1,7 @@
 package zues.app.assembly
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
@@ -27,11 +28,12 @@ class GaDecisionsTest {
         whenever(paper.findById(any())).thenReturn(Optional.empty())
     }
 
-    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance): Decision {
+    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null): Decision {
         val none = UUID.randomUUID()
         val row = Decision(
             UUID.randomUUID(), of, none, none, 1, "PM-GA-012", "TOTAL", "MORE_THAN", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO,
             outcome, status, "basis", "hash", "v", "e", Instant.EPOCH, none, "issuer", "subject",
+            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
         )
         whenever(decisions.findById(row.id)).thenReturn(Optional.of(row))
         return row
@@ -48,8 +50,11 @@ class GaDecisionsTest {
         return row
     }
 
-    private fun recorded(of: UUID = entrance): PaperDecision {
-        val row = PaperDecision(UUID.randomUUID(), of, "text", LocalDate.EPOCH, "ref", "where", "who", "basis", "hash", "v", "e", null, null, Instant.EPOCH)
+    private fun recorded(of: UUID = entrance, mark: SpendingMark? = null): PaperDecision {
+        val row = PaperDecision(
+            UUID.randomUUID(), of, "text", LocalDate.EPOCH, "ref", "where", "who", "basis", "hash", "v", "e", null, null, Instant.EPOCH,
+            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
+        )
         whenever(paper.findById(row.id)).thenReturn(Optional.of(row))
         return row
     }
@@ -105,6 +110,56 @@ class GaDecisionsTest {
     fun `PM-FEE-012 a merged decision is the entrance's and stands only as its decision stands`() {
         assertThat(passed(mergedInto(taken("PASSED", of = UUID.randomUUID()), "PASSED").id)).isFalse()
         assertThat(passed(mergedInto(taken("PASSED", "ANNULLED"), "PASSED").id)).isFalse()
+    }
+
+    private val works = SpendingMark(SpendingPurpose.WORKS, 1_250_000)
+    private val anyPurpose = SpendingMark(SpendingPurpose.GA_PURPOSE)
+
+    private fun spending(id: UUID) = port.spending(entrance, id.toString())
+
+    @Test
+    fun `PM-FUND-007 a passed decision answers the spending mark it was closed or recorded with - purpose, and the ceiling only where one was voted`() {
+        assertThat(spending(taken("PASSED", mark = works).id)).isEqualTo(works)
+        assertThat(spending(taken("PASSED", "FINAL", mark = anyPurpose).id)).isEqualTo(SpendingMark(SpendingPurpose.GA_PURPOSE, null))
+        assertThat(spending(recorded(mark = SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000)).id)).isEqualTo(SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000))
+        assertThat(spending(recorded(mark = anyPurpose).id)).isEqualTo(anyPurpose)
+    }
+
+    @Test
+    fun `PM-FUND-007 a passed decision that carries no mark answers none - it is no basis for fund spending`() {
+        assertThat(spending(taken("PASSED").id)).isNull()
+        assertThat(spending(recorded().id)).isNull()
+    }
+
+    @Test
+    fun `PM-FUND-007 a marked decision that did not pass, was annulled, or is another entrance's answers none, nor does an unknown id`() {
+        assertThat(spending(taken("NOT_PASSED", mark = works).id)).isNull()
+        assertThat(spending(taken("PASSED", "ANNULLED", mark = works).id)).isNull()
+        assertThat(spending(taken("PASSED", of = UUID.randomUUID(), mark = works).id)).isNull()
+        assertThat(spending(recorded(of = UUID.randomUUID(), mark = works).id)).isNull()
+        assertThat(spending(UUID.randomUUID())).isNull()
+        assertThat(port.spending(entrance, "GA-2026-03-12-4")).isNull()
+    }
+
+    @Test
+    fun `PM-FUND-007 once absentee ballots are merged the mark stands as the merged outcome does, under either id`() {
+        val turned = taken("NOT_PASSED", mark = works)
+        val won = mergedInto(turned, "PASSED")
+        assertThat(spending(turned.id)).isEqualTo(works)
+        assertThat(spending(won.id)).isEqualTo(works)
+
+        val overturned = taken("PASSED", mark = works)
+        val lost = mergedInto(overturned, "NOT_PASSED")
+        assertThat(spending(overturned.id)).isNull()
+        assertThat(spending(lost.id)).isNull()
+    }
+
+    @Test
+    fun `PM-FUND-006 a spending mark is a purpose, its ceiling optional and, where given, more than nothing`() {
+        assertThat(SpendingMark(SpendingPurpose.WORKS).ceilingMinor).isNull()
+        assertThat(SpendingMark(SpendingPurpose.WORKS, 1).ceilingMinor).isEqualTo(1)
+        for (none in listOf(0L, -1L)) assertThatThrownBy { SpendingMark(SpendingPurpose.WORKS, none) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(SpendingPurpose.entries.map { it.name }).containsExactly("WORKS", "PASSPORT_MEASURE", "GA_PURPOSE")
     }
 
     @Test

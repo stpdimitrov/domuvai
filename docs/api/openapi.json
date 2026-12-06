@@ -1325,6 +1325,9 @@
       },
       "CloseItem": {
         "properties": {
+          "spending": {
+            "$ref": "#/components/schemas/SpendingMark"
+          },
           "statedTerm": {
             "format": "date",
             "type": "string"
@@ -1615,6 +1618,9 @@
           "sessionNo": {
             "format": "int32",
             "type": "integer"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/SpendingMark"
           },
           "status": {
             "type": "string"
@@ -3747,6 +3753,9 @@
           "recordedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/SpendingMark"
           }
         },
         "required": [
@@ -4402,6 +4411,9 @@
           },
           "protocolRef": {
             "type": "string"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/SpendingMark"
           }
         },
         "type": "object"
@@ -4817,6 +4829,26 @@
           "weighedAt",
           "weighedBy",
           "weighedOn"
+        ],
+        "type": "object"
+      },
+      "SpendingMark": {
+        "properties": {
+          "ceilingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "purpose": {
+            "enum": [
+              "WORKS",
+              "PASSPORT_MEASURE",
+              "GA_PURPOSE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose"
         ],
         "type": "object"
       },
@@ -6491,7 +6523,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none",
+        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request",
         "tags": [
           "assembly"
         ],
@@ -6502,6 +6534,7 @@
           "PM-VOTE-014",
           "PM-VOTE-016",
           "PM-GA-025",
+          "PM-FUND-006",
           "PM-SEC-001",
           "PM-SYS-014"
         ]
@@ -8382,7 +8415,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409",
+        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing",
         "tags": [
           "assembly"
         ],
@@ -8390,6 +8423,7 @@
           "PM-FEE-012",
           "PM-GA-022",
           "PM-DOC-007",
+          "PM-FUND-006",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SYS-014"
