@@ -5,9 +5,11 @@ import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
+import zues.app.policy.Role
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -25,8 +27,18 @@ class MandateReading(private val standing: MandateStanding, private val names: P
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         val decision = policy.decide(by, Action.READ_MANDATES, Resource.OfEntrance(entranceId), today)
         if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
-        return MandateAnswer.Done(named(entranceId, by, standing.of(entranceId, on ?: today)))
+        return MandateAnswer.Done(named(entranceId, by, standing.of(entranceId, on ?: today).map { countedDown(it, today) }))
     }
+
+    /**
+     * The countdown to the board's or the manager's election (Rule: PM-GOV-005): due no later than the mandate's expiry,
+     * its own `validTo` — no number of the law's is added. Counted in Sofia calendar days from the legal today, whatever
+     * date is read (PM-SYS-004): 0 on the day itself, negative once it has passed. The controller and the cashier get none.
+     */
+    // Rule: PM-GOV-005
+    private fun countedDown(m: StandingMandate, today: LocalDate): StandingMandate =
+        if (m.role !in ELECTED_BOARD) m
+        else m.copy(electionDueBy = m.validTo, daysLeft = ChronoUnit.DAYS.between(today, m.validTo))
 
     /**
      * The office-holders' names beside their ids, to a reader of the book only — the administrator, who reads the
@@ -43,5 +55,6 @@ class MandateReading(private val standing: MandateStanding, private val names: P
 
     companion object {
         const val PURPOSE = "the entrance's mandates, named"
+        private val ELECTED_BOARD = setOf(Role.BM, Role.MB)
     }
 }

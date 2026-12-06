@@ -4853,6 +4853,14 @@
           "chair": {
             "type": "boolean"
           },
+          "daysLeft": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "electionDueBy": {
+            "format": "date",
+            "type": "string"
+          },
           "mandateId": {
             "format": "uuid",
             "type": "string"
@@ -9399,7 +9407,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). No task is stored or sent",
+        "summary": "Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). For the manager and each board member, the day their election is due by — the mandate's own expiry — and the calendar days left to it from today in Sofia, negative once past. No task is stored or sent",
         "tags": [
           "identity"
         ],

@@ -119,6 +119,26 @@ class MandateReadWebTest {
     }
 
     @Test
+    fun `PM-GOV-005 the board's and the manager's election is due no later than the mandate's expiry — counted down in Sofia days from the legal today, negative once past`() {
+        theEntrance()
+        // today is 1 June in Sofia (31 May in UTC): the manager's mandate expires today — 0 days, not 1
+        read(bearer("login-manager", manager)).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].electionDueBy").value("2026-06-01")).andExpect(jsonPath("$[0].daysLeft").value(0))
+            .andExpect(jsonPath("$[1].role").value("CTL")).andExpect(jsonPath("$[1].electionDueBy").doesNotExist()).andExpect(jsonPath("$[1].daysLeft").doesNotExist())
+            .andExpect(jsonPath("$[2].role").value("CSH")).andExpect(jsonPath("$[2].electionDueBy").doesNotExist()).andExpect(jsonPath("$[2].daysLeft").doesNotExist())
+        // a past date read is still counted from today, not from the date asked for
+        read(bearer("login-manager", manager), on = "2026-05-01").andExpect(status().isOk).andExpect(jsonPath("$[0].daysLeft").value(0))
+        // a board member a year out: the day is the mandate's own end, no period of the law's added
+        read(bearer("login-board", boardMember), of = hall).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].electionDueBy").value("2027-06-01")).andExpect(jsonPath("$[0].daysLeft").value(365))
+        // expired twelve days ago and acting past term: the countdown runs negative
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(managers.copy(validTo = day("2026-05-20"))))
+        read(bearer("login-manager", manager)).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].standing.kind").value("EXPIRED_ACTING"))
+            .andExpect(jsonPath("$[0].electionDueBy").value("2026-05-20")).andExpect(jsonPath("$[0].daysLeft").value(-12))
+    }
+
+    @Test
     fun `PM-FUND-004 the read says which board member chairs the board`() {
         whenever(store.ofEntrance(hall)).thenReturn(listOf(members.copy(chair = true)))
         read(bearer("login-board", boardMember), of = hall).andExpect(status().isOk).andExpect(jsonPath("$[0].role").value("MB")).andExpect(jsonPath("$[0].chair").value(true))

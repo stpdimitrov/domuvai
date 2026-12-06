@@ -496,7 +496,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). No task is stored or sent */
+        /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). For the manager and each board member, the day their election is due by — the mandate's own expiry — and the calendar days left to it from today in Sofia, negative once past. No task is stored or sent */
         get: operations["get_identity_entrances_entranceId_mandates"];
         put?: never;
         /** Record a mandate of an entrance from its protocol — manager, board member, controller or cashier; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. On the record, refusals too */
@@ -3010,6 +3010,10 @@ export interface components {
         };
         StandingMandate: {
             chair: boolean;
+            /** Format: int64 */
+            daysLeft?: number;
+            /** Format: date */
+            electionDueBy?: string;
             /** Format: uuid */
             mandateId: string;
             /** Format: uuid */
