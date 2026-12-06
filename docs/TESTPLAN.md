@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **127** (55%) |
-| Remaining | **106** |
+| Proved by a test named after the rule | **128** (55%) |
+| Remaining | **105** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -38,7 +38,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-22 rule(s) remaining across 3 slice(s).
+21 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · VOTE · 5 rule(s) · ⚠ 1 unconfirmed
 
@@ -50,7 +50,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GA-008` | SHOULD | Sending email alone leaves the assembly in `DRAFT`. |
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
 
-### S-G2-02 · `identity-org` · GOV · 10 rule(s) · ⚠ 1 unconfirmed
+### S-G2-02 · `identity-org` · GOV · 9 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -61,7 +61,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GOV-011` | MUST | The "apply for renovation programme" flow blocks until an association exists. |
 | `PM-GOV-013` | MUST | Document generator produces the agreement from stored data. |
 | `PM-GOV-014` | MUST | Protocol picker forces selection of the deciding body. |
-| `PM-GOV-015` | MUST | Remuneration = 0 is a valid configured state, not a missing value. |
 | `PM-GOV-018` | MUST | Deactivating a mandate without a handover act raises a blocking task. |
 | `PM-GOV-009` | SHOULD | Declining a nomination requires a reason code. |
 

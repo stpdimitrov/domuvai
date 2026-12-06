@@ -22,8 +22,15 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
+ * A remuneration the GA set, as its decision gives it (PM-GOV-015): EUR minor units per period, and the decision.
+ * Each field may be missing: what is missing is said only to whoever may record.
+ */
+data class SetRemuneration(val amountMinor: Long? = null, val period: RemunerationPeriod? = null, val decisionRef: String? = null)
+
+/**
  * A mandate to record, as the protocol gives it. Each field may be missing: what is missing is said only to whoever may
  * record. [chair] — the protocol names this board member the chair of the management board (PM-FUND-004); unmarked if absent.
+ * [remuneration] — what the GA set for the office (PM-GOV-015); "not set" if absent.
  */
 data class RecordMandate(
     val body: String? = null,
@@ -32,11 +39,13 @@ data class RecordMandate(
     val validTo: LocalDate? = null,
     val protocolRef: String? = null,
     val chair: Boolean? = null,
+    val remuneration: SetRemuneration? = null,
 )
 
 /**
  * A management board elected as one act, as the protocol gives it (PM-GOV-003): every member, the one of them who chairs
- * it (PM-FUND-004; nobody marked if absent), one first day, one last, one protocol. Each field may be missing: what is
+ * it (PM-FUND-004; nobody marked if absent), one first day, one last, one protocol, and the remuneration the GA set for
+ * each member (PM-GOV-015; "not set" if absent). Each field may be missing: what is
  * missing is said only to whoever may record.
  */
 data class ElectBoard(
@@ -45,6 +54,7 @@ data class ElectBoard(
     val validFrom: LocalDate? = null,
     val validTo: LocalDate? = null,
     val protocolRef: String? = null,
+    val remuneration: SetRemuneration? = null,
 )
 
 /** The board's mandates, one per member in the order the protocol names them, and the mandates the board succeeded. */
@@ -88,23 +98,34 @@ const val PROTOCOL_REF_MAX = 500
 class MandateStore(private val jdbc: JdbcClient) {
 
     /** Adds a mandate. The table's own word on it — an unregistered entrance or party — comes back as the exception it raised. */
-    fun add(id: UUID, entranceId: UUID, body: String, partyId: UUID, validFrom: LocalDate, validTo: LocalDate, protocolRef: String, chair: Boolean) {
-        jdbc.sql("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, chair) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(id, entranceId, body, partyId, validFrom, validTo, protocolRef, chair).update()
+    // Rule: PM-GOV-015
+    fun add(id: UUID, entranceId: UUID, body: String, partyId: UUID, validFrom: LocalDate, validTo: LocalDate, protocolRef: String, chair: Boolean, remuneration: Remuneration? = null) {
+        jdbc.sql(
+            "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, chair, " +
+                "remuneration_minor, remuneration_currency, remuneration_period, remuneration_decision_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).params(
+            id, entranceId, body, partyId, validFrom, validTo, protocolRef, chair,
+            remuneration?.amountMinor, remuneration?.currency, remuneration?.period?.name, remuneration?.decisionRef,
+        ).update()
     }
 
     /**
      * Every mandate of the entrance, past ones among them, oldest first: which count on a date, and which one succeeds
      * which, are [Mandate]'s to say, in one place — no query here repeats either.
      */
+    // Rule: PM-GOV-015
     fun ofEntrance(entranceId: UUID): List<Mandate> =
-        jdbc.sql("SELECT id, entrance_id, body, party_id, valid_from, valid_to, succeeded_at, chair FROM identity_org.management_mandate WHERE entrance_id = ? ORDER BY valid_from, id")
+        jdbc.sql(
+            "SELECT id, entrance_id, body, party_id, valid_from, valid_to, succeeded_at, chair, remuneration_minor, remuneration_period, remuneration_decision_ref " +
+                "FROM identity_org.management_mandate WHERE entrance_id = ? ORDER BY valid_from, id",
+        )
             .param(entranceId)
             .query { rs, _ ->
                 Mandate(
                     rs.getObject("id", UUID::class.java), rs.getObject("entrance_id", UUID::class.java), rs.getString("body"), rs.getObject("party_id", UUID::class.java),
                     rs.getObject("valid_from", LocalDate::class.java), rs.getObject("valid_to", LocalDate::class.java),
                     rs.getObject("succeeded_at", LocalDate::class.java), rs.getBoolean("chair"),
+                    rs.getBigDecimal("remuneration_minor")?.let { Remuneration(it.longValueExact(), RemunerationPeriod.valueOf(rs.getString("remuneration_period")), rs.getString("remuneration_decision_ref")) },
                 )
             }.list()
 
@@ -138,6 +159,7 @@ data class MandateAct(
     val succeededBy: UUID? = null,
     val protocolRef: String? = null,
     val chair: Boolean? = null,
+    val remuneration: Remuneration? = null,
 )
 
 /** The record of who was given which office: written once, never changed — the table sees to that. */
@@ -147,11 +169,12 @@ class MandateActLog(private val jdbc: JdbcClient, private val clock: Clock) {
     // Rule: PM-SEC-004
     fun record(entry: MandateAct) {
         jdbc.sql(
-            "INSERT INTO identity_org.mandate_act (id, act, entrance_id, mandate_id, body, party_id, valid_from, valid_to, on_day, succeeded_by, protocol_ref, by_issuer, by_subject, rule_id, at, chair) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO identity_org.mandate_act (id, act, entrance_id, mandate_id, body, party_id, valid_from, valid_to, on_day, succeeded_by, protocol_ref, by_issuer, by_subject, rule_id, at, chair, " +
+                "remuneration_minor, remuneration_period, remuneration_decision_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).params(
             UUID.randomUUID(), entry.act, entry.entranceId, entry.mandateId, entry.body, entry.partyId, entry.validFrom, entry.validTo, entry.onDay,
             entry.succeededBy, entry.protocolRef, entry.by?.issuer, entry.by?.subject, entry.ruleId, Timestamp.from(clock.instant()), entry.chair,
+            entry.remuneration?.amountMinor, entry.remuneration?.period?.name, entry.remuneration?.decisionRef,
         ).update()
     }
 }
@@ -195,6 +218,7 @@ class MandateAdministration(
     // Rule: PM-GOV-004
     // Rule: PM-FUND-004
     // Rule: PM-GOV-006
+    // Rule: PM-GOV-015
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = request.body?.let(::kept), partyId = request.partyId, chair = request.chair)))
@@ -207,9 +231,10 @@ class MandateAdministration(
         require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
         withinTerm(body, from, to)
         val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
+        val remuneration = request.remuneration?.let(::remunerationOf)
         seated(entranceId, body, party, from)
         inOrder(entranceId, body, from)
-        val recorded = Mandate(UUID.randomUUID(), entranceId, body, party, from, to, null, chair)
+        val recorded = Mandate(UUID.randomUUID(), entranceId, body, party, from, to, null, chair, remuneration)
         if (chair) oneChair(recorded)
         stored(login, recorded, protocol)
         return MandateAnswer.Done(MandateRecorded(recorded.id, succession(login, listOf(recorded))))
@@ -228,6 +253,7 @@ class MandateAdministration(
     // Rule: PM-GOV-004
     // Rule: PM-GOV-006
     // Rule: PM-FUND-004
+    // Rule: PM-GOV-015
     @Transactional
     fun elect(by: Asking, entranceId: UUID, request: ElectBoard): MandateAnswer<BoardElected> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = BOARD)))
@@ -239,10 +265,11 @@ class MandateAdministration(
         require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
         withinTerm(BOARD, from, to)
         val protocol = protocolOf(request.protocolRef) { "the protocol that elected the board is required, in at most $PROTOCOL_REF_MAX characters" }
+        val remuneration = request.remuneration?.let(::remunerationOf)
         lawfulSize(members.size, from)
         members.forEach { seated(entranceId, BOARD, it, from) }
         inOrder(entranceId, BOARD, from)
-        val board = members.map { Mandate(UUID.randomUUID(), entranceId, BOARD, it, from, to, null, it == request.chair) }
+        val board = members.map { Mandate(UUID.randomUUID(), entranceId, BOARD, it, from, to, null, it == request.chair, remuneration) }
         board.filter { it.chair }.forEach(::oneChair)
         board.forEach { stored(login, it, protocol) }
         return MandateAnswer.Done(BoardElected(board.map { it.id }, succession(login, board)))
@@ -259,6 +286,20 @@ class MandateAdministration(
         if (count % 2 == 0 || count < minimum) {
             throw BoardSizeUnlawful("a management board has an odd number of members, at least $minimum on $firstDay — $count named; a sole manager is the alternative")
         }
+    }
+
+    /**
+     * The remuneration as the GA decision set it (Rule: PM-GOV-015): a whole number of EUR minor units, 0 among them —
+     * the GA may resolve to pay nothing — never below; per month or per year; and the decision that set it, required:
+     * an amount nobody decided is no remuneration.
+     */
+    // Rule: PM-GOV-015
+    private fun remunerationOf(given: SetRemuneration): Remuneration {
+        val amount = requireNotNull(given.amountMinor) { "the remuneration's amount is required, in EUR minor units — 0 where the GA resolved to pay nothing (PM-GOV-015)" }
+        require(amount >= 0) { "the remuneration is 0 or more EUR minor units (PM-GOV-015)" }
+        val period = requireNotNull(given.period) { "the remuneration's period is required: one of ${RemunerationPeriod.entries.joinToString()} (PM-GOV-015)" }
+        val decision = protocolOf(given.decisionRef) { "the GA decision that set the remuneration is required, in at most $PROTOCOL_REF_MAX characters (PM-GOV-015)" }
+        return Remuneration(amount, period, decision)
     }
 
     /** The mandate runs no longer than a mandate of its office may on its first day. */
@@ -304,11 +345,11 @@ class MandateAdministration(
     private fun stored(login: Login?, m: Mandate, protocol: String) {
         val party = checkNotNull(m.partyId) { "this api records a party's mandate, never a firm's" }
         try {
-            mandates.add(m.id, m.entranceId, m.body, party, m.validFrom, m.validTo, protocol, m.chair)
+            mandates.add(m.id, m.entranceId, m.body, party, m.validFrom, m.validTo, protocol, m.chair, m.remuneration)
         } catch (e: DataIntegrityViolationException) {
             throw explained(e, m.entranceId, party)
         }
-        acts.record(MandateAct("RECORDED", m.entranceId, login, GOVERNED_BY, m.id, m.body, party, m.validFrom, m.validTo, protocolRef = protocol, chair = m.chair))
+        acts.record(MandateAct("RECORDED", m.entranceId, login, GOVERNED_BY, m.id, m.body, party, m.validFrom, m.validTo, protocolRef = protocol, chair = m.chair, remuneration = m.remuneration))
     }
 
     /**

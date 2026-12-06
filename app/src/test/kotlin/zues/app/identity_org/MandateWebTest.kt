@@ -88,7 +88,7 @@ class MandateWebTest {
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(Mandate(old, entrance, "BM", UUID.randomUUID(), LocalDate.parse("2024-05-10"), LocalDate.parse("2026-05-10"), null)))
         whenever(store.end(old, LocalDate.parse("2026-05-10"))).thenReturn(true)
         send(bearer(issuer, "operator")).andExpect(status().isOk).andExpect(jsonPath("$.mandateId").isNotEmpty).andExpect(jsonPath("$.succeeded[0]").value(old.toString()))
-        verify(store).add(any(), org.mockito.kotlin.eq(entrance), org.mockito.kotlin.eq("BM"), org.mockito.kotlin.eq(maria), any(), any(), org.mockito.kotlin.eq("Протокол № 3"), org.mockito.kotlin.eq(false))
+        verify(store).add(any(), org.mockito.kotlin.eq(entrance), org.mockito.kotlin.eq("BM"), org.mockito.kotlin.eq(maria), any(), any(), org.mockito.kotlin.eq("Протокол № 3"), org.mockito.kotlin.eq(false), org.mockito.kotlin.isNull())
         val mandate = UUID.randomUUID()
         whenever(store.find(entrance, mandate)).thenReturn(LocalDate.parse("2024-05-10") to null)
         whenever(store.end(mandate, LocalDate.parse("2026-03-01"))).thenReturn(true)
@@ -144,11 +144,26 @@ class MandateWebTest {
     }
 
     @Test
+    fun `PM-GOV-015 a mandate and a board are recorded with the remuneration the GA set — 0 among them — and a period the law does not know is a 400`() {
+        whenever(titles.holdsTitle(any(), any(), any())).thenReturn(true)
+        val nothing = ""","remuneration":{"amountMinor":0,"period":"MONTH","decisionRef":"Решение № 5"}}"""
+        send(bearer(issuer, "operator"), aMandate.dropLast(1) + nothing).andExpect(status().isOk)
+        verify(store).add(any(), org.mockito.kotlin.eq(entrance), org.mockito.kotlin.eq("BM"), org.mockito.kotlin.eq(maria), any(), any(), any(), org.mockito.kotlin.eq(false),
+            org.mockito.kotlin.eq(Remuneration(0, RemunerationPeriod.MONTH, "Решение № 5")))
+        val board = """{"members":[${List(3) { "\"${UUID.randomUUID()}\"" }.joinToString(",")}],"validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"Протокол № 4""""
+        send(bearer(issuer, "operator"), board + nothing, "$url/board").andExpect(status().isOk)
+        verify(store, org.mockito.kotlin.times(4)).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.eq(Remuneration(0, RemunerationPeriod.MONTH, "Решение № 5")))
+        send(bearer(issuer, "operator"), aMandate.dropLast(1) + nothing.replace("MONTH", "WEEK")).andExpect(status().isBadRequest)
+        send(bearer(issuer, "operator"), aMandate.dropLast(1) + ""","remuneration":{"amountMinor":0,"period":"MONTH"}}""").andExpect(status().isBadRequest)
+        verify(store, org.mockito.kotlin.times(4)).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
+    }
+
+    @Test
     fun `PM-GOV-003 saving a 4-member board is a 400 naming the rule and nothing is stored — a board of 3 is recorded`() {
         whenever(titles.holdsTitle(any(), any(), any())).thenReturn(true)
         fun board(n: Int) = """{"members":[${List(n) { "\"${UUID.randomUUID()}\"" }.joinToString(",")}],"validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"Протокол № 4"}"""
         send(bearer(issuer, "operator"), board(4), "$url/board").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-003"))
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verifyNoInteractions(acts)
         send(bearer(issuer, "operator"), board(3), "$url/board").andExpect(status().isOk).andExpect(jsonPath("$.mandateIds.length()").value(3))
         send(bearer(issuer, "manager"), board(3), "$url/board").andExpect(status().isForbidden)
@@ -161,7 +176,7 @@ class MandateWebTest {
                 .andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-006"))
         }
         verify(titles, org.mockito.kotlin.times(2)).holdsTitle(entrance, maria, LocalDate.parse("2026-05-10"))
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verifyNoInteractions(acts)
     }
 }
@@ -192,7 +207,7 @@ class MandateOpenTest {
         val body = """{"body":"BM","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"x"}"""
         mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body).header(HttpHeaders.AUTHORIZATION, "Bearer anything"))
             .andExpect(status().isOk).andExpect(jsonPath("$.mandateId").isNotEmpty)
-        verify(store).add(any(), org.mockito.kotlin.eq(entrance), org.mockito.kotlin.eq("BM"), org.mockito.kotlin.eq(maria), any(), any(), org.mockito.kotlin.eq("x"), org.mockito.kotlin.eq(false))
+        verify(store).add(any(), org.mockito.kotlin.eq(entrance), org.mockito.kotlin.eq("BM"), org.mockito.kotlin.eq(maria), any(), any(), org.mockito.kotlin.eq("x"), org.mockito.kotlin.eq(false), org.mockito.kotlin.isNull())
         verify(acts).record(argThat { act == "RECORDED" && by == null && partyId == maria && entranceId == entrance })
     }
 
