@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.SpendingPurpose
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
@@ -71,6 +72,9 @@ data class FundView(
 /** An emergency disbursement the fund's available balance does not cover (Rule: PM-FUND-008). */
 class FundShortfall(message: String) : RuntimeException(message)
 
+/** A decided disbursement that, with the decision's earlier ones, would spend past the ceiling it voted (Rule: PM-FUND-006). */
+class OverCeiling(message: String) : RuntimeException(message)
+
 /** A fund account whose holder is not a registered party, so nobody can sign off a disbursement (Rule: PM-FUND-007). */
 class FundUnsignable(message: String) : RuntimeException(message)
 
@@ -129,6 +133,7 @@ class FundService(
             require(decisions.passed(entranceId, command.decisionId.orEmpty())) {
                 "no passed GA decision of this entrance is ${command.decisionId}: nothing is signed off without one (PM-FUND-007)"
             }
+            withinMark(entranceId, command.decisionId.orEmpty(), purpose, command.amountMinor)
         }
         val row = aggregates.insert(
             FundDisbursementRow(
@@ -205,6 +210,37 @@ class FundService(
         val all = disbursements.findByEntranceId(entranceId).sortedBy { it.committedOn }
         val committed = all.filter { it.status == DisbursementStatus.COMMITTED.name }.sumOf { it.amountMinor }
         return FundView(entranceId, fund.iban, fund.holderName, inAccount, committed, inAccount - committed, all.map(DisbursementView::of))
+    }
+
+    /**
+     * A decided disbursement spends what its decision let the fund be spent on (Rule: PM-FUND-006, PM-FUND-007): the
+     * decision carries a spending mark, of this purpose, and where it voted a ceiling, this amount and the decision's
+     * earlier disbursements not cancelled — committed or paid — stay within it. With no ceiling voted, only the mark and
+     * its purpose are checked (the owner on #539, 2026-12-05: "539 A no cap"). Read under the entrance's lock, so two
+     * sign-offs cannot both pass the ceiling.
+     */
+    // Rule: PM-FUND-006
+    // Rule: PM-FUND-007
+    private fun withinMark(entranceId: UUID, decisionId: String, purpose: DisbursementPurpose, amountMinor: Long) {
+        val mark = requireNotNull(decisions.spending(entranceId, decisionId)) {
+            "GA decision $decisionId lets no fund money be spent: it carries no spending purpose (PM-FUND-006)"
+        }
+        require(mark.purpose == purpose.asSpending()) {
+            "GA decision $decisionId lets the fund be spent on ${mark.purpose}, not on $purpose (PM-FUND-006)"
+        }
+        val ceiling = mark.ceilingMinor ?: return
+        val spent = disbursements.findByEntranceId(entranceId)
+            .filter { it.decisionId == decisionId && it.status != DisbursementStatus.CANCELLED.name }
+            .sumOf { it.amountMinor }
+        if (amountMinor > ceiling - spent) {
+            throw OverCeiling("GA decision $decisionId lets $ceiling be spent; $spent is already signed off, so $amountMinor more exceeds it (PM-FUND-006)")
+        }
+    }
+
+    private fun DisbursementPurpose.asSpending(): SpendingPurpose = when (this) {
+        DisbursementPurpose.WORKS -> SpendingPurpose.WORKS
+        DisbursementPurpose.PASSPORT_MEASURE -> SpendingPurpose.PASSPORT_MEASURE
+        DisbursementPurpose.GA_PURPOSE -> SpendingPurpose.GA_PURPOSE
     }
 
     /** One write at a time per entrance, so two emergencies cannot both pass the cap (PM-FUND-008) nor two payouts close one disbursement. */

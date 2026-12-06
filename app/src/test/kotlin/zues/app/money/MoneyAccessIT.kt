@@ -26,6 +26,8 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.SpendingMark
+import zues.app.assembly.SpendingPurpose
 import zues.app.identity_org.Logins
 import zues.app.registry.AssignTitle
 import zues.app.registry.OwnershipService
@@ -72,7 +74,10 @@ class MoneyAccessIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() {
+        whenever(decisions.passed(any(), any())).thenReturn(true)
+        whenever(decisions.spending(any(), any())).thenReturn(SpendingMark(SpendingPurpose.WORKS))    // a decision that lets works be paid for (PM-FUND-006)
+    }
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))

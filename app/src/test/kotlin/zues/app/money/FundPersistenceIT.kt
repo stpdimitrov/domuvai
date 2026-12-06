@@ -28,6 +28,8 @@ import org.testcontainers.utility.DockerImageName
 import java.time.LocalDate
 import java.util.UUID
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.SpendingMark
+import zues.app.assembly.SpendingPurpose
 
 /**
  * The repair fund against real PostgreSQL: money paid into the fund's account is its balance and cash is
@@ -63,7 +65,10 @@ class FundPersistenceIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() {
+        whenever(decisions.passed(any(), any())).thenReturn(true)
+        whenever(decisions.spending(any(), any())).thenReturn(SpendingMark(SpendingPurpose.WORKS))    // a decision that lets works be paid for (PM-FUND-006)
+    }
 
     private fun postFor(path: String, body: String, field: String): UUID {
         val response = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
