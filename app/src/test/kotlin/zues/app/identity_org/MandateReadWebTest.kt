@@ -125,6 +125,20 @@ class MandateReadWebTest {
     }
 
     @Test
+    fun `PM-GOV-015 remuneration = 0 reads as a value the GA set, not as a missing one — and a mandate with none says nothing of it`() {
+        val nothing = Remuneration(0, RemunerationPeriod.MONTH, "Решение № 5")
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(managers, controllers.copy(remuneration = nothing), cashiers.copy(remuneration = Remuneration(15_000, RemunerationPeriod.YEAR, "Решение № 6"))))
+        read(bearer("login-controller", controller)).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].remuneration").doesNotExist())                    // not set
+            .andExpect(jsonPath("$[1].remuneration.amountMinor").value(0))              // set: pay nothing
+            .andExpect(jsonPath("$[1].remuneration.currency").value("EUR"))
+            .andExpect(jsonPath("$[1].remuneration.period").value("MONTH"))
+            .andExpect(jsonPath("$[1].remuneration.decisionRef").value("Решение № 5"))
+            .andExpect(jsonPath("$[2].remuneration.amountMinor").value(15_000))
+            .andExpect(jsonPath("$[2].remuneration.period").value("YEAR"))
+    }
+
+    @Test
     fun `PM-SEC-001 the board, the controller and the administrator read them too — and the cashier, a stranger, another entrance's manager and nobody do not, and nothing is read for them`() {
         theEntrance()
         whenever(store.ofEntrance(elsewhere.entranceId)).thenReturn(listOf(elsewhere))

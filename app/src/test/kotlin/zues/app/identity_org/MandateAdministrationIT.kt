@@ -67,6 +67,7 @@ class MandateAdministrationIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var administration: MandateAdministration
     @Autowired lateinit var roles: MandateRoles
+    @Autowired lateinit var mandateStore: MandateStore
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoSpyBean lateinit var log: MandateActLog      // the real one; one test makes it fail
 
@@ -259,6 +260,23 @@ class MandateAdministrationIT {
         assertThatThrownBy {
             jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, chair) VALUES (gen_random_uuid(), ?, 'CTL', ?, ?, ?, 'п', true)", block, chair, today, today.plusYears(1))
         }.hasMessageContaining("management_mandate_chair_is_a_board_member")
+    }
+
+    @Test
+    fun `PM-GOV-015 remuneration = 0 is stored and read back as a value set, apart from none — kept as the mandate is, and the table refuses half of one`() {
+        val block = entrance()
+        val zero = (administration.record(operator, block, RecordMandate("CTL", titled(block, "Контрольор"), today, today.plusYears(1), "Протокол № 9",
+            remuneration = SetRemuneration(0, RemunerationPeriod.MONTH, "Решение № 2"))) as MandateAnswer.Done).value.mandateId
+        val unset = (administration.record(operator, block, RecordMandate("CSH", titled(block, "Касиер"), today, today.plusYears(1), "Протокол № 9")) as MandateAnswer.Done).value.mandateId
+        val read = mandateStore.ofEntrance(block).associateBy { it.id }
+        assertThat(read.getValue(zero).remuneration).isEqualTo(Remuneration(0, RemunerationPeriod.MONTH, "Решение № 2"))
+        assertThat(read.getValue(unset).remuneration).isNull()
+        assertThat(jdbc.queryForObject("SELECT remuneration_minor FROM identity_org.mandate_act WHERE mandate_id = ? AND act = 'RECORDED'", Long::class.java, zero)).isEqualTo(0L)
+        for (change in listOf("SET remuneration_minor = 100", "SET succeeded_at = valid_from, remuneration_decision_ref = 'друго'"))
+            assertThatThrownBy { jdbc.update("UPDATE identity_org.management_mandate $change WHERE id = ?", zero) }.describedAs(change).isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, remuneration_minor) VALUES (gen_random_uuid(), ?, 'CSH', ?, ?, ?, 'п', 0)", block, titled(block, "Друг"), today, today.plusYears(1))
+        }.hasMessageContaining("management_mandate_remuneration_is_whole")
     }
 
     @Test

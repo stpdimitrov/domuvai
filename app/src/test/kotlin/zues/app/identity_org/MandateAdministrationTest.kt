@@ -142,7 +142,7 @@ class MandateAdministrationTest {
         val done = (administration.record(operator, entrance, aMandate("BM")) as MandateAnswer.Done).value
         assertThat(done.succeeded).containsExactly(oldManager.id, sittingMember.id)
         inOrder(store, acts) {
-            verify(store).add(eq(done.mandateId), eq(entrance), eq("BM"), eq(maria), eq(from), eq(to), any(), eq(false))
+            verify(store).add(eq(done.mandateId), eq(entrance), eq("BM"), eq(maria), eq(from), eq(to), any(), eq(false), org.mockito.kotlin.isNull())
             verify(acts).record(argThat { act == "RECORDED" && mandateId == done.mandateId })
             verify(store).ofEntrance(entrance)
         }
@@ -243,7 +243,7 @@ class MandateAdministrationTest {
             assertThatThrownBy { administration.record(operator, entrance, aMandate(office).copy(validTo = last.plusDays(1))) }.describedAs("$office a day over")
                 .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GOV-004")
         }
-        verify(store, org.mockito.kotlin.times(2)).add(any(), any(), any(), any(), any(), any(), any(), any())   // the two that fit, and neither that did not
+        verify(store, org.mockito.kotlin.times(2)).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())   // the two that fit, and neither that did not
     }
 
     @Test
@@ -270,7 +270,7 @@ class MandateAdministrationTest {
         val beforeTheStatute = LocalDate.parse("2008-12-31")
         assertThatThrownBy { administration.record(operator, entrance, aMandate("BM").copy(validFrom = beforeTheStatute, validTo = beforeTheStatute.plusMonths(6))) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no term").hasMessageContaining("2008-12-31")
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
     }
 
     @Test
@@ -306,7 +306,7 @@ class MandateAdministrationTest {
         assertThatThrownBy { administration.record(operator, entrance, aMandate("BM")) }.isInstanceOf(MandateOutOfOrder::class.java)
         whenever(store.beginsNoEarlier(entrance, listOf("BM"), from)).thenReturn(true)
         assertThatThrownBy { administration.record(operator, entrance, aMandate("MB")) }.isInstanceOf(MandateOutOfOrder::class.java)
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verifyNoInteractions(acts)
         // a board member beside other members, and a controller or a cashier beside anybody, are not: the question is not asked of them
         whenever(store.beginsNoEarlier(entrance, listOf("BM"), from)).thenReturn(false)
@@ -352,7 +352,7 @@ class MandateAdministrationTest {
         for (office in listOf("BM", "CTL", "CSH"))
             assertThatThrownBy { administration.record(operator, entrance, aChair(office)) }.describedAs(office)
                 .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("board member")
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verifyNoInteractions(acts)
     }
 
@@ -368,7 +368,7 @@ class MandateAdministrationTest {
             whenever(store.ofEntrance(entrance)).thenReturn(listOf(other))
             assertThatThrownBy { administration.record(operator, entrance, aChair()) }.describedAs("$other").isInstanceOf(MandateChairTaken::class.java)
         }
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verifyNoInteractions(acts)
     }
 
@@ -385,7 +385,7 @@ class MandateAdministrationTest {
             whenever(store.end(other.id, from)).thenReturn(true)
             assertThat(administration.record(operator, entrance, aChair())).describedAs("$other").isInstanceOf(MandateAnswer.Done::class.java)
         }
-        verify(store, org.mockito.kotlin.times(following.size)).add(any(), eq(entrance), eq("MB"), eq(maria), eq(from), eq(to), any(), eq(true))
+        verify(store, org.mockito.kotlin.times(following.size)).add(any(), eq(entrance), eq("MB"), eq(maria), eq(from), eq(to), any(), eq(true), org.mockito.kotlin.isNull())
         verify(store).end(following[3].id, from)                                                    // the outgoing chair ends as any member past term does
     }
 
@@ -414,7 +414,7 @@ class MandateAdministrationTest {
                 .describedAs(office).isInstanceOf(MandateHolderUntitled::class.java).hasMessageContaining("owners and users")
         }
         assertThat(titles.asked).containsExactly(Triple(entrance, maria, from), Triple(entrance, maria, from))   // in this entrance, on the first day
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verify(store, never()).end(any(), any())
         verifyNoInteractions(acts)
     }
@@ -432,7 +432,7 @@ class MandateAdministrationTest {
     fun `PM-GOV-006 a title that starts after the mandate's first day does not seat its holder`() {
         val guarded = MandateAdministration(store, policy, acts, clock, Titles(setOf(maria), from.plusDays(1)))
         assertThatThrownBy { guarded.record(operator, entrance, aMandate("MB")) }.isInstanceOf(MandateHolderUntitled::class.java)
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
     }
 
     @Test
@@ -451,7 +451,7 @@ class MandateAdministrationTest {
     private fun aBoard(members: List<UUID>, chair: UUID? = null, on: LocalDate = from) =
         ElectBoard(members, chair, on, on.plusYears(2), "  Протокол № 4 от $on ")
     private fun nothingStored() {
-        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any())
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), org.mockito.kotlin.anyOrNull())
         verify(acts, never()).record(argThat { act == "RECORDED" || act == "ENDED" })
     }
 
@@ -540,5 +540,58 @@ class MandateAdministrationTest {
         val members = parties(3)
         assertThatThrownBy { administration.elect(operator, entrance, aBoard(members, chair = members[0])) }.isInstanceOf(MandateChairTaken::class.java)
         nothingStored()
+    }
+
+    private val decision = "Решение № 5 от ОС, протокол № 3 от 10.05.2026"
+
+    @Test
+    fun `PM-GOV-015 remuneration = 0 is a valid configured state, not a missing value — the GA's decision to pay nothing is stored with the mandate and its entry`() {
+        val nothing = Remuneration(0, RemunerationPeriod.MONTH, decision)
+        val paid = Remuneration(15_000, RemunerationPeriod.YEAR, decision)
+        for ((office, set) in listOf("CTL" to nothing, "CSH" to paid, "MB" to nothing, "BM" to paid)) {
+            val asked = aMandate(office).copy(remuneration = SetRemuneration(set.amountMinor, set.period, "  ${set.decisionRef}\n"))
+            val done = (administration.record(operator, entrance, asked) as MandateAnswer.Done).value
+            verify(store).add(done.mandateId, entrance, office, maria, from, to, "Протокол № 3 от 10.05.2026", false, set)
+            verify(acts).record(MandateAct("RECORDED", entrance, operator.login!!, "PM-SEC-001", done.mandateId, office, maria, from, to, protocolRef = "Протокол № 3 от 10.05.2026", chair = false, remuneration = set))
+        }
+        // none given is "not set": nothing stored for it, and it is not a 0
+        val unset = (administration.record(operator, entrance, aMandate("CTL")) as MandateAnswer.Done).value
+        verify(store).add(unset.mandateId, entrance, "CTL", maria, from, to, "Протокол № 3 от 10.05.2026", false, null)
+    }
+
+    @Test
+    fun `PM-GOV-015 a remuneration without its amount, its period or the GA decision that set it, or below 0, is refused — nothing stored or entered`() {
+        val lacking = listOf(
+            SetRemuneration(null, RemunerationPeriod.MONTH, decision) to "amount",
+            SetRemuneration(-1, RemunerationPeriod.MONTH, decision) to "0 or more",
+            SetRemuneration(0, null, decision) to "period",
+            SetRemuneration(0, RemunerationPeriod.MONTH, null) to "GA decision",
+            SetRemuneration(0, RemunerationPeriod.MONTH, " \u0000 ") to "GA decision",
+            SetRemuneration(0, RemunerationPeriod.MONTH, "x".repeat(PROTOCOL_REF_MAX + 1)) to "GA decision",
+        )
+        for ((given, said) in lacking) {
+            assertThatThrownBy { administration.record(operator, entrance, aMandate("CTL").copy(remuneration = given)) }.describedAs("$given")
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(said)
+            assertThatThrownBy { administration.elect(operator, entrance, aBoard(parties(3)).copy(remuneration = given)) }.describedAs("board, $given")
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(said)
+        }
+        nothingStored()
+    }
+
+    @Test
+    fun `PM-GOV-015 a board elected as one act carries the remuneration the GA set, on every member's mandate and entry`() {
+        val members = parties(3)
+        val set = Remuneration(0, RemunerationPeriod.MONTH, decision)
+        val done = (administration.elect(operator, entrance, aBoard(members).copy(remuneration = SetRemuneration(0, RemunerationPeriod.MONTH, decision))) as MandateAnswer.Done).value
+        members.forEachIndexed { i, member ->
+            verify(store).add(done.mandateIds[i], entrance, "MB", member, from, from.plusYears(2), "Протокол № 4 от $from", false, set)
+            verify(acts).record(argThat { act == "RECORDED" && mandateId == done.mandateIds[i] && remuneration == set })
+        }
+    }
+
+    @Test
+    fun `PM-GOV-015 a refused caller is told nothing of what the remuneration lacks`() {
+        assertThat(administration.record(manager, entrance, aMandate("CTL").copy(remuneration = SetRemuneration()))).isEqualTo(MandateAnswer.Refused("PM-SEC-001"))
+        verifyNoInteractions(store)
     }
 }
