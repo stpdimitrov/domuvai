@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **124** (53%) |
-| Remaining | **109** |
+| Proved by a test named after the rule | **127** (55%) |
+| Remaining | **106** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -38,20 +38,17 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-25 rule(s) remaining across 3 slice(s).
+22 rule(s) remaining across 3 slice(s).
 
-### S-G2-01 · `assembly` · GA · VOTE · 8 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `assembly` · GA · VOTE · 5 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-VOTE-006` | MUST | The respondent's ideal parts are removed from both numerator and denominator. |
 | `PM-VOTE-008` | MUST | A vote rejecting a `NECESSARY` work order is flagged unlawful and blocked from becoming a decision. |
 | `PM-VOTE-009` | MUST | A standing authorisation with a monetary cap unlocks the manager's emergency-spend path. |
-| `PM-VOTE-010` | MUST | Each is a distinct agenda item type. |
 | `PM-GA-011` | SHOULD ⚠ | Proxy form type drives the validation path. |
 | `PM-GA-008` | SHOULD | Sending email alone leaves the assembly in `DRAFT`. |
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
-| `PM-VOTE-015` | SHOULD | Debt does not disable the ballot; it may be displayed as context. |
 
 ### S-G2-02 · `identity-org` · GOV · 10 rule(s) · ⚠ 1 unconfirmed
 

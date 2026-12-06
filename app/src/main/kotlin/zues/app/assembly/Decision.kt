@@ -83,6 +83,13 @@ data class Tally(val forParts: BigDecimal, val againstParts: BigDecimal, val abs
 private val ALL_IDEAL_PARTS = BigDecimal(100)   // not-legal: the whole of the ideal parts, not a threshold
 
 /**
+ * Who an item's majority takes out of its count: the person an expulsion concerns (Rule: PM-VOTE-006), no one else.
+ */
+// Rule: PM-VOTE-006
+internal fun excludedBy(rule: MajorityRule, item: AgendaItem): Set<UUID> =
+    if (rule.excludesRespondent) setOf(checkNotNull(item.respondentPartyId) { "item ${item.id} is an ${item.itemType} that names no respondent" }) else emptySet()
+
+/**
  * Tallies [casts] on ideal parts against [rule] (Rule: PM-VOTE-011): a unit counts for a choice no more than its own
  * ideal parts, as the book of the sitting's day ([owned]) has them, however its co-owners' rounded shares add up — as
  * quorum weighing caps it. Against REPRESENTED, FOR is weighed against [represented]; against TOTAL, against all the ideal parts and never the
@@ -94,14 +101,22 @@ private val ALL_IDEAL_PARTS = BigDecimal(100)   // not-legal: the whole of the i
  * is that of every title the book has in the unit: a party with several titles in it casts one vote for them all. Every
  * owner of the unit must have voted it that way; a co-owner who did not vote is never rounded in. Against REPRESENTED only
  * where [represented] counted that unit whole too: one rounding for both, so a half against a half never passes (#556).
+ * The parties in [excluded] (PM-VOTE-006) are out of both sides: their votes count for nothing, and the ideal parts the
+ * book gives them — capped at each unit's own — leave the TOTAL denominator. An exclusion against REPRESENTED is refused:
+ * no rule asks for one.
  */
 // Rule: PM-VOTE-002
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-012
 // Rule: PM-ORG-005
-fun tally(casts: List<Cast>, owned: List<Holding>, represented: Represented, rule: MajorityRule): Tally {
+// Rule: PM-VOTE-006
+fun tally(casts: List<Cast>, owned: List<Holding>, represented: Represented, rule: MajorityRule, excluded: Set<UUID> = emptySet()): Tally {
     require(represented.total.signum() > 0) { "nothing was represented at the sitting" }
-    val byUnit = casts.groupBy { it.unitId }
+    require(excluded.isEmpty() || rule.denominator == Denominator.TOTAL) { "an exclusion is counted against all the ideal parts (PM-VOTE-006)" }
+    val out = owned.filter { it.partyId in excluded }.groupBy { it.unitId }.values.fold(BigDecimal.ZERO) { sum, theirs ->
+        sum + theirs.fold(BigDecimal.ZERO) { parts, it -> parts + BigDecimal(it.idealParts) }.min(BigDecimal(theirs.first().unitIdealParts))
+    }
+    val byUnit = casts.filter { it.partyId !in excluded }.groupBy { it.unitId }
     val titles = owned.groupBy { it.unitId }
     fun parts(choice: VoteChoice) = byUnit.entries.fold(BigDecimal.ZERO) { sum, (unit, ofUnit) ->
         val ofBook = titles[unit] ?: throw IllegalStateException("unit $unit is not in the book on the sitting's day")
@@ -113,13 +128,15 @@ fun tally(casts: List<Cast>, owned: List<Holding>, represented: Represented, rul
         sum + if (mayCountWhole && wholeButForRounding(voted, ofBook.size, whole)) whole else voted.min(whole)
     }
     val (forParts, against, abstain) = VoteChoice.entries.map(::parts)
-    val base = if (rule.denominator == Denominator.TOTAL) ALL_IDEAL_PARTS else represented.total
+    val base = if (rule.denominator == Denominator.TOTAL) ALL_IDEAL_PARTS - out else represented.total
+    require(base.signum() > 0) { "the respondent holds every ideal part: nobody is left to decide" }
     val threshold = BigDecimal(rule.thresholdPct)
     val share = (forParts * ALL_IDEAL_PARTS).compareTo(threshold * base)   // FOR / base against threshold / 100, without dividing
     val passed = if (rule.comparison == Comparison.MORE_THAN) share > 0 else share >= 0
     fun pct(of: BigDecimal, over: BigDecimal) = (of * ALL_IDEAL_PARTS).divide(over, 2, RoundingMode.HALF_UP).toPlainString()
     val ofWhat = if (rule.denominator == Denominator.TOTAL) "of total" else "of represented"
-    val line = "FOR ${pct(forParts, base)}% $ofWhat (${pct(forParts, ALL_IDEAL_PARTS)}% of total, ${pct(represented.total, ALL_IDEAL_PARTS)}% represented); " +
+    val line = "FOR ${pct(forParts, base)}% $ofWhat (${pct(forParts, ALL_IDEAL_PARTS)}% of total, ${pct(represented.total, ALL_IDEAL_PARTS)}% represented)" +
+        (if (excluded.isEmpty()) "" else ", the respondent's ${pct(out, ALL_IDEAL_PARTS)}% excluded from both sides (PM-VOTE-006)") + "; " +
         "threshold ${if (rule.comparison == Comparison.MORE_THAN) "more than" else "at least"} ${rule.thresholdPct}% $ofWhat (${rule.id}) — " +
         if (passed) "PASSED" else "NOT PASSED"
     return Tally(forParts, against, abstain, passed, line)
@@ -188,7 +205,7 @@ class DecisionService(
         check(rule.id == item.majorityRuleId) { "the item was bound to ${item.majorityRuleId}, the law now names ${rule.id}" }
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
         val casts = inEffect.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }
-        val result = tally(casts, owned, present.represented, rule)
+        val result = tally(casts, owned, present.represented, rule, excludedBy(rule, item))
         val basis = (listOf("item ${item.id} at sitting ${sitting.sessionNo}, ${present.representedPct.stripTrailingZeros().toPlainString()} represented at the close: ${result.line}") +
             casts.map { "${it.partyId} ${it.unitId} ${it.weight.stripTrailingZeros().toPlainString()} ${it.choice} by ${it.voteId}" }.sorted() +
             present.basis.lines().drop(1).map { PRESENT + it }).joinToString("\n")

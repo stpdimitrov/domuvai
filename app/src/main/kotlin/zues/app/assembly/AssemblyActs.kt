@@ -59,11 +59,12 @@ class AssemblyActs(
     // Rule: PM-GA-002
     // Rule: PM-GA-006
     // Rule: PM-GA-017
+    // Rule: PM-VOTE-006
     @Transactional
-    fun addAgendaItem(who: Asking, entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false): AgendaItemBound {
+    fun addAgendaItem(who: Asking, entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null): AgendaItemBound {
         running(who, entranceId, assemblyId)
         notOnceTheRegisterIsOpen(assemblyId)
-        return convening.addAgendaItem(entranceId, assemblyId, text, itemType, absenteeEligible)
+        return convening.addAgendaItem(entranceId, assemblyId, text, itemType, absenteeEligible, respondentPartyId)
     }
 
     // Rule: PM-GA-002

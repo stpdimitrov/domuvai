@@ -97,6 +97,38 @@ class DecisionTallyTest {
     }
 
     @Test
+    fun `PM-VOTE-006 the respondent's ideal parts are removed from both numerator and denominator`() {
+        val law = majorityRuleOn("EXPULSION", "2026-12-06")
+        val owners = List(4) { UUID.randomUUID() }                       // owner i holds unit i whole: 40, 30, 20, 10
+        val book = owners.indices.map { Holding(owners[it], units[it], "OWN", "1", parts.getValue(units[it]).toPlainString(), parts.getValue(units[it]).toPlainString(), "DECLARED") }
+        val respondent = setOf(owners[3])
+        fun vote(vararg forUnits: Int) = forUnits.map { Cast(UUID.randomUUID(), owners[it], units[it], parts.getValue(units[it]), VoteChoice.FOR) }
+        val all = Represented(mapOf(UUID.randomUUID() to BigDecimal(100)))
+        // 70 FOR of the 90 left: 77.78% — passes; counted against all 100 it would be 70%, and fail
+        val out = tally(vote(0, 1), book, all, law, respondent)
+        assertThat(out.passed).isTrue()
+        assertThat(out.line).isEqualTo(
+            "FOR 77.78% of total (70.00% of total, 100.00% represented), the respondent's 10.00% excluded from both sides (PM-VOTE-006); " +
+                "threshold at least 75% of total (EXPULSION@2026-09-03) — PASSED",
+        )
+        assertThat(tally(vote(0, 1), book, all, law).passed).isFalse()   // the same votes, nobody excluded
+        // the respondent's own FOR counts for nothing: 60 of 90 is 66.67%, not the 70 of 90 it would be with theirs
+        val theirs = tally(vote(0, 2, 3), book, all, law, respondent)
+        assertThat(theirs.forParts).isEqualByComparingTo("60")
+        assertThat(theirs.passed).isFalse()
+        // a co-owner's half leaves with them; the other half still decides: unit 0 halved, 20 + 30 + 20 FOR of 80 = 87.5%
+        val halves = listOf(owners[0], UUID.randomUUID()).map { Holding(it, units[0], "OWN", "0.5", "40", "20", "DECLARED") }
+        val coOwned = halves + book.drop(1)
+        val coOwnerFor = listOf(Cast(UUID.randomUUID(), halves[1].partyId, units[0], BigDecimal(20), VoteChoice.FOR)) + vote(1, 2)
+        val half = tally(coOwnerFor, coOwned, all, law, setOf(owners[0]))
+        assertThat(half.forParts).isEqualByComparingTo("70")
+        assertThat(half.line).startsWith("FOR 87.50% of total").contains("the respondent's 20.00% excluded")
+        // an exclusion against the represented subset is refused: no rule asks for one
+        assertThat(runCatching { tally(vote(0), book, all, general, respondent) }.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("an exclusion is counted against all the ideal parts")
+    }
+
+    @Test
     fun `PM-VOTE-007 an item typed MAJOR_REPAIR, MAJOR_RENEWAL or ENERGY_EFFICIENCY fails at 50_9 percent of all ideal parts and passes at 51`() {
         listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertAtLeastOfTotal(it, "PM-VOTE-007", short = "50.9", at = "51") }
     }

@@ -113,6 +113,10 @@
           "itemType": {
             "type": "string"
           },
+          "respondentPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "text": {
             "type": "string"
           }
@@ -228,6 +232,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "respondentPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "text": {
             "type": "string"
           }
@@ -261,6 +269,10 @@
           "ordinal": {
             "format": "int32",
             "type": "integer"
+          },
+          "respondentPartyId": {
+            "format": "uuid",
+            "type": "string"
           },
           "text": {
             "type": "string"

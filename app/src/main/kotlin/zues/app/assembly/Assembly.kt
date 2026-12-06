@@ -55,6 +55,8 @@ data class AgendaItem(
     val majorityRuleId: String,
     /** Accepts absent owners' ballots after its sitting (Rule: PM-GA-017): set as it is drafted, never by the platform. */
     val absenteeEligible: Boolean = false,
+    /** The person an expulsion concerns, whose ideal parts leave both sides of its count (Rule: PM-VOTE-006); none on any other item. */
+    val respondentPartyId: UUID? = null,
 )
 
 interface AssemblyRepository : ListCrudRepository<Assembly, UUID> {

@@ -120,6 +120,35 @@ class LawTest {
     }
 
     @Test
+    fun `PM-VOTE-006 an expulsion needs at least 75 percent of all ideal parts, the respondent's excluded, from the catalogue's baseline`() {
+        val m = majorityRuleOn("EXPULSION", "2026-09-03")
+        assertEquals(listOf("75", "PM-VOTE-006", "чл. 17 ЗУЕС, ЗС чл. 45"), listOf(m.thresholdPct, m.rule, m.source))
+        assertEquals(Comparison.AT_LEAST, m.comparison)
+        assertEquals(Denominator.TOTAL, m.denominator)      // ADR-008: the exclusion is a property of the rule, never a third denominator
+        assertTrue(m.excludesRespondent)
+        assertNotNull(m.todoLegal)                          // the number is confirmed, the day it came into force is not
+        assertTrue(assertThrows(MajorityNotInForce::class.java) { majorityRuleOn("EXPULSION", "2026-09-02") }.known)
+        // no other majority takes anyone's parts out
+        listOf("GENERAL", "EXTENSION", "USEFUL_EXPENSE", "CREDIT", "MAJOR_REPAIR").forEach { assertFalse(majorityRuleOn(it, "2026-09-03").excludesRespondent, it) }
+    }
+
+    @Test
+    fun `PM-VOTE-010 advertising, district heating or gas, and letting common parts are three distinct item types, each waiting on its own majority`() {
+        val types = listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")
+        types.forEach { type ->
+            val refused = assertThrows(MajorityNotInForce::class.java) { majorityRuleOn(type, "2030-01-01") }
+            assertEquals(type, refused.pending?.itemType)
+            assertEquals("PM-VOTE-010", refused.pending?.rule, type)
+            assertEquals("чл. 11 ал. 1 т. 10 ЗУЕС", refused.pending?.source, type)
+            assertTrue(refused.message!!.contains("TODO(legal): PM-VOTE-010"), type)
+        }
+        // each is its own type: a number confirmed for one never binds another
+        val advertising = MajorityRule("ADVERTISING", "60", Comparison.AT_LEAST, Denominator.TOTAL, "2027-01-01", "чл. 11 ал. 1 т. 10 ЗУЕС", true, "PM-VOTE-010")
+        assertEquals("60", majorityRuleOn("ADVERTISING", "2027-01-01", listOf(advertising)).thresholdPct)
+        (types - "ADVERTISING").forEach { assertThrows(MajorityNotInForce::class.java) { majorityRuleOn(it, "2027-01-01", listOf(advertising)) } }
+    }
+
+    @Test
     fun `PM-VOTE-007 major repair, major renewal and energy efficiency need at least 51 percent of all ideal parts, from the catalogue's baseline`() {
         listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertFixedMajority(it, "51", "PM-VOTE-007") }
     }

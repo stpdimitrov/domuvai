@@ -116,6 +116,7 @@ class AbsenteeMergeService(
     // Rule: PM-GA-017
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
+    // Rule: PM-VOTE-006
     @Transactional
     fun merge(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String): Pair<Decision, MergedDecision> {
         val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
@@ -148,7 +149,7 @@ class AbsenteeMergeService(
         val represented = representedWithBallots(atTheClose, absent, owned)
         val rule = majorities.on(item.itemType, decision.majorityRuleId.substringAfter('@'))
         check(rule.id == decision.majorityRuleId) { "the item was decided on ${decision.majorityRuleId}, the law now names ${rule.id}" }
-        val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, owned, represented, rule)
+        val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, owned, represented, rule, excludedBy(rule, item))
         fun plain(it: BigDecimal) = it.stripTrailingZeros().toPlainString()
         val basis = (
             listOf(

@@ -1540,6 +1540,8 @@ export interface components {
         AddAgendaItemRequest: {
             absenteeEligible?: boolean;
             itemType: string;
+            /** Format: uuid */
+            respondentPartyId?: string;
             text: string;
         };
         AdequacyYear: {
@@ -1580,6 +1582,8 @@ export interface components {
             noticeVoided: boolean;
             /** Format: int32 */
             ordinal: number;
+            /** Format: uuid */
+            respondentPartyId?: string;
             text: string;
         };
         AgendaItemView: {
@@ -1590,6 +1594,8 @@ export interface components {
             majorityRuleId: string;
             /** Format: int32 */
             ordinal: number;
+            /** Format: uuid */
+            respondentPartyId?: string;
             text: string;
         };
         AllocatedPart: {

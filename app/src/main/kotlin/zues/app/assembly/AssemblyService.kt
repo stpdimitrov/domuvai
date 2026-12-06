@@ -114,13 +114,16 @@ class AssemblyService(
      * Puts an item on the agenda, bound to the majority in force for its type on the day the assembly
      * meets — a Sofia calendar day (PM-SYS-004), never today's law (PM-SYS-002). The posted notice
      * stated the full agenda, so an item added after posting voids it: the assembly is a draft again
-     * and needs a new posting act, with its own notice period.
+     * and needs a new posting act, with its own notice period. An item whose majority excludes the respondent (an
+     * expulsion) names them, and no other item does.
      */
     // Rule: PM-VOTE-004
+    // Rule: PM-VOTE-006
+    // Rule: PM-VOTE-010
     // Rule: PM-GA-006
     // Rule: PM-GA-017
     @Transactional
-    fun addAgendaItem(entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false): AgendaItemBound {
+    fun addAgendaItem(entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null): AgendaItemBound {
         require(text.isNotBlank()) { "an agenda item needs its text" }
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         check(assembly.status in AGENDA_OPEN) { "the agenda of an assembly that is ${assembly.status} is closed" }
@@ -130,10 +133,16 @@ class AssemblyService(
             if (e.known || e.pending != null) throw MajorityPending(e.message.orEmpty())
             throw IllegalArgumentException("unknown agenda item type $itemType")
         }
+        require(majority.excludesRespondent == (respondentPartyId != null)) {
+            if (majority.excludesRespondent) "an item of type $itemType names the person it concerns (${majority.rule})" else "only an item whose majority excludes the person concerned names one"
+        }
         val ordinal = (agenda.findByAssemblyIdOrderByOrdinal(assemblyId).maxOfOrNull { it.ordinal } ?: 0) + 1
-        val item = aggregates.insert(
-            AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible),
-        )
+        val item = try {
+            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId))
+        } catch (e: DbActionExecutionException) {
+            if (missingReference(e)?.contains("respondent_party_id") == true) throw IllegalArgumentException("the respondent $respondentPartyId is not a registered party")
+            throw e
+        }
         return AgendaItemBound(item, majority, noticeVoided = noticeContentChanged(assembly))
     }
 
