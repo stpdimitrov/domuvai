@@ -125,6 +125,27 @@ class PaperDecisionWebTest {
         assertThat(row.engineVersion).isNotBlank()
     }
 
+    private fun marked(spending: String) = body().dropLast(1) + ""","spending":$spending}"""
+
+    @Test
+    fun `PM-FUND-006 a paper decision carries the spending mark its protocol gives - the purpose, and a ceiling only where one was voted`() {
+        answering()
+        send("operator", marked("""{"purpose":"WORKS","ceilingMinor":1250000}""")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.spending.purpose").value("WORKS")).andExpect(jsonPath("$.spending.ceilingMinor").value(1250000))
+        send("operator", marked("""{"purpose":"GA_PURPOSE"}""")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.spending.purpose").value("GA_PURPOSE")).andExpect(jsonPath("$.spending.ceilingMinor").doesNotExist())
+        send("operator").andExpect(status().isCreated).andExpect(jsonPath("$.spending").doesNotExist())
+        val rows = argumentCaptor<Any>().apply { verify(aggregates, times(6)).insert(capture()) }.allValues.filterIsInstance<PaperDecision>()
+        assertThat(rows.map { it.spendingPurpose to it.spendingCeilingMinor }).containsExactly("WORKS" to 1_250_000L, "GA_PURPOSE" to null, null to null)
+    }
+
+    @Test
+    fun `PM-FUND-006 a ceiling of nothing or less, a ceiling with no purpose, or a purpose the fund knows not is a 400 and nothing is written`() {
+        for (wrong in listOf("""{"purpose":"WORKS","ceilingMinor":0}""", """{"purpose":"WORKS","ceilingMinor":-100}""", """{"ceilingMinor":100}""", """{"purpose":"PARTY"}""", """{"purpose":"WORKS","ceilingMinor":12.5}"""))
+            send("operator", marked(wrong)).andExpect(status().isBadRequest)
+        verifyNoInteractions(aggregates)
+    }
+
     @Test
     fun `PM-SEC-001 every other role is a 403 naming the rule, a login of nobody too, whatever the body says, and nothing is written`() {
         for ((role, party) in parties) {

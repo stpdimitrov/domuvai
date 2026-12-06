@@ -27,6 +27,8 @@ data class RecordPaperDecision(
     val protocolRef: String? = null,
     val archiveLocation: String? = null,
     val custodian: String? = null,
+    /** The fund spending mark the protocol gives the decision, if any (Rule: PM-FUND-006). */
+    val spending: SpendingMark? = null,
 )
 
 /**
@@ -52,6 +54,10 @@ data class PaperDecision(
     val recordedAt: Instant,
     /** The keyed request that recorded it (Rule: PM-SYS-014); none on a record made before the write took a key. */
     val requestKeyId: UUID? = null,
+    /** The fund spending mark the decision carries (Rule: PM-FUND-006), a [SpendingPurpose]; none where it spends no fund money. */
+    val spendingPurpose: String? = null,
+    /** The ceiling of that spending in EUR minor units, only where the assembly voted one. */
+    val spendingCeilingMinor: Long? = null,
 )
 
 /**
@@ -118,6 +124,7 @@ class PaperDecisions(
     // Rule: PM-SEC-001
     // Rule: PM-SEC-004
     // Rule: PM-SYS-014
+    // Rule: PM-FUND-006
     @Transactional
     fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision {
         val decision = reads.decided(entranceId, by, Action.RECORD_PAPER_DECISION)
@@ -131,7 +138,10 @@ class PaperDecisions(
         val custodian = lineOf(request.custodian, "who keeps the paper original")
         val basis = "paper protocol $ref of $date, kept at $location by $custodian\n$text"
         val hash = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) }
-        val asked = VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian)
+        val spending = request.spending
+        // a record that carries no mark hashes as before the mark was asked, so its key still replays
+        val asked = if (spending == null) VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian)
+            else VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending.purpose, spending.ceilingMinor)
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)) {
             is KeyDecision.Replay -> return checkNotNull(stored.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's record is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -143,6 +153,7 @@ class PaperDecisions(
                 PaperDecision(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
+                    spending?.purpose?.name, spending?.ceilingMinor,
                 ),
             )
         } catch (e: RuntimeException) {
@@ -228,11 +239,13 @@ data class PaperDecisionView(
     val lawVersion: String,
     val engineVersion: String,
     val recordedAt: Instant,
+    /** The fund spending mark the decision carries (PM-FUND-006); none where it spends no fund money. */
+    val spending: SpendingMark? = null,
 ) {
     companion object {
         fun of(row: PaperDecision, namesCustodian: Boolean) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
-            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt,
+            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor),
         )
     }
 }

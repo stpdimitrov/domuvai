@@ -76,6 +76,7 @@ class VotePersistenceIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var clock: ShiftedClock
+    @Autowired lateinit var standing: GaDecisions
 
     /** The app's clock, moved forward by a test that needs a later day — and back, after it. */
     class ShiftedClock(var by: Duration = Duration.ZERO) : Clock() {
@@ -1022,6 +1023,23 @@ class VotePersistenceIT {
         assertThat(row["id"]).isEqualTo(first.get("id").asText())
         assertThat(keyRow(m, key).single()["operation"]).isEqualTo("POST_PROTOCOL")
         assertThat(row["request_key_id"]).isEqualTo(keyRow(m, key).single()["id"])
+    }
+
+    @Test
+    fun `PM-FUND-006 an item closed with a spending mark keeps it - purpose and ceiling, part of the request, never edited - and the port answers it once passed`() {
+        val m = opened()
+        val key = UUID.randomUUID().toString()
+        val mark = """{"spending":{"purpose":"WORKS","ceilingMinor":1250000}}"""
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, key, mark).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED")).andExpect(jsonPath("$.spending.purpose").value("WORKS")).andExpect(jsonPath("$.spending.ceilingMinor").value(1250000))
+            close(m, key, mark).andExpect(status().isCreated)                                                          // a replay stores nothing more
+            close(m, key, """{"spending":{"purpose":"WORKS","ceilingMinor":2500000}}""").andExpect(status().isConflict)   // another mark is another request
+        }
+        val stored = decisions(m).single()
+        assertThat(stored["spending_purpose"] to stored["spending_ceiling_minor"]).isEqualTo("WORKS" to 1_250_000L)
+        assertThat(jdbc.update("UPDATE assembly.decision SET spending_ceiling_minor = NULL WHERE agenda_item_id = ?::uuid", m.item)).isZero()
+        assertThat(standing.spending(m.entranceId, stored["id"].toString())).isEqualTo(SpendingMark(SpendingPurpose.WORKS, 1_250_000))
     }
 
     private fun tasks(m: Meeting) = jdbc.queryForList("SELECT * FROM assembly.execution_task WHERE assembly_id = ?::uuid", m.base.substringAfterLast('/'))

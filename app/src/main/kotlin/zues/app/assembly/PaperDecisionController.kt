@@ -29,6 +29,7 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     // Rule: PM-SEC-001
     // Rule: PM-SEC-004
     // Rule: PM-SYS-014
+    // Rule: PM-FUND-006
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun record(

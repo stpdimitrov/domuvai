@@ -75,6 +75,31 @@ class PaperDecisionPersistenceIT {
 
     private fun recorded(entrance: UUID): String = record(entrance).andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
 
+    @Autowired lateinit var standing: GaDecisions
+
+    @Test
+    fun `PM-FUND-007 a paper decision's spending mark is kept with it, never changed, and the port answers it - a mark with no ceiling too`() {
+        val at = entrance()
+        val capped = record(at, body = content.dropLast(1) + ""","spending":{"purpose":"PASSPORT_MEASURE","ceilingMinor":80000}}""")
+            .andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        val open = record(at, body = content.dropLast(1) + ""","spending":{"purpose":"GA_PURPOSE"}}""")
+            .andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        assertThat(standing.spending(at, capped)).isEqualTo(SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000))
+        assertThat(standing.spending(at, open)).isEqualTo(SpendingMark(SpendingPurpose.GA_PURPOSE))
+        assertThat(standing.spending(at, recorded(at))).isNull()
+        assertThat(standing.spending(entrance(), capped)).isNull()
+        assertThatThrownBy { jdbc.execute("UPDATE assembly.paper_decision SET spending_ceiling_minor = 1 WHERE id = '$capped'") }.isInstanceOf(DataAccessException::class.java)
+        for ((purpose, ceiling) in listOf("PARTY" to null, "WORKS" to 0L, null to 5L))
+            assertThatThrownBy {
+                jdbc.update(
+                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, " +
+                        "law_version, engine_version, recorded_at, spending_purpose, spending_ceiling_minor) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
+                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, ?, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                    purpose, ceiling, capped,
+                )
+            }.describedAs("$purpose $ceiling").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_spending")
+    }
+
     @Test
     fun `PM-SEC-004 a record names who made it, and is not changed, removed or emptied by anyone`() {
         val id = recorded(entrance())
