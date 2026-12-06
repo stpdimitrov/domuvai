@@ -1,5 +1,6 @@
 package zues.app
 
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.modulith.core.ApplicationModules
 
@@ -15,5 +16,12 @@ class ModularityTests {
     @Test
     fun `the module structure is valid`() {
         modules.verify()
+    }
+
+    @Test
+    fun `PM-VOTE-015 the assembly module reads nothing of money, so a debt never gates a ballot`() {
+        val assembly = modules.getModuleByName("assembly").orElseThrow()
+        val reads = assembly.getDependencies(modules).stream().map { it.targetModule.name }.toList()
+        assertThat(reads).isNotEmpty().doesNotContain("money")      // it does read registry: the check sees dependencies
     }
 }

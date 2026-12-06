@@ -14,6 +14,10 @@ const TYPES = [
   { value: "MAJOR_RENEWAL", label: "основно обновяване" },                       // Rule: PM-VOTE-007
   { value: "ENERGY_EFFICIENCY", label: "мерки за енергийна ефективност" },       // Rule: PM-VOTE-007
   { value: "COMMON_PART_USE_RIGHT", label: "право на ползване или смяна на предназначението на общи части" },
+  { value: "EXPULSION", label: "изключване на собственик, ползвател или обитател" },   // Rule: PM-VOTE-006
+  { value: "ADVERTISING", label: "поставяне на рекламни съоръжения" },              // Rule: PM-VOTE-010
+  { value: "DISTRICT_HEATING_OR_GAS", label: "присъединяване към топлоснабдяване или газоснабдяване" },   // Rule: PM-VOTE-010
+  { value: "COMMON_PART_LETTING", label: "отдаване под наем на общи части" },       // Rule: PM-VOTE-010
 ];
 
 /**

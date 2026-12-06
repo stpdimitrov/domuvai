@@ -15,8 +15,11 @@ import zues.law.MajorityRule
 import java.time.Instant
 import java.util.UUID
 
-/** [absenteeEligible]: the item accepts absent owners' ballots after its sitting (PM-GA-017) — the drafter's call, false unless said. */
-data class AddAgendaItemRequest(val text: String, val itemType: String, val absenteeEligible: Boolean? = null)
+/**
+ * [absenteeEligible]: the item accepts absent owners' ballots after its sitting (PM-GA-017) — the drafter's call, false unless said.
+ * [respondentPartyId]: the person an expulsion concerns (PM-VOTE-006) — required on an EXPULSION, refused on any other type.
+ */
+data class AddAgendaItemRequest(val text: String, val itemType: String, val absenteeEligible: Boolean? = null, val respondentPartyId: UUID? = null)
 
 /** The majority an item was bound to, with the rule and the article it comes from (PM-VOTE-004). */
 data class MajorityView(
@@ -38,6 +41,7 @@ data class AgendaItemAdded(
     val majority: MajorityView,
     val noticeVoided: Boolean,
     val absenteeEligible: Boolean,
+    val respondentPartyId: UUID? = null,
 )
 
 data class RescheduleRequest(val scheduledAt: Instant, val place: String)
@@ -56,7 +60,7 @@ data class NoticePostingView(
     val statedAgenda: String,
 )
 
-data class AgendaItemView(val id: UUID, val ordinal: Int, val text: String, val itemType: String, val majorityRuleId: String, val absenteeEligible: Boolean)
+data class AgendaItemView(val id: UUID, val ordinal: Int, val text: String, val itemType: String, val majorityRuleId: String, val absenteeEligible: Boolean, val respondentPartyId: UUID? = null)
 
 data class AssemblyView(
     val id: UUID,
@@ -107,13 +111,14 @@ class AssemblyController(
 
     // Rule: PM-SEC-001
     // Rule: PM-GA-017
+    // Rule: PM-VOTE-006
     @PostMapping("/{assemblyId}/agenda")
     @ResponseStatus(HttpStatus.CREATED)
     fun addAgendaItem(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: AddAgendaItemRequest, signedIn: JwtAuthenticationToken?,
     ): AgendaItemAdded =
-        acts.addAgendaItem(who.of(signedIn), entranceId, assemblyId, request.text, request.itemType, request.absenteeEligible ?: false).let { (item, majority, noticeVoided) ->
-            AgendaItemAdded(item.id, item.ordinal, item.text, item.itemType, view(majority), noticeVoided, item.absenteeEligible)
+        acts.addAgendaItem(who.of(signedIn), entranceId, assemblyId, request.text, request.itemType, request.absenteeEligible ?: false, request.respondentPartyId).let { (item, majority, noticeVoided) ->
+            AgendaItemAdded(item.id, item.ordinal, item.text, item.itemType, view(majority), noticeVoided, item.absenteeEligible, item.respondentPartyId)
         }
 
     // Rule: PM-SEC-001
@@ -157,7 +162,7 @@ class AssemblyController(
     // Rule: PM-GA-019
     private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, a.urgencyReason, a.noticePostedAt,
-        agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible) },
+        agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId) },
         minutes?.dueOn, minutes?.overdue, minutes?.late,
     )
 

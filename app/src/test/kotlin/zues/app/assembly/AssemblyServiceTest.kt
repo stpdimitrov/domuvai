@@ -138,6 +138,31 @@ class AssemblyServiceTest {
     }
 
     @Test
+    fun `PM-VOTE-006 an expulsion names the person it concerns, and no other item names one`() {
+        val assembly = draft()
+        val respondent = UUID.randomUUID()
+        val (item, majority) = service().addAgendaItem(entranceId, assembly.id, "Изключване на собственика на ап. 4", "EXPULSION", respondentPartyId = respondent)
+        assertThat(item.respondentPartyId).isEqualTo(respondent)
+        assertThat(item.majorityRuleId).isEqualTo("EXPULSION@2026-09-03")
+        assertThat(majority.excludesRespondent).isTrue()
+        assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Изключване", "EXPULSION") }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-VOTE-006")
+        assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Ремонт", "GENERAL", respondentPartyId = respondent) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `PM-VOTE-010 advertising, district heating or gas, and letting common parts are distinct item types, refused until their majorities are confirmed`() {
+        val assembly = draft()
+        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")) {
+            assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Точка", type) }
+                .isInstanceOf(MajorityPending::class.java)
+                .hasMessageContaining(type).hasMessageContaining("чл. 11 ал. 1 т. 10 ЗУЕС").hasMessageContaining("TODO(legal): PM-VOTE-010")
+        }
+        verify(aggregates, never()).insert(any<AgendaItem>())
+    }
+
+    @Test
     fun `an item of a type the law does not know is the caller's error, and an ordinary item takes the next ordinal`() {
         val assembly = draft()
         assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Разни", "WHIM") }

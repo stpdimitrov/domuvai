@@ -125,7 +125,7 @@ class VotePersistenceIT {
     private class Meeting(val entranceId: UUID, val base: String, val item: String, val manager: UUID, val owners: List<UUID>, val unit: UUID)
 
     /** Convened by the manager, noticed a month ahead, then made to meet today; the second owner's proxy names the first, who is present; the sitting opened. */
-    private fun opened(absenteeEligible: Boolean = false): Meeting {
+    private fun opened(absenteeEligible: Boolean = false, itemType: String = "GENERAL", respondent: Int? = null): Meeting {
         val entranceId = UUID.fromString(registered("/api/registry/entrances", """{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}""").get("entranceId").asText())
         val unit = UUID.fromString(
             created("/api/registry/entrances/$entranceId/units", """{"units":[{"designation":"ап. 1","unitType":"FLAT","idealParts":"100.0000","separateEntrance":false}]}""")
@@ -146,7 +146,7 @@ class VotePersistenceIT {
         }
         val of = "$base/$id"
         val item = signedIn(manager) {
-            created("$of/agenda", """{"text":"Ремонт на покрива","itemType":"GENERAL","absenteeEligible":$absenteeEligible}""").get("id").asText()
+            created("$of/agenda", """{"text":"Ремонт на покрива","itemType":"$itemType","absenteeEligible":$absenteeEligible${respondent?.let { ""","respondentPartyId":"${owners[it]}"""" }.orEmpty()}}""").get("id").asText()
                 .also { created("$of/notice-posting", """{"postedAt":"${Instant.now()}","coSignatoryPartyId":"${owners[0]}","photoHash":"${"3f".repeat(32)}"}""") }
         }
         jdbc.update("UPDATE assembly.assembly SET scheduled_at = now() WHERE id = ?::uuid", id)
@@ -345,6 +345,39 @@ class VotePersistenceIT {
         assertThat(jdbc.update("UPDATE assembly.decision SET outcome = 'NOT_PASSED' WHERE agenda_item_id = ?::uuid", m.item)).isZero()
         assertThat(jdbc.update("DELETE FROM assembly.decision WHERE agenda_item_id = ?::uuid", m.item)).isZero()
         assertThat(decisions(m).single()["basis_hash"]).isEqualTo(stored["basis_hash"])
+    }
+
+    @Test
+    fun `PM-VOTE-006 an expulsion is closed without the respondent's ideal parts, on both sides - their own FOR counts for nothing`() {
+        val m = opened(itemType = "EXPULSION", respondent = 0)
+        val (ana, boris) = m.owners                       // ana, the respondent, holds a half; boris a quarter
+        assertThat(jdbc.queryForObject("SELECT respondent_party_id FROM assembly.agenda_item WHERE id = ?::uuid", UUID::class.java, m.item)).isEqualTo(ana)
+        signedIn(m.manager) {
+            vote(m, ana, "FOR").andExpect(status().isCreated)
+            vote(m, boris, "FOR").andExpect(status().isCreated)
+            // counted with ana's half, 75 of 100 would pass; without it, 25 of the 50 left is 50%
+            close(m).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.majorityRuleId").value("EXPULSION@2026-09-03")).andExpect(jsonPath("$.denominator").value("TOTAL"))
+                .andExpect(jsonPath("$.tallyFor").value("25")).andExpect(jsonPath("$.outcome").value("NOT_PASSED"))
+                .andExpect(jsonPath("$.result").value(org.hamcrest.Matchers.containsString("FOR 50.00% of total (25.00% of total, 75.00% represented), the respondent's 50.00% excluded from both sides (PM-VOTE-006)")))
+        }
+    }
+
+    @Test
+    fun `PM-VOTE-015 an owner in arrears casts a ballot that is counted - debt does not disable it`() {
+        val m = opened()
+        val (ana) = m.owners
+        val journal = UUID.randomUUID()
+        jdbc.update(       // the unit owes 18,000 since May: one balanced journal, unpaid
+            "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date) VALUES " +
+                "(gen_random_uuid(), ?, ?, 'RECEIVABLE', ?, 18000, DATE '2026-05-01'), (gen_random_uuid(), ?, ?, 'INCOME:MANAGEMENT', NULL, -18000, DATE '2026-05-01')",
+            m.entranceId, journal, m.unit, m.entranceId, journal,
+        )
+        assertThat(jdbc.queryForObject("SELECT sum(amount_minor) FROM money.posting WHERE unit_id = ? AND account = 'RECEIVABLE'", Long::class.java, m.unit)).isEqualTo(18_000L)
+        signedIn(m.manager) {
+            vote(m, ana, "FOR").andExpect(status().isCreated)
+            close(m).andExpect(status().isCreated).andExpect(jsonPath("$.tallyFor").value("50"))
+        }
     }
 
     @Test

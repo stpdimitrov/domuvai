@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.8.0"   // 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.9.0"   // 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -245,6 +245,8 @@ data class MajorityRule(
     val verified: Boolean,
     val rule: String,
     val todoLegal: String? = null,
+    /** The person the item concerns has their ideal parts taken out of both sides of the count (ADR-008's exclusions). Rule: PM-VOTE-006 */
+    val excludesRespondent: Boolean = false,
 ) {
     /** What an agenda item stores: the type and the date its majority came into force. */
     val id: String get() = "$itemType@$inForceFrom"
@@ -275,9 +277,11 @@ private const val CATALOGUE_BASELINE: LegalDate = "2026-09-03"
 // TODO(legal): PM-VOTE-003 — the day this majority came into force.
 // TODO(legal): PM-VOTE-005 — the day this majority came into force.
 // TODO(legal): PM-VOTE-007 — the day this majority came into force.
-private fun sinceBaseline(itemType: String, thresholdPct: String, rule: String) = MajorityRule(
-    itemType, thresholdPct, Comparison.AT_LEAST, Denominator.TOTAL, CATALOGUE_BASELINE, "чл. 17 ЗУЕС", true, rule,
+// TODO(legal): PM-VOTE-006 — the day this majority came into force.
+private fun sinceBaseline(itemType: String, thresholdPct: String, rule: String, source: String = "чл. 17 ЗУЕС", excludesRespondent: Boolean = false) = MajorityRule(
+    itemType, thresholdPct, Comparison.AT_LEAST, Denominator.TOTAL, CATALOGUE_BASELINE, source, true, rule,
     todoLegal = "Confirm the day this majority came into force: the catalogue states the number as of its baseline only.",
+    excludesRespondent = excludesRespondent,
 )
 
 private val MAJORITY_RULES: List<MajorityRule> = listOf(
@@ -292,6 +296,8 @@ private val MAJORITY_RULES: List<MajorityRule> = listOf(
     sinceBaseline("MAJOR_REPAIR", "51", "PM-VOTE-007"),
     sinceBaseline("MAJOR_RENEWAL", "51", "PM-VOTE-007"),
     sinceBaseline("ENERGY_EFFICIENCY", "51", "PM-VOTE-007"),
+    // PM-VOTE-006 — expulsion of an owner, user or occupant: at least 75% of the ideal parts, the respondent's excluded.
+    sinceBaseline("EXPULSION", "75", "PM-VOTE-006", "чл. 17 ЗУЕС, ЗС чл. 45", excludesRespondent = true),
 )
 
 private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
@@ -300,9 +306,13 @@ private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
         "COMMON_PART_USE_RIGHT", "чл. 17 ЗУЕС", "PM-VOTE-004",
         "Confirm the majority, and its denominator, for granting rights of use over common parts or changing their purpose.",
     ),
+    // TODO(legal): PM-VOTE-010 — each of the three has its own majority; the catalogue states none of them (owner-question).
+    PendingMajority("ADVERTISING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for placing advertising installations."),
+    PendingMajority("DISTRICT_HEATING_OR_GAS", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for connecting the building to district heating or gas."),
+    PendingMajority("COMMON_PART_LETTING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for letting common parts."),
 )
 
-/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-007 */
+/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-006, PM-VOTE-007, PM-VOTE-010 */
 fun majorityRuleOn(itemType: String, on: LegalDate, rules: List<MajorityRule> = MAJORITY_RULES): MajorityRule =
     rules.filter { it.itemType == itemType && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
         ?: throw rules.any { it.itemType == itemType }.let { dated ->
