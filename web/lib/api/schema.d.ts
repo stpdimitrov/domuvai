@@ -496,10 +496,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. No task is stored or sent */
+        /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). No task is stored or sent */
         get: operations["get_identity_entrances_entranceId_mandates"];
         put?: never;
-        /** Record a mandate of an entrance from its protocol — manager, board member, controller or cashier; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). On the record, refusals too */
+        /** Record a mandate of an entrance from its protocol — manager, board member, controller or cashier; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates"];
         delete?: never;
         options?: never;
@@ -516,7 +516,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a management board elected as one act from its protocol — every member's mandate or none; only the deployment's administrator. An even number of members, or fewer than the law's minimum on the board's first day, is a 400 naming PM-GOV-003, and so is nothing stored; a member holding no title as owner or user is a 400 naming PM-GOV-006. One member may be marked the chair. The board ends the mandates it succeeds. On the record, refusals too */
+        /** Record a management board elected as one act from its protocol — every member's mandate or none; only the deployment's administrator. An even number of members, or fewer than the law's minimum on the board's first day, is a 400 naming PM-GOV-003, and so is nothing stored; a member holding no title as owner or user is a 400 naming PM-GOV-006. One member may be marked the chair, and the remuneration the GA set given for every member. The board ends the mandates it succeeds. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_board"];
         delete?: never;
         options?: never;
@@ -2081,6 +2081,7 @@ export interface components {
             chair?: string;
             members?: string[];
             protocolRef?: string;
+            remuneration?: components["schemas"]["SetRemuneration"];
             /** Format: date */
             validFrom?: string;
             /** Format: date */
@@ -2830,6 +2831,7 @@ export interface components {
             /** Format: uuid */
             partyId?: string;
             protocolRef?: string;
+            remuneration?: components["schemas"]["SetRemuneration"];
             /** Format: date */
             validFrom?: string;
             /** Format: date */
@@ -2935,6 +2937,14 @@ export interface components {
         RegisterUnitsRequest: {
             units: components["schemas"]["NewUnitRequest"][];
         };
+        Remuneration: {
+            /** Format: int64 */
+            amountMinor: number;
+            currency: string;
+            decisionRef: string;
+            /** @enum {string} */
+            period: "MONTH" | "YEAR";
+        };
         RescheduleRequest: {
             place: string;
             /** Format: date-time */
@@ -2952,6 +2962,13 @@ export interface components {
             reason: string;
             /** Format: uuid */
             revertedBy?: string;
+        };
+        SetRemuneration: {
+            /** Format: int64 */
+            amountMinor?: number;
+            decisionRef?: string;
+            /** @enum {string} */
+            period?: "MONTH" | "YEAR";
         };
         SittingView: {
             basisHash: string;
@@ -2992,6 +3009,7 @@ export interface components {
             /** Format: uuid */
             partyId?: string;
             partyName?: string;
+            remuneration?: components["schemas"]["Remuneration"];
             /** @enum {string} */
             role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
             standing: components["schemas"]["Standing"];
