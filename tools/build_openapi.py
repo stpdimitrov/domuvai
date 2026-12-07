@@ -282,6 +282,9 @@ RUNNING = {
     ['PM-DEBT-008', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/payments/{paymentId}'):
    ("A payment's allocation — the rule applied and what each debt received", ['PM-DEBT-008', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/remissions'):
+   ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol), never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
+    ['PM-DEBT-010', 'PM-SEC-001']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

@@ -2841,7 +2841,8 @@
             "enum": [
               "CHARGE_RUN",
               "PAYMENT",
-              "FUND_PAYOUT"
+              "FUND_PAYOUT",
+              "REMISSION"
             ],
             "type": "string"
           },
@@ -4467,6 +4468,31 @@
         ],
         "type": "object"
       },
+      "RecordRemissionRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "decisionId",
+          "unitId",
+          "valueDate"
+        ],
+        "type": "object"
+      },
       "RecordTariffVersion": {
         "properties": {
           "consumption": {
@@ -4661,6 +4687,68 @@
         },
         "required": [
           "units"
+        ],
+        "type": "object"
+      },
+      "RemissionLine": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "decisionId",
+          "valueDate"
+        ],
+        "type": "object"
+      },
+      "RemissionView": {
+        "properties": {
+          "allocation": {
+            "items": {
+              "$ref": "#/components/schemas/AllocatedPart"
+            },
+            "type": "array"
+          },
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "remissionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allocation",
+          "amountMinor",
+          "decisionId",
+          "entranceId",
+          "remissionId",
+          "unitId",
+          "valueDate"
         ],
         "type": "object"
       },
@@ -5188,6 +5276,10 @@
           "oldestDebt": {
             "$ref": "#/components/schemas/OldestDebt"
           },
+          "remittedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
           "totalMinor": {
             "format": "int64",
             "type": "integer"
@@ -5202,6 +5294,7 @@
           "asOf",
           "buckets",
           "netMinor",
+          "remittedMinor",
           "totalMinor",
           "unitId"
         ],
@@ -5320,6 +5413,12 @@
             },
             "type": "array"
           },
+          "remissions": {
+            "items": {
+              "$ref": "#/components/schemas/RemissionLine"
+            },
+            "type": "array"
+          },
           "unitId": {
             "format": "uuid",
             "type": "string"
@@ -5328,6 +5427,7 @@
         "required": [
           "balanceMinor",
           "lines",
+          "remissions",
           "unitId"
         ],
         "type": "object"
@@ -12811,6 +12911,112 @@
         "x-rules": [
           "PM-DEBT-008",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/remissions": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_remissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRemissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemissionView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a remission the general assembly decided — against a passed decision of the entrance (its protocol), never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-010",
+          "PM-SEC-001"
         ]
       }
     },

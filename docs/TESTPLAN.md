@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **129** (55%) |
-| Remaining | **104** |
+| Proved by a test named after the rule | **130** (56%) |
+| Remaining | **103** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -77,9 +77,9 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 3 — collection beats their portfolio average
 
-7 rule(s) remaining across 1 slice(s).
+6 rule(s) remaining across 1 slice(s).
 
-### S-G3-01 · `money` · DEBT · 7 rule(s) · ⚠ 1 unconfirmed
+### S-G3-01 · `money` · DEBT · 6 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -89,7 +89,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-DEBT-009` | MUST | The court packet shows a complete escalation history. |
 | `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
 | `PM-DEBT-006` | SHOULD | Interest recalculates on partial payments. |
-| `PM-DEBT-010` | MAY | Write-off requires a protocol reference; no manual balance edits. |
 
 ## Gate 4 — the risk board is credible
 

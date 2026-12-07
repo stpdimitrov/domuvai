@@ -30,6 +30,7 @@ import java.util.UUID
 @WebMvcTest(
     ChargeRunController::class, StoredChargeRunController::class, ChargeRunStoreController::class, PaymentController::class,
     FundAccountController::class, FundController::class, FundHandoverController::class, TariffVersionController::class,
+    RemissionController::class,
 )
 class AccountsWriteWebTest {
 
@@ -38,6 +39,7 @@ class AccountsWriteWebTest {
     @MockitoBean lateinit var charges: ChargeRunService
     @MockitoBean lateinit var store: ChargeRunStore
     @MockitoBean lateinit var payments: PaymentService
+    @MockitoBean lateinit var remissions: RemissionService
     @MockitoBean lateinit var accounts: FundAccountService
     @MockitoBean lateinit var fund: FundService
     @MockitoBean lateinit var handovers: FundHandoverService
@@ -59,10 +61,11 @@ class AccountsWriteWebTest {
         "/api/money/entrances/$entrance/fund/disbursements/$disbursement/pay" to """{"paidOn":"2026-05-01"}""",
         "/api/money/entrances/$entrance/fund/disbursements/$disbursement/cancel" to """{"reason":"withdrawn"}""",
         "/api/money/entrances/$entrance/tariff-versions" to """{"decisionId":"GA-1","validFrom":"2027-01"}""",
+        "/api/money/entrances/$entrance/remissions" to """{"unitId":"${UUID.randomUUID()}","amountMinor":1000,"valueDate":"2026-05-20","decisionId":"GA-1"}""",
         "/api/money/entrances/$entrance/fund/handover-statements" to """{"handoverOn":"2026-05-01","outgoingPartyId":"$party","incomingPartyId":"${UUID.randomUUID()}","bankBalanceMinor":0}""",
     )
 
-    private val SIGNED = 4                                           // a sign-off, a payout, a cancellation and a handover also ask who acts
+    private val SIGNED = 5                                           // a sign-off, a payout, a cancellation, a handover and a remission also ask who acts
 
     private fun write(path: String, body: String = "{}") =
         post(path).header("Idempotency-Key", "k-1").contentType(MediaType.APPLICATION_JSON).content(body)
@@ -77,7 +80,7 @@ class AccountsWriteWebTest {
         }
         verify(access, times(writes.size - SIGNED)).keep(entrance, asking)
         verify(access, times(SIGNED)).keeper(entrance, asking)
-        verifyNoInteractions(charges, store, payments, accounts, fund, handovers, tariffs)
+        verifyNoInteractions(charges, store, payments, remissions, accounts, fund, handovers, tariffs)
     }
 
     @Test

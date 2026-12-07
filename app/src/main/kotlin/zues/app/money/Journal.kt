@@ -17,7 +17,7 @@ import java.util.UUID
 data class JournalLeg(val account: String, val unitId: UUID?, val amountMinor: Long)
 
 /** What wrote a journal. A journal's id is the id of the record it books, so this is read, never stored. */
-enum class JournalSource { CHARGE_RUN, PAYMENT, FUND_PAYOUT }
+enum class JournalSource { CHARGE_RUN, PAYMENT, FUND_PAYOUT, REMISSION }
 
 /** One journal, whole: every leg it has, on its one date, summing to zero (ADR-006). `source` is absent if nothing in money claims the id. */
 data class JournalEntry(val journalId: UUID, val valueDate: LocalDate, val source: JournalSource?, val legs: List<JournalLeg>)
@@ -51,6 +51,7 @@ class LedgerReads(
     private val chargeRuns: ChargeRunRepository,
     private val payments: PaymentRepository,
     private val disbursements: FundDisbursementRepository,
+    private val remissions: RemissionRepository,
 ) {
     /**
      * Rule: PM-PMC-008 — the entrance's journals dated from [from] to [to], both included, each whole. Every writer
@@ -80,11 +81,12 @@ class LedgerReads(
         return JournalView(entranceId, from, to, account, entries)
     }
 
-    /** Which record each journal books: a charge run, a payment or a fund disbursement's payout share its id. */
+    /** Which record each journal books: a charge run, a payment, a fund disbursement's payout or a remission (PM-DEBT-010) share its id. */
     private fun sources(ids: Set<UUID>): Map<UUID, JournalSource> =
         chargeRuns.findAllById(ids).associate { it.id to JournalSource.CHARGE_RUN } +
             payments.findAllById(ids).associate { it.id to JournalSource.PAYMENT } +
-            disbursements.findAllById(ids).associate { it.id to JournalSource.FUND_PAYOUT }
+            disbursements.findAllById(ids).associate { it.id to JournalSource.FUND_PAYOUT } +
+            remissions.findAllById(ids).associate { it.id to JournalSource.REMISSION }
 
     /** Rule: PM-FUND-004, PM-FEE-019 — the operating account's balance, from the ledger (ADR-006), never the fund's. */
     @Transactional(readOnly = true)

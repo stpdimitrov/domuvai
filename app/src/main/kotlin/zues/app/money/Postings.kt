@@ -46,6 +46,9 @@ interface PostingRepository : ListCrudRepository<PostingRow, UUID> {
 object Ledger {
     const val RECEIVABLE = "RECEIVABLE"
     const val ADVANCE = "ADVANCE"
+
+    /** What the general assembly remitted of a unit's debt (Rule: PM-DEBT-010) — the debit beside a remission's receivable credits. */
+    const val REMITTED = "REMITTED"
     fun incomeAccount(stream: String) = "INCOME:$stream"
     fun expenseAccount(stream: String) = "EXPENSE:$stream"
 
@@ -140,5 +143,19 @@ object Ledger {
                 )
             }
         return debits + credits
+    }
+
+    /**
+     * Turns a remission into its journal (Rule: PM-DEBT-010): each remitted debt gets a RECEIVABLE credit naming that
+     * debt, as a payment's does, so arrears band it with its debt (PM-DEBT-001); the whole is debited to the unit's
+     * REMITTED, never to a bank account — no money arrived. Every leg is dated on the remission's value date; the journal
+     * id is the remission's, and the legs balance to zero (ADR-006).
+     */
+    fun forRemission(remission: RemissionRow, allocation: PaymentAllocation.Allocation): List<PostingRow> {
+        check(allocation.unallocatedMinor == 0L) { "a remission never exceeds the debt it remits" }
+        fun leg(account: String, amountMinor: Long, settles: LocalDate? = null) = PostingRow(
+            UUID.randomUUID(), remission.entranceId, remission.id, account, remission.unitId, amountMinor, "EUR", remission.valueDate, settles,
+        )
+        return listOf(leg(REMITTED, remission.amountMinor)) + allocation.entries.map { leg(RECEIVABLE, -it.amountMinor, settles = it.debtDate) }
     }
 }
