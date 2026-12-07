@@ -1371,6 +1371,42 @@
         ],
         "type": "object"
       },
+      "CheckResult": {
+        "properties": {
+          "check": {
+            "enum": [
+              "OVERDUE_FILINGS",
+              "INTERNAL_RULES",
+              "EXPIRED_MANDATES",
+              "TECHNICAL_PASSPORT",
+              "FUND_ADEQUACY",
+              "GA_CADENCE"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "MET",
+              "NOT_MET",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "reason",
+          "rule",
+          "state"
+        ],
+        "type": "object"
+      },
       "CloseItem": {
         "properties": {
           "remission": {
@@ -2976,6 +3012,49 @@
         "required": [
           "catalogueVersion",
           "engineVersion"
+        ],
+        "type": "object"
+      },
+      "LegalHealth": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "array"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "met": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "of": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "unknown": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checks",
+          "entranceId",
+          "met",
+          "of",
+          "on",
+          "score",
+          "unknown"
         ],
         "type": "object"
       },
@@ -9267,6 +9346,61 @@
         ],
         "x-rules": [
           "PM-SYS-006",
+          "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/health": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_health",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHealth"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-SYS-008",
+          "PM-SYS-011",
+          "PM-GOV-016",
+          "PM-GOV-004",
+          "PM-MNT-005",
+          "PM-FUND-011",
+          "PM-GA-001",
           "PM-GOV-008"
         ]
       }

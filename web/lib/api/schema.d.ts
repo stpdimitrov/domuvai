@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/internal-rules": {
         parameters: {
             query?: never;
@@ -1959,6 +1976,14 @@ export interface components {
             /** Format: int64 */
             totalMinor: number;
         };
+        CheckResult: {
+            /** @enum {string} */
+            check: "OVERDUE_FILINGS" | "INTERNAL_RULES" | "EXPIRED_MANDATES" | "TECHNICAL_PASSPORT" | "FUND_ADEQUACY" | "GA_CADENCE";
+            reason: string;
+            rule: string;
+            /** @enum {string} */
+            state: "MET" | "NOT_MET" | "UNKNOWN";
+        };
         CloseItem: {
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
@@ -2479,6 +2504,20 @@ export interface components {
         LawVersionView: {
             catalogueVersion: string;
             engineVersion: string;
+        };
+        LegalHealth: {
+            checks: components["schemas"]["CheckResult"][];
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int32 */
+            met: number;
+            /** Format: int32 */
+            of: number;
+            /** Format: date */
+            on: string;
+            score: string;
+            /** Format: int32 */
+            unknown: number;
         };
         LoginTied: {
             issuer: string;
@@ -5624,6 +5663,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviationView"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHealth"];
                 };
             };
             /** @description Forbidden */
