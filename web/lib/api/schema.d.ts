@@ -1540,6 +1540,7 @@ export interface components {
         AddAgendaItemRequest: {
             absenteeEligible?: boolean;
             itemType: string;
+            necessaryReason?: string;
             /** Format: uuid */
             respondentPartyId?: string;
             text: string;
@@ -1579,6 +1580,7 @@ export interface components {
             id: string;
             itemType: string;
             majority: components["schemas"]["MajorityView"];
+            necessaryReason?: string;
             noticeVoided: boolean;
             /** Format: int32 */
             ordinal: number;
@@ -1592,6 +1594,7 @@ export interface components {
             id: string;
             itemType: string;
             majorityRuleId: string;
+            necessaryReason?: string;
             /** Format: int32 */
             ordinal: number;
             /** Format: uuid */
