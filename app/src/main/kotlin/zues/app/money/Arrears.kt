@@ -3,9 +3,9 @@ package zues.app.money
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.kernel.calendarDaysBetween
 import zues.law.numberOn
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -133,7 +133,7 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
         // missing constant.
         val dueOn = rows.map { Ledger.debtDate(it) }.distinct().associateWith { it.plusDays(termOn(it)) }
         val byBand = rows
-            .groupBy { Ageing.band(ChronoUnit.DAYS.between(dueOn.getValue(Ledger.debtDate(it)), asOf)) }
+            .groupBy { Ageing.band(calendarDaysBetween(dueOn.getValue(Ledger.debtDate(it)), asOf)) }
             .mapValues { (_, ps) -> ps.sumOf { it.amountMinor } }
         // The oldest debt still open: a charge's date whose postings — the charge and the credits that settled it — net
         // above zero. The oldest is the one that fell due first, which a change of term can make a later charge.
@@ -145,7 +145,7 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
             asOf = asOf.toString(),
             totalMinor = totalMinor,
             buckets = Ageing.BANDS.map { AgeingBucket(it, byBand[it] ?: 0) },
-            oldestDebt = oldestDueOn?.let { OldestDebt(it, maxOf(0, ChronoUnit.DAYS.between(it, asOf))) },
+            oldestDebt = oldestDueOn?.let { OldestDebt(it, maxOf(0, calendarDaysBetween(it, asOf))) },
             advanceMinor = advanceMinor,
             netMinor = maxOf(0, totalMinor - advanceMinor),
         )

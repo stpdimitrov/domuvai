@@ -6,10 +6,10 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
+import zues.kernel.calendarDaysBetween
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -38,7 +38,7 @@ class MandateReading(private val standing: MandateStanding, private val names: P
     // Rule: PM-GOV-005
     private fun countedDown(m: StandingMandate, today: LocalDate): StandingMandate =
         if (m.role !in ELECTED_BOARD) m
-        else m.copy(electionDueBy = m.validTo, daysLeft = ChronoUnit.DAYS.between(today, m.validTo))
+        else m.copy(electionDueBy = m.validTo, daysLeft = calendarDaysBetween(today, m.validTo))
 
     /**
      * The office-holders' names beside their ids, to a reader of the book only — the administrator, who reads the
