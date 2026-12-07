@@ -825,7 +825,10 @@ def entrance_screen(api, web, entrance):
                 "Обекти 2 · 1 жил. / 1 търг.", "Книга на собствениците без просрочени декларации",
                 "Входът няма оперативна сметка в регистъра.", "Входът няма сметка на фонда в регистъра."]
     failures += [f"/entrance for {BUSINESS_LABEL}: does not show {want!r}" for want in expected if want not in bare]
-    failures += [f"/entrance for {BUSINESS_LABEL}: shows the other entrance's {word!r}" for word in ("ул. Шипка 14", "€570,00", "Иван Петров") if word in bare]
+    # Иван Петров is not checked: e2e.yml makes the person signing in (his party) this entrance's manager, so the election
+    # countdown (WEB-78, PM-GOV-005) names him here rightly. Елена Колева holds a title in the seeded entrance and no office.
+    failures += [f"/entrance for {BUSINESS_LABEL}: shows the other entrance's {word!r}" for word in ("ул. Шипка 14", "€570,00", "Елена Колева") if word in bare]
+    failures += [] if "Иван Петров" in bare else [f"/entrance for {BUSINESS_LABEL}: the election countdown does not name the entrance's manager (PM-GOV-005)"]
 
     unknown = "00000000-0000-0000-0000-000000000000"
     refused = visible_text(fetch(web, f"/entrance?entrance={unknown}")[1])
