@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blocks, emptyStatement, lineText, owes, refusedStatement, shareOf, type MyUnitRow } from "./mine.ts";
+import { blocks, emptyStatement, lineText, noRemissions, owes, refusedStatement, REMISSIONS, remissionLines, shareOf, type MyUnitRow } from "./mine.ts";
 import { byPeriod, type StatementLine } from "./statement.ts";
 
 const row = (o: Partial<MyUnitRow>): MyUnitRow => ({ unitId: "11111111-1111-1111-1111-111111111111", entranceLabel: "Вх. А", designation: "ап. 4", unitType: "APARTMENT", titleRole: "OWN", share: "1", ...o });
@@ -76,4 +76,31 @@ test("PM-FEE-016 a balance in minor units is shown as €24,80 with no float ari
   assert.equal(owes(100000), "Дължите €1.000,00");
   const code = readFileSync(new URL("./mine.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
   assert.doesNotMatch(code, /parseFloat|toFixed|Math\.|\/ ?100|\* ?100/);
+});
+
+const statementPage = () => readFileSync(new URL("../app/(resident)/my/statement/[unitId]/page.tsx", import.meta.url), "utf8");
+
+test("PM-FEE-018 the resident's statement lists each remission with its day, amount and the decision it cites, in the api's order", () => {
+  const said = remissionLines([
+    { valueDate: "2026-11-20", decisionId: "ОС-2026-07", amountMinor: 8000 },
+    { valueDate: "2026-12-01", decisionId: "d-2", amountMinor: 1205 },
+  ]);
+  assert.deepEqual(said, ["20.11.2026 · опростено €80,00 · по решение ОС-2026-07", "01.12.2026 · опростено €12,05 · по решение d-2"]);
+  assert.deepEqual(remissionLines([]), []);
+  const page = statementPage();
+  assert.match(page, /remissionLines\(r\.data\.remissions\)/);                       // from the same one read, the api's list
+  assert.match(page, /r\.data\.remissions\.length === 0 \? <p>\{noRemissions\}<\/p>/);   // none is said, not left blank
+  assert.equal(noRemissions, "Няма опростени суми");
+  assert.equal((page.match(/api\.GET\(/g) ?? []).length, 1);                          // the statement read only: no other unit, no other call
+});
+
+test("PM-DEBT-010 a remission on the resident's statement is said as remitted by the assembly, apart from the charges and never as a payment", () => {
+  for (const t of remissionLines([{ valueDate: "2026-11-20", decisionId: "d-1", amountMinor: 8000 }])) {
+    assert.match(t, /опростено .* по решение d-1$/);
+    assert.doesNotMatch(t, /плат/);
+  }
+  assert.match(REMISSIONS, /общото събрание/);
+  const page = statementPage();
+  assert.ok(page.indexOf("{REMISSIONS}") > page.indexOf("periods.map("), "the remissions stand after the periods' charges, apart");
+  assert.doesNotMatch(page.slice(page.indexOf("{REMISSIONS}")), /amountMinor|balanceMinor|reduce\(/);   // the web sums none of them
 });

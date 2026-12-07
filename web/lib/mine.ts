@@ -5,6 +5,7 @@
  */
 import { COMPONENT, KEY, type StatementLine } from "./statement.ts";
 import { eur } from "./money.ts";
+import { remissionText, type RemissionLine } from "./remission.ts";
 
 export type MyUnitRow = { unitId: string; entranceLabel: string; designation: string; unitType: string; titleRole: string; share: string };
 export type Block = { unitId: string; where: string; roleLabel: string; share: string | null; statementHref: string | null };
@@ -66,3 +67,15 @@ export const emptyStatement = "Няма начислени суми";
 // Rule: PM-SEC-002
 export const refusedStatement = (status: number | null): string =>
   status === null ? "Бекендът не отговори. Опитайте отново по-късно." : status === 401 ? "Входът ви не беше приет. Излезте и влезте отново." : "Сметката още не е налична";
+
+/** Rule: PM-DEBT-010 — the heading of the unit's remissions, apart from its charges, and its words when there is none. */
+export const REMISSIONS = "Опростено по решение на общото събрание";
+export const noRemissions = "Няма опростени суми";
+
+/**
+ * Rule: PM-FEE-018 — the resident traces what is owed: each remission the api listed, in its order, with its day, its
+ * amount and the decision it cites (WEB-83's words, `remissionText`). Rule: PM-DEBT-010 — said as „опростено“, never as
+ * a payment; the web adds none of them up: the balance above is the api's, from the ledger.
+ */
+// Rule: PM-FEE-018, PM-DEBT-010
+export const remissionLines = (remissions: RemissionLine[]): string[] => remissions.map((r) => remissionText(r, eur));
