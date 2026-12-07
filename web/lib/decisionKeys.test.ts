@@ -13,7 +13,7 @@ test("PM-SYS-014 an item's close goes under the form's key: kept when the answer
   assert.match(close, /refused: undoneBy\(answer, "приключите точката"\), values, key: randomUUID\(\)/);
   assert.match(close, /unknownOutcome\("приключването на точката"\), values, key \}/);
   assert.match(code(closeForm), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
-  assert.match(page, /<CloseForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\} \/>/);
+  assert.match(page, /<CloseForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\}[ />]/);
   assert.equal(actions.match(/api\.POST\(\s*"[^"]*\/agenda\/\{itemId\}\/decision"/g)?.length, 1);   // the one write of a close, keyed here
 });
 
@@ -23,7 +23,7 @@ test("PM-SYS-014 the absentee merge goes under the form's key: kept when the ans
   assert.match(merge, /refused: undoneBy\(answer, "слеете неприсъствените бюлетини"\), key: randomUUID\(\)/);
   assert.match(merge, /unknownOutcome\("сливането на бюлетините"\), key \}/);
   assert.match(code(mergeForm), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
-  assert.match(page, /<MergeForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\} \/>/);
+  assert.match(page, /<MergeForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\}[ />]/);
   assert.equal(actions.match(/api\.POST\(\s*"[^"]*\/absentee-merge"/g)?.length, 1);
 });
 

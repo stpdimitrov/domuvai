@@ -8,6 +8,7 @@ import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
 import { refused, unanswered, type Refused } from "@/lib/refusal";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
+import { remissionMarkLine } from "@/lib/remission";
 import { spendingLine } from "@/lib/spending";
 import AgendaForm from "./AgendaForm";
 import BallotForm from "./BallotForm";
@@ -46,6 +47,8 @@ type Shown = {
   decisions: Record<string, Part<Schemas["DecisionView"]>>;
   /** The protocol's posting, read on an OPEN assembly only; the API's 404 is a protocol not posted yet. */
   posting: Part<Schemas["ProtocolPostingView"]>;
+  /** The book's units, read on an OPEN assembly only: the remission mark is picked from them and shown by them (PM-DEBT-010). */
+  units: Part<Schemas["UnitView"][]>;
 };
 type Loaded =
   | {
@@ -81,16 +84,17 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
     const open = assembly?.data?.status === "OPEN" ? assembly.data : undefined;
     const items = open?.agenda ?? [];
     const ofItem = (itemId: string) => ({ params: { path: { ...of.params.path, itemId } } });
-    const [votes, decisions, posting] = await Promise.all([
+    const [votes, decisions, posting, units] = await Promise.all([
       Promise.all(items.map((i) => reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/votes", ofItem(i.id))))),
       Promise.all(items.map((i) => reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", ofItem(i.id))))),
       open ? reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting", of)) : null,   // Rule: PM-GA-020
+      open ? reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })) : null,   // Rule: PM-DEBT-010
     ]);
     return {
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
-      posting: part(posting),
+      posting: part(posting), units: part(units),
     };
   };
   const year = Number(sofiaTime(new Date().toISOString()).slice(6, 10));   // the calendar year in Sofia (PM-SYS-004), not this server's
@@ -347,7 +351,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         </div>
       )}
       {a.status === "OPEN" && [...a.agenda].sort((x, y) => x.ordinal - y.ordinal).map((i) => (
-        <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} />
+        <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} units={shown.units} />
       ))}
       {a.status === "OPEN" && (   // the posting as the api reads it, or the form while it answers 404. On which day, by whom and who may read it are the api's (PM-GA-023, PM-SEC-001)
         <>
@@ -460,9 +464,12 @@ function Register({ attendance, proxies, entrance, assembly }: { attendance: Sho
 // Rule: PM-SEC-001
 // Rule: PM-SEC-002
 // Rule: PM-GA-017
-function Votes({ item, votes, decision, entrance, assembly, myself }: {
+function Votes({ item, votes, decision, entrance, assembly, myself, units }: {
   item: Schemas["AgendaItemView"]; votes: Part<Schemas["VoteView"][]> | undefined; decision: Part<Schemas["DecisionView"]> | undefined; entrance: string; assembly: string; myself?: string;
+  units: Shown["units"];
 }) {
+  const book = units.ok ? units.data.map((u) => ({ id: u.id, designation: u.designation })) : null;   // Rule: PM-DEBT-010 — the mark's units
+  const unread = units.ok ? undefined : `${unanswered(units.by, "обектите на входа")} Обектът за опрощаване се посочва с идентификатора му.`;
   const open = decision !== undefined && !decision.ok && decision.by?.status === 404;   // the API's word for an item not closed yet
   return (
     <>
@@ -486,10 +493,10 @@ function Votes({ item, votes, decision, entrance, assembly, myself }: {
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-vote-${item.id}`} entrance={entrance} role="OWN" myself={myself} />
           <VoteForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-vote-${item.id}`} mintedKey={randomUUID()} by={myself} />
-          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} />
+          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} units={book} unread={unread} />
         </div>
       )}
-      {decision && !open && <Decided decision={decision} />}
+      {decision && !open && <Decided decision={decision} designation={(id) => book?.find((u) => u.id === id)?.designation} />}
       {item.absenteeEligible && decision?.ok && !decision.data.supersedes && (   // closed, tagged, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />
@@ -513,7 +520,8 @@ function Votes({ item, votes, decision, entrance, assembly, myself }: {
 // Rule: PM-VOTE-016
 // Rule: PM-GA-023
 // Rule: PM-FUND-006
-function Decided({ decision }: { decision: Part<Schemas["DecisionView"]> }) {
+// Rule: PM-DEBT-010
+function Decided({ decision, designation }: { decision: Part<Schemas["DecisionView"]>; designation: (unitId: string) => string | undefined }) {
   if (!decision.ok) return <div className="as-note" style={FAILED}>{unanswered(decision.by, "решението по точката")}</div>;
   const d = decision.data;
   const outcome = OUTCOME[d.outcome] ?? { text: d.outcome, kind: "warn" as const };
@@ -536,6 +544,7 @@ function Decided({ decision }: { decision: Part<Schemas["DecisionView"]> }) {
         {d.finalOn && <div><span className="k">Окончателно от</span>{date(d.finalOn)}</div>}
         {d.supersedes && <div><span className="k">Слято с неприсъствените</span>{d.mergedAt && sofiaTime(d.mergedAt)} · <Party id={d.mergedBy} /> · заменя <Party id={d.supersedes} /></div>}
         {d.spending && <div><span className="k">Разход от фонда</span>{spendingLine(d.spending)}</div>}   {/* Rule: PM-FUND-006 — the mark as stored */}
+        {d.remission && <div><span className="k">Опрощава дълга на</span>{remissionMarkLine(d.remission, designation)}</div>}   {/* Rule: PM-DEBT-010 — the mark as stored */}
         <div><span className="k">Основание</span><span className="mono" title={d.basisHash}>{d.basisHash.slice(0, 12)}</span></div>
       </div>
     </>

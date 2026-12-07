@@ -23,9 +23,15 @@ const BODY = { margin: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" } as co
 export default async function PaperDecisionsPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
-  const read = view.kind === "ok"
-    ? await reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions", { params: { path: { entranceId: view.entrance.id } } }))
-    : null;
+  const path = view.kind === "ok" ? { entranceId: view.entrance.id } : null;
+  const [read, unitsRead] = path
+    ? await Promise.all([
+        reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions", { params: { path } })),
+        reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),   // Rule: PM-DEBT-010 — the remission mark's units, from the book
+      ])
+    : [null, null];
+  const units = unitsRead?.data?.map((u) => ({ id: u.id, designation: u.designation })) ?? null;
+  const unread = units ? undefined : `${unansweredBy(unitsRead, "обектите на входа")} Обектът за опрощаване се посочва с идентификатора му.`;
   return (
     <>
       <div className="topbar">
@@ -47,10 +53,10 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
             {read && !read.data && <div className="as-refused" role="alert">{unansweredBy(read, PAPER_DECISIONS)}</div>}
             {read?.data?.length === 0 && <div>Няма вписано решение от хартиен протокол.</div>}
             <ul>
-              {read?.data?.map((d) => <li key={d.id}><PaperRecord decision={d} /></li>)}
+              {read?.data?.map((d) => <li key={d.id}><PaperRecord decision={d} units={units} /></li>)}
             </ul>
           </div>
-          <PaperDecisionForm entrance={view.entrance.id} mintedKey={randomUUID()} />
+          <PaperDecisionForm entrance={view.entrance.id} mintedKey={randomUUID()} units={units} unread={unread} />
         </>
       ) : (
         <div style={BODY}>
