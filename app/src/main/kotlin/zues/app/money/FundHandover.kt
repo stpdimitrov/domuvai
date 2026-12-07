@@ -247,3 +247,24 @@ class FundHandoverService(
         return HandoverStatementView(row.id, statement, basis, row.basisHash, row.lawVersion, row.engineVersion, row.recordedBy)
     }
 }
+
+/** A handover statement that names a party as handing over: its id, the handover day, and the day it was recorded. */
+data class HandedOver(val statementId: UUID, val handoverOn: LocalDate, val recordedOn: LocalDate)
+
+/**
+ * Whether a party has handed the fund over (Rule: PM-GOV-018) — money's published answer, so that compliance asks it
+ * instead of reading the statements' table: the first statement recorded for the entrance that names [outgoingPartyId]
+ * as the outgoing side, with a handover day on or after [from] — the first day of the office it hands over, so that a
+ * handover from an earlier term does not answer for a later one. Null when there is none.
+ */
+@Service
+class FundHandovers(private val statements: FundHandoverRepository) {
+
+    // Rule: PM-GOV-018
+    @Transactional(readOnly = true)
+    fun firstBy(entranceId: UUID, outgoingPartyId: UUID, from: LocalDate): HandedOver? =
+        statements.findByEntranceIdOrderByIssuedAtDesc(entranceId)
+            .filter { it.outgoingParty == outgoingPartyId && !it.handoverOn.isBefore(from) }
+            .minByOrNull { it.issuedAt }
+            ?.let { HandedOver(it.id, it.handoverOn, it.issuedOn) }
+}

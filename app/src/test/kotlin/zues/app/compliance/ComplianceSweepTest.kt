@@ -13,6 +13,11 @@ import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
+import zues.app.identity_org.EndedKeeping
+import zues.app.identity_org.EndedMandates
+import zues.app.money.FundHandovers
+import zues.app.money.HandedOver
+import zues.app.policy.Role
 import zues.app.registry.Entrance
 import zues.app.registry.RegistryService
 import java.time.Clock
@@ -33,6 +38,10 @@ class ComplianceSweepTest {
 
     private val registry = mock<RegistryService>()
     private val yearly = mock<YearlyAssembly>()
+    private val ended = mock<EndedMandates>()
+    private val handovers = mock<FundHandovers>()
+    private val keepings = mutableListOf<EndedKeeping>()
+    private val acts = mutableMapOf<UUID, HandedOver>()          // outgoing party → the act naming them
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -49,6 +58,8 @@ class ComplianceSweepTest {
             val held = heldBy[year] ?: 0
             HeldInYear(id, year, held, 1, "чл. 12 ЗУЕС", null, if (held > 0) LocalDate.of(year, 6, 1) else null)
         }
+        whenever(ended.endedBy(any(), any())).thenAnswer { a -> keepings.filter { !it.endedOn.isAfter(a.arguments[1] as LocalDate) } }
+        whenever(handovers.firstBy(any(), any(), any())).thenAnswer { a -> acts[a.arguments[1] as UUID] }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
                 is StatutoryTask -> stored += row
@@ -65,10 +76,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -152,5 +163,49 @@ class ComplianceSweepTest {
         val scheduled = NightlySweep::class.java.getMethod("nightly").getAnnotation(Scheduled::class.java)
         assertThat(scheduled.cron).isEqualTo("0 15 0 * * *")
         assertThat(scheduled.zone).isEqualTo("Europe/Sofia")
+    }
+
+    @Test
+    fun `PM-GOV-018 a manager's mandate ended without a handover act raises a task that reads overdue until the act is recorded`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        val ivan = UUID.randomUUID()
+        val mandate = UUID.randomUUID()
+        keepings += EndedKeeping(mandate, ivan, Role.BM, LocalDate.parse("2023-04-01"), LocalDate.parse("2026-05-10"))
+        sweepAt("2026-05-08T22:15:00Z")                                    // 9 May in Sofia: not yet ended
+        assertThat(stored.filter { it.ruleId == "PM-GOV-018" }).isEmpty()
+
+        sweepAt("2026-05-09T22:15:00Z")                                    // 10 May: ended, nothing handed over
+        sweepAt("2026-05-10T22:15:00Z")
+        val task = stored.single { it.ruleId == "PM-GOV-018" }
+        assertThat(task.subject).isEqualTo(mandate.toString())
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-05-10"))
+        assertThat(task.basis).contains("outgoing BM", ivan.toString(), "ended on record on 2026-05-10")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(stateOn("2026-05-10").single { it.task.id == task.id }.state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stateOn("2026-05-11").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+
+        val act = UUID.randomUUID()
+        acts[ivan] = HandedOver(act, LocalDate.parse("2026-05-10"), LocalDate.parse("2026-05-14"))
+        val run = sweepAt("2026-05-15T22:15:00Z")
+        assertThat(run.met).isEqualTo(1)
+        assertThat(metRows.single { it.taskId == task.id }.metOn).isEqualTo(LocalDate.parse("2026-05-14"))   // the day the act was recorded
+        assertThat(metRows.single { it.taskId == task.id }.basis).contains(act.toString())
+        assertThat(stateOn("2026-05-13").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(stateOn("2026-05-14").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
+        sweepAt("2026-05-16T22:15:00Z")
+        assertThat(metRows.filter { it.taskId == task.id }).hasSize(1)                                 // met once
+    }
+
+    @Test
+    fun `PM-GOV-018 a mandate already handed over when its end is swept raises no task`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        val maria = UUID.randomUUID()
+        keepings += EndedKeeping(UUID.randomUUID(), maria, Role.MB, LocalDate.parse("2023-04-01"), LocalDate.parse("2026-05-10"))
+        acts[maria] = HandedOver(UUID.randomUUID(), LocalDate.parse("2026-05-10"), LocalDate.parse("2026-05-10"))
+        val run = sweepAt("2026-05-10T22:15:00Z")
+        assertThat(stored.filter { it.ruleId == "PM-GOV-018" }).isEmpty()
+        assertThat(run.raised).isZero()
     }
 }
