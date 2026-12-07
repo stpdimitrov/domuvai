@@ -7,6 +7,7 @@ import { standingNotice, type Notice } from "@/lib/houseRules";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import PartyName from "@/app/(console)/PartyName";
 import { countdowns, type Countdown } from "@/lib/electionCountdown";
+import { managerRow, type ManagerRow } from "@/lib/managerRow";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
 
@@ -23,6 +24,7 @@ type Loaded =
       operating: Schemas["OperatingAccountView"] | null | Failed;
       rules: Notice | null;                                          // null: the API says they are not missing
       elections: Countdown[] | Failed;                               // PM-GOV-005: the board's mandates and when an election is due
+      manager: ManagerRow | null | Failed;                           // PM-GOV-004: who manages, until when; null: nobody stands
     }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null };
@@ -49,7 +51,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
     reach(() => api.GET("/api/money/entrances/{entranceId}/fund", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/operating-account", { params: { path } })),
     reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
-    reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005
+    reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005, PM-GOV-004
   ]);
   if (!units) return { kind: "down" };
   const rules = standingNotice(standing);
@@ -62,6 +64,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
     overdue: overdue?.data
       ?? { failed: unansweredBy(overdue, "просрочените декларации") },
     elections: mandates?.data ? countdowns(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
+    manager: mandates?.data ? managerRow(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
     // The API's 404 says which account the entrance does not have — a fact about it, said as one. Any other refusal,
     // another 404 among them, is shown as it came.
     fund: fund?.data
@@ -178,7 +181,7 @@ function RulesNotice({ notice, q }: { notice: Notice; q: string }) {
 }
 
 function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string }) {
-  const { entrance, units, overdue, fund, operating, elections } = view;
+  const { entrance, units, overdue, fund, operating, elections, manager } = view;
   return (
     <div className="entrance-body">
       <div className="panel-card">
@@ -232,8 +235,7 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
           <div className="kv-body">
             <div className="kv-row"><span>Обекти</span><span className="v">{units.length}{units.length > 0 && ` · ${kinds(units)}`}</span></div>
             <div className="kv-row"><span>Форма на управление</span><span className="v" style={{ fontVariantNumeric: "normal" }}>{FORM[entrance.managementForm] ?? entrance.managementForm}</span></div>
-            <div className="kv-row"><span>Управител</span><span className="v" style={DIM}>—</span></div>
-            <div className="kv-row"><span>Мандат до</span><span className="v" style={DIM}>—</span></div>
+            <ManagerRows manager={manager} />
             <div className="kv-row"><span>Последно ОС</span><span className="v" style={DIM}>—</span></div>
             <div className="kv-row">
               <span>Книга на собствениците</span>
@@ -286,6 +288,27 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Rule: PM-GOV-004 — the rows "Управител" and "Мандат до" (WEB-81), from the mandates read the countdown makes: the
+ * standing manager or the board's chair by name, the day the mandate runs to, and — where the API says it stands past its
+ * term — that it is held until an election. Nothing standing says "—"; a failed read says so, as the countdown does.
+ */
+// Rule: PM-GOV-004
+function ManagerRows({ manager }: { manager: ManagerRow | null | Failed }) {
+  if (failed(manager)) return <div className="kv-row"><span>Управител</span><span style={FAILED}>не е прочетен</span></div>;
+  return (
+    <>
+      <div className="kv-row"><span>Управител</span>{manager ? <span className="v" style={{ fontVariantNumeric: "normal" }}>{manager.who}</span> : <span className="v" style={DIM}>—</span>}</div>
+      <div className="kv-row">
+        <span>Мандат до</span>
+        {manager?.until ? (
+          <span className="v">{date(manager.until)}{manager.acting && <span style={FAILED}> · {manager.acting}</span>}</span>
+        ) : <span className="v" style={DIM}>—</span>}
+      </div>
+    </>
   );
 }
 
