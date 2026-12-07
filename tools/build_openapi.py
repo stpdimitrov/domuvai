@@ -213,14 +213,14 @@ RUNNING = {
  ('get', '/api/money/units/{unitId}/statement'):
    ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item", ['PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears'):
-   ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-SEC-002']),
+   ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/open-debts'):
    ("The debts a payment valued on the date can settle, the oldest first, each with its date, the day it fell due and "
     "what is outstanding — the dates a payer can designate. Not the arrears of that date: a credit recorded after it has "
     "already closed its debt here, so for a past date this can show less than the arrears read", ['PM-DEBT-008', 'PM-DEBT-002', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/arrears'):
    ("The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day "
-    "its oldest open debt fell due — and their total", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-SEC-002']),
+    "its oldest open debt fell due and how far its dunning has come — and their total", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/fund-accounts'):
    ("Register the entrance's repair-fund account; opened in the manager's name, its holder must stand on a manager's or board member's mandate of the entrance that day, and the account stores it", ['PM-FUND-001', 'PM-FUND-004', 'PM-FUND-005', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/fund-accounts'):
@@ -289,6 +289,14 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/dunning-steps'):
+   ("Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step "
+    "whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; "
+    "a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — "
+    "a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it", ['PM-DEBT-009', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps'):
+   ("A unit's complete escalation history — each step, its day, its evidence, when and by whom it was recorded — "
+    "read by the manager, the board and the controller", ['PM-DEBT-009', 'PM-SEC-002']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
