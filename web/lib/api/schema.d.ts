@@ -1088,6 +1088,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/remissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a remission the general assembly decided — against a passed decision of the entrance (its protocol), never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_remissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/tariff-versions": {
         parameters: {
             query?: never;
@@ -2402,7 +2419,7 @@ export interface components {
             journalId: string;
             legs: components["schemas"]["JournalLeg"][];
             /** @enum {string} */
-            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT";
+            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION";
             /** Format: date */
             valueDate: string;
         };
@@ -2892,6 +2909,14 @@ export interface components {
             /** Format: date-time */
             postedAt: string;
         };
+        RecordRemissionRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            decisionId: string;
+            /** Format: uuid */
+            unitId: string;
+            valueDate: string;
+        };
         RecordTariffVersion: {
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
@@ -2946,6 +2971,25 @@ export interface components {
         };
         RegisterUnitsRequest: {
             units: components["schemas"]["NewUnitRequest"][];
+        };
+        RemissionLine: {
+            /** Format: int64 */
+            amountMinor: number;
+            decisionId: string;
+            valueDate: string;
+        };
+        RemissionView: {
+            allocation: components["schemas"]["AllocatedPart"][];
+            /** Format: int64 */
+            amountMinor: number;
+            decisionId: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            remissionId: string;
+            /** Format: uuid */
+            unitId: string;
+            valueDate: string;
         };
         Remuneration: {
             /** Format: int64 */
@@ -3117,6 +3161,8 @@ export interface components {
             netMinor: number;
             oldestDebt?: components["schemas"]["OldestDebt"];
             /** Format: int64 */
+            remittedMinor: number;
+            /** Format: int64 */
             totalMinor: number;
             /** Format: uuid */
             unitId: string;
@@ -3157,6 +3203,7 @@ export interface components {
             /** Format: int64 */
             balanceMinor: number;
             lines: components["schemas"]["StatementLine"][];
+            remissions: components["schemas"]["RemissionLine"][];
             /** Format: uuid */
             unitId: string;
         };
@@ -8072,6 +8119,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_remissions: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRemissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemissionView"];
                 };
             };
             /** @description Bad Request */
