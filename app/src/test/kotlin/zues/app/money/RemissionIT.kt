@@ -26,6 +26,8 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.RemissionMark
+import zues.app.assembly.RemittedUnit
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.util.UUID
@@ -66,8 +68,8 @@ class RemissionIT {
         whenever(decisions.passed(any(), eq("GA-9"))).thenReturn(false)
     }
 
-    /** An entrance with ап. 1 (60%) and ап. 2 (40%), each billed for April and May; returns (entrance, ап. 1). */
-    private fun billedUnit(): Pair<UUID, UUID> {
+    /** An entrance with ап. 1 (60%) and ап. 2 (40%), each billed for April and May, GA-7 remitting ап. 1; returns (entrance, ап. 1). */
+    private fun billedUnit(ceilingMinor: Long? = null): Pair<UUID, UUID> {
         val entrance = mvc.perform(
             post("/api/registry/entrances").contentType(MediaType.APPLICATION_JSON)
                 .content("""{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}"""),
@@ -97,7 +99,9 @@ class RemissionIT {
                 ),
             ).andExpect(status().isCreated)
         }
-        return entranceId to UUID.fromString(json.readTree(units).get("unitIds")[0].asText())
+        val unitId = UUID.fromString(json.readTree(units).get("unitIds")[0].asText())
+        whenever(decisions.remission(eq(entranceId), eq("GA-7"))).thenReturn(RemissionMark(listOf(RemittedUnit(unitId, ceilingMinor)), "GA-7"))
+        return entranceId to unitId
     }
 
     private fun remit(entranceId: UUID, key: String, unitId: UUID, amountMinor: Long, decisionId: String = "GA-7"): ResultActions = mvc.perform(
@@ -148,5 +152,16 @@ class RemissionIT {
         remit(entranceId, "r-2", unitId, 36_001).andExpect(status().isConflict)
         mvc.perform(get("/api/money/units/$unitId/statement")).andExpect(jsonPath("$.balanceMinor").value(36_000))
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM money.remission WHERE unit_id = ?::uuid", Int::class.java, unitId.toString()))
+    }
+
+    @Test
+    fun `PM-DEBT-010 a decision remits only the units its mark names, and within the ceiling it voted`() {
+        val (entranceId, unitId) = billedUnit(ceilingMinor = 10_000)
+        val other = UUID.fromString(jdbc.queryForObject("SELECT id::text FROM registry.unit WHERE entrance_id = ?::uuid AND id <> ?::uuid", String::class.java, entranceId.toString(), unitId.toString()))
+        remit(entranceId, "r-1", other, 1_000).andExpect(status().isBadRequest)                    // ап. 2 is not remitted by GA-7
+        remit(entranceId, "r-2", unitId, 6_000).andExpect(status().isCreated)
+        remit(entranceId, "r-3", unitId, 4_001).andExpect(status().isConflict)                       // 10 001 would pass the ceiling
+        remit(entranceId, "r-4", unitId, 4_000).andExpect(status().isCreated)
+        assertEquals(10_000L, jdbc.queryForObject("SELECT sum(amount_minor) FROM money.remission WHERE unit_id = ?::uuid", Long::class.java, unitId.toString()))
     }
 }

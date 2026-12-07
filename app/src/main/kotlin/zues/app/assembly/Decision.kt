@@ -77,6 +77,9 @@ interface DecisionRepository : ListCrudRepository<Decision, UUID> {
 /** What a line of a decision's basis starts with that names a holding weighed present at its close. */
 internal const val PRESENT = "present "
 
+/** What an idempotency hash names a remission mark by, apart from any other field (PM-SYS-014). */
+internal const val REMISSION = "remission"
+
 /** One vote in effect, as the tally counts it. */
 data class Cast(val voteId: UUID, val partyId: UUID, val unitId: UUID, val weight: BigDecimal, val choice: VoteChoice)
 
@@ -160,6 +163,7 @@ class DecisionService(
     private val keys: VoteRequestKeys,
     private val postings: ProtocolPostingRepository,
     private val executions: ExecutionTasks,
+    private val remissionMarks: RemissionMarks,
     private val clock: Clock,
 ) {
     /**
@@ -172,22 +176,25 @@ class DecisionService(
      * another request or operation is an [IdempotencyKeyReused]. The term the decision states, if it states one
      * ([statedTerm], PM-GA-025), is stored with it and is part of the request; an item closed once the protocol is
      * posted gets its execution task as it closes. So is the fund spending mark it carries, if it carries one
-     * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted. An item marked necessary and
+     * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted; and the remission mark
+     * ([remission], PM-DEBT-010): the units whose debt it remits, a ceiling each only where one was voted. An item marked necessary and
      * urgent whose tally does not pass is a [NecessaryNotRefusable] (PM-VOTE-008): nothing is stored, the item stays open.
      */
     // Rule: PM-VOTE-016
     // Rule: PM-VOTE-008
     // Rule: PM-FUND-006
+    // Rule: PM-DEBT-010
     // Rule: PM-GA-025
     // Rule: PM-VOTE-014
     // Rule: PM-VOTE-011
     // Rule: PM-SYS-014
     @Transactional
-    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null): Decision {
+    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null, remission: RemissionMark? = null): Decision {
         val idempotencyKey = VoteRequestKeys.keyOf(key)   // a blank key is a 400, said once the policy has been asked
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         // a close that states no term hashes as before the term was asked, so its key still replays
         val asked = when {
+            remission != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending?.purpose, spending?.ceilingMinor, REMISSION, remission.hashed())
             spending != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending.purpose, spending.ceilingMinor)
             statedTerm != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
             else -> VoteRequestKeys.hash(assemblyId, itemId, by.party)
@@ -233,6 +240,7 @@ class DecisionService(
                 spending?.purpose?.name, spending?.ceilingMinor,
             ),
         )
+        remissionMarks.keep(remission, decisionId = decision.id)   // with the decision, never edited (PM-DEBT-010)
         postings.findByAssemblyId(assemblyId)?.let(executions::open)   // closed after the protocol's posting: its task from that day (PM-GA-025)
         return decision
     }

@@ -68,11 +68,16 @@ data class RemissionView(
 /** A remission larger than what the unit owes on its date — a 409: a remission settles debt, it never makes an advance. */
 class RemissionExceedsDebt(message: String) : RuntimeException(message)
 
+/** A remission that, with the unit's earlier ones under the same decision, would pass the ceiling it voted — a 409. */
+class RemissionOverCeiling(message: String) : RuntimeException(message)
+
 /**
  * Records remissions (Rule: PM-DEBT-010). The general assembly may remit a unit's obligations; a write-off is recorded
  * only against a passed decision of the entrance, and only as a balanced journal — the ledger is append-only, and there
  * is no other way to lower what a unit owes than money arriving (PM-DEBT-008) or this. A remission settles the unit's
- * open debts in the order a payment does — oldest first (PaymentAllocation) — and never more than they total.
+ * open debts in the order a payment does — oldest first (PaymentAllocation) — and never more than they total. The
+ * decision must carry a remission mark naming the unit ([GaDecisions.remission]); where it voted a ceiling for the unit,
+ * the unit's remissions under that decision — summed by its canonical id, whichever of its ids each cited — stay within it.
  */
 @Service
 class RemissionService(
@@ -108,12 +113,19 @@ class RemissionService(
         require(decisions.passed(entranceId, request.decisionId)) {
             "no passed GA decision of this entrance is ${request.decisionId}: a write-off requires a protocol reference (PM-DEBT-010)"
         }
+        val mark = requireNotNull(decisions.remission(entranceId, request.decisionId)) {
+            "decision ${request.decisionId} carries no remission mark: it remits no unit's debt (PM-DEBT-010)"
+        }
+        val remitted = requireNotNull(mark.of(request.unitId)) {
+            "decision ${request.decisionId} does not remit the debt of unit ${request.unitId} (PM-DEBT-010)"
+        }
 
         val debts = Ledger.openDebts(postings.findByUnitIdAndAccount(request.unitId, Ledger.RECEIVABLE), valueDate)
         val owed = debts.sumOf { it.outstandingMinor }
         if (request.amountMinor > owed) {
             throw RemissionExceedsDebt("unit ${request.unitId} owes $owed on $valueDate; a remission of ${request.amountMinor} exceeds it")
         }
+        remitted.ceilingMinor?.let { ceiling -> withinCeiling(entranceId, request, checkNotNull(mark.decisionId), ceiling) }
         val allocation = PaymentAllocation.allocate(debts, request.amountMinor)
         val basis = BasisJson.canonical(
             sortedMapOf(
@@ -134,5 +146,22 @@ class RemissionService(
         val journal = Ledger.forRemission(remission, allocation)
         journal.forEach { aggregates.insert(it) }
         return RemissionView.of(remission, journal)
+    }
+
+    /**
+     * The unit's remissions under [decisionId] — each cited id asked once for its decision's canonical id (PM-VOTE-013),
+     * the id as cited where none answers — and this one, never past the [ceiling] the decision voted. Read under the
+     * unit's lock, so two remissions cannot both fit the same room.
+     */
+    // Rule: PM-DEBT-010
+    private fun withinCeiling(entranceId: UUID, request: RecordRemissionRequest, decisionId: String, ceiling: Long) {
+        val earlier = remissions.findByUnitId(request.unitId).filter { it.entranceId == entranceId }
+        val canonical = earlier.map { it.decisionId }.distinct().associateWith { decisions.remission(entranceId, it)?.decisionId ?: it }
+        val already = earlier.filter { canonical.getValue(it.decisionId) == decisionId }.sumOf { it.amountMinor }
+        if (already + request.amountMinor > ceiling) {
+            throw RemissionOverCeiling(
+                "decision $decisionId remits at most $ceiling of unit ${request.unitId}'s debt; $already is remitted, ${request.amountMinor} more passes it (PM-DEBT-010)",
+            )
+        }
     }
 }
