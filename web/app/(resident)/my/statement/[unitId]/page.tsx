@@ -1,14 +1,15 @@
 import { connection } from "next/server";
 import { api } from "@/lib/api/client";
-import { emptyStatement, lineText, owes, refusedStatement } from "@/lib/mine";
+import { emptyStatement, lineText, noRemissions, owes, refusedStatement, REMISSIONS, remissionLines } from "@/lib/mine";
 import { byPeriod } from "@/lib/statement";
 
 /**
  * Rule: PM-FEE-018, PM-SEC-002, PM-SYS-015 — Моята сметка: one unit's statement, as the api serves it, newest period
  * first. The unitId in the path is never trusted: the api decides, and a refusal shows no figure. The statement is
- * the unit's, not the person's share of it. Server-rendered, no client script.
+ * the unit's, not the person's share of it. Server-rendered, no client script. Rule: PM-DEBT-010 — the unit's
+ * remissions apart from its charges, each with the decision it cites, as remitted, never as paid (WEB-87).
  */
-// Rule: PM-FEE-018, PM-SEC-002, PM-SYS-015
+// Rule: PM-FEE-018, PM-SEC-002, PM-SYS-015, PM-DEBT-010
 export default async function MyStatement({ params }: { params: Promise<{ unitId: string }> }) {
   await connection();
   const { unitId } = await params;
@@ -33,6 +34,11 @@ export default async function MyStatement({ params }: { params: Promise<{ unitId
           </ul>
         </section>
       ))}
+      <section className="period" role="group" aria-label="Опрощавания">
+        <h2>{REMISSIONS}</h2>
+        {r.data.remissions.length === 0 ? <p>{noRemissions}</p>
+          : <ul>{remissionLines(r.data.remissions).map((t, i) => <li key={i}><span>{t}</span></li>)}</ul>}
+      </section>
     </>
   );
 }
