@@ -5,6 +5,7 @@ import type { components } from "@/lib/api/schema";
 import { reach } from "@/lib/console";
 import { boardOf, boardRefused, endingOf, endRefused, mandateOf, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "@/lib/mandate";
 import { unknownOutcome } from "@/lib/refusal";
+import { refusalOf, refusalRefused } from "@/lib/serviceRefusal";
 
 /** What a form here holds after a submission: the API's refusal in its words, the form as typed, and what the API did. */
 export type MandateState<T = never> = { refused?: string; values?: Record<string, string>; done?: T };
@@ -91,4 +92,23 @@ export async function untie(_: MandateState<{ untied: boolean; subject: string }
   if (!answer) return { values, refused: unknownOutcome("развързването на входа") };
   if (!answer.data) return { values, refused: untieRefused(answer) };
   return { done: { untied: answer.data.untied, subject: body.subject } };
+}
+
+/**
+ * A refusal to serve on the board recorded from its protocol (WEB-85). Rule: PM-GOV-009 — only on a statutory ground: the
+ * ground is required and one of the two codes, or nothing is sent; the API's 400 stays the guard. Only the deployment's
+ * administrator may (Rule: PM-SEC-001): anybody else is shown the API's refusal, the form kept.
+ */
+// Rule: PM-GOV-009, PM-SEC-001
+export async function refuse(_: MandateState<{ refusalId: string; on: string }>, form: FormData): Promise<MandateState<{ refusalId: string; on: string }>> {
+  const values = fields(form, ["entrance", "party", "on", "protocolRef", "reason"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = refusalOf({ party: values.party, on: values.on, protocolRef: values.protocolRef, reason: values.reason });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["RecordRefusal"] = typed;
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: values.entrance } }, body }));
+  // no answer: the refusal may be recorded — sent again it would be recorded twice
+  if (!answer) return { values, refused: unknownOutcome("вписването на отказа") };
+  if (!answer.data) return { values, refused: refusalRefused(answer) };
+  return { done: { refusalId: answer.data.refusalId, on: answer.data.on } };
 }
