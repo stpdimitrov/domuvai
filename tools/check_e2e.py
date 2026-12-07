@@ -143,7 +143,8 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/animals/{animalId}/end"),
                      ("POST", "/api/registry/entrances/{entranceId}/book/declarations"),
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/absences"),
-                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants")}   # WEB-77: entered from the book screen
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"),   # WEB-77: entered from the book screen
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights")}   # WEB-79: entered from the book screen
 # A firm's own layout (WEB-35, ADR-012): Bulgarian headers the API places, one it cannot ("м2"), one nobody maps.
 INTAKE_SHEET = "Ап.,Идеални части,Живущи,Такса,м2,Бележка\n1,50.000,2,1250,61.40,\n2,50.000,3,1480,58.10,ремонт\n"
 # The tariff it is dry-run with (WEB-36): €2,50 a person for management — the sheet's own fees are not that, so bills differ.
@@ -175,7 +176,8 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/animals/{animalId}/end"): 404,     # no animal of this id either (WEB-46)
                      ("POST", "/api/registry/entrances/{entranceId}/book/declarations"): 404,                          # no unit of this id: the seeded book is not written (WEB-47; declarations_screen files through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/absences"): 404,                   # no unit of this id (WEB-46)
-                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"): 404}   # no unit of this id: the seeded book is not written (WEB-77)
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"): 404,   # no unit of this id: the seeded book is not written (WEB-77)
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"): 404}   # no unit of this id: the seeded book is not written (WEB-79)
 # The same call signed in: the board's member keeps the accounts but does not hold the fund's, and the signatory is the sign-in (G-5, PM-FUND-007).
 REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 403}
 # Never run against the seeded demo: the retention run anonymises for good (PM-BOOK-010; the owner, 2026-10-29, WEB-47). The
@@ -268,6 +270,8 @@ CALLS = {
         f"/api/registry/entrances/{e}/units/{NO_ONE}/absences", {"absences": [{"absentFrom": "2026-11-02", "absentTo": "2026-11-09"}]}),
     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"): lambda e: (   # WEB-77
         f"/api/registry/entrances/{e}/units/{NO_ONE}/temporary-occupants", {"displayName": "Гост", "from": "2026-11-02", "to": "2026-11-09"}),
+    ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"): lambda e: (   # WEB-79
+        f"/api/registry/entrances/{e}/units/{NO_ONE}/owner-user-rights", {"ownerPartyId": NO_ONE, "userPartyId": NO_ONE, "agreedOn": "2026-11-02", "terms": "e2e"}),
     ("GET", "/api/registry/entrances/{entranceId}/book"): lambda e: (f"/api/registry/entrances/{e}/book?purpose=e2e%3A%20contract", None),
     ("GET", "/api/registry/entrances/{entranceId}/book/access-log"): lambda e: (f"/api/registry/entrances/{e}/book/access-log?purpose=e2e%3A%20contract", None),
     ("POST", "/api/registry/entrances/{entranceId}/book/declarations"): lambda e: (
