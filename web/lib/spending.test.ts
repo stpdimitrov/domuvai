@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PURPOSES, respondentOf, spendingLine, spendingOf } from "./spending.ts";
+import { necessaryOf, PURPOSES, respondentOf, spendingLine, spendingOf } from "./spending.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/${f}`, import.meta.url), "utf8");
 const after = (code: string, head: string) => code.slice(code.indexOf(head));
@@ -46,11 +46,26 @@ test("PM-VOTE-006 an expulsion's respondent is sent as the party id typed or pic
   assert.ok("refused" in respondentOf("Иван Петров"));
   const action = after(source("entrance/assembly/actions.ts"), "export async function addAgendaItem");
   assert.ok(action.indexOf('"refused" in respondent') < action.indexOf("api.POST"));
-  assert.match(action, /absenteeEligible: values\.absenteeEligible === "on", \.\.\.respondent \}/);
+  assert.match(action, /absenteeEligible: values\.absenteeEligible === "on", \.\.\.respondent[ ,]/);
   // the field is filled from the book's parties by the picker beside the form, and the item shows whom it concerns
   assert.match(source("entrance/assembly/AgendaForm.tsx"), /<input type="text" name="respondent" list=\{parties\}/);
   const page = source("entrance/assembly/page.tsx");
   assert.match(page, /<PartyPicker id=\{`parties-respondent-\$\{a\.id\}`\} entrance=\{entrance\} \/>/);
   assert.match(page, /parties=\{`parties-respondent-\$\{a\.id\}`\}/);
   assert.match(page, /i\.respondentPartyId && <> · за <Party id=\{i\.respondentPartyId\} \/>/);
+});
+
+test("PM-VOTE-008 a major repair or renewal is marked necessary and urgent in words, the row shows the mark, and a refused close stays open with the API's words", () => {
+  assert.deepEqual(necessaryOf("  течащ покрив  "), { necessaryReason: "течащ покрив" });
+  assert.deepEqual(necessaryOf("   "), {});   // none typed: nothing is sent, and the item is not marked
+  const action = after(source("entrance/assembly/actions.ts"), "export async function addAgendaItem");
+  // sent only when typed, whatever the item type: a reason on another type is the API's to refuse in its words
+  assert.match(action, /"respondent", "necessaryReason"\]/);
+  assert.match(action, /\.\.\.respondent, \.\.\.necessaryOf\(values\.necessaryReason\) \}/);
+  assert.match(source("entrance/assembly/AgendaForm.tsx"), /<input type="text" name="necessaryReason" defaultValue=\{v\.necessaryReason\}/);
+  assert.match(source("entrance/assembly/page.tsx"), /\{i\.necessaryReason && <> · необходим и неотложен: \{i\.necessaryReason\}<\/>\}/);
+  // the close the API refuses (409: the item would be refused) shows its words and does not leave the page as if closed
+  const close = after(source("entrance/assembly/actions.ts"), "export async function closeItem");
+  const refusedAt = close.indexOf('{ refused: undoneBy(answer, "приключите точката")');
+  assert.ok(refusedAt > 0 && refusedAt < close.indexOf("redirect("));
 });

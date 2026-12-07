@@ -51,3 +51,14 @@ export function respondentOf(typed: string): { respondentPartyId?: string } | { 
     ? { respondentPartyId: id }
     : { refused: "Лицето, за което се отнася изключването, се посочва с идентификатора му от книгата." };
 }
+
+/**
+ * The mark that a works item is a necessary and urgent expense (PM-VOTE-008), in words: sent only when typed, so the API
+ * says in its words that only a major repair or renewal takes one. The web decides nothing: a close that would refuse a
+ * marked item is the API's to refuse, and the page shows that refusal as it came, the item left open.
+ */
+// Rule: PM-VOTE-008
+export function necessaryOf(typed: string): { necessaryReason?: string } {
+  const reason = typed.trim();
+  return reason === "" ? {} : { necessaryReason: reason };
+}
