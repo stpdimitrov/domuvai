@@ -23,7 +23,7 @@ class LedgerReadsTest {
     private val chargeRuns: ChargeRunRepository = mock()
     private val payments: PaymentRepository = mock()
     private val disbursements: FundDisbursementRepository = mock()
-    private val ledger = LedgerReads(postings, accounts, chargeRuns, payments, disbursements)
+    private val ledger = LedgerReads(postings, accounts, chargeRuns, payments, disbursements, mock())
 
     private val entranceId = UUID.randomUUID()
     private val unit = UUID.randomUUID()

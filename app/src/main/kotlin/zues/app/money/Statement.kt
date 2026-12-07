@@ -24,6 +24,9 @@ data class StatementLine(
     val derivationBg: String? = null,
 )
 
+/** A remission of the unit's debt (Rule: PM-DEBT-010): its date, what it remitted and the GA decision it cites — never a payment. */
+data class RemissionLine(val valueDate: String, val amountMinor: Long, val decisionId: String)
+
 /**
  * What a unit owes and why. `balanceMinor` is **derived from the ledger** — the sum of the unit's
  * receivable postings (ADR-006), so once payments post their credits the balance falls without
@@ -33,6 +36,8 @@ data class UnitStatement(
     val unitId: UUID,
     val balanceMinor: Long,
     val lines: List<StatementLine>,
+    /** What the general assembly remitted, oldest first (Rule: PM-DEBT-010) — already out of `balanceMinor`, shown as itself. */
+    val remissions: List<RemissionLine> = emptyList(),
 )
 
 /**
@@ -45,6 +50,7 @@ class StatementService(
     private val postings: PostingRepository,
     private val chargeLines: ChargeLineRepository,
     private val chargeRuns: ChargeRunRepository,
+    private val remissions: RemissionRepository,
 ) {
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID): UnitStatement {
@@ -69,6 +75,9 @@ class StatementService(
                     derivationBg = derivationBg,
                 )
             }
-        return UnitStatement(unitId, balanceMinor, statementLines)
+        // Rule: PM-DEBT-010 — a remission is shown as a remission, with the decision it rests on.
+        val remitted = remissions.findByUnitId(unitId).sortedWith(compareBy({ it.valueDate }, { it.id.toString() }))
+            .map { RemissionLine(it.valueDate.toString(), it.amountMinor, it.decisionId) }
+        return UnitStatement(unitId, balanceMinor, statementLines, remitted)
     }
 }
