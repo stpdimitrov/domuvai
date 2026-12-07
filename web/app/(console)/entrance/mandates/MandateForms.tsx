@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { OFFICE } from "@/lib/mandate";
-import { elect, end, record, tie, untie, type MandateState } from "./actions";
+import { GROUND } from "@/lib/serviceRefusal";
+import { elect, end, record, refuse, tie, untie, type MandateState } from "./actions";
 
 const FORM = { margin: "16px 24px" } as const;
 
@@ -89,6 +90,36 @@ export function EndForm({ entrance }: { entrance: string }) {
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       {state.done && <div className="wide" role="status">Мандат <code>{state.done.mandateId}</code> е приключен на {state.done.on}.</div>}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Записва се…" : "Запиши края"}</button></div>
+    </form>
+  );
+}
+
+/**
+ * A refusal to serve on the board (WEB-85) — works without a script. Rule: PM-GOV-009 — the ground is a choice of the
+ * statute's two and nothing else, none chosen to begin with: declining requires one. Offered whoever signs in; only the
+ * deployment's administrator may record it (Rule: PM-SEC-001), the API's refusal shown in its words and the fields kept.
+ */
+// Rule: PM-GOV-009, PM-SEC-001
+export function RefusalForm({ entrance }: { entrance: string }) {
+  const [state, act, pending] = useActionState<MandateState<{ refusalId: string; on: string }>, FormData>(refuse, {});
+  const v = state.values ?? {};
+  return (
+    <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
+      <input type="hidden" name="entrance" value={entrance} />
+      <div className="wide acct-title">Отказ от участие в управителния съвет</div>
+      <div className="wide as-hint">Отказ се вписва само на законово основание (чл. 20 ЗУЕС), по протокола, в който е отбелязан.</div>
+      <label>Номер на лицето<input type="text" name="party" defaultValue={v.party} maxLength={36} required autoComplete="off" /></label>
+      <label>Ден на отказа<input type="date" name="on" defaultValue={v.on} required /></label>
+      <fieldset className="wide">
+        <legend>Основание</legend>
+        {Object.entries(GROUND).map(([value, label]) => (
+          <label key={value} className="check"><input type="radio" name="reason" value={value} defaultChecked={v.reason === value} required /> {label}</label>
+        ))}
+      </fieldset>
+      <label className="wide">Протокол<input type="text" name="protocolRef" defaultValue={v.protocolRef} maxLength={200} required /></label>
+      {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
+      {state.done && <div className="wide" role="status">Отказът е вписан. Номер: <code>{state.done.refusalId}</code>, ден {state.done.on}.</div>}
+      <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Впиши отказа"}</button></div>
     </form>
   );
 }

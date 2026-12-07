@@ -193,10 +193,10 @@ ON_A_PAYMENT = {("GET", "/api/money/entrances/{entranceId}/payments/{paymentId}"
 ON_A_PETITION = {("POST", "/api/assembly/entrances/{entranceId}/petitions"), ("GET", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}"),
                  ("POST", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}/signatures"),
                  ("POST", "/api/assembly/entrances/{entranceId}/petitions/{petitionId}/assembly")}
-# Mandates are recorded and ended, and a board elected (WEB-71), by the deployment's administrator through the page (WEB-49): mandates_screen checks them
+# Mandates are recorded and ended, a board elected (WEB-71) and a refusal to serve recorded (WEB-85), by the deployment's administrator through the page (WEB-49): mandates_screen checks them
 # itself, against the API's own list. Listed here so that the web calls nothing this check does not cover.
 ON_A_MANDATE = {("POST", "/api/identity/entrances/{entranceId}/mandates"), ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/end"),
-                ("POST", "/api/identity/entrances/{entranceId}/mandates/board"),
+                ("POST", "/api/identity/entrances/{entranceId}/mandates/board"), ("POST", "/api/identity/entrances/{entranceId}/mandates/refusals"),   # WEB-85
                 ("POST", "/api/identity/logins"), ("POST", "/api/identity/logins/untie")}
 # A paper decision is recorded by the deployment's administrator through the page (WEB-54): paper_decisions_screen checks it against the API's own list.
 ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-decisions")}
@@ -248,6 +248,7 @@ NO_ONE = "00000000-0000-0000-0000-000000000000"   # an id nothing has: a call on
 API = [""]   # the api's base, set in main() before CALLS is run
 CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
+    ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules/standing"): lambda e: (f"/api/identity/entrances/{e}/internal-rules/standing", None),   # WEB-69
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
@@ -2318,13 +2319,21 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     The administrator ties a throwaway subject `e2e-spare-<hex>` to `--spare-party` (the page says so), ties it again (the API's
     409 in its words, form kept), unties it (the page says untied) and unties it again (the page says it was tied to none).
     Only that subject is ever tied — never a seeded login or a service client — and it is untied before the check ends.
+    WEB-85 (PM-GOV-009) — the form offers the two statutory grounds alone, none chosen; a board member recording a refusal is
+    the API's 403 in its words, the form kept. The administrator sending a ground that is no statute's is refused naming the
+    rule, nothing recorded; one for `--spare-party` on a statutory ground is recorded, read back in the API's list and listed
+    on the page with its ground in words. A refusal is added, never changed: it stays, and touches no mandate.
     """
     path = f"/entrance/mandates?entrance={entrance}"
     listed = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates")[1]) if CARRIED.get(api) else []
     status, page = fetch(web, path)
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
-    for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("tying", "Свържи входа"), ("untying", "Развържи входа")):
+    for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("refusal", "Впиши отказа"), ("tying", "Свържи входа"), ("untying", "Развържи входа")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
+    # WEB-85 (PM-GOV-009) — the ground is a choice of the statute's two, none chosen to begin with
+    grounds = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)) for tag in re.findall(r'<input\b(?=[^>]*name="reason")[^>]*>', page)]
+    failures += [] if [(g.get("type"), g.get("value")) for g in grounds] == [("radio", "LASTING_ILLNESS"), ("radio", "PROLONGED_ABSENCE")] and not any("checked" in g for g in grounds) else [f"{path}: PM-GOV-009 — the refusal's grounds offered are {grounds}, not the statute's two with none chosen"]
+    refusals = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates/refusals")[1]) if CARRIED.get(api) else []
     offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
     failures += [] if offered == ["BM", "MB", "CTL", "CSH"] else [f"{path}: offers the offices {offered}, not the API's BM, MB, CTL, CSH"]
     before = listed()
@@ -2353,6 +2362,10 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     spare = f"e2e-spare-{uuid.uuid4().hex[:8]}"
     s, _, refused = submit_form(web, path, page, "Свържи входа", {"party": NO_ONE, "subject": spare})
     failures += [] if s == 200 and "Нямате право да свържете вход с лице:" in visible_text(refused) and f'value="{spare}"' in refused else [f"{path}: a board member tying a login answered HTTP {s} without the API's 403 in its words, or the form not kept"]
+    # WEB-85 (PM-SEC-001) — nor records a refusal to serve: the API's 403 in its words, the form kept, nothing recorded
+    declined = refusals()
+    s, _, refused = submit_form(web, path, page, "Впиши отказа", {"party": NO_ONE, "on": first, "protocolRef": protocol, "reason": "LASTING_ILLNESS"})
+    failures += [] if s == 200 and "Нямате право да впишете отказ:" in visible_text(refused) and f'value="{protocol}"' in refused and refusals() == declined else [f"{path}: a board member recording a refusal answered HTTP {s} without the API's 403 in its words, the form not kept, or a refusal recorded"]
     if not (administrator and spare_party):
         print("—   /entrance/mandates  the administrator's path NOT checked: no --admin-user or --spare-party")
         return failures
@@ -2405,6 +2418,18 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
             s, _, ended = submit_form(web, path, page, "Запиши края", {"mandate": chair, "on": first, "protocolRef": protocol})
             failures += [] if s == 200 and f"е приключен на {first}" in visible_text(ended) else [f"{path}: ending the chair's mandate answered HTTP {s} without the API's day — it may still stand: {visible_text(ended)[:200]!r}"]
         failures += [] if [(m["mandateId"], m["standing"]) for m in listed()] == [(m["mandateId"], m["standing"]) for m in before] else [f"{path}: after the chair's end the API's mandates are not as seeded"]
+        # WEB-85 (PM-GOV-009) — a ground that is no statute's is refused naming the rule, nothing recorded; a statutory one is
+        # recorded for the spare party, read back in the API's list and listed on the page with its ground in words
+        s, _, other = submit_form(web, path, page, "Впиши отказа", {"party": spare_party, "on": first, "protocolRef": protocol, "reason": "BUSY"})
+        failures += [] if s == 200 and "PM-GOV-009" in visible_text(other) and f'value="{protocol}"' in other and refusals() == declined else [f"{path}: PM-GOV-009 — a refusal on no statutory ground answered HTTP {s} without naming the rule, the form not kept, or a refusal recorded: {visible_text(other)[:200]!r}"]
+        s, _, declining = submit_form(web, path, page, "Впиши отказа", {"party": spare_party, "on": first, "protocolRef": protocol, "reason": "PROLONGED_ABSENCE"})
+        made = re.search(r"Отказът е вписан\. Номер: ([0-9a-f-]{36})", visible_text(declining))
+        if s != 200 or not made:
+            return failures + [f"{path}: the administrator recording a refusal answered HTTP {s} without its number: {visible_text(declining)[:200]!r}"]
+        held = [r for r in refusals() if r["refusalId"] == made.group(1)]
+        failures += [] if len(held) == 1 and held[0]["partyId"] == spare_party and held[0]["on"] == first and held[0]["reason"] == "PROLONGED_ABSENCE" and held[0]["protocolRef"] == protocol else [f"{path}: the API's list does not hold the refusal recorded as typed: {held}"]
+        row = re.search(rf'<li\b[^>]*data-refusal="{made.group(1)}"[^>]*>.*?</li>', fetch(web, path)[1], re.S)
+        failures += [] if row and spare_party in visible_text(row.group(0)) and "продължително отсъствие през годината" in visible_text(row.group(0)) else [f"{path}: PM-GOV-009 — the page does not list the refusal recorded with its party and its ground in words"]
         # PM-SEC-001 — the throwaway subject is tied to the spare party, refused a second time, untied, and said to be tied to none
         try:
             s, _, tied = submit_form(web, path, page, "Свържи входа", {"party": spare_party, "subject": spare})
@@ -2419,7 +2444,8 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     finally:
         CARRIED[web] = board
     print(f"{'ok ' if not failures else 'BAD'} PM-GOV-004 the mandates: {len(before)} on the page as the API lists them; recorded by the administrator through the page, read back, "
-          "ended with the board as seeded; the board's chair marked, listed and a second refused; a throwaway login tied, refused twice and untied; the board member refused in the API's words")
+          "ended with the board as seeded; the board's chair marked, listed and a second refused; a refusal to serve on a statutory ground recorded and listed, none other; "
+          "a throwaway login tied, refused twice and untied; the board member refused in the API's words")
     return failures
 
 

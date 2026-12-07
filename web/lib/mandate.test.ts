@@ -71,11 +71,11 @@ test("PM-SEC-001 only the administrator records and ends mandates: the API's ref
   assert.match(untieRefused(said(403, "x")), /^Нямате право да развържете вход:/);
   // every form is offered whoever signs in, and the page gates nothing on a role
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<TieForm \/>\s*<UntieForm \/>/);
+  assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<RefusalForm [^>]*\/>\s*<TieForm \/>\s*<UntieForm \/>/);
   // a write that got no answer is not said to be done or undone
-  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 5);
+  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 6);
   // … and each one answers before the data is read, in its own action
-  for (const name of ["record", "elect", "end", "tie", "untie"]) {
+  for (const name of ["record", "elect", "end", "refuse", "tie", "untie"]) {
     const body = new RegExp(`export async function ${name}\\(([^]*?)\\n}\\n`).exec(actions)?.[1] ?? "";
     assert.match(body, /if \(!answer\) return \{ values, refused: unknownOutcome\([^]*?if \(!answer\.data\)/, name);
   }

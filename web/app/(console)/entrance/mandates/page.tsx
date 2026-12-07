@@ -5,7 +5,8 @@ import { entranceAt, reach } from "@/lib/console";
 import PartyName from "@/app/(console)/PartyName";
 import { chairWords, OFFICE } from "@/lib/mandate";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { BoardForm, EndForm, RecordForm, TieForm, UntieForm } from "./MandateForms";
+import { groundWords } from "@/lib/serviceRefusal";
+import { BoardForm, EndForm, RecordForm, RefusalForm, TieForm, UntieForm } from "./MandateForms";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
@@ -19,12 +20,15 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * "Today", the term and when an election is due are the API's (Rule: PM-GOV-004, PM-GOV-005) — shown as answered, no date
  * arithmetic here. Only the deployment's administrator may record or end one (Rule: PM-SEC-001): every form is
  * offered, and a refusal is shown in the API's words.
+ * The entrance's refusals to serve on the board (WEB-85, Rule: PM-GOV-009) are listed as the API reads them — the person,
+ * the day, the statutory ground and the protocol — and recorded on their own form, its ground a choice of the two.
  */
-// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-FUND-004, PM-SEC-001
+// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-SEC-001
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
   return (
     <>
       <div className="topbar">
@@ -51,9 +55,23 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
             </ul>
             <div className="as-hint">Името стои до номера на лицето, когато системата го дава; иначе се показва само номерът.</div>
           </div>
+          <div style={BODY}>
+            <div className="acct-title">Откази от участие в управителния съвет</div>
+            {!refusals && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+            {refusals && !refusals.data && <div className="as-refused" role="alert">{unansweredBy(refusals, "отказите от участие в управителния съвет")}</div>}
+            {refusals?.data?.length === 0 && <div>Няма вписан отказ.</div>}
+            <ul>
+              {refusals?.data?.map((r) => (
+                <li key={r.refusalId} data-refusal={r.refusalId}>
+                  лице <code>{r.partyId}</code> · на {date(r.on)} · основание: {groundWords(r.reason)} · протокол {r.protocolRef}
+                </li>
+              ))}
+            </ul>
+          </div>
           <RecordForm entrance={view.entrance.id} />
           <BoardForm entrance={view.entrance.id} />
           <EndForm entrance={view.entrance.id} />
+          <RefusalForm entrance={view.entrance.id} />
           <TieForm />
           <UntieForm />
         </>
