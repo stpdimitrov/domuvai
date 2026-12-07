@@ -126,7 +126,7 @@ class VotePersistenceIT {
     private class Meeting(val entranceId: UUID, val base: String, val item: String, val manager: UUID, val owners: List<UUID>, val unit: UUID)
 
     /** Convened by the manager, noticed a month ahead, then made to meet today; the second owner's proxy names the first, who is present; the sitting opened. */
-    private fun opened(absenteeEligible: Boolean = false, itemType: String = "GENERAL", respondent: Int? = null): Meeting {
+    private fun opened(absenteeEligible: Boolean = false, itemType: String = "GENERAL", respondent: Int? = null, necessary: String? = null): Meeting {
         val entranceId = UUID.fromString(registered("/api/registry/entrances", """{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}""").get("entranceId").asText())
         val unit = UUID.fromString(
             created("/api/registry/entrances/$entranceId/units", """{"units":[{"designation":"ап. 1","unitType":"FLAT","idealParts":"100.0000","separateEntrance":false}]}""")
@@ -147,7 +147,7 @@ class VotePersistenceIT {
         }
         val of = "$base/$id"
         val item = signedIn(manager) {
-            created("$of/agenda", """{"text":"Ремонт на покрива","itemType":"$itemType","absenteeEligible":$absenteeEligible${respondent?.let { ""","respondentPartyId":"${owners[it]}"""" }.orEmpty()}}""").get("id").asText()
+            created("$of/agenda", """{"text":"Ремонт на покрива","itemType":"$itemType","absenteeEligible":$absenteeEligible${respondent?.let { ""","respondentPartyId":"${owners[it]}"""" }.orEmpty()}${necessary?.let { ""","necessaryReason":"$it"""" }.orEmpty()}}""").get("id").asText()
                 .also { created("$of/notice-posting", """{"postedAt":"${Instant.now()}","coSignatoryPartyId":"${owners[0]}","photoHash":"${"3f".repeat(32)}"}""") }
         }
         jdbc.update("UPDATE assembly.assembly SET scheduled_at = now() WHERE id = ?::uuid", id)
@@ -362,6 +362,29 @@ class VotePersistenceIT {
                 .andExpect(jsonPath("$.tallyFor").value("25")).andExpect(jsonPath("$.outcome").value("NOT_PASSED"))
                 .andExpect(jsonPath("$.result").value(org.hamcrest.Matchers.containsString("FOR 50.00% of total (25.00% of total, 75.00% represented), the respondent's 50.00% excluded from both sides (PM-VOTE-006)")))
         }
+    }
+
+    @Test
+    fun `PM-VOTE-008 a vote rejecting a NECESSARY work order is flagged unlawful and blocked from becoming a decision - the item stays open`() {
+        val m = opened(itemType = "MAJOR_REPAIR", necessary = "покривът тече в два апартамента")
+        val (ana, boris) = m.owners
+        assertThat(jdbc.queryForObject("SELECT necessary_reason FROM assembly.agenda_item WHERE id = ?::uuid", String::class.java, m.item)).isEqualTo("покривът тече в два апартамента")
+        signedIn(m.manager) {
+            read(m.base).andExpect(jsonPath("$.agenda[0].necessaryReason").value("покривът тече в два апартамента"))
+            vote(m, ana, "FOR").andExpect(status().isCreated)
+            vote(m, boris, "AGAINST").andExpect(status().isCreated)
+            // 50 of all 100 is short of the works majority: refused, and nothing is stored
+            close(m).andExpect(status().isConflict)
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("a necessary and urgent expense cannot be refused (PM-VOTE-008)")))
+            assertThat(decisions(m)).isEmpty()
+            // the item is still open: a vote is still corrected on it, and a tally that passes closes it as any other
+            vote(m, boris, "FOR", correction = "размисли").andExpect(status().isCreated)
+            close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED")).andExpect(jsonPath("$.majorityRuleId").value(org.hamcrest.Matchers.startsWith("MAJOR_REPAIR@")))
+        }
+        assertThat(decisions(m)).hasSize(1)
+        // the table holds the mark to a works item with a reason in words, whatever writes it
+        assertThatThrownBy { jdbc.update("UPDATE assembly.agenda_item SET necessary_reason = ' ' WHERE id = ?::uuid", m.item) }.isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { jdbc.update("UPDATE assembly.agenda_item SET item_type = 'GENERAL' WHERE id = ?::uuid", m.item) }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
     @Test
