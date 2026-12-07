@@ -133,6 +133,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var bookLists: BookLists
     @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var deviations: zues.app.compliance.Deviations
+    @MockitoBean lateinit var legalHealth: zues.app.compliance.LegalHealthReading
     @MockitoBean lateinit var declarations: DeclarationService
     @MockitoBean lateinit var declarationFiling: zues.app.registry.DeclarationFiling
     @MockitoBean lateinit var bookEntries: zues.app.registry.BookEntries

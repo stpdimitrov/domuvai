@@ -1,0 +1,156 @@
+package zues.app.compliance
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import zues.app.assembly.HeldInYear
+import zues.app.assembly.YearlyAssembly
+import zues.app.identity_org.HouseRulesReading
+import zues.app.identity_org.HouseRulesVersion
+import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.Standing
+import zues.app.identity_org.StandingKind
+import zues.app.identity_org.StandingMandate
+import zues.app.money.AdequacyYear
+import zues.app.money.FundAdequacies
+import zues.app.money.FundAdequacy
+import zues.app.money.MeasureRemaining
+import zues.app.policy.Asking
+import zues.app.policy.Held
+import zues.app.policy.Policy
+import zues.app.policy.Role
+import zues.app.policy.RoleSource
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.UUID
+
+/** The legal health derived from each module's answer, stubbed — no Spring, no database (PM-SYS-008). */
+class LegalHealthTest {
+
+    private val entrance = UUID.randomUUID()
+    private val today = LocalDate.parse("2026-12-07")
+
+    private fun task(rule: String, subject: String, due: String) =
+        StatutoryTask(UUID.randomUUID(), entrance, rule, subject, LocalDate.parse(due), "basis", "h", "v", "e", Instant.EPOCH)
+
+    private fun onDay(t: StatutoryTask, met: LocalDate? = null) =
+        stateOn(t, met?.let { StatutoryTaskMet(t.id, it, "shown", Instant.EPOCH) }, today)
+
+    private fun held(n: Int) = HeldInYear(entrance, 2026, n, 1, "чл. 12 ЗУЕС", null, if (n > 0) LocalDate.parse("2026-05-10") else null)
+
+    private fun rules() = HouseRulesVersion(UUID.randomUUID(), 2, "text", "h", "protocol 3", LocalDate.parse("2026-02-01"), LocalDate.parse("2026-03-01"), Instant.EPOCH)
+
+    private fun mandate(role: Role, kind: StandingKind, validTo: String = "2027-05-01") =
+        StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, LocalDate.parse("2024-05-01"), LocalDate.parse(validTo), Standing(kind))
+
+    private fun adequacy(underfunded: Int? = null, measures: Boolean = true) = FundAdequacy(
+        entrance, "2026-12", 500_00, 12,
+        if (measures) listOf(MeasureRemaining("ROOF", "roof", 2028, 900_00, 0, 900_00)) else emptyList(),
+        listOf(AdequacyYear(2028, 0, 0, 0, if (underfunded != null) -100_00 else 100_00, if (underfunded != null) 100_00 else 0, underfunded != null)),
+        underfunded, if (underfunded != null) 100_00 else 0, emptyList(),
+    )
+
+    private fun healthy() = HealthInputs(
+        LocalDate.parse("2026-12-07"),
+        listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31"), met = LocalDate.parse("2026-05-11"))),
+        held(1), rules(), listOf(mandate(Role.BM, StandingKind.IN_TERM), mandate(Role.CTL, StandingKind.IN_TERM)), adequacy(),
+    )
+
+    private fun stateOf(h: LegalHealth, check: HealthCheck) = h.checks.single { it.check == check }
+
+    @Test
+    fun `PM-SYS-008 one number a manager can act on - each of the six checks met, not met or unknown by the rule it reads`() {
+        val good = legalHealth(entrance, today, healthy())
+        assertThat(good.checks.map { it.check }).containsExactly(*HealthCheck.values())
+        assertThat(good.checks.map { it.state }).containsExactly(
+            CheckState.MET, CheckState.MET, CheckState.MET, CheckState.UNKNOWN, CheckState.MET, CheckState.MET,
+        )
+        assertThat(good.checks.map { it.rule }).containsExactly("PM-SYS-011", "PM-GOV-016", "PM-GOV-004", "PM-MNT-005", "PM-FUND-011", "PM-GA-001")
+        assertThat(good.score).isEqualTo("5 of 6 met")
+        assertThat(good.met to good.unknown).isEqualTo(5 to 1)
+        assertThat(stateOf(good, HealthCheck.TECHNICAL_PASSPORT).reason).contains("ADR-004")
+
+        val bad = legalHealth(
+            entrance, today,
+            HealthInputs(
+                LocalDate.parse("2026-12-07"),
+                listOf(
+                    onDay(task(ComplianceSweep.GOV_HANDOVER, UUID.randomUUID().toString(), "2026-11-01")),
+                    onDay(task(ComplianceSweep.GA_YEARLY, "2025", "2025-12-31")),
+                    onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31")),
+                ),
+                held(0), null, listOf(mandate(Role.BM, StandingKind.EXPIRED_ACTING, validTo = "2026-10-01")), adequacy(underfunded = 2028),
+            ),
+        )
+        assertThat(bad.score).isEqualTo("0 of 6 met")
+        assertThat(bad.checks.filter { it.state == CheckState.NOT_MET }.map { it.check }).containsExactly(
+            HealthCheck.OVERDUE_FILINGS, HealthCheck.INTERNAL_RULES, HealthCheck.EXPIRED_MANDATES, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
+        )
+        // the overdue assembly is the cadence's, not counted again as a filing
+        assertThat(stateOf(bad, HealthCheck.OVERDUE_FILINGS).reason).contains("1 statutory task(s)", "PM-GOV-018 due 2026-11-01").doesNotContain("PM-GA-001")
+        assertThat(stateOf(bad, HealthCheck.GA_CADENCE).reason).contains("2025")
+        assertThat(stateOf(bad, HealthCheck.EXPIRED_MANDATES).reason).contains("ran out on 2026-10-01")
+        assertThat(stateOf(bad, HealthCheck.FUND_ADEQUACY).reason).contains("underfunded from 2028")
+    }
+
+    @Test
+    fun `PM-SYS-008 a check nothing on record can answer is unknown, never met`() {
+        val nothing = legalHealth(entrance, today, HealthInputs(null, emptyList(), held(0), rules(), emptyList(), null))
+        assertThat(nothing.checks.filter { it.state == CheckState.UNKNOWN }.map { it.check }).containsExactly(
+            HealthCheck.OVERDUE_FILINGS, HealthCheck.EXPIRED_MANDATES, HealthCheck.TECHNICAL_PASSPORT, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
+        )
+        assertThat(nothing.score).isEqualTo("1 of 6 met")
+        // swept before this entrance was registered: no task of its own yet, so nothing is known of its filings
+        val unswept = legalHealth(entrance, today, HealthInputs(today, emptyList(), held(0), rules(), emptyList(), null))
+        assertThat(stateOf(unswept, HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.UNKNOWN)
+        assertThat(fundAdequacy(adequacy(measures = false)).state).isEqualTo(CheckState.UNKNOWN)
+        // a controller alone is no manager or board to read
+        assertThat(expiredMandates(listOf(mandate(Role.CTL, StandingKind.IN_TERM))).state).isEqualTo(CheckState.UNKNOWN)
+        // the year's assembly not yet held, its task open within the year: the cadence holds
+        val open = gaCadence(today, listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31"))), held(0))
+        assertThat(open.state to open.reason).isEqualTo(CheckState.MET to "0 of 1 held in 2026 so far; due by 2026-12-31")
+    }
+
+    @Test
+    fun `PM-SYS-008 the health is read on the legal today by the manager, the board and the controller, and refused to an owner`() {
+        val roles = mutableMapOf<UUID, Role>()
+        val policy = Policy(listOf(object : RoleSource {
+            override fun held(who: Asking, entranceId: UUID, asAt: LocalDate) = roles[who.party]?.let { setOf(Held(it, entranceId)) }.orEmpty()
+            override fun administers(who: Asking, asAt: LocalDate) = false
+        }))
+        val sweep = mock<ComplianceSweep>()
+        val runs = mock<SweepRunRepository>()
+        val yearly = mock<YearlyAssembly>()
+        val houseRules = mock<HouseRulesReading>()
+        val mandates = mock<MandateStanding>()
+        val adequacies = mock<FundAdequacies>()
+        val sofiaDay = LocalDate.parse("2026-12-08")                       // 22:30 UTC on 7 December is 8 December in Sofia
+        whenever(sweep.of(entrance, sofiaDay)).thenReturn(emptyList())
+        whenever(yearly.heldIn(entrance, 2026)).thenReturn(held(1))
+        whenever(houseRules.inForceOn(entrance, sofiaDay)).thenReturn(rules())
+        whenever(mandates.of(entrance, sofiaDay)).thenReturn(listOf(mandate(Role.MB, StandingKind.IN_TERM)))
+        whenever(adequacies.project(entrance)).thenThrow(NoSuchElementException("no fund account"))
+        val reading = LegalHealthReading(sweep, runs, yearly, houseRules, mandates, adequacies, policy,
+            Clock.fixed(Instant.parse("2026-12-07T22:30:00Z"), ZoneOffset.UTC))
+
+        listOf(Role.BM, Role.MB, Role.CTL).forEach { role ->
+            val party = UUID.randomUUID().also { roles[it] = role }
+            val health = reading.of(entrance, Asking(null, party))
+            assertThat(health.on).isEqualTo(sofiaDay)
+            assertThat(health.score).isEqualTo("3 of 6 met")
+            assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).contains("no fund account")
+        }
+        val owner = UUID.randomUUID().also { roles[it] = Role.OWN }
+        assertThatThrownBy { reading.of(entrance, Asking(null, owner)) }.isInstanceOf(LegalHealthForbidden::class.java)
+        assertThatThrownBy { reading.of(entrance, Asking(null, null)) }.isInstanceOf(LegalHealthForbidden::class.java)
+        verify(adequacies, org.mockito.kotlin.times(3)).project(any())
+        verify(sweep, never()).run()
+    }
+}

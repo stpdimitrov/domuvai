@@ -63,6 +63,9 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/deviations'):
    ("The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-006', 'PM-GOV-008']),
+ ('get', '/api/compliance/entrances/{entranceId}/health'):
+   ("The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-SYS-008', 'PM-SYS-011', 'PM-GOV-016', 'PM-GOV-004', 'PM-MNT-005', 'PM-FUND-011', 'PM-GA-001', 'PM-GOV-008']),
  ('post', '/api/registry/entrances/{entranceId}/book/retention'):
    ("Anonymise residents' links to named persons and animals' passport numbers past their retention window — today in Sofia, irreversible; run by the entrance's manager and board only, and logged whether run or refused (403)",
     ['PM-BOOK-010', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-GOV-008']),
