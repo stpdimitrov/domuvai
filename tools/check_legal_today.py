@@ -6,15 +6,15 @@ at five sites. Main code takes a calendar date off a clock only through the kern
 Escape a deliberate use with a trailing `// allow-clock-date` comment that says why.
 
 A count of days between two dates has one home too (PM-SYS-005, "single, tested deadline utility used
-everywhere"): `zues.kernel.calendarDaysBetween`. Outside the kernel, `ChronoUnit.DAYS.between` and
-`Period.between` are refused (#662); escape a deliberate one with `// allow-day-count` and why."""
+everywhere"): `zues.kernel.calendarDaysBetween`. Outside the kernel, `ChronoUnit.DAYS.between`,
+`Period.between` and `.until(…, DAYS)` are refused (#662); escape a deliberate one with `// allow-day-count` and why."""
 import re, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Each of these takes its zone from the clock (UTC here) or from the machine — never Sofia by design.
 CLOCK_DATE = re.compile(r'\b(?:(?:LocalDate|LocalDateTime|ZonedDateTime|OffsetDateTime|YearMonth|Year|MonthDay)\s*\.\s*now'
                         r'|(?:LocalDate|LocalDateTime)\s*\.\s*ofInstant)\s*\(')
 # Counting days anywhere but the kernel gives the count a second home (PM-SYS-005).
-DAY_COUNT = re.compile(r'\b(?:DAYS\s*\.\s*between|Period\s*\.\s*between)\s*\(')
+DAY_COUNT = re.compile(r'\b(?:DAYS\s*\.\s*between|Period\s*\.\s*between)\s*\(|\.until\s*\([^)]*\bDAYS\b')
 KERNEL = ROOT / 'kernel'
 SRC = sorted(p for p in ROOT.glob('*/src/main/**/*.kt') if 'build' not in p.parts)
 
