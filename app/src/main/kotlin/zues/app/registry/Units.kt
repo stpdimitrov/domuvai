@@ -1,9 +1,9 @@
 package zues.app.registry
 
 import org.springframework.stereotype.Component
+import zues.kernel.calendarDaysBetween
 import zues.law.numberOn
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -104,6 +104,6 @@ class UnitsAdapter(
     private fun daysInYear(d: AbsenceDeclaration, yearStart: LocalDate, yearEnd: LocalDate): Long {
         val from = maxOf(d.absentFrom, yearStart)
         val to = minOf(d.absentTo, yearEnd)
-        return if (to.isAfter(from)) ChronoUnit.DAYS.between(from, to) else 0
+        return if (to.isAfter(from)) calendarDaysBetween(from, to) else 0
     }
 }

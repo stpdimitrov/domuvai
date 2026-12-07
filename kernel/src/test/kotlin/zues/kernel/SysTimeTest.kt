@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 
 class SysTimeTest {
 
@@ -41,6 +42,30 @@ class SysTimeTest {
     fun `PM-SYS-004 a malformed or impossible date is rejected`() {
         assertThrows(IllegalArgumentException::class.java) { addCalendarDays("2026-02-30", 1) }
         assertThrows(IllegalArgumentException::class.java) { addCalendarDays("01-01-2026", 1) }
+    }
+
+    @Test
+    fun `PM-SYS-004 a day count across both Sofia DST switch nights never slips by one`() {
+        // Europe/Sofia springs forward 2026-03-29 (a 23-hour day) and falls back 2026-10-25 (a 25-hour day).
+        // A count of 24-hour spans would read 6 and 7; the civil count reads 7 either way.
+        assertEquals(7L, calendarDaysBetween("2026-03-25", "2026-04-01"))
+        assertEquals(7L, calendarDaysBetween("2026-10-21", "2026-10-28"))
+        assertEquals(1L, calendarDaysBetween("2026-03-28", "2026-03-29"))
+        assertEquals(1L, calendarDaysBetween("2026-10-25", "2026-10-26"))
+        // A whole summer: 2026-03-28 → 2026-10-31 is 217 civil days, across both switches.
+        assertEquals(217L, calendarDaysBetween("2026-03-28", "2026-10-31"))
+    }
+
+    @Test
+    fun `PM-SYS-005 the day count is the inverse of addCalendarDays, zero on the day, negative when earlier`() {
+        for (n in listOf(-400, -7, -1, 0, 1, 7, 30, 366)) {
+            assertEquals(n.toLong(), calendarDaysBetween("2026-03-25", addCalendarDays("2026-03-25", n)))
+        }
+        assertEquals(0L, calendarDaysBetween("2026-12-07", "2026-12-07"))
+        assertEquals(-7L, calendarDaysBetween("2026-04-01", "2026-03-25"))
+        assertEquals(1L, calendarDaysBetween("2028-02-28", "2028-02-29"))   // a leap day is a day
+        assertEquals(7L, calendarDaysBetween(LocalDate.parse("2026-10-21"), LocalDate.parse("2026-10-28")))
+        assertThrows(IllegalArgumentException::class.java) { calendarDaysBetween("2026-02-30", "2026-03-01") }
     }
 
     // ---------------------------------------------------------------- PM-SYS-005

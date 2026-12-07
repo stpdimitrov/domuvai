@@ -33,6 +33,17 @@ private fun parse(d: CivilDate): LocalDate =
 fun addCalendarDays(from: CivilDate, days: Int): CivilDate =
     parse(from).plusDays(days.toLong()).toString()
 
+/**
+ * The calendar days from `from` to `to` on the civil calendar: 0 on the same day, negative when `to` is earlier.
+ * A count of civil days, never of 24-hour spans, so a span across a daylight-saving change does not slip by one.
+ * The one home of a day count on a legal date — callers count through it, never with `ChronoUnit.DAYS.between`
+ * (gate: tools/check_legal_today.py). Rule: PM-SYS-004, PM-SYS-005
+ */
+fun calendarDaysBetween(from: LocalDate, to: LocalDate): Long = to.toEpochDay() - from.toEpochDay()
+
+/** [calendarDaysBetween] on two ISO civil dates. Rule: PM-SYS-004, PM-SYS-005 */
+fun calendarDaysBetween(from: CivilDate, to: CivilDate): Long = calendarDaysBetween(parse(from), parse(to))
+
 /** Day of week for the civil date. */
 fun weekday(d: CivilDate): java.time.DayOfWeek = parse(d).dayOfWeek
 
