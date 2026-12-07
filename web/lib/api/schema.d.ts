@@ -524,6 +524,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/refusals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every refusal to serve on the board recorded in an entrance, the earliest day first — the party, the day, the protocol and the statutory ground. Read by whoever reads the entrance's mandates (403 otherwise). Whether the GA accepted it is not said */
+        get: operations["get_identity_entrances_entranceId_mandates_refusals"];
+        put?: never;
+        /** Record a refusal to serve on the board — the party, the day, the protocol and the ground; only the deployment's administrator, as a mandate is. Only on a statutory ground: reason LASTING_ILLNESS or PROLONGED_ABSENCE; none or any other is a 400 naming PM-GOV-009, and nothing is stored. Added, never changed. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_mandates_refusals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/end": {
         parameters: {
             query?: never;
@@ -1719,6 +1737,19 @@ export interface components {
             mandateIds: string[];
             succeeded: string[];
         };
+        BoardServiceRefusal: {
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            partyId: string;
+            protocolRef: string;
+            /** @enum {string} */
+            reason: "LASTING_ILLNESS" | "PROLONGED_ABSENCE";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            refusalId: string;
+        };
         BookAccessView: {
             /** Format: uuid */
             actor?: string;
@@ -2891,6 +2922,14 @@ export interface components {
             photoHash: string;
             /** Format: date-time */
             postedAt: string;
+        };
+        RecordRefusal: {
+            /** Format: date */
+            on?: string;
+            /** Format: uuid */
+            partyId?: string;
+            protocolRef?: string;
+            reason?: string;
         };
         RecordTariffVersion: {
             consumption: components["schemas"]["MeteredPrice"][];
@@ -5940,6 +5979,120 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_mandates_refusals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardServiceRefusal"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_refusals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRefusal"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardServiceRefusal"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
