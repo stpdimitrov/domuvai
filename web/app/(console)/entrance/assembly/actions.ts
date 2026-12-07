@@ -343,7 +343,7 @@ export async function closeItem(_: CloseState, form: FormData): Promise<CloseSta
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
-      ...(Object.keys(marks).length > 0 && { body: marks }),
+      ...((spending.mark || remission.mark) && { body: marks }),
     }),
   );
   if (!answer?.data) {

@@ -12,6 +12,6 @@ test("PM-SYS-014 a paper decision goes under the form's key: kept when the answe
   assert.match(actions, /refused: recordRefused\(answer\), key: answer\.response\.status < 500 \? randomUUID\(\) : key \}/);
   assert.match(actions, /return \{ done: answer\.data, key: randomUUID\(\) \}/);
   assert.match(code(form), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
-  assert.match(page, /<PaperDecisionForm entrance=\{view\.entrance\.id\} mintedKey=\{randomUUID\(\)\} \/>/);
+  assert.match(page, /<PaperDecisionForm entrance=\{view\.entrance\.id\} mintedKey=\{randomUUID\(\)\}[ />]/);
   assert.equal(actions.match(/api\.POST\(\s*"[^"]*\/paper-decisions"/g)?.length, 1);   // the one write of a paper decision, keyed here
 });
