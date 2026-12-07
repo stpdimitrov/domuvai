@@ -9,6 +9,7 @@ import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { sofiaInstant } from "@/lib/sofia";
+import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
 import { necessaryOf, respondentOf, spendingOf } from "@/lib/spending";
 import { outcomeOf, type Outcome, type QueuedVote } from "@/lib/voteQueue";
 
@@ -317,6 +318,7 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
  * here is that the person confirms it: once closed, no vote on the item is taken. A refusal is shown in its words.
  * Rule: PM-FUND-006 — the decision may carry a fund spending mark, its ceiling typed in euros and sent as minor units;
  * with none the close sends no body. A mark the web cannot send is refused before the call, the key and form kept.
+ * Rule: PM-DEBT-010 — it may carry a remission mark too: the units picked, each with a ceiling only where one was voted.
  */
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-014
@@ -324,19 +326,24 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
 // Rule: PM-SEC-001
 // Rule: PM-SYS-014
 // Rule: PM-FUND-006
+// Rule: PM-DEBT-010
 export async function closeItem(_: CloseState, form: FormData): Promise<CloseState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling"].map((n) => [n, text(n)]));
+  const remit = [...form.keys()].filter((n) => n.startsWith("remit"));
+  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling", ...remit].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly) || !UUID.test(values.item) || !UUID.test(key)) return { refused: "Точката от дневния ред не е посочена.", values, key: randomUUID() };
   if (form.get("final") !== "on") return { refused: "Потвърдете, че приключвате точката — след това по нея не се гласува.", values, key };
   const spending = spendingOf(values.spendingPurpose, values.spendingCeiling);
   if ("refused" in spending) return { refused: spending.refused, values, key };
+  const remission = remissionMarkOf(remitRowsOf(text));
+  if ("refused" in remission) return { refused: remission.refused, values, key };
+  const marks = { ...(spending.mark && { spending: spending.mark }), ...(remission.mark && { remission: remission.mark }) };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
-      ...(spending.mark && { body: { spending: spending.mark } }),
+      ...(Object.keys(marks).length > 0 && { body: marks }),
     }),
   );
   if (!answer?.data) {

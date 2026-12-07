@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { closeItem, type CloseState } from "./actions";
 import SpendingFields from "@/app/(console)/SpendingFields";
+import RemissionFields, { type BookUnit } from "@/app/(console)/RemissionFields";
 
 /**
  * Closing one item of the agenda (PM-VOTE-014, PM-VOTE-016): the api tallies its votes and stores the decision; after
@@ -13,7 +14,10 @@ import SpendingFields from "@/app/(console)/SpendingFields";
 // Rule: PM-VOTE-016
 // Rule: PM-SYS-014 (the key the action sends)
 // Rule: PM-FUND-006 (the spending mark the decision may carry)
-export default function CloseForm({ entrance, assembly, item, mintedKey }: { entrance: string; assembly: string; item: string; mintedKey: string }) {
+// Rule: PM-DEBT-010 (the remission mark: the units it remits, picked from the book)
+export default function CloseForm({ entrance, assembly, item, mintedKey, units, unread }: {
+  entrance: string; assembly: string; item: string; mintedKey: string; units: BookUnit[] | null; unread?: string;
+}) {
   const [state, act, pending] = useActionState<CloseState, FormData>(closeItem, {});
   return (
     <form action={act} key={JSON.stringify(state.values ?? {})} className="as-form">
@@ -22,6 +26,7 @@ export default function CloseForm({ entrance, assembly, item, mintedKey }: { ent
       <input type="hidden" name="item" value={item} />
       <input type="hidden" name="key" value={state.key ?? mintedKey} />
       <SpendingFields values={state.values} />
+      <RemissionFields units={units} unread={unread} values={state.values} />
       <label className="check wide">
         <input type="checkbox" name="final" required /> Приключвам точката — гласовете се преброяват и по нея повече не се гласува
       </label>
