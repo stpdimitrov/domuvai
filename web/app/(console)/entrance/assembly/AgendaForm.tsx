@@ -24,7 +24,8 @@ const TYPES = [
  * The form for one agenda item (PM-GA-006, PM-VOTE-004). It works without a script: the server's action answers
  * either with the assembly's page, the item on its agenda, or with the api's refusal and the fields as they were filled.
  */
-export default function AgendaForm({ entrance, assembly }: { entrance: string; assembly: string }) {
+// Rule: PM-VOTE-006 (the respondent an expulsion names)
+export default function AgendaForm({ entrance, assembly, parties }: { entrance: string; assembly: string; parties: string }) {
   const [state, act, pending] = useActionState<AgendaState, FormData>(addAgendaItem, {});
   const v = state.values ?? {};
   return (
@@ -40,6 +41,10 @@ export default function AgendaForm({ entrance, assembly }: { entrance: string; a
         <select name="itemType" defaultValue={v.itemType || "GENERAL"}>
           {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
+      </label>
+      <label className="wide">   {/* Rule: PM-VOTE-006 — only an expulsion names one; the picker beside the form fills it */}
+        Лице, което се изключва (само при изключване)
+        <input type="text" name="respondent" list={parties} defaultValue={v.respondent} autoComplete="off" placeholder="идентификатор от книгата" />
       </label>
       <label className="check wide">   {/* Rule: PM-GA-017 — the drafter tags the item; the platform keeps no statutory list */}
         <input type="checkbox" name="absenteeEligible" defaultChecked={v.absenteeEligible === "on"} /> Допуска неприсъствено гласуване до 7 дни след заседанието
