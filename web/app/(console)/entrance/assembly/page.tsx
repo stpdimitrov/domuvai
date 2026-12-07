@@ -258,6 +258,7 @@ function Listed({ entrance, listed, year, asked }: {
 // Rule: PM-GA-020
 // Rule: PM-GA-023
 // Rule: PM-SEC-001
+// Rule: PM-VOTE-008 (the agenda row shows a works item's necessary and urgent mark)
 function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance: string; voided: Voided; myself?: string }) {
   const { assembly, quorum, attendance, proxies, votes, decisions } = shown;
   const protocol = postingRead(shown.posting);
@@ -287,7 +288,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           <div key={i.id} className="as-agenda pf-row">
             <div className="num">{i.ordinal}</div>
             <div className="ellipsis" title={i.text}>{i.text}</div>
-            <div><span className="mono">{i.itemType}</span>{i.absenteeEligible && " · и неприсъствено"}{i.respondentPartyId && <> · за <Party id={i.respondentPartyId} /></>}</div>
+            <div><span className="mono">{i.itemType}</span>{i.absenteeEligible && " · и неприсъствено"}{i.respondentPartyId && <> · за <Party id={i.respondentPartyId} /></>}{i.necessaryReason && <> · необходим и неотложен: {i.necessaryReason}</>}</div>
             <div className="mono">{i.majorityRuleId}</div>
           </div>
         ))}

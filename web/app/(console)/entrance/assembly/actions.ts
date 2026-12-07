@@ -9,7 +9,7 @@ import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { sofiaInstant } from "@/lib/sofia";
-import { respondentOf, spendingOf } from "@/lib/spending";
+import { necessaryOf, respondentOf, spendingOf } from "@/lib/spending";
 import { outcomeOf, type Outcome, type QueuedVote } from "@/lib/voteQueue";
 
 export type ConveneState = { refused?: string; values?: Record<string, string> };
@@ -63,11 +63,13 @@ export type AgendaState = { refused?: string; values?: Record<string, string> };
  * notice was posted voids it (PM-GA-006): the api says so, and the page says it on the assembly it returns to.
  * Rule: PM-VOTE-006 — an expulsion names its respondent, a party of the book; the id goes only when typed, so that an
  * expulsion without one, or another item with one, is the api's to refuse in its words.
+ * Rule: PM-VOTE-008 — a major repair or renewal may be marked necessary and urgent, with why in words; the reason goes
+ * only when typed, so that one on another item type is the api's to refuse in its words.
  */
 // Rule: PM-VOTE-006
 export async function addAgendaItem(_: AgendaState, form: FormData): Promise<AgendaState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "text", "itemType", "absenteeEligible", "respondent"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "text", "itemType", "absenteeEligible", "respondent", "necessaryReason"].map((n) => [n, text(n)]));
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly)) return { refused: "Събранието не е посочено.", values };
   const respondent = respondentOf(values.respondent);
   if ("refused" in respondent) return { refused: respondent.refused, values };
@@ -75,7 +77,7 @@ export async function addAgendaItem(_: AgendaState, form: FormData): Promise<Age
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly } },
-      body: { text: values.text, itemType: values.itemType, absenteeEligible: values.absenteeEligible === "on", ...respondent },   // Rule: PM-GA-017 — the drafter's tag
+      body: { text: values.text, itemType: values.itemType, absenteeEligible: values.absenteeEligible === "on", ...respondent, ...necessaryOf(values.necessaryReason) },   // Rule: PM-GA-017 — the drafter's tag
     }),
   );
   if (!answer?.data) {
