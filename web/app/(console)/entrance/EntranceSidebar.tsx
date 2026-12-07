@@ -9,6 +9,7 @@ const FIRM: { label: string; href: string; due?: string }[] = [
   { label: "Портфейл", href: "/portfolio" },
   { label: "Задължения", href: "/debts" },
   { label: "Съответствие на фирмата", href: "/compliance" },
+  { label: "Регистър на входове и лица", href: "/registry" },   // carries the entrance: a party is registered in it (WEB-82)
 ];
 
 const ENTRANCE: { label: string; href: string; due?: string }[] = [
@@ -53,7 +54,7 @@ export default function EntranceSidebar() {
   const pathname = usePathname();
   const asked = useSearchParams().getAll("entrance");
   const entrance = asked.length === 1 ? asked[0] : null;      // a repeated one names no entrance, as the screens read it
-  const own = (href: string) => (entrance && href.startsWith("/entrance") ? `${href}?entrance=${encodeURIComponent(entrance)}` : href);
+  const own = (href: string) => (entrance && (href.startsWith("/entrance") || href === "/registry") ? `${href}?entrance=${encodeURIComponent(entrance)}` : href);
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -67,7 +68,7 @@ export default function EntranceSidebar() {
 
       <div className="sidebar-section">Фирма</div>
       {FIRM.map((i) => (
-        <Item key={i.label} {...i} active={i.href !== "#" && pathname === i.href} />
+        <Item key={i.label} {...i} href={own(i.href)} active={i.href !== "#" && pathname === i.href} />
       ))}
 
       <div className="sidebar-section">Вход</div>

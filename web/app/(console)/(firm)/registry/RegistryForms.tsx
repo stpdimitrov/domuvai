@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useActionState } from "react";
-import { entranceNames, ID_TYPE, MANAGEMENT_FORM } from "@/lib/registry";
+import { type ConsoleEntrance, consoleEntranceWords, entranceNames, ID_TYPE, MANAGEMENT_FORM } from "@/lib/registry";
 import { registerEntrance, registerParty, type RegistryState } from "./actions";
 
 const FORM = { margin: "16px 24px" } as const;
@@ -37,24 +37,26 @@ export function EntranceForm() {
  * A party registered (WEB-50). The identity number, when given, goes to the API and is neither kept in the form nor shown back
  * (Rule: PM-BOOK-011); who may register is the API's (Rule: PM-SEC-001). Its entrance is picked from the API's list and named by
  * its label (WEB-65), with a short number where another listed entrance has the same one (WEB-73, Rule: PM-BOOK-011); with no
- * list to pick from, [unpicked] says why and no id is typed in its place.
+ * list to pick from, [unpicked] says why and no id is typed in its place. The entrance the console is working in, [at], is
+ * the one chosen and said so; with none, the form says so and sends nothing until one is picked (WEB-82, Rule: PM-BOOK-002).
  */
-// Rule: PM-BOOK-011, PM-SEC-001
-export function PartyForm({ entrances, unpicked }: { entrances: { id: string; label: string }[]; unpicked?: ReactNode }) {
+// Rule: PM-BOOK-011, PM-SEC-001, PM-BOOK-002
+export function PartyForm({ entrances, unpicked, at }: { entrances: { id: string; label: string }[]; unpicked?: ReactNode; at: ConsoleEntrance }) {
   const [state, act, pending] = useActionState<RegistryState<{ partyId: string; fullName: string }>, FormData>(registerParty, {});
   const v = state.values ?? {};
   return (
     <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
       <div className="wide acct-title">Регистриране на лице</div>
       <div className="wide as-hint">Лицето се вписва с името си във входа, в чиято книга ще бъде; книгата на друг вход не може да го впише. Идентификаторът не е задължителен и не се показва в никакъв списък. Кой може да регистрира лице, решава системата.</div>
-      {unpicked ? <div className="wide as-hint">{unpicked}</div> : (
+      {unpicked ? <div className="wide as-hint">{unpicked}</div> : (<>
+        <div className="wide as-hint" role="status">{consoleEntranceWords(at)}</div>
         <label className="wide">Вход
-          <select name="entranceId" defaultValue={v.entranceId ?? ""} required>
+          <select name="entranceId" defaultValue={v.entranceId ?? (at.kind === "chosen" ? at.id : "")} required>
             <option value="">изберете вход</option>
             {entranceNames(entrances).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
-      )}
+      </>)}
       <label className="wide">Пълно име<input type="text" name="fullName" defaultValue={v.fullName} maxLength={200} required autoComplete="off" /></label>
       <label>Вид на идентификатора
         <select name="idType" defaultValue={v.idType ?? ""}>
