@@ -5,6 +5,7 @@ import { reach } from "@/lib/console";
 import { bookRefused, purposeOf } from "@/lib/book";
 import { unknownOutcome } from "@/lib/refusal";
 import { occupantOf, occupantRefused, type OccupantInput } from "@/lib/temporaryOccupants";
+import { rightsOf, rightsRefused, type RightsInput } from "@/lib/ownerUserRights";
 
 /** What the form holds after a read: the form as typed, and the book, the log, or why neither is shown. */
 export type BookState = {
@@ -68,4 +69,31 @@ export async function occupy(_: OccupantState, form: FormData): Promise<Occupant
   if (!answer) return { input, refused: unknownOutcome("вписването на временния обитател") };
   // entered: the form is emptied, so the same entry is not sent twice by a second press
   return answer.data ? { entered: answer.data.entryId } : { input, refused: occupantRefused(answer) };
+}
+
+/** What the owner–user rights form holds after a submission: the form as typed, and the entry the API made, or why not. */
+export type RightsState = { input?: RightsInput; entered?: string; refused?: string };
+
+/**
+ * Agreed owner–user rights entered in the book (WEB-79). Rule: PM-BOOK-002 — the two parties, the day and the terms as
+ * chosen and typed; a correction names the entry it replaces, never edits it. Whether the parties are two and the
+ * entrance's, and whether the corrected entry is the unit's, are the API's. Rule: PM-BOOK-005, PM-SEC-001 — who may
+ * enter the book is the API's: a refusal is shown in its words, the form kept, nothing said to be entered.
+ */
+// Rule: PM-BOOK-002, PM-BOOK-005, PM-SEC-001
+export async function agree(_: RightsState, form: FormData): Promise<RightsState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const [entranceId, unitId] = [text("entrance"), text("unit")];
+  const input = { unit: unitId, owner: text("owner"), user: text("user"), agreedOn: text("agreedOn"), terms: text("terms"), documentRef: text("documentRef"), corrects: text("corrects") };
+  if (!UUID.test(entranceId)) return { input, refused: "Входът не е посочен." };
+  if (!UUID.test(unitId)) return { input, refused: "Изберете обект." };
+  const entry = rightsOf(input);
+  if ("refused" in entry) return { input, refused: entry.refused };
+
+  const answer = await reach(() =>
+    api.POST("/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights", { params: { path: { entranceId, unitId } }, body: entry.body }));
+  // no answer: the entry may be made — the book says; sent again it would be entered twice
+  if (!answer) return { input, refused: unknownOutcome("вписването на правата") };
+  // entered: the form is emptied, so the same entry is not sent twice by a second press
+  return answer.data ? { entered: answer.data.entryId } : { input, refused: rightsRefused(answer) };
 }
