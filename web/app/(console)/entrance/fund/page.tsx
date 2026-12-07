@@ -103,7 +103,7 @@ const ACCOUNT: Record<string, string> = {
 };
 
 /** What wrote a journal, as the API says it; one nothing claims has no name. */
-const SOURCE: Record<string, string> = { CHARGE_RUN: "Начисление", PAYMENT: "Плащане", FUND_PAYOUT: "Изплащане от фонда" };
+const SOURCE: Record<string, string> = { CHARGE_RUN: "Начисление", PAYMENT: "Плащане", FUND_PAYOUT: "Изплащане от фонда", REMISSION: "Опрощаване по решение на ОС" };   // PM-DEBT-010: never a payment
 
 /**
  * A journal's legs as lines: one per account and side, in the order the API gives them — its debits, then its

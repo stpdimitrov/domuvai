@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entrances, eur, inTurn, isDay, reach } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
+import { passedDecisions } from "@/app/(console)/entrance/charges/decisions";
+import { randomUUID } from "node:crypto";
+import RemissionForm from "./RemissionForm";
 
 export const metadata: Metadata = { title: "Задължения — Етаж" };
 
@@ -87,10 +91,19 @@ const LEGEND = [
 const DIM = { color: "#6B6F6C" };
 const FAILED = { color: "#8E2318" };
 
-export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[] }> }) {
+/** The unit whose remission form is open (`?entrance=&remit=`), with the entrance's passed decisions to cite — read only then. */
+type Remit = { entrance: string; unit: string; decisions: { id: string; label: string }[]; unread?: string };
+
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[]; entrance?: string | string[]; remit?: string | string[] }> }) {
   const query = await searchParams;
   const asOf = isDay(query.asOf) ? query.asOf : today();   // a repeated parameter is a list, and no date
   const view = await load(asOf);
+  const asked = typeof query.entrance === "string" && typeof query.remit === "string" ? { entrance: query.entrance, unit: query.remit } : null;
+  const listedHere = asked && view.kind === "ok" && view.groups.some((g) => g.entrance.id === asked.entrance && g.kind === "ok" && g.arrears.units.some((u) => u.unitId === asked.unit));
+  const decisions = asked && listedHere ? await passedDecisions(asked.entrance) : null;
+  const remit: Remit | null = asked && decisions
+    ? { ...asked, decisions: "passed" in decisions ? decisions.passed : [], unread: "refused" in decisions ? decisions.refused : undefined }
+    : null;
 
   const ok = view.kind === "ok" ? view.groups.filter((g) => g.kind === "ok") : [];
   const failed = view.kind === "ok" ? view.groups.length - ok.length : 0;
@@ -130,13 +143,13 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ) : (
-        <Debts view={view} listed={listed.length} owing={owing} failed={failed} />
+        <Debts view={view} listed={listed.length} owing={owing} failed={failed} remit={remit} />
       )}
     </>
   );
 }
 
-function Debts({ view, listed, owing, failed }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number }) {
+function Debts({ view, listed, owing, failed, remit }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number; remit: Remit | null }) {
   return (
     <>
       <div style={{ padding: "16px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -191,12 +204,16 @@ function Debts({ view, listed, owing, failed }: { view: Extract<Loaded, { kind: 
               <div className="dt-grid pf-row"><div style={{ ...FAILED, gridColumn: "1 / -1" }}>{g.namesFailed} Сумите са от API.</div></div>
             )}
             {g.kind === "ok" && g.arrears.units.map((u) => (
-              <div key={u.unitId} className="dt-grid pf-row">
+              <Fragment key={u.unitId}>
+              <div className="dt-grid pf-row">
                 <div style={{ fontWeight: 500 }}>
                   <Link href={`/entrance/statement?entrance=${g.entrance.id}&unit=${u.unitId}&asOf=${view.asOf}`}>{g.units.get(u.unitId) ?? "—"}</Link>
                 </div>
                 <div className="ellipsis">{g.owners.get(u.unitId) ?? "—"}</div>
-                <div className="num">{eur(u.totalMinor)}</div>
+                {/* Rule: PM-DEBT-010 — what the assembly remitted is said as remitted, never as paid; the figure is the API's */}
+                <div className="num" title={u.remittedMinor > 0 ? `опростено ${eur(u.remittedMinor)} по решение на ОС` : undefined}>
+                  {eur(u.totalMinor)}{u.remittedMinor > 0 && <span style={{ ...DIM, display: "block", fontSize: 11 }}>опростено {eur(u.remittedMinor)}</span>}
+                </div>
                 <div className="num" style={u.advanceMinor > 0 ? undefined : DIM}>{u.advanceMinor > 0 ? eur(u.advanceMinor) : "—"}</div>
                 <div className="num" style={covered(u) ? DIM : { fontWeight: 500 }}>{eur(u.netMinor)}</div>
                 <div className="num" style={DIM}>—</div>
@@ -208,8 +225,15 @@ function Debts({ view, listed, owing, failed }: { view: Extract<Loaded, { kind: 
                   {covered(u) ? "покрито с аванс" : !u.oldestDebt ? "—" : overdue(u) ? count(u.oldestDebt.overdueDays, "ден", "дни") : "в срок"}
                 </div>
                 <div style={DIM}>—</div>
-                <div className="action" style={DIM}>—</div>
+                <div className="action">
+                  <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&remit=${u.unitId}#remit`} title="опрощаване по решение на ОС (PM-DEBT-010)">опрости</Link>
+                </div>
               </div>
+              {remit && remit.entrance === g.entrance.id && remit.unit === u.unitId && (
+                <RemissionForm entrance={g.entrance.id} unit={u.unitId} designation={g.units.get(u.unitId) ?? u.unitId}
+                  decisions={remit.decisions} unread={remit.unread} today={today()} mintedKey={randomUUID()} />
+              )}
+              </Fragment>
             ))}
           </div>
         ))}
