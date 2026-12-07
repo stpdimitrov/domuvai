@@ -37,7 +37,10 @@ class RemissionController(private val remissions: RemissionService, private val 
         return remissions.record(entranceId, idempotencyKey, request, keeper)
     }
 
-    /** A non-positive amount, a malformed or future date, no passed GA decision of the entrance cited → 400. */
+    /**
+     * A non-positive amount, a malformed or future date, no passed GA decision of the entrance cited, or one whose
+     * remission mark is missing or does not name the unit → 400.
+     */
     @ExceptionHandler(IllegalArgumentException::class, DateTimeParseException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "invalid remission"))
@@ -47,8 +50,8 @@ class RemissionController(private val remissions: RemissionService, private val 
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 
-    /** More than the unit owes, or an Idempotency-Key already used for a different remission → 409. */
-    @ExceptionHandler(RemissionExceedsDebt::class, IdempotencyKeyReused::class, DuplicateKeyException::class)
+    /** More than the unit owes, past the ceiling its decision voted, or an Idempotency-Key already used for a different remission → 409. */
+    @ExceptionHandler(RemissionExceedsDebt::class, RemissionOverCeiling::class, IdempotencyKeyReused::class, DuplicateKeyException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> =
         mapOf("error" to (if (e is DuplicateKeyException) "Idempotency-Key was already used for a different remission" else e.message ?: "conflict"))

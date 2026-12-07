@@ -11,6 +11,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.RemissionMark
+import zues.app.assembly.RemittedUnit
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import java.time.Clock
@@ -49,12 +51,21 @@ class RemissionTest {
     private fun owing() = whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE))
         .thenReturn(listOf(receivable(april, 18_000), receivable(may, 18_000), receivable(may.plusDays(5), -3_000, settles = april)))
 
+    /** GA-7 passed and remits the unit's debt, up to [ceilingMinor] where one was voted; [alsoUnder] are other ids of the same decision. */
+    private fun remitting(ceilingMinor: Long? = null, vararg alsoUnder: String) {
+        val mark = RemissionMark(listOf(RemittedUnit(unitId, ceilingMinor)), decisionId = "GA-7")
+        (listOf("GA-7") + alsoUnder).forEach {
+            whenever(decisions.passed(entranceId, it)).thenReturn(true)
+            whenever(decisions.remission(entranceId, it)).thenReturn(mark)
+        }
+    }
+
     private fun request(amountMinor: Long, decisionId: String = "GA-7") = RecordRemissionRequest(unitId, amountMinor, remittedOn.toString(), decisionId)
 
     @Test
     fun `PM-DEBT-010 a remission credits the oldest debts first and debits REMITTED — never a bank, and balanced`() {
         owing()
-        whenever(decisions.passed(entranceId, "GA-7")).thenReturn(true)
+        remitting()
 
         val view = service.record(entranceId, "k-1", request(20_000), recordedBy = null)
 
@@ -82,10 +93,42 @@ class RemissionTest {
     @Test
     fun `PM-DEBT-010 a remission never exceeds the open debt — it is no manual balance edit`() {
         owing()
-        whenever(decisions.passed(entranceId, "GA-7")).thenReturn(true)
+        remitting()
         assertThrows<RemissionExceedsDebt> { service.record(entranceId, "k-1", request(33_001), recordedBy = null) }
         verify(aggregates, never()).insert(any<Any>())
         service.record(entranceId, "k-2", request(33_000), recordedBy = null)                      // the whole open debt is allowed
+    }
+
+    @Test
+    fun `PM-DEBT-010 a passed decision with no remission mark, or one that does not name the unit, remits nothing`() {
+        owing()
+        whenever(decisions.passed(entranceId, "GA-8")).thenReturn(true)                         // passed, but remits no unit
+        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-1", request(1_000, "GA-8"), recordedBy = null) }
+        whenever(decisions.passed(entranceId, "GA-7")).thenReturn(true)
+        whenever(decisions.remission(entranceId, "GA-7")).thenReturn(RemissionMark(listOf(RemittedUnit(UUID.randomUUID())), "GA-7"))   // another unit's
+        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-2", request(1_000), recordedBy = null) }
+        verify(aggregates, never()).insert(any<Any>())
+    }
+
+    @Test
+    fun `PM-DEBT-010 a unit's remissions under one decision stay within the ceiling it voted, summed whichever of its ids each cited`() {
+        owing()
+        remitting(ceilingMinor = 10_000, "GA-7-merged")
+        fun earlier(amountMinor: Long, decisionId: String) =
+            RemissionRow(UUID.randomUUID(), entranceId, unitId, amountMinor, "EUR", april, decisionId, JsonbValue("{}"), "h", "1.3", "0", "e-$decisionId", null)
+        // 4 000 under the sitting decision's id, 5 000 under its absentee merge's, and 2 000 under another decision that remits nothing here
+        whenever(remissions.findByUnitId(unitId)).thenReturn(listOf(earlier(4_000, "GA-7"), earlier(5_000, "GA-7-merged"), earlier(2_000, "GA-3")))
+        assertThrows<RemissionOverCeiling> { service.record(entranceId, "k-1", request(1_001, "GA-7-merged"), recordedBy = null) }
+        verify(aggregates, never()).insert(any<Any>())
+        service.record(entranceId, "k-2", request(1_000), recordedBy = null)                     // up to the ceiling is allowed
+    }
+
+    @Test
+    fun `PM-DEBT-010 with no ceiling voted only the mark is checked, never a sum`() {
+        owing()
+        remitting()
+        service.record(entranceId, "k-1", request(33_000), recordedBy = null)
+        verify(remissions, never()).findByUnitId(any())
     }
 
     @Test

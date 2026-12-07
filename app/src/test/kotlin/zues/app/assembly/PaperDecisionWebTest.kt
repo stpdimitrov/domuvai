@@ -58,7 +58,7 @@ private const val PAPER_API = "domuvai-api"
     PaperDecisionController::class,
     properties = ["domuvai.auth.issuer-uri=$PAPER_REALM", "domuvai.auth.audience=$PAPER_API", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, PaperDecisions::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
 class PaperDecisionWebTest {
 
     companion object {
@@ -76,6 +76,7 @@ class PaperDecisionWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var aggregates: JdbcAggregateTemplate
     @MockitoBean lateinit var stored: PaperDecisionRepository
+    @MockitoBean lateinit var remissionLines: RemissionMarkLineRepository
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var kept: VoteRequestKeyRepository
     @MockitoBean lateinit var readLog: PaperDecisionReadRepository
@@ -143,6 +144,28 @@ class PaperDecisionWebTest {
     fun `PM-FUND-006 a ceiling of nothing or less, a ceiling with no purpose, or a purpose the fund knows not is a 400 and nothing is written`() {
         for (wrong in listOf("""{"purpose":"WORKS","ceilingMinor":0}""", """{"purpose":"WORKS","ceilingMinor":-100}""", """{"ceilingMinor":100}""", """{"purpose":"PARTY"}""", """{"purpose":"WORKS","ceilingMinor":12.5}"""))
             send("operator", marked(wrong)).andExpect(status().isBadRequest)
+        verifyNoInteractions(aggregates)
+    }
+
+    private fun remitting(remission: String) = body().dropLast(1) + ""","remission":$remission}"""
+
+    @Test
+    fun `PM-DEBT-010 a paper decision carries the remission mark its protocol gives - each unit once, a ceiling only where one was voted`() {
+        answering()
+        val (one, two) = UUID.randomUUID() to UUID.randomUUID()
+        send("operator", remitting("""{"units":[{"unitId":"$one","ceilingMinor":50000},{"unitId":"$two"}]}""")).andExpect(status().isCreated)
+        val lines = argumentCaptor<Any>().apply { verify(aggregates, times(4)).insert(capture()) }.allValues.filterIsInstance<RemissionMarkLine>()
+        assertThat(lines.map { it.unitId to it.ceilingMinor }).containsExactlyInAnyOrder(one to 50_000L, two to null)
+        assertThat(lines.map { it.decisionId }).containsOnlyNulls()
+        assertThat(lines.map { it.paperDecisionId }.toSet()).hasSize(1).doesNotContainNull()
+    }
+
+    @Test
+    fun `PM-DEBT-010 a remission mark of no unit, a unit twice, or a ceiling of nothing, less or a fraction of a cent is a 400 and nothing is written`() {
+        val unit = UUID.randomUUID()
+        for (wrong in listOf("""{"units":[]}""", """{"units":[{"unitId":"$unit"},{"unitId":"$unit","ceilingMinor":5}]}""",
+                """{"units":[{"unitId":"$unit","ceilingMinor":0}]}""", """{"units":[{"unitId":"$unit","ceilingMinor":-1}]}""", """{"units":[{"unitId":"$unit","ceilingMinor":1.5}]}"""))
+            send("operator", remitting(wrong)).andExpect(status().isBadRequest)
         verifyNoInteractions(aggregates)
     }
 

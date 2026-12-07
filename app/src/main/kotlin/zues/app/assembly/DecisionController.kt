@@ -58,13 +58,16 @@ data class DecisionView(
     val mergedBy: UUID? = null,
     /** The fund spending mark entered as the item was closed (PM-FUND-006): its purpose and, if one was voted, its ceiling. */
     val spending: SpendingMark? = null,
+    /** The remission mark entered as the item was closed (PM-DEBT-010): the units whose debt it remits, a ceiling each only where voted. */
+    val remission: RemissionMark? = null,
 )
 
 /**
  * Closing an item: the calendar date the decision states as its term, if it states one (PM-GA-025), and the fund
- * spending mark it carries, if it spends fund money (PM-FUND-006). No body states neither.
+ * spending mark it carries, if it spends fund money (PM-FUND-006), and the remission mark, if it remits units' debt
+ * (PM-DEBT-010). No body states none of them.
  */
-data class CloseItem(val statedTerm: LocalDate? = null, val spending: SpendingMark? = null)
+data class CloseItem(val statedTerm: LocalDate? = null, val spending: SpendingMark? = null, val remission: RemissionMark? = null)
 
 /**
  * The day an assembly's protocol was posted (PM-GA-023), and the place its notice was posted at (PM-GA-020): a new
@@ -85,15 +88,20 @@ class DecisionActs(
     private val stored: DecisionRepository,
     private val postings: ProtocolPostingRepository,
     private val merged: MergedDecisionRepository,
+    private val remissionMarks: RemissionMarks,
     private val clock: Clock,
 ) {
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
     // Rule: PM-FUND-006
+    // Rule: PM-DEBT-010
     @Transactional
-    fun close(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, statedTerm: LocalDate? = null, spending: SpendingMark? = null): Decision {
+    fun close(
+        who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, statedTerm: LocalDate? = null, spending: SpendingMark? = null,
+        remission: RemissionMark? = null,
+    ): Decision {
         val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
-        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending)
+        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending, remission)
     }
 
     /** The decision on [itemId], for anyone who reads the entrance's assemblies — asked before anything is read. None yet is a 404. */
@@ -126,7 +134,7 @@ class DecisionActs(
             decision.thresholdPct.plain(), represented.plain(), tally[0].plain(), tally[1].plain(), tally[2].plain(), basis.lines().first().substringAfter(": "),
             merge?.outcome ?: decision.outcome, standing.status, standing.absenteeCloses, posted?.toString(), standing.annulmentCloses, standing.finalOn,
             merge?.basisHash ?: decision.basisHash, decision.decidedAt, decision.closedBy, merge?.let { decision.id }, merge?.mergedAt, merge?.mergedBy,
-            markOf(decision.spendingPurpose, decision.spendingCeilingMinor),
+            markOf(decision.spendingPurpose, decision.spendingCeilingMinor), remissionMarks.ofDecision(decision.id),
         )
     }
 }
@@ -152,13 +160,14 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     // Rule: PM-SYS-014
     // Rule: PM-GA-025
     // Rule: PM-FUND-006
+    // Rule: PM-DEBT-010
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun close(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
         @RequestBody(required = false) request: CloseItem?,
-    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending))
+    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending, request?.remission))
 
     // Rule: PM-VOTE-011
     // Rule: PM-VOTE-013
