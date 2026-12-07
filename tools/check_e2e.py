@@ -2747,6 +2747,29 @@ def handover_screen(api, web, entrance, signed_in):
     return failures
 
 
+def my_statement_screen(web, owner):
+    """
+    WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
+    the statement of the unit they hold and reads its remissions apart from its charges. The seed remits nothing (no
+    decision of it carries a remission mark; remission_screen's is refused), so the section says so in its words.
+    """
+    if not owner:
+        print("—   /my/statement  NOT checked: no seeded owner signed in")
+        return []
+    status, home = fetch(web, "/my", headers=owner)
+    link = re.search(r'href="(/my/statement/[0-9a-f-]{36})"', home)
+    if status != 200 or not link:
+        return [f"/my: HTTP {status}, or no link to the seeded owner's statement"]
+    status, page = fetch(web, link.group(1), headers=owner)
+    text = visible_text(page)
+    want = ["Моята сметка", "Опростено по решение на общото събрание Няма опростени суми"]
+    missing = [w for w in want if w not in text]
+    failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
+    failures += [f"{link.group(1)}: does not show {w!r}" for w in missing]
+    print(f"{'ok ' if not failures else 'BAD'} /my/statement  the owner's statement, its remissions apart (none seeded)")
+    return failures
+
+
 def remission_screen(web, entrance):
     """
     WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
@@ -3200,6 +3223,7 @@ def main():
     failures += [] if shown else [f"/entrance/fund: the month of the fund's payout does not show {payout!r}"]
     print(f"{'ok ' if shown else 'BAD'} /entrance/fund  the fund's payout in the journal of its month")
 
+    failures += my_statement_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
 
