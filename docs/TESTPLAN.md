@@ -73,16 +73,15 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 3 — collection beats their portfolio average
 
-6 rule(s) remaining across 1 slice(s).
+5 rule(s) remaining across 1 slice(s).
 
-### S-G3-01 · `money` · DEBT · 6 rule(s) · ⚠ 1 unconfirmed
+### S-G3-01 · `money` · DEBT · 5 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-DEBT-012` | MUST ⚠ | Transfer screen shows pre-transfer and post-transfer balances separately. |
 | `PM-DEBT-004` | MUST | Packet validation refuses to export if the announcement act is missing. |
 | `PM-DEBT-005` | MUST | The expulsion workflow enforces: GA decision at 75% → written warning → court filing. |
-| `PM-DEBT-009` | MUST | The court packet shows a complete escalation history. |
 | `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
 | `PM-DEBT-006` | SHOULD | Interest recalculates on partial payments. |
 

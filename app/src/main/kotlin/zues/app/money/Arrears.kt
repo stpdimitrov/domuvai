@@ -44,6 +44,8 @@ data class UnitArrears(
     val netMinor: Long = totalMinor,
     /** What the general assembly remitted of the unit's debt by the read date (Rule: PM-DEBT-010) — already out of `totalMinor`, never counted as paid. */
     val remittedMinor: Long = 0,
+    /** The furthest dunning step of the escalation running on the read date (Rule: PM-DEBT-009) — absent when none is. */
+    val dunningStep: DunningStage? = null,
 )
 
 /** A unit's oldest debt still open (Rule: PM-DEBT-002): the day it fell due, and how far past it the read date is — 0 while not yet due. */
@@ -91,11 +93,15 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
     @Autowired
     constructor(postings: PostingRepository) : this(postings, ::paymentTermOn)
 
+    /** The unit's dunning steps (Rule: PM-DEBT-009), to show how far each escalation has come; none read where unset. */
+    @Autowired(required = false)
+    var dunning: DunningStepRepository? = null
+
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, asOf: LocalDate): UnitArrears =
         aged(
             unitId, postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE), postings.findByUnitIdAndAccount(unitId, Ledger.ADVANCE), asOf,
-            postings.findByUnitIdAndAccount(unitId, Ledger.REMITTED),
+            postings.findByUnitIdAndAccount(unitId, Ledger.REMITTED), dunning?.findByUnitId(unitId).orEmpty(),
         )
 
     /**
@@ -116,10 +122,11 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
     fun forEntrance(entranceId: UUID, asOf: LocalDate): EntranceArrears {
         val advances = postings.findByEntranceIdAndAccount(entranceId, Ledger.ADVANCE).groupBy { it.unitId }
         val remitted = postings.findByEntranceIdAndAccount(entranceId, Ledger.REMITTED).groupBy { it.unitId }
+        val steps = dunning?.findByEntranceId(entranceId).orEmpty().groupBy { it.unitId }
         val owing = postings.findByEntranceIdAndAccount(entranceId, Ledger.RECEIVABLE)
             .filter { it.unitId != null }
             .groupBy { it.unitId!! }
-            .map { (unitId, rows) -> aged(unitId, rows, advances[unitId].orEmpty(), asOf, remitted[unitId].orEmpty()) }
+            .map { (unitId, rows) -> aged(unitId, rows, advances[unitId].orEmpty(), asOf, remitted[unitId].orEmpty(), steps[unitId].orEmpty()) }
             .filter { it.totalMinor > 0 }
             .sortedWith(compareByDescending<UnitArrears> { it.totalMinor }.thenBy { it.unitId })
         return EntranceArrears(
@@ -130,6 +137,7 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
 
     private fun aged(
         unitId: UUID, receivables: List<PostingRow>, advances: List<PostingRow>, asOf: LocalDate, remitted: List<PostingRow> = emptyList(),
+        steps: List<DunningStepRow> = emptyList(),
     ): UnitArrears {
         val rows = receivables.filter { !it.valueDate.isAfter(asOf) }
         // Rule: PM-DEBT-001 — the unit's credit from overpayments made by the read date (an ADVANCE credit is negative).
@@ -158,6 +166,8 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
             netMinor = maxOf(0, totalMinor - advanceMinor),
             // Rule: PM-DEBT-010 — the remissions recorded by the read date, shown as such (a REMITTED debit is positive).
             remittedMinor = remitted.filter { !it.valueDate.isAfter(asOf) }.sumOf { it.amountMinor },
+            // Rule: PM-DEBT-009 — how far the unit's running escalation has come by the read date.
+            dunningStep = Escalation.current(steps, receivables, asOf).maxOfOrNull { DunningStage.valueOf(it.step) },
         )
     }
 }

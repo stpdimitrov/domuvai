@@ -804,7 +804,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day its oldest open debt fell due — and their total */
+        /** The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day its oldest open debt fell due and how far its dunning has come — and their total */
         get: operations["get_money_entrances_entranceId_arrears"];
         put?: never;
         post?: never;
@@ -894,6 +894,23 @@ export interface paths {
         get: operations["get_money_entrances_entranceId_charge_runs_period_headcount"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/dunning-steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_dunning_steps"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1158,6 +1175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A unit's complete escalation history — each step, its day, its evidence, when and by whom it was recorded — read by the manager, the board and the controller */
+        get: operations["get_money_entrances_entranceId_units_unitId_dunning_steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/units/{unitId}/arrears": {
         parameters: {
             query?: never;
@@ -1165,7 +1199,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The unit's arrears, aged as of a date, with the day its oldest open debt fell due */
+        /** The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come */
         get: operations["get_money_units_unitId_arrears"];
         put?: never;
         post?: never;
@@ -2162,6 +2196,22 @@ export interface components {
             rowsParsed: number;
             violations: string[];
         };
+        DunningStepView: {
+            decisionId?: string;
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            /** Format: uuid */
+            recordedBy?: string;
+            /** @enum {string} */
+            step: "REMINDER" | "FORMAL_NOTICE" | "DECISION" | "ART_410";
+            stepDate: string;
+            /** Format: uuid */
+            stepId: string;
+            /** Format: uuid */
+            unitId: string;
+        };
         ElectBoard: {
             /** Format: uuid */
             chair?: string;
@@ -2919,6 +2969,16 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        RecordDunningStepRequest: {
+            decisionId?: string;
+            /** Format: uuid */
+            documentId?: string;
+            /** @enum {string} */
+            step: "REMINDER" | "FORMAL_NOTICE" | "DECISION" | "ART_410";
+            stepDate: string;
+            /** Format: uuid */
+            unitId: string;
+        };
         RecordHouseRules: {
             /** Format: date */
             adoptedOn?: string;
@@ -3251,6 +3311,8 @@ export interface components {
             advanceMinor: number;
             asOf: string;
             buckets: components["schemas"]["AgeingBucket"][];
+            /** @enum {string} */
+            dunningStep?: "REMINDER" | "FORMAL_NOTICE" | "DECISION" | "ART_410";
             /** Format: int64 */
             netMinor: number;
             oldestDebt?: components["schemas"]["OldestDebt"];
@@ -7416,6 +7478,78 @@ export interface operations {
             };
         };
     };
+    post_money_entrances_entranceId_dunning_steps: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDunningStepRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DunningStepView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_money_entrances_entranceId_fund: {
         parameters: {
             query?: never;
@@ -8574,6 +8708,73 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_units_unitId_dunning_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DunningStepView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
