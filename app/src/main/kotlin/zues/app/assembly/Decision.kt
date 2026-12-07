@@ -172,9 +172,11 @@ class DecisionService(
      * another request or operation is an [IdempotencyKeyReused]. The term the decision states, if it states one
      * ([statedTerm], PM-GA-025), is stored with it and is part of the request; an item closed once the protocol is
      * posted gets its execution task as it closes. So is the fund spending mark it carries, if it carries one
-     * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted.
+     * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted. An item marked necessary and
+     * urgent whose tally does not pass is a [NecessaryNotRefusable] (PM-VOTE-008): nothing is stored, the item stays open.
      */
     // Rule: PM-VOTE-016
+    // Rule: PM-VOTE-008
     // Rule: PM-FUND-006
     // Rule: PM-GA-025
     // Rule: PM-VOTE-014
@@ -216,6 +218,7 @@ class DecisionService(
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
         val casts = inEffect.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }
         val result = tally(casts, owned, present.represented, rule, excludedBy(rule, item))
+        notRefusingNecessary(item, result.passed)   // a necessary and urgent expense is never refused: no decision, the item stays open (PM-VOTE-008)
         val basis = (listOf("item ${item.id} at sitting ${sitting.sessionNo}, ${present.representedPct.stripTrailingZeros().toPlainString()} represented at the close: ${result.line}") +
             casts.map { "${it.partyId} ${it.unitId} ${it.weight.stripTrailingZeros().toPlainString()} ${it.choice} by ${it.voteId}" }.sorted() +
             present.basis.lines().drop(1).map { PRESENT + it }).joinToString("\n")

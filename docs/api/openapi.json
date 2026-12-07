@@ -113,6 +113,9 @@
           "itemType": {
             "type": "string"
           },
+          "necessaryReason": {
+            "type": "string"
+          },
           "respondentPartyId": {
             "format": "uuid",
             "type": "string"
@@ -225,6 +228,9 @@
           "majority": {
             "$ref": "#/components/schemas/MajorityView"
           },
+          "necessaryReason": {
+            "type": "string"
+          },
           "noticeVoided": {
             "type": "boolean"
           },
@@ -264,6 +270,9 @@
             "type": "string"
           },
           "majorityRuleId": {
+            "type": "string"
+          },
+          "necessaryReason": {
             "type": "string"
           },
           "ordinal": {

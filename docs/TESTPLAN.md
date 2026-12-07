@@ -40,11 +40,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 19 rule(s) remaining across 3 slice(s).
 
-### S-G2-01 · `assembly` · GA · VOTE · 5 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `assembly` · GA · VOTE · 4 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-VOTE-008` | MUST | A vote rejecting a `NECESSARY` work order is flagged unlawful and blocked from becoming a decision. |
 | `PM-VOTE-009` | MUST | A standing authorisation with a monetary cap unlocks the manager's emergency-spend path. |
 | `PM-GA-011` | SHOULD ⚠ | Proxy form type drives the validation path. |
 | `PM-GA-008` | SHOULD | Sending email alone leaves the assembly in `DRAFT`. |

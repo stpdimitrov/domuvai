@@ -110,9 +110,11 @@ class AbsenteeMergeService(
      * the item was bound to. Entered on an eligible item even with no ballot: it is what makes the item final.
      * Entered under [key] (PM-SYS-014): the same request under the same key stores nothing more and is answered with the
      * merge the first one made, even though the item is merged; the same key for another request or operation is an
-     * [IdempotencyKeyReused].
+     * [IdempotencyKeyReused]. Where the ballots would turn an item marked necessary and urgent into a rejection, the merge
+     * is a [NecessaryNotRefusable] (PM-VOTE-008): nothing is stored, and the provisional decision stays as it was.
      */
     // Rule: PM-VOTE-013
+    // Rule: PM-VOTE-008
     // Rule: PM-GA-017
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
@@ -150,6 +152,7 @@ class AbsenteeMergeService(
         val rule = majorities.on(item.itemType, decision.majorityRuleId.substringAfter('@'))
         check(rule.id == decision.majorityRuleId) { "the item was decided on ${decision.majorityRuleId}, the law now names ${rule.id}" }
         val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, owned, represented, rule, excludedBy(rule, item))
+        notRefusingNecessary(item, result.passed)   // the ballots may not turn a necessary and urgent expense into a refusal (PM-VOTE-008)
         fun plain(it: BigDecimal) = it.stripTrailingZeros().toPlainString()
         val basis = (
             listOf(
