@@ -1373,6 +1373,9 @@
       },
       "CloseItem": {
         "properties": {
+          "remission": {
+            "$ref": "#/components/schemas/RemissionMark"
+          },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
           },
@@ -1656,6 +1659,9 @@
           },
           "protocolPostedOn": {
             "type": "string"
+          },
+          "remission": {
+            "$ref": "#/components/schemas/RemissionMark"
           },
           "represented": {
             "type": "string"
@@ -3803,6 +3809,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "remission": {
+            "$ref": "#/components/schemas/RemissionMark"
+          },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
           }
@@ -4461,6 +4470,9 @@
           "protocolRef": {
             "type": "string"
           },
+          "remission": {
+            "$ref": "#/components/schemas/RemissionMark"
+          },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
           }
@@ -4777,6 +4789,20 @@
         ],
         "type": "object"
       },
+      "RemissionMark": {
+        "properties": {
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/RemittedUnit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "units"
+        ],
+        "type": "object"
+      },
       "RemissionView": {
         "properties": {
           "allocation": {
@@ -4816,6 +4842,22 @@
           "remissionId",
           "unitId",
           "valueDate"
+        ],
+        "type": "object"
+      },
+      "RemittedUnit": {
+        "properties": {
+          "ceilingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId"
         ],
         "type": "object"
       },
@@ -6690,7 +6732,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request",
+        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request",
         "tags": [
           "assembly"
         ],
@@ -6702,6 +6744,7 @@
           "PM-VOTE-016",
           "PM-GA-025",
           "PM-FUND-006",
+          "PM-DEBT-010",
           "PM-SEC-001",
           "PM-SYS-014"
         ]
@@ -8582,7 +8625,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing",
+        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted",
         "tags": [
           "assembly"
         ],
@@ -8591,6 +8634,7 @@
           "PM-GA-022",
           "PM-DOC-007",
           "PM-FUND-006",
+          "PM-DEBT-010",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SYS-014"
@@ -13239,7 +13283,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a remission the general assembly decided — against a passed decision of the entrance (its protocol), never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
+        "summary": "Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
         "tags": [
           "money"
         ],

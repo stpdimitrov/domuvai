@@ -28,6 +28,13 @@ interface GaDecisions {
      * and under either id the mark names the decision's canonical id ([SpendingMark.decisionId]): the sitting decision's.
      */
     fun spending(entranceId: UUID, decisionId: String): SpendingMark?
+
+    /**
+     * The remission mark of [decisionId] (Rule: PM-DEBT-010): the units whose debt the decision remits and, where it voted
+     * one, a ceiling for each — for exactly the decisions [passed] answers true, none for any other or for a passed
+     * decision that carries no mark. Under either id of a merged decision the mark names the canonical id (PM-VOTE-013).
+     */
+    fun remission(entranceId: UUID, decisionId: String): RemissionMark?
 }
 
 /** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
@@ -81,6 +88,7 @@ class GaDecisionsAdapter(
     private val decisions: DecisionRepository,
     private val merged: MergedDecisionRepository,
     private val paper: PaperDecisionRepository,
+    private val remissions: RemissionMarks,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -103,6 +111,16 @@ class GaDecisionsAdapter(
         val (purpose, ceiling) = taken?.let { it.spendingPurpose to it.spendingCeilingMinor }
             ?: paper.findById(id).map { it.spendingPurpose to it.spendingCeilingMinor }.orElseThrow()
         return markOf(purpose, ceiling)?.copy(decisionId = (taken?.id ?: id).toString())
+    }
+
+    // Rule: PM-DEBT-010
+    // Rule: PM-VOTE-013
+    override fun remission(entranceId: UUID, decisionId: String): RemissionMark? {
+        if (!passed(entranceId, decisionId)) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+        val mark = if (taken != null) remissions.ofDecision(taken.id) else remissions.ofPaper(id)
+        return mark?.copy(decisionId = (taken?.id ?: id).toString())
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */

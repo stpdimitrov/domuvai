@@ -101,6 +101,26 @@ class PaperDecisionPersistenceIT {
     }
 
     @Test
+    fun `PM-DEBT-010 a paper decision's remission mark is kept with it, line by line, never changed, and the port answers it`() {
+        val at = entrance()
+        val (one, two) = UUID.randomUUID() to UUID.randomUUID()
+        val id = record(at, body = content.dropLast(1) + ""","remission":{"units":[{"unitId":"$one","ceilingMinor":50000},{"unitId":"$two"}]}}""")
+            .andExpect(status().isCreated).andExpect(jsonPath("$.remission.units.length()").value(2)).andExpect(jsonPath("$.remission.decisionId").doesNotExist())
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        val mark = checkNotNull(standing.remission(at, id))
+        assertThat(mark.decisionId).isEqualTo(id)
+        assertThat(mark.of(one)).isEqualTo(RemittedUnit(one, 50_000))
+        assertThat(mark.of(two)).isEqualTo(RemittedUnit(two))
+        assertThat(standing.remission(at, recorded(at))).isNull()
+        assertThat(standing.remission(entrance(), id)).isNull()
+        for (change in listOf("UPDATE assembly.remission_mark SET ceiling_minor = 1", "DELETE FROM assembly.remission_mark", "TRUNCATE assembly.remission_mark"))
+            assertThatThrownBy { jdbc.execute("$change") }.describedAs(change).isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy {
+            jdbc.update("INSERT INTO assembly.remission_mark (id, paper_decision_id, unit_id) VALUES (gen_random_uuid(), ?::uuid, ?::uuid)", id, one)
+        }.isInstanceOf(DataAccessException::class.java)   // a unit once per decision
+    }
+
+    @Test
     fun `PM-SEC-004 a record names who made it, and is not changed, removed or emptied by anyone`() {
         val id = recorded(entrance())
         val kept = jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", id)

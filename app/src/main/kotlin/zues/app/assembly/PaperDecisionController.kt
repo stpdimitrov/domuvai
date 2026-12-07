@@ -30,12 +30,13 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     // Rule: PM-SEC-004
     // Rule: PM-SYS-014
     // Rule: PM-FUND-006
+    // Rule: PM-DEBT-010
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun record(
         @PathVariable entranceId: UUID, @RequestBody request: RecordPaperDecision,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
-    ): PaperDecisionView = PaperDecisionView.of(decisions.record(who.of(signedIn), entranceId, idempotencyKey, request), namesCustodian = true)
+    ): PaperDecisionView = decisions.view(decisions.record(who.of(signedIn), entranceId, idempotencyKey, request), namesCustodian = true)
 
     // Rule: PM-GA-022
     // Rule: PM-DOC-007

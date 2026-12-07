@@ -1065,6 +1065,25 @@ class VotePersistenceIT {
         assertThat(standing.spending(m.entranceId, stored["id"].toString())).isEqualTo(SpendingMark(SpendingPurpose.WORKS, 1_250_000, stored["id"].toString()))
     }
 
+    @Test
+    fun `PM-DEBT-010 an item closed with a remission mark keeps it - each unit and its ceiling, part of the request, never edited - and the port answers it once passed`() {
+        val m = opened()
+        val key = UUID.randomUUID().toString()
+        val unit = UUID.randomUUID()
+        val mark = """{"remission":{"units":[{"unitId":"$unit","ceilingMinor":30000}]}}"""
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, key, mark).andExpect(status().isCreated).andExpect(jsonPath("$.remission.units[0].unitId").value(unit.toString()))
+                .andExpect(jsonPath("$.remission.units[0].ceilingMinor").value(30000))
+            close(m, key, mark).andExpect(status().isCreated)                                                                    // a replay stores nothing more
+            close(m, key, """{"remission":{"units":[{"unitId":"$unit"}]}}""").andExpect(status().isConflict)                   // another mark is another request
+        }
+        val id = decisions(m).single()["id"].toString()
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.remission_mark WHERE decision_id = ?::uuid", Int::class.java, id)).isEqualTo(1)
+        assertThatThrownBy { jdbc.update("UPDATE assembly.remission_mark SET ceiling_minor = NULL WHERE decision_id = ?::uuid", id) }.isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThat(standing.remission(m.entranceId, id)).isEqualTo(RemissionMark(listOf(RemittedUnit(unit, 30_000)), id))
+    }
+
     /** A money write as nobody — sign-in off, as `registered` does — under a fresh Idempotency-Key. */
     private fun asNobody(path: String, body: String): ResultActions = mvc.perform(
         MockMvcRequestBuilders.post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body),

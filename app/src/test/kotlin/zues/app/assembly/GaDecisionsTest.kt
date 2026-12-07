@@ -19,7 +19,8 @@ class GaDecisionsTest {
     private val decisions: DecisionRepository = mock()
     private val merged: MergedDecisionRepository = mock()
     private val paper: PaperDecisionRepository = mock()
-    private val port = GaDecisionsAdapter(decisions, merged, paper)
+    private val remissionMarks: RemissionMarks = mock()
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks)
     private val entrance = UUID.randomUUID()
 
     init {
@@ -181,6 +182,48 @@ class GaDecisionsTest {
         assertThat(SpendingMark(SpendingPurpose.WORKS, 1).ceilingMinor).isEqualTo(1)
         for (none in listOf(0L, -1L)) assertThatThrownBy { SpendingMark(SpendingPurpose.WORKS, none) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThat(SpendingPurpose.entries.map { it.name }).containsExactly("WORKS", "PASSPORT_MEASURE", "GA_PURPOSE")
+    }
+
+    private val unit = UUID.randomUUID()
+    private val remits = RemissionMark(listOf(RemittedUnit(unit, 40_000), RemittedUnit(UUID.randomUUID())))
+
+    private fun remission(id: UUID) = port.remission(entrance, id.toString())
+
+    @Test
+    fun `PM-DEBT-010 a passed decision answers the remission mark it was closed or recorded with, under its canonical id`() {
+        val sitting = taken("PASSED")
+        whenever(remissionMarks.ofDecision(sitting.id)).thenReturn(remits)
+        val merge = mergedInto(sitting, "PASSED")
+        assertThat(remission(sitting.id)).isEqualTo(remits.copy(decisionId = sitting.id.toString()))
+        assertThat(remission(merge.id)).isEqualTo(remits.copy(decisionId = sitting.id.toString()))
+        assertThat(remission(merge.id)?.of(unit)?.ceilingMinor).isEqualTo(40_000)
+        val paperDecision = recorded()
+        whenever(remissionMarks.ofPaper(paperDecision.id)).thenReturn(remits)
+        assertThat(remission(paperDecision.id)?.decisionId).isEqualTo(paperDecision.id.toString())
+    }
+
+    @Test
+    fun `PM-DEBT-010 a decision that did not pass, another entrance's, or a passed one with no mark answers none`() {
+        val lost = taken("NOT_PASSED")
+        whenever(remissionMarks.ofDecision(lost.id)).thenReturn(remits)
+        assertThat(remission(lost.id)).isNull()
+        val elsewhere = recorded(of = UUID.randomUUID())
+        whenever(remissionMarks.ofPaper(elsewhere.id)).thenReturn(remits)
+        assertThat(remission(elsewhere.id)).isNull()
+        assertThat(remission(taken("PASSED").id)).isNull()
+        assertThat(remission(recorded().id)).isNull()
+        assertThat(port.remission(entrance, "GA-7")).isNull()
+    }
+
+    @Test
+    fun `PM-DEBT-010 a remission mark names its units each once, a ceiling only more than nothing, and never its canonical id on the wire`() {
+        assertThatThrownBy { RemissionMark(emptyList()) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { RemissionMark(listOf(RemittedUnit(unit), RemittedUnit(unit, 5))) }.isInstanceOf(IllegalArgumentException::class.java)
+        for (none in listOf(0L, -1L)) assertThatThrownBy { RemittedUnit(unit, none) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(remits.of(UUID.randomUUID())).isNull()
+        val json = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
+        assertThat(json.writeValueAsString(remits.copy(decisionId = "x"))).doesNotContain("decisionId")
+        assertThat(json.readValue("""{"units":[{"unitId":"$unit","ceilingMinor":40000}]}""", RemissionMark::class.java).of(unit)).isEqualTo(RemittedUnit(unit, 40_000))
     }
 
     @Test
