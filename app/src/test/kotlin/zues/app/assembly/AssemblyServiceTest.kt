@@ -152,6 +152,23 @@ class AssemblyServiceTest {
     }
 
     @Test
+    fun `PM-VOTE-008 a works item is marked necessary and urgent with its reason in words, and no other item is`() {
+        val assembly = draft()
+        for (type in listOf("MAJOR_REPAIR", "MAJOR_RENEWAL")) {
+            val (item, majority) = service().addAgendaItem(entranceId, assembly.id, "Ремонт на покрива", type, necessaryReason = "  покривът тече  ")
+            assertThat(item.necessaryReason).isEqualTo("покривът тече")
+            assertThat(item.majorityRuleId).isEqualTo(majority.id)            // its majority is the type's own, unchanged
+            assertThat(service().addAgendaItem(entranceId, assembly.id, "Ремонт", type).item.necessaryReason).isNull()
+        }
+        assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Ремонт", "MAJOR_REPAIR", necessaryReason = " ") }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-VOTE-008")
+        for (other in listOf("GENERAL", "USEFUL_EXPENSE")) {
+            assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Точка", other, necessaryReason = "спешно") }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-VOTE-008").hasMessageContaining(other)
+        }
+    }
+
+    @Test
     fun `PM-VOTE-010 advertising, district heating or gas, and letting common parts are distinct item types, refused until their majorities are confirmed`() {
         val assembly = draft()
         for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")) {

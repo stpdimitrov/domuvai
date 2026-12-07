@@ -57,7 +57,28 @@ data class AgendaItem(
     val absenteeEligible: Boolean = false,
     /** The person an expulsion concerns, whose ideal parts leave both sides of its count (Rule: PM-VOTE-006); none on any other item. */
     val respondentPartyId: UUID? = null,
+    /**
+     * Why this works item is a necessary and urgent expense for the common parts, in the convenor's words (Rule: PM-VOTE-008):
+     * set as it is put on the agenda, never after. An item that carries one cannot be closed rejected.
+     */
+    val necessaryReason: String? = null,
 )
+
+/** The item types that are works on the common parts, the only ones that may be marked necessary and urgent (Rule: PM-VOTE-008). */
+internal val NECESSARY_WORKS = setOf("MAJOR_REPAIR", "MAJOR_RENEWAL")
+
+/** A tally that would refuse a necessary and urgent expense (Rule: PM-VOTE-008): unlawful, so no decision is recorded. */
+class NecessaryNotRefusable(itemId: UUID) :
+    IllegalStateException("a necessary and urgent expense cannot be refused (PM-VOTE-008): item $itemId stays open, and no decision is recorded")
+
+/**
+ * Refuses an outcome that would reject [item] where it is marked necessary and urgent: the GA may not refuse such an
+ * expense, so the tally never becomes a decision. The majority is not changed — a necessary item passes as any other.
+ */
+// Rule: PM-VOTE-008
+internal fun notRefusingNecessary(item: AgendaItem, passed: Boolean) {
+    if (item.necessaryReason != null && !passed) throw NecessaryNotRefusable(item.id)
+}
 
 interface AssemblyRepository : ListCrudRepository<Assembly, UUID> {
     /** The assembly, its row locked until the transaction ends — so two items never take one ordinal. */

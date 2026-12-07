@@ -97,6 +97,26 @@ class DecisionTallyTest {
     }
 
     @Test
+    fun `PM-VOTE-008 a vote rejecting a NECESSARY work order is flagged unlawful and blocked from becoming a decision`() {
+        val repair = majorityRuleOn("MAJOR_REPAIR", "2026-12-07")
+        fun item(reason: String?) = AgendaItem(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "Ремонт на покрива", "MAJOR_REPAIR", repair.id, necessaryReason = reason)
+        val necessary = item("покривът тече в два апартамента")
+        // 40 FOR, 30 AGAINST, all represented: short of the works majority — the same tally as any other item's, NOT PASSED
+        val short = tally(listOf(cast(0, VoteChoice.FOR), cast(1, VoteChoice.AGAINST)), parts, BigDecimal(100), repair)
+        assertThat(short.passed).isFalse()
+        assertThat(short.line).endsWith("NOT PASSED")
+        org.assertj.core.api.Assertions.assertThatThrownBy { notRefusingNecessary(necessary, short.passed) }
+            .isInstanceOf(NecessaryNotRefusable::class.java).isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("a necessary and urgent expense cannot be refused (PM-VOTE-008)").hasMessageContaining(necessary.id.toString())
+        // the majority is not changed: 40 + 30 + 20 FOR passes it, and the necessary item closes as any other
+        val enough = tally(listOf(cast(0, VoteChoice.FOR), cast(1, VoteChoice.FOR), cast(2, VoteChoice.FOR)), parts, BigDecimal(100), repair)
+        assertThat(enough.passed).isTrue()
+        notRefusingNecessary(necessary, enough.passed)
+        // an item not marked necessary may be refused
+        notRefusingNecessary(item(null), short.passed)
+    }
+
+    @Test
     fun `PM-VOTE-006 the respondent's ideal parts are removed from both numerator and denominator`() {
         val law = majorityRuleOn("EXPULSION", "2026-12-06")
         val owners = List(4) { UUID.randomUUID() }                       // owner i holds unit i whole: 40, 30, 20, 10
