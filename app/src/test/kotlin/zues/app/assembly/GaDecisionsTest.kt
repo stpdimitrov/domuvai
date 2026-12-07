@@ -119,10 +119,14 @@ class GaDecisionsTest {
 
     @Test
     fun `PM-FUND-007 a passed decision answers the spending mark it was closed or recorded with - purpose, and the ceiling only where one was voted`() {
-        assertThat(spending(taken("PASSED", mark = works).id)).isEqualTo(works)
-        assertThat(spending(taken("PASSED", "FINAL", mark = anyPurpose).id)).isEqualTo(SpendingMark(SpendingPurpose.GA_PURPOSE, null))
-        assertThat(spending(recorded(mark = SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000)).id)).isEqualTo(SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000))
-        assertThat(spending(recorded(mark = anyPurpose).id)).isEqualTo(anyPurpose)
+        val capped = taken("PASSED", mark = works)
+        assertThat(spending(capped.id)).isEqualTo(works.copy(decisionId = capped.id.toString()))
+        val open = taken("PASSED", "FINAL", mark = anyPurpose)
+        assertThat(spending(open.id)).isEqualTo(SpendingMark(SpendingPurpose.GA_PURPOSE, null, open.id.toString()))
+        val measure = recorded(mark = SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000))
+        assertThat(spending(measure.id)).isEqualTo(SpendingMark(SpendingPurpose.PASSPORT_MEASURE, 80_000, measure.id.toString()))
+        val paper = recorded(mark = anyPurpose)
+        assertThat(spending(paper.id)).isEqualTo(anyPurpose.copy(decisionId = paper.id.toString()))
     }
 
     @Test
@@ -145,13 +149,30 @@ class GaDecisionsTest {
     fun `PM-FUND-007 once absentee ballots are merged the mark stands as the merged outcome does, under either id`() {
         val turned = taken("NOT_PASSED", mark = works)
         val won = mergedInto(turned, "PASSED")
-        assertThat(spending(turned.id)).isEqualTo(works)
-        assertThat(spending(won.id)).isEqualTo(works)
+        assertThat(spending(turned.id)?.copy(decisionId = null)).isEqualTo(works)
+        assertThat(spending(won.id)?.copy(decisionId = null)).isEqualTo(works)
 
         val overturned = taken("PASSED", mark = works)
         val lost = mergedInto(overturned, "NOT_PASSED")
         assertThat(spending(overturned.id)).isNull()
         assertThat(spending(lost.id)).isNull()
+    }
+
+    @Test
+    fun `PM-VOTE-013 a sitting decision and its absentee merge are one decision - the mark names the sitting decision's id under either`() {
+        val sitting = taken("PASSED", mark = works)
+        val merge = mergedInto(sitting, "PASSED")
+        assertThat(spending(sitting.id)?.decisionId).isEqualTo(sitting.id.toString())
+        assertThat(spending(merge.id)?.decisionId).isEqualTo(sitting.id.toString())
+        val paper = recorded(mark = works)
+        assertThat(spending(paper.id)?.decisionId).isEqualTo(paper.id.toString())
+    }
+
+    @Test
+    fun `PM-VOTE-013 the canonical id is the port's answer, never on the wire - a mark as entered or shown carries none`() {
+        val json = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
+        assertThat(json.writeValueAsString(works.copy(decisionId = "x"))).doesNotContain("decisionId")
+        assertThat(json.readValue("""{"purpose":"WORKS","ceilingMinor":1250000}""", SpendingMark::class.java)).isEqualTo(works)
     }
 
     @Test

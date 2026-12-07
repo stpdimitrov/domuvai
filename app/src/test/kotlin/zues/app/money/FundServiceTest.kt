@@ -205,6 +205,22 @@ class FundServiceTest {
     }
 
     @Test
+    fun `PM-FUND-007 a split across a sitting decision's id and its absentee merge's is summed as one decision and refused past its ceiling`() {
+        val sitting = "6b1f0c1e-a1d2-4a57-9d6e-0c7a1f6e2b11"
+        val merge = "0d4c2a7e-5b3f-4e61-8a90-3f2b1c6d7e88"
+        for (id in listOf(sitting, merge)) whenever(decisions.spending(entranceId, id)).thenReturn(SpendingMark(SpendingPurpose.WORKS, 50_000, sitting))
+        whenever(decisions.spending(entranceId, "GA-2026-8")).thenReturn(SpendingMark(SpendingPurpose.WORKS, 50_000, "GA-2026-8"))
+        val other = disbursement(40_000).copy(decisionId = "GA-2026-8")                           // another decision's, not counted
+        holding(inAccount = 90_000, rows = listOf(disbursement(30_000).copy(decisionId = merge), other))
+        assertThatThrownBy { commit(amount = 20_001, decision = sitting) }.isInstanceOf(OverCeiling::class.java)
+            .hasMessageContaining("30000").hasMessageContaining("PM-FUND-006")
+        assertThat(commit(amount = 20_000, decision = sitting).decisionId).isEqualTo(sitting)      // each keeps the id it cited
+        holding(inAccount = 90_000, rows = listOf(disbursement(30_000).copy(decisionId = sitting), other))
+        assertThatThrownBy { commit(amount = 20_001, decision = merge) }.isInstanceOf(OverCeiling::class.java)
+        assertThat(commit(amount = 20_000, decision = merge).decisionId).isEqualTo(merge)
+    }
+
+    @Test
     fun `PM-FUND-007 the ceiling is read under the entrance's lock, so two sign-offs cannot both pass it`() {
         marked(SpendingPurpose.WORKS, ceiling = 50_000)
         commit()

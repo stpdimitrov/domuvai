@@ -1039,7 +1039,40 @@ class VotePersistenceIT {
         val stored = decisions(m).single()
         assertThat(stored["spending_purpose"] to stored["spending_ceiling_minor"]).isEqualTo("WORKS" to 1_250_000L)
         assertThat(jdbc.update("UPDATE assembly.decision SET spending_ceiling_minor = NULL WHERE agenda_item_id = ?::uuid", m.item)).isZero()
-        assertThat(standing.spending(m.entranceId, stored["id"].toString())).isEqualTo(SpendingMark(SpendingPurpose.WORKS, 1_250_000))
+        assertThat(standing.spending(m.entranceId, stored["id"].toString())).isEqualTo(SpendingMark(SpendingPurpose.WORKS, 1_250_000, stored["id"].toString()))
+    }
+
+    /** A money write as nobody — sign-in off, as `registered` does — under a fresh Idempotency-Key. */
+    private fun asNobody(path: String, body: String): ResultActions = mvc.perform(
+        MockMvcRequestBuilders.post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body),
+    )
+
+    @Test
+    fun `PM-FUND-007 a ceiling is summed over the sitting decision's id and its absentee merge's - a split across the two that passes it is refused`() {
+        val today = toSofiaDate(Instant.now())
+        val m = opened(absenteeEligible = true)
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, body = """{"spending":{"purpose":"WORKS","ceilingMinor":30000}}""").andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))
+            postProtocol(m, today).andExpect(status().isCreated)
+            ballot(m, m.owners[2], today, choice = "FOR").andExpect(status().isCreated)
+        }
+        clock.by = Duration.ofDays(12)
+        val sitting = decisions(m).single()["id"].toString()
+        signedIn(m.manager) { merge(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED")) }
+        val merged = jdbc.queryForObject("SELECT id::text FROM assembly.merged_decision WHERE agenda_item_id = ?::uuid", String::class.java, m.item)
+        assertThat(standing.spending(m.entranceId, merged)?.decisionId).isEqualTo(sitting)          // one decision under either id (PM-VOTE-013)
+
+        val money = "/api/money/entrances/${m.entranceId}"
+        val iban = "BG80BNBG${"%014d".format(System.nanoTime() % 100_000_000_000_000)}"
+        asNobody("$money/fund-accounts", """{"iban":"$iban","purpose":"REPAIR_RENEWAL","holderName":"Управител","holderKind":"ASSOCIATION","holderPartyId":"${m.manager}"}""")
+            .andExpect(status().isCreated)
+        asNobody("$money/payments", """{"unitId":"${m.unit}","amountMinor":90000,"valueDate":"$today","receivedInto":"REPAIR_RENEWAL"}""").andExpect(status().isCreated)
+        fun disburse(amount: Long, cited: String) = asNobody("$money/fund/disbursements", """{"amountMinor":$amount,"purpose":"WORKS","decisionId":"$cited"}""")
+        disburse(20_000, sitting).andExpect(status().isCreated)
+        disburse(10_001, merged).andExpect(status().isConflict)                                     // 20000 + 10001 > 30000, split across the two ids
+        disburse(10_000, merged).andExpect(status().isCreated).andExpect(jsonPath("$.decisionId").value(merged))   // the id it cited is kept
+        disburse(1, sitting).andExpect(status().isConflict)
     }
 
     private fun tasks(m: Meeting) = jdbc.queryForList("SELECT * FROM assembly.execution_task WHERE assembly_id = ?::uuid", m.base.substringAfterLast('/'))
