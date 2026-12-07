@@ -1959,6 +1959,52 @@
         ],
         "type": "object"
       },
+      "DunningStepView": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REMINDER",
+              "FORMAL_NOTICE",
+              "DECISION",
+              "ART_410"
+            ],
+            "type": "string"
+          },
+          "stepDate": {
+            "type": "string"
+          },
+          "stepId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "stepDate",
+          "stepId",
+          "unitId"
+        ],
+        "type": "object"
+      },
       "ElectBoard": {
         "properties": {
           "chair": {
@@ -4427,6 +4473,39 @@
         ],
         "type": "object"
       },
+      "RecordDunningStepRequest": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REMINDER",
+              "FORMAL_NOTICE",
+              "DECISION",
+              "ART_410"
+            ],
+            "type": "string"
+          },
+          "stepDate": {
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "stepDate",
+          "unitId"
+        ],
+        "type": "object"
+      },
       "RecordHouseRules": {
         "properties": {
           "adoptedOn": {
@@ -5456,6 +5535,15 @@
               "$ref": "#/components/schemas/AgeingBucket"
             },
             "type": "array"
+          },
+          "dunningStep": {
+            "enum": [
+              "REMINDER",
+              "FORMAL_NOTICE",
+              "DECISION",
+              "ART_410"
+            ],
+            "type": "string"
           },
           "netMinor": {
             "format": "int64",
@@ -11338,13 +11426,14 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day its oldest open debt fell due — and their total",
+        "summary": "The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day its oldest open debt fell due and how far its dunning has come — and their total",
         "tags": [
           "money"
         ],
         "x-rules": [
           "PM-DEBT-001",
           "PM-DEBT-002",
+          "PM-DEBT-009",
           "PM-SEC-002"
         ]
       }
@@ -11861,6 +11950,112 @@
           "PM-BOOK-006",
           "PM-BOOK-007",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/dunning-steps": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_dunning_steps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDunningStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DunningStepView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-009",
+          "PM-SEC-001"
         ]
       }
     },
@@ -13592,6 +13787,106 @@
         ]
       }
     },
+    "/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_units_unitId_dunning_steps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DunningStepView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A unit's complete escalation history — each step, its day, its evidence, when and by whom it was recorded — read by the manager, the board and the controller",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-009",
+          "PM-SEC-002"
+        ]
+      }
+    },
     "/api/money/units/{unitId}/arrears": {
       "get": {
         "operationId": "get_money_units_unitId_arrears",
@@ -13652,13 +13947,14 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The unit's arrears, aged as of a date, with the day its oldest open debt fell due",
+        "summary": "The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come",
         "tags": [
           "money"
         ],
         "x-rules": [
           "PM-DEBT-001",
           "PM-DEBT-002",
+          "PM-DEBT-009",
           "PM-SEC-002"
         ]
       }
