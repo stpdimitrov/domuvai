@@ -215,12 +215,14 @@ class FundService(
     /**
      * A decided disbursement spends what its decision let the fund be spent on (Rule: PM-FUND-006, PM-FUND-007): the
      * decision carries a spending mark, of this purpose, and where it voted a ceiling, this amount and the decision's
-     * earlier disbursements not cancelled — committed or paid — stay within it. With no ceiling voted, only the mark and
+     * earlier disbursements not cancelled — committed or paid — stay within it, summed by the decision's canonical id
+     * whichever of its ids each one cited (PM-VOTE-013), each still storing the id it cited. With no ceiling voted, only the mark and
      * its purpose are checked (the owner on #539, 2026-12-05: "539 A no cap"). Read under the entrance's lock, so two
      * sign-offs cannot both pass the ceiling.
      */
     // Rule: PM-FUND-006
     // Rule: PM-FUND-007
+    // Rule: PM-VOTE-013
     private fun withinMark(entranceId: UUID, decisionId: String, purpose: DisbursementPurpose, amountMinor: Long) {
         val mark = requireNotNull(decisions.spending(entranceId, decisionId)) {
             "GA decision $decisionId lets no fund money be spent: it carries no spending purpose (PM-FUND-006)"
@@ -229,9 +231,11 @@ class FundService(
             "GA decision $decisionId lets the fund be spent on ${mark.purpose}, not on $purpose (PM-FUND-006)"
         }
         val ceiling = mark.ceilingMinor ?: return
-        val spent = disbursements.findByEntranceId(entranceId)
-            .filter { it.decisionId == decisionId && it.status != DisbursementStatus.CANCELLED.name }
-            .sumOf { it.amountMinor }
+        val decision = mark.decisionId ?: decisionId                    // the canonical id: a sitting's and its merge's are one (PM-VOTE-013)
+        val earlier = disbursements.findByEntranceId(entranceId).filter { it.decisionId != null && it.status != DisbursementStatus.CANCELLED.name }
+        val canonical = earlier.mapNotNull { it.decisionId }.distinct()
+            .associateWith { cited -> if (cited == decisionId) decision else decisions.spending(entranceId, cited)?.decisionId ?: cited }
+        val spent = earlier.filter { canonical[it.decisionId] == decision }.sumOf { it.amountMinor }
         if (amountMinor > ceiling - spent) {
             throw OverCeiling("GA decision $decisionId lets $ceiling be spent; $spent is already signed off, so $amountMinor more exceeds it (PM-FUND-006)")
         }

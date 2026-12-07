@@ -1,6 +1,7 @@
 package zues.app.assembly
 
 import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.stereotype.Component
 import zues.app.registry.BindingDecision
@@ -23,7 +24,8 @@ interface GaDecisions {
     /**
      * The fund spending mark of [decisionId] (Rule: PM-FUND-006, PM-FUND-007): what the decision lets the fund be spent
      * on and, if it voted one, up to how much — for exactly the decisions [passed] answers true, and none for any other
-     * or for a passed decision that carries no mark. Under a merged decision's id, its decision's mark (PM-VOTE-013).
+     * or for a passed decision that carries no mark. Under a merged decision's id, its decision's mark (PM-VOTE-013),
+     * and under either id the mark names the decision's canonical id ([SpendingMark.decisionId]): the sitting decision's.
      */
     fun spending(entranceId: UUID, decisionId: String): SpendingMark?
 }
@@ -43,7 +45,16 @@ enum class SpendingPurpose {
  * (Rule: PM-FUND-006): the purpose, and a ceiling in EUR minor units only where the assembly voted one — optional, never
  * required (the owner on #539, 2026-12-05: "539 A no cap"). A ceiling is whole cents, more than nothing (PM-FEE-016).
  */
-data class SpendingMark(val purpose: SpendingPurpose, val ceilingMinor: Long? = null) {
+data class SpendingMark(
+    val purpose: SpendingPurpose,
+    val ceilingMinor: Long? = null,
+    /**
+     * The decision's canonical id, as [GaDecisions.spending] answers it (Rule: PM-VOTE-013): a sitting decision's own id
+     * under it and under its absentee merge's, a paper decision's own. A ceiling is summed by it, so a split across the
+     * two ids of one decision cannot pass it (PM-FUND-007). None on a mark as entered or shown; never on the wire.
+     */
+    @get:JsonIgnore val decisionId: String? = null,
+) {
     init {
         require(ceilingMinor == null || ceilingMinor > 0) { "a spending ceiling is an amount in EUR cents, more than nothing (PM-FUND-006)" }
     }
@@ -91,7 +102,7 @@ class GaDecisionsAdapter(
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
         val (purpose, ceiling) = taken?.let { it.spendingPurpose to it.spendingCeilingMinor }
             ?: paper.findById(id).map { it.spendingPurpose to it.spendingCeilingMinor }.orElseThrow()
-        return markOf(purpose, ceiling)
+        return markOf(purpose, ceiling)?.copy(decisionId = (taken?.id ?: id).toString())
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */
