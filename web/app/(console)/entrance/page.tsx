@@ -8,6 +8,7 @@ import NoEntrance from "@/app/(console)/NoEntrance";
 import PartyName from "@/app/(console)/PartyName";
 import { countdowns, type Countdown } from "@/lib/electionCountdown";
 import { managerRow, type ManagerRow } from "@/lib/managerRow";
+import { rows, score, type Row } from "@/lib/legalHealth";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
 
@@ -25,6 +26,7 @@ type Loaded =
       rules: Notice | null;                                          // null: the API says they are not missing
       elections: Countdown[] | Failed;                               // PM-GOV-005: the board's mandates and when an election is due
       manager: ManagerRow | null | Failed;                           // PM-GOV-004: who manages, until when; null: nobody stands
+      health: { score: string; rows: Row[] } | Failed;                // PM-SYS-008: the compliance module's six checks, as it counted them
     }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null };
@@ -36,7 +38,8 @@ const failed = <T,>(value: T | Failed): value is Failed => value !== null && typ
  * One screen, one server-side aggregation (ADR-011): the entrance, its units, who is past the deadline to declare
  * for the book (PM-BOOK-003 — the registry's list and its due dates, names only, PM-BOOK-011), and its two accounts
  * (PM-FUND-009) — whether its internal rules are missing today (PM-GOV-016), and when the board's election falls due
- * (PM-GOV-005 — the mandates read's `electionDueBy` and `daysLeft`, WEB-78). Every date and amount is the API's.
+ * (PM-GOV-005 — the mandates read's `electionDueBy` and `daysLeft`, WEB-78), and its legal health (PM-SYS-008 — the
+ * compliance module's six checks and "N of 6 met", WEB-88). Every date, amount and count is the API's.
  * The declarations, each account and the rules' standing fail alone; without the units there is no entrance to show.
  */
 async function load(entranceId: string | undefined): Promise<Loaded> {
@@ -45,13 +48,14 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
   const { entrance } = at;
 
   const path = { entranceId: entrance.id };
-  const [units, overdue, fund, operating, standing, mandates] = await Promise.all([
+  const [units, overdue, fund, operating, standing, mandates, health] = await Promise.all([
     reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),
     reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/fund", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/operating-account", { params: { path } })),
     reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
     reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005, PM-GOV-004
+    reach(() => api.GET("/api/compliance/entrances/{entranceId}/health", { params: { path } })),               // Rule: PM-SYS-008
   ]);
   if (!units) return { kind: "down" };
   const rules = standingNotice(standing);
@@ -65,6 +69,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
       ?? { failed: unansweredBy(overdue, "просрочените декларации") },
     elections: mandates?.data ? countdowns(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
     manager: mandates?.data ? managerRow(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
+    health: health?.data ? { score: score(health.data), rows: rows(health.data) } : { failed: unansweredBy(health, "правното здраве на входа") },
     // The API's 404 says which account the entrance does not have — a fact about it, said as one. Any other refusal,
     // another 404 among them, is shown as it came.
     fund: fund?.data
@@ -181,7 +186,7 @@ function RulesNotice({ notice, q }: { notice: Notice; q: string }) {
 }
 
 function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string }) {
-  const { entrance, units, overdue, fund, operating, elections, manager } = view;
+  const { entrance, units, overdue, fund, operating, elections, manager, health } = view;
   return (
     <div className="entrance-body">
       <div className="panel-card">
@@ -245,6 +250,8 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
             </div>
           </div>
         </div>
+
+        <Health health={health} />
 
         <div className="kv-card">
           <div className="kv-head">Сметки на входа</div>
@@ -340,6 +347,35 @@ function Elections({ elections, q }: { elections: Countdown[] | Failed; q: strin
           </div>
         ))
       )}
+    </div>
+  );
+}
+
+/**
+ * The legal health card (WEB-88): the API's "N of 6 met" and each check with its state, reason and rule. The web
+ * counts nothing; an UNKNOWN check reads as unknown, never as met. The read fails alone.
+ */
+// Rule: PM-SYS-008
+function Health({ health }: { health: { score: string; rows: Row[] } | Failed }) {
+  return (
+    <div className="kv-card">
+      <div className="kv-head">Правно здраве</div>
+      <div style={{ padding: "12px 14px" }}>
+        {failed(health) ? <div style={{ ...NOTE, ...FAILED }}>{health.failed}</div> : (
+          <>
+            <div className="acct-amt" style={{ fontVariantNumeric: "normal" }}>{health.score}</div>
+            {health.rows.map((r) => (
+              <div key={r.key} style={{ marginTop: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, font: "400 13px/1.4 'IBM Plex Sans'" }}>
+                  <span>{r.label}</span>
+                  <span className={`badge ${r.tone}`}>{r.state}</span>
+                </div>
+                <div style={NOTE}>{r.reason} · {r.rule}</div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 }
