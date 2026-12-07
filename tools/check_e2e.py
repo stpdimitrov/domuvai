@@ -2546,6 +2546,14 @@ def units_in(web, entrance, administrator, owner, owner_party, party, party_name
     return failures
 
 
+def chosen(page):
+    """The entrance the party form's picker holds chosen, as a browser sends it: the option marked selected, else the first (blank)."""
+    picker = re.search(r'<select\b[^>]*name="entranceId"[^>]*>(.*?)</select>', page, re.S)
+    options = re.findall(r"<option\b[^>]*>", picker.group(1)) if picker else []
+    marked = [o for o in options if re.search(r"\bselected\b", o)] or options[:1]
+    return html.unescape(re.search(r'value="([^"]*)"', marked[0]).group(1)) if marked else None
+
+
 def registry_screen(api, web, signed_in, entrance, administrator=None, owner=None, nobody=None, owner_party=None):
     """
     WEB-50 (PM-SEC-001, PM-ORG-001, PM-BOOK-011, #363) — `/registry`. Both forms are offered, with the API's closed lists; the party's
@@ -2572,13 +2580,18 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
     failures += [] if offered[:4] == ["GA", "ASSOCIATION", "GA+ASSOCIATION", "CLOSED_COMPLEX"] and offered[-5:] == ["", "EGN", "LNCH", "BULSTAT", "PASSPORT"] else [f"{path}: offers {offered}, not the API's closed lists"]
     failures += [] if offered[4:5] == [""] and sorted(picked) == ids else [f"{path}: the party's entrance picker offers {offered[4:-5]}, not a blank and the entrances the API lists"]
     failures += [] if not re.search(r'<input\b[^>]*name="entranceId"', page) else [f"{path}: the party's entrance can be typed"]
+    # WEB-82 (PM-BOOK-002) — opened with no entrance, none is chosen and the form says so; opened from an entrance screen
+    # (`?entrance=`, as the entrance sidebar's link carries it — lib/registry.test.ts holds the link), that entrance is chosen and sent as a browser sends it
+    failures += [] if chosen(page) == "" and "Не е избран вход." in visible_text(page) else [f"{path}: with no entrance asked, the party form chose {chosen(page)!r} or does not say none is chosen"]
+    s, here_page = fetch(web, f"{path}?entrance={entrance}")
+    failures += [] if s == 200 and chosen(here_page) == entrance and "входът, с който работите" in visible_text(here_page) else [f"{path}?entrance=…: HTTP {s}, the party form chose {chosen(here_page)!r}, not the console's entrance"]
     if not signed_in:
         print("—   /registry  NOT checked: no sign-in")
         return failures
     tag = uuid.uuid4().hex[:6]
     label = f"ЯЯЯ e2e {tag}"
     entrance_form = {"label": label, "managementForm": "GA", "address": f"ул. e2e {tag} 1", "condominiumId": ""}
-    party_form = {"entranceId": entrance, "fullName": f"e2e {tag}", "idType": "EGN", "idValue": f"E2E{tag}"}   # in the board member's entrance (BOOK-02e)
+    party_form = {"entranceId": chosen(here_page), "fullName": f"e2e {tag}", "idType": "EGN", "idValue": f"E2E{tag}"}   # the console's entrance, the board member's (BOOK-02e)
     board = CARRIED.get(web)
 
     def as_(who, marker, form):          # the page signed in as [who], and one form posted
@@ -2627,7 +2640,13 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
             failures += [] if not sees(board, entrance) else [f"/entrance/mandates?entrance={entrance}: the board member sees an entrance they hold no role in"]
         if registered and owner and owner_party:
             # a title names a party of its own entrance only (PM-BOOK-011, BOOK-02e): the administrator registers one in the new entrance
-            s, made = as_(administrator, "Регистрирай лицето", {"entranceId": registered[0], "fullName": f"e2e {tag} нов вход", "idType": "", "idValue": ""})
+            CARRIED[web] = administrator                    # opened from the new entrance's screen: the entrance chosen is that one (WEB-82)
+            try:
+                new_page = fetch(web, f"{path}?entrance={registered[0]}")[1]
+            finally:
+                CARRIED[web] = board
+            failures += [] if chosen(new_page) == registered[0] else [f"{path}?entrance=…: the administrator's party form chose {chosen(new_page)!r}, not the new entrance"]
+            s, made = as_(administrator, "Регистрирай лицето", {"entranceId": chosen(new_page), "fullName": f"e2e {tag} нов вход", "idType": "", "idValue": ""})
             here = re.search(rf"Лицето e2e {tag} нов вход е регистрирано\. Номер: ([0-9a-f-]{{36}})", visible_text(made))
             failures += units_in(web, registered[0], administrator, owner, owner_party, here.group(1), f"e2e {tag} нов вход") if s == 200 and here else [f"{path}: the administrator registering a party in the new entrance answered HTTP {s} without its number: {visible_text(made)[:200]!r}"]
         elif registered:

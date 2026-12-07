@@ -53,6 +53,31 @@ export function entranceNames(entrances: { id: string; label: string }[]): { id:
   });
 }
 
+/** Where the party form stands on the console's entrance: the one chosen, none chosen, or one the list does not hold. */
+export type ConsoleEntrance = { kind: "chosen"; id: string; name: string } | { kind: "none" } | { kind: "unknown" };
+
+/**
+ * Rule: PM-BOOK-002 — a party is written into one entrance's book, so the form registers them in the entrance the console is
+ * working in: `?entrance=`, as every entrance screen carries it (WEB-82, #451). Only an entrance the API lists to the person
+ * signed in is chosen, named as the picker names it; a repeated `?entrance=` names none (as the screens read it), and an id the
+ * list does not hold is said to be so — never sent. With none chosen nothing is preselected and nothing is sent until one is picked.
+ */
+// Rule: PM-BOOK-002
+export function consoleEntrance(asked: string | string[] | undefined, listed: { id: string; label: string }[]): ConsoleEntrance {
+  const id = typeof asked === "string" ? asked.trim() : "";
+  if (!id) return { kind: "none" };
+  const named = entranceNames(listed).find((e) => e.id === id);
+  return named ? { kind: "chosen", ...named } : { kind: "unknown" };
+}
+
+/** What the party form says of the console's entrance (Rule: PM-BOOK-002): where the party goes, or that no entrance is chosen. */
+// Rule: PM-BOOK-002
+export function consoleEntranceWords(at: ConsoleEntrance): string {
+  if (at.kind === "chosen") return `Лицето се вписва във вход ${at.name} — входът, с който работите.`;
+  if (at.kind === "unknown") return "Входът от адреса не е сред входовете, в които имате роля — не е избран вход. Изберете входа тук.";
+  return "Не е избран вход. Изберете го тук или отворете регистъра от екрана на входа.";
+}
+
 /** The request's `RegisterPartyRequest`, as typed. */
 export type NewParty = { entranceId: string; fullName: string; idType?: string; idValue?: string };
 

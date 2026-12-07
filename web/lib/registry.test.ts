@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { entranceNames, entranceOf, entranceRefused, ID_TYPE, MANAGEMENT_FORM, partyOf, partyRefused } from "./registry.ts";
+import { consoleEntrance, consoleEntranceWords, entranceNames, entranceOf, entranceRefused, ID_TYPE, MANAGEMENT_FORM, partyOf, partyRefused } from "./registry.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const [actions, forms, page] = ["actions.ts", "RegistryForms.tsx", "page.tsx"].map((f) => read(`../app/(console)/(firm)/registry/${f}`));
@@ -56,10 +56,37 @@ test("PM-BOOK-011 a party is sent with an optional identity that is not kept in 
 test("PM-BOOK-011 the party's entrance is picked from the list by name: no field to type an id into", () => {
   // every control the forms name "entranceId", by its tag: the picker, and no input — typed or hidden — beside it
   assert.deepEqual([...code(forms).matchAll(/<(\w+)\b[^<>]*\bname=\{?"entranceId"/g)].map((m) => m[1]), ["select"]);
-  assert.match(code(forms), /<select name="entranceId" defaultValue=\{v\.entranceId \?\? ""\} required>\s*<option value="">изберете вход<\/option>/);   // nothing preselected
+  assert.match(code(forms), /<select name="entranceId" defaultValue=\{v\.entranceId \?\? \(at\.kind === "chosen" \? at\.id : ""\)\} required>\s*<option value="">изберете вход<\/option>/);   // only the console's entrance preselected
   assert.match(code(forms), /\{entranceNames\(entrances\)\.map\(\(e\) => <option key=\{e\.id\} value=\{e\.id\}>\{e\.name\}<\/option>\)\}/);   // shown: the name, nothing else
   assert.match(code(page), /listed\.entrances\.map\(\(\{ id, label \}\) => \(\{ id, label \}\)\)/);   // handed to the browser: no more than that
   assert.deepEqual(partyOf({ entranceId: "", fullName: "Иван", idType: "", idValue: "" }), { refused: "Изберете входа." });
+});
+
+test("PM-BOOK-002 a party is registered in the entrance the console is working in: ?entrance= chosen, named as the picker names it", () => {
+  const [a, b] = ["0e1f6c2a-0000-4000-8000-000000000001", "7b3d9a10-0000-4000-8000-000000000002"];
+  const listed = [{ id: a, label: "А" }, { id: b, label: "А" }];
+  assert.deepEqual(consoleEntrance(a, listed), { kind: "chosen", id: a, name: "А · № 0e1f" });
+  assert.deepEqual(consoleEntrance(` ${b} `, listed), { kind: "chosen", id: b, name: "А · № 7b3d" });
+  assert.equal(consoleEntranceWords(consoleEntrance(a, listed)), "Лицето се вписва във вход А · № 0e1f — входът, с който работите.");
+  // the page reads it per request and hands it to the form; the entrance screens' sidebar opens the registry carrying it
+  assert.match(code(page), /const at = consoleEntrance\(query\.entrance, choices\);/);
+  assert.match(code(page), /<PartyForm entrances=\{choices\} unpicked=\{unpicked\} at=\{at\} \/>/);
+  assert.match(code(forms), /\{consoleEntranceWords\(at\)\}/);
+  const sidebar = code(read("../app/(console)/entrance/EntranceSidebar.tsx"));
+  assert.match(sidebar, /\{ label: "Регистър на входове и лица", href: "\/registry" \}/);
+  assert.match(sidebar, /href\.startsWith\("\/entrance"\) \|\| href === "\/registry"/);
+  assert.match(sidebar, /FIRM\.map\(\(i\) => \(\s*<Item key=\{i\.label\} \{\.\.\.i\} href=\{own\(i\.href\)\}/);
+});
+
+test("PM-BOOK-002 with no entrance chosen — none asked, repeated, or one not listed — the form says so, preselects none and sends nothing", () => {
+  const listed = [{ id: ID, label: "А" }];
+  for (const asked of [undefined, "", "  ", [ID, ID]]) assert.deepEqual(consoleEntrance(asked, listed), { kind: "none" });
+  assert.deepEqual(consoleEntrance("7b3d9a10-0000-4000-8000-000000000002", listed), { kind: "unknown" });   // never sent: not in the list
+  assert.equal(consoleEntranceWords({ kind: "none" }), "Не е избран вход. Изберете го тук или отворете регистъра от екрана на входа.");
+  assert.match(consoleEntranceWords({ kind: "unknown" }), /^Входът от адреса не е сред входовете, в които имате роля — не е избран вход\./);
+  // nothing chosen: the blank option stands, and the form's own check refuses before any call
+  assert.deepEqual(partyOf({ entranceId: "", fullName: "Иван", idType: "", idValue: "" }), { refused: "Изберете входа." });
+  assert.match(code(actions), /if \("refused" in body\) return \{ values, refused: body\.refused \};\s*const answer = await reach\(\(\) => api\.POST\("\/api\/registry\/parties"/);
 });
 
 test("PM-BOOK-011 only entrances sharing a label carry a short number, the first characters of the id that tell them apart", () => {
@@ -79,7 +106,7 @@ test("PM-BOOK-011 only entrances sharing a label carry a short number, the first
 });
 
 test("PM-SEC-001 the picker offers what the entrances() read returns, unfiltered; a failed or empty list says so in its place", () => {
-  assert.match(code(page), /const listed = await entrances\(\);/);
+  assert.match(code(page), /const \[listed, query\] = await Promise\.all\(\[entrances\(\), searchParams\]\);/);
   assert.doesNotMatch(code(page), /\.filter\(|\.slice\(/);
   assert.match(code(page), /unanswered\(listed\.kind === "unlisted" \? listed : null, "списъка на входовете"\)/);   // the API's refusal in its words
   assert.match(code(page), /choices\.length === 0 \? <NoEntrance onRegistry \/>/);
@@ -97,7 +124,7 @@ test("PM-SEC-001 who registers is the API's: its 403 in its words, no role gate,
     assert.match(refused(said(400, "give an address")), /^Системата не прие това: give an address/);
   }
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<EntranceForm \/>\s*<PartyForm entrances=\{choices\} unpicked=\{unpicked\} \/>/);
+  assert.match(page, /<EntranceForm \/>\s*<PartyForm entrances=\{choices\} unpicked=\{unpicked\} at=\{at\} \/>/);
   assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 2);
   // the sidebar entry equals no card heading, and the buttons are not substrings of one another (the e2e finds a form by its button)
   const sidebar = read("../app/(console)/(firm)/FirmSidebar.tsx");
