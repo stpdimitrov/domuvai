@@ -42,6 +42,8 @@ data class UnitArrears(
     val oldestDebt: OldestDebt? = null,
     val advanceMinor: Long = 0,
     val netMinor: Long = totalMinor,
+    /** What the general assembly remitted of the unit's debt by the read date (Rule: PM-DEBT-010) — already out of `totalMinor`, never counted as paid. */
+    val remittedMinor: Long = 0,
 )
 
 /** A unit's oldest debt still open (Rule: PM-DEBT-002): the day it fell due, and how far past it the read date is — 0 while not yet due. */
@@ -91,7 +93,10 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
 
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, asOf: LocalDate): UnitArrears =
-        aged(unitId, postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE), postings.findByUnitIdAndAccount(unitId, Ledger.ADVANCE), asOf)
+        aged(
+            unitId, postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE), postings.findByUnitIdAndAccount(unitId, Ledger.ADVANCE), asOf,
+            postings.findByUnitIdAndAccount(unitId, Ledger.REMITTED),
+        )
 
     /**
      * Rule: PM-DEBT-008 — what a payment valued on [asOf] can settle, the oldest first: the list the allocation itself
@@ -110,10 +115,11 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
     @Transactional(readOnly = true)
     fun forEntrance(entranceId: UUID, asOf: LocalDate): EntranceArrears {
         val advances = postings.findByEntranceIdAndAccount(entranceId, Ledger.ADVANCE).groupBy { it.unitId }
+        val remitted = postings.findByEntranceIdAndAccount(entranceId, Ledger.REMITTED).groupBy { it.unitId }
         val owing = postings.findByEntranceIdAndAccount(entranceId, Ledger.RECEIVABLE)
             .filter { it.unitId != null }
             .groupBy { it.unitId!! }
-            .map { (unitId, rows) -> aged(unitId, rows, advances[unitId].orEmpty(), asOf) }
+            .map { (unitId, rows) -> aged(unitId, rows, advances[unitId].orEmpty(), asOf, remitted[unitId].orEmpty()) }
             .filter { it.totalMinor > 0 }
             .sortedWith(compareByDescending<UnitArrears> { it.totalMinor }.thenBy { it.unitId })
         return EntranceArrears(
@@ -122,7 +128,9 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
         )
     }
 
-    private fun aged(unitId: UUID, receivables: List<PostingRow>, advances: List<PostingRow>, asOf: LocalDate): UnitArrears {
+    private fun aged(
+        unitId: UUID, receivables: List<PostingRow>, advances: List<PostingRow>, asOf: LocalDate, remitted: List<PostingRow> = emptyList(),
+    ): UnitArrears {
         val rows = receivables.filter { !it.valueDate.isAfter(asOf) }
         // Rule: PM-DEBT-001 — the unit's credit from overpayments made by the read date (an ADVANCE credit is negative).
         val advanceMinor = -advances.filter { !it.valueDate.isAfter(asOf) }.sumOf { it.amountMinor }
@@ -148,6 +156,8 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
             oldestDebt = oldestDueOn?.let { OldestDebt(it, maxOf(0, calendarDaysBetween(it, asOf))) },
             advanceMinor = advanceMinor,
             netMinor = maxOf(0, totalMinor - advanceMinor),
+            // Rule: PM-DEBT-010 — the remissions recorded by the read date, shown as such (a REMITTED debit is positive).
+            remittedMinor = remitted.filter { !it.valueDate.isAfter(asOf) }.sumOf { it.amountMinor },
         )
     }
 }
