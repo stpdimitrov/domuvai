@@ -694,6 +694,45 @@
         ],
         "type": "object"
       },
+      "BoardServiceRefusal": {
+        "properties": {
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "LASTING_ILLNESS",
+              "PROLONGED_ABSENCE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refusalId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "partyId",
+          "protocolRef",
+          "reason",
+          "recordedAt",
+          "refusalId"
+        ],
+        "type": "object"
+      },
       "BookAccessView": {
         "properties": {
           "actor": {
@@ -4466,6 +4505,25 @@
           "photoHash",
           "postedAt"
         ],
+        "type": "object"
+      },
+      "RecordRefusal": {
+        "properties": {
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordRemissionRequest": {
@@ -9759,6 +9817,168 @@
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/refusals": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_refusals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BoardServiceRefusal"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Every refusal to serve on the board recorded in an entrance, the earliest day first — the party, the day, the protocol and the statutory ground. Read by whoever reads the entrance's mandates (403 otherwise). Whether the GA accepted it is not said",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-009",
+          "PM-SEC-001"
+        ]
+      },
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_refusals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRefusal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardServiceRefusal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record a refusal to serve on the board — the party, the day, the protocol and the ground; only the deployment's administrator, as a mandate is. Only on a statutory ground: reason LASTING_ILLNESS or PROLONGED_ABSENCE; none or any other is a 400 naming PM-GOV-009, and nothing is stored. Added, never changed. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-009",
+          "PM-SEC-001",
+          "PM-SEC-004"
         ]
       }
     },
