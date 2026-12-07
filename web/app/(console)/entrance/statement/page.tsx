@@ -4,6 +4,7 @@ import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, reach } from "@/lib/console";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
+import { remissionText } from "@/lib/remission";
 import { ageing, byPeriod, COMPONENT, KEY, oldest, type StatementLine } from "@/lib/statement";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -18,7 +19,11 @@ function Arrears({ arrears }: { arrears: Schemas["UnitArrears"] }) {
   return (
     <div style={BOX} role="region" aria-label="Задължения">
       <div className="acct-title">Задължения към {arrears.asOf}</div>
-      <div>Дължимо {eur(arrears.totalMinor)} · аванс {eur(arrears.advanceMinor)} · нетно {eur(arrears.netMinor)}</div>
+      <div>
+        Дължимо {eur(arrears.totalMinor)} · аванс {eur(arrears.advanceMinor)} · нетно {eur(arrears.netMinor)}
+        {/* Rule: PM-DEBT-010 — remitted by the assembly, said as such and never as paid: the API's figure */}
+        {arrears.remittedMinor > 0 && <> · опростено по решение на ОС {eur(arrears.remittedMinor)}</>}
+      </div>
       <ul style={{ margin: "4px 0", paddingLeft: 18 }}>
         {ageing(arrears.buckets).map((b) => <li key={b.label}>{b.label}: {eur(b.amountMinor)}</li>)}
       </ul>
@@ -46,7 +51,7 @@ function Line({ line }: { line: StatementLine }) {
  * the derivation, as the API words it; consumption lines apart, with their item and reading (Rule: PM-FEE-017). The
  * balance is the API's, from the ledger — the web sums nothing.
  */
-// Rule: PM-FEE-018, PM-FEE-017
+// Rule: PM-FEE-018, PM-FEE-017, PM-DEBT-010
 function Statement({ statement }: { statement: Schemas["UnitStatement"] }) {
   const periods = byPeriod(statement.lines);
   return (
@@ -66,6 +71,13 @@ function Statement({ statement }: { statement: Schemas["UnitStatement"] }) {
           {p.metered.map((l, i) => <Line key={`m${i}`} line={l} />)}
         </div>
       ))}
+      {/* Rule: PM-DEBT-010 — each remission apart, with the decision it cites: not a payment, and the web sums none */}
+      {statement.remissions.length > 0 && (
+        <div style={{ marginTop: 10 }} role="group" aria-label="Опрощавания">
+          <div style={{ fontWeight: 500 }}>Опрощавания по решение на ОС</div>
+          {statement.remissions.map((r, i) => <div key={i}>{remissionText(r, eur)}</div>)}
+        </div>
+      )}
     </div>
   );
 }

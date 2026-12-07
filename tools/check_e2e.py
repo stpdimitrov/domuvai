@@ -131,6 +131,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/imports/{id}/commit"),
                      ("POST", "/api/intake/imports/{id}/revert"),
                      ("POST", "/api/money/entrances/{entranceId}/payments"),
+                     ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"),
@@ -164,6 +165,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/budgets"): 400,          # a decision nothing passed: refused, nothing recorded (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/annual-accounts"): 400,  # the same: no approval without a passed decision (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/payments"): 409,      # dated before the seeded payments: the demo stays as seeded
+                     ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"): 409,    # the seeded paid one: paid once
@@ -183,6 +185,8 @@ REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disburs
 # Never run against the seeded demo: the retention run anonymises for good (PM-BOOK-010; the owner, 2026-10-29, WEB-47). The
 # check asks it only with its own token — the controller's, which the API refuses (403) — and only where it has one.
 NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention")}
+# A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
+NO_REMISSION_DECISION = "e2e-no-such-decision"
 # The seeded entrance's fund account — tools/seed_demo.py's iban("UNCR70001512998102").
 SEEDED_FUND_IBAN = "BG87UNCR70001512998102"
 # A payment read back needs a payment the check knows: payment_screen records one through the page, last, and validates
@@ -330,6 +334,9 @@ CALLS = {
     ("POST", "/api/money/entrances/{entranceId}/payments"): lambda e: (
         f"/api/money/entrances/{e}/payments", {"unitId": a_unit(e), "amountMinor": 100, "receivedInto": "CASH", "valueDate": "2026-01-01"},
         {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/money/entrances/{entranceId}/remissions"): lambda e: (
+        f"/api/money/entrances/{e}/remissions", {"unitId": a_unit(e), "amountMinor": 100, "decisionId": NO_REMISSION_DECISION, "valueDate": "2026-10-01"},
+        {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/money/entrances/{entranceId}/fund-accounts"): lambda e: (f"/api/money/entrances/{e}/fund-accounts", None),
     ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): lambda e: (
         f"/api/money/entrances/{e}/fund-accounts", {"purpose": "OPERATING", "iban": SEEDED_FUND_IBAN, "holderName": "e2e", "holderKind": "MANAGER"}),
@@ -400,12 +407,12 @@ SCREENS = {
     "/debts?asOf=2026-09-30": [
         "2 обекта дължат, 2 в просрочие · 1 вход от 2 · към 30.09.2026",   # the second is the seed's business entrance: nothing issued, nothing owed
         "ул. Шипка 14, вх. Б · 2 обекта с неплатено €156,50",  # the entrance's total (PM-DEBT-001)
-        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — —",            # owed, the oldest debt's days overdue (PM-DEBT-002)
-        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — —",
+        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — опрости",            # owed, the oldest debt's days overdue (PM-DEBT-002)
+        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — опрости",
     ],
     "/debts?asOf=2026-09-05": [                              # before the due day: unpaid, but nothing overdue
         "6 обекта дължат, 0 в просрочие · 1 вход от 2 · към 05.09.2026",
-        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — —",
+        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — опрости",
     ],
     # After October's run (WEB-18, PM-DEBT-001): the units that overpaid in September hold an advance against the new
     # debt — unpaid, the advance, and what is owed after it, each the API's. One covered in full is listed and owes nothing.
@@ -413,14 +420,14 @@ SCREENS = {
         "3 обекта дължат, 3 в просрочие · 1 вход от 2 · към 20.10.2026",
         "ул. Шипка 14, вх. Б · 6 обекта с неплатено €861,50 − покрито с аванси €468,50 €393,00",   # the entrance, after the advances
         "сортирано по неплатено ↓",                                           # the API's order: largest unpaid first —
-        "€183,00 — €183,00 — 35 дни — — ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
+        "€183,00 — €183,00 — 35 дни — опрости ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
         "Общо 6 обекта с неплатено · 3 дължат",
-        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — —",                # no advance: all of it owed
-        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — —",       # covered in full
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — —",              # covered in part
+        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — опрости",                # no advance: all of it owed
+        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — опрости",       # covered in full
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — опрости",              # covered in part
     ],
     "/debts?asOf=2026-10-10": [                              # October's debt not yet due: covered in part, and on time
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — —",
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — опрости",
         "3 обекта дължат, 2 в просрочие",                    # ап. 5 and ап. 6 still owe September
     ],
     # WEB-19 — the portfolio: each entrance with what it owes after the advances as of the date (PM-DEBT-001) and its
@@ -2740,6 +2747,27 @@ def handover_screen(api, web, entrance, signed_in):
     return failures
 
 
+def remission_screen(web, entrance):
+    """
+    WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
+    posts it and citing a decision the entrance never passed, is refused in the API's words, the form kept: a write-off
+    requires a protocol reference. The seed holds no decision with a remission mark, so nothing is remitted.
+    """
+    unit = a_unit(entrance)
+    path = f"/debts?asOf=2026-09-05&entrance={entrance}&remit={unit}"
+    status, page = fetch(web, path)
+    if status != 200 or 'id="remit"' not in page or "Опрощаване на дълг" not in visible_text(page):
+        return [f"{path}: HTTP {status}, or no remission form under the unit's row"]
+    today = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date().isoformat()
+    fields = {"amount": "1,00", "valueDate": today, "decision": NO_REMISSION_DECISION}
+    status, _, refused_page = submit_form(web, path, page, 'id="remit"', fields)
+    words = f"no passed GA decision of this entrance is {NO_REMISSION_DECISION}: a write-off requires a protocol reference (PM-DEBT-010)"
+    if status != 200 or words not in visible_text(refused_page) or 'value="1,00"' not in refused_page:
+        return [f"{path}: a remission citing no passed decision answered HTTP {status} without the API's words, or the form not kept"]
+    print(f"ok  {path}  a remission citing no passed decision is refused in the API's words (PM-DEBT-010)")
+    return []
+
+
 def payment_screen(api, web, entrance):
     """
     WEB-39 (PM-DEBT-008) — `/entrance/payments`: a payment designating a debt the unit does not owe, posted
@@ -3103,6 +3131,7 @@ def main():
     failures += house_rules_screen(api, web, entrance, signed_in=bool(args.user), owner=owner, administrator=administrator)
     failures += charges_issue(api, web, entrance)      # after: what the administrator just recorded is offered too
     failures += tariff_record(api, web, entrance)      # after charges_issue: that one reads the seeds' versions as they are
+    failures += remission_screen(web, entrance)        # refused: it records nothing
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
 
     # WEB-22 (PM-SYS-010) — every screen under the console's layout ends in the catalogue's version, the API's own
