@@ -349,7 +349,8 @@ SCREENS = {
         "Просрочени декларации · 7",
         "16.01.2020 Декларация за вписване в книгата — ап. 1 чл. 7, ал. 3 ЗУЕС · собственик от 01.01.2020 Просрочена Иван Петров",
         "Декларация за вписване в книгата — ап. 2 чл. 7, ал. 3 ЗУЕС · собственик от 01.01.2020 Просрочена Георги Колев",   # a co-owner owes his own
-        "Останалите срокове по ЗУЕС — отчети, покани, мандати, проверки — още не се водят в системата.",
+        "Избор на управа",   # WEB-78 (PM-GOV-005): the board's election countdown; its days follow the clock, mandates_screen reads the mandates
+        "Останалите срокове по ЗУЕС — отчети, покани, проверки — още не се водят в системата.",
         "Обекти 6 · 6 жил. Форма на управление общо събрание Управител — Мандат до — Последно ОС — Книга на собствениците 7 просрочени декларации",
         "Оперативна сметка BG44 UNCR 7000 1512 3456 78 €70,00 Постъпления по сметката — не салдото в банката",
         "Фонд „Ремонт и обновяване“ BG87 UNCR 7000 1512 9981 02 €570,00 Разполагаемо €145,00 — €425,00 поети, неплатени",
@@ -824,7 +825,10 @@ def entrance_screen(api, web, entrance):
                 "Обекти 2 · 1 жил. / 1 търг.", "Книга на собствениците без просрочени декларации",
                 "Входът няма оперативна сметка в регистъра.", "Входът няма сметка на фонда в регистъра."]
     failures += [f"/entrance for {BUSINESS_LABEL}: does not show {want!r}" for want in expected if want not in bare]
-    failures += [f"/entrance for {BUSINESS_LABEL}: shows the other entrance's {word!r}" for word in ("ул. Шипка 14", "€570,00", "Иван Петров") if word in bare]
+    # Иван Петров is not checked: e2e.yml makes the person signing in (his party) this entrance's manager, so the election
+    # countdown (WEB-78, PM-GOV-005) names him here rightly. Елена Колева holds a title in the seeded entrance and no office.
+    failures += [f"/entrance for {BUSINESS_LABEL}: shows the other entrance's {word!r}" for word in ("ул. Шипка 14", "€570,00", "Елена Колева") if word in bare]
+    failures += [] if "Иван Петров" in bare else [f"/entrance for {BUSINESS_LABEL}: the election countdown does not name the entrance's manager (PM-GOV-005)"]
 
     unknown = "00000000-0000-0000-0000-000000000000"
     refused = visible_text(fetch(web, f"/entrance?entrance={unknown}")[1])

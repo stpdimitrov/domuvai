@@ -5,6 +5,8 @@ import { entranceAt, eur, reach, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { standingNotice, type Notice } from "@/lib/houseRules";
 import NoEntrance from "@/app/(console)/NoEntrance";
+import PartyName from "@/app/(console)/PartyName";
+import { countdowns, type Countdown } from "@/lib/electionCountdown";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
 
@@ -20,6 +22,7 @@ type Loaded =
       fund: Schemas["FundView"] | null | Failed;                    // null: none registered
       operating: Schemas["OperatingAccountView"] | null | Failed;
       rules: Notice | null;                                          // null: the API says they are not missing
+      elections: Countdown[] | Failed;                               // PM-GOV-005: the board's mandates and when an election is due
     }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null };
@@ -30,7 +33,8 @@ const failed = <T,>(value: T | Failed): value is Failed => value !== null && typ
 /**
  * One screen, one server-side aggregation (ADR-011): the entrance, its units, who is past the deadline to declare
  * for the book (PM-BOOK-003 — the registry's list and its due dates, names only, PM-BOOK-011), and its two accounts
- * (PM-FUND-009) — and whether its internal rules are missing today (PM-GOV-016). Every date and amount is the API's.
+ * (PM-FUND-009) — whether its internal rules are missing today (PM-GOV-016), and when the board's election falls due
+ * (PM-GOV-005 — the mandates read's `electionDueBy` and `daysLeft`, WEB-78). Every date and amount is the API's.
  * The declarations, each account and the rules' standing fail alone; without the units there is no entrance to show.
  */
 async function load(entranceId: string | undefined): Promise<Loaded> {
@@ -39,12 +43,13 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
   const { entrance } = at;
 
   const path = { entranceId: entrance.id };
-  const [units, overdue, fund, operating, standing] = await Promise.all([
+  const [units, overdue, fund, operating, standing, mandates] = await Promise.all([
     reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),
     reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/fund", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/operating-account", { params: { path } })),
     reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
+    reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005
   ]);
   if (!units) return { kind: "down" };
   const rules = standingNotice(standing);
@@ -56,6 +61,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
     units: units.data,
     overdue: overdue?.data
       ?? { failed: unansweredBy(overdue, "просрочените декларации") },
+    elections: mandates?.data ? countdowns(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
     // The API's 404 says which account the entrance does not have — a fact about it, said as one. Any other refusal,
     // another 404 among them, is shown as it came.
     fund: fund?.data
@@ -172,7 +178,7 @@ function RulesNotice({ notice, q }: { notice: Notice; q: string }) {
 }
 
 function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string }) {
-  const { entrance, units, overdue, fund, operating } = view;
+  const { entrance, units, overdue, fund, operating, elections } = view;
   return (
     <div className="entrance-body">
       <div className="panel-card">
@@ -212,8 +218,10 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
             </>
           )}
           <div className="rule" />
+          <Elections elections={elections} q={q} />
+          <div className="rule" />
           <div style={{ ...DIM, font: "400 12px/1.5 'IBM Plex Sans'", paddingTop: 12 }}>
-            Останалите срокове по ЗУЕС — отчети, покани, мандати, проверки — още не се водят в системата.
+            Останалите срокове по ЗУЕС — отчети, покани, проверки — още не се водят в системата.
           </div>
         </div>
       </div>
@@ -277,6 +285,38 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The election countdown (WEB-78): each manager's and board member's mandate the API gave an election due day, the day and
+ * the words for the API's daysLeft. The read fails alone; no mandate of the board is said as such.
+ */
+// Rule: PM-GOV-005
+function Elections({ elections, q }: { elections: Countdown[] | Failed; q: string }) {
+  return (
+    <div style={{ paddingTop: 12 }}>
+      <div className="cal-group" style={{ color: "#6B6F6C", padding: "0 0 9px" }}>Избор на управа</div>
+      {failed(elections) ? (
+        <div style={{ ...FAILED, font: "400 13px/1.5 'IBM Plex Sans'" }}>{elections.failed}</div>
+      ) : elections.length === 0 ? (
+        <div style={{ ...DIM, font: "400 13px/1.5 'IBM Plex Sans'", paddingBottom: 10 }}>Няма мандат на управител или член на УС в сила днес. <Link href={`/entrance/mandates${q}`}>Мандати</Link></div>
+      ) : (
+        elections.map((e) => (
+          <div className="cal-item" key={e.mandateId}>
+            <div className="cal-date" style={e.overdue ? { color: "#8E2318" } : undefined} title="изборът — до деня, в който мандатът изтича, както го дава системата">{date(e.dueBy)}</div>
+            <div className="cal-rail"><span className="cal-dot" style={{ background: e.overdue ? "#A32B23" : "#6B6F6C" }} /></div>
+            <div>
+              <div className="cal-title">Избор на нова управа — {e.office}</div>
+              <div className="cal-law">чл. 21 ЗУЕС · <PartyName id={e.partyId} name={e.partyName} /></div>
+            </div>
+            <div className="cal-side">
+              <span className={e.overdue ? "badge crit" : "badge calm"}>{e.words}</span>
+            </div>
+          </div>
+        ))
+      )}
     </div>
   );
 }
