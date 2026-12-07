@@ -8,6 +8,7 @@ import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
 import { refused, unanswered, type Refused } from "@/lib/refusal";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
+import { spendingLine } from "@/lib/spending";
 import AgendaForm from "./AgendaForm";
 import BallotForm from "./BallotForm";
 import MergeForm from "./MergeForm";
@@ -286,7 +287,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           <div key={i.id} className="as-agenda pf-row">
             <div className="num">{i.ordinal}</div>
             <div className="ellipsis" title={i.text}>{i.text}</div>
-            <div><span className="mono">{i.itemType}</span>{i.absenteeEligible && " · и неприсъствено"}</div>
+            <div><span className="mono">{i.itemType}</span>{i.absenteeEligible && " · и неприсъствено"}{i.respondentPartyId && <> · за <Party id={i.respondentPartyId} /></>}</div>
             <div className="mono">{i.majorityRuleId}</div>
           </div>
         ))}
@@ -299,7 +300,8 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
       )}
       {(a.status === "DRAFT" || a.status === "NOTICED") && (   // the agenda the api keeps open; adding after notice voids it (PM-GA-006)
         <div className="co-card" style={{ marginTop: 12 }}>
-          <AgendaForm entrance={entrance} assembly={a.id} />
+          <PartyPicker id={`parties-respondent-${a.id}`} entrance={entrance} />   {/* Rule: PM-VOTE-006 — an expulsion's respondent, any party of the book */}
+          <AgendaForm entrance={entrance} assembly={a.id} parties={`parties-respondent-${a.id}`} />
         </div>
       )}
 
@@ -509,6 +511,7 @@ function Votes({ item, votes, decision, entrance, assembly, myself }: {
 // Rule: PM-VOTE-013
 // Rule: PM-VOTE-016
 // Rule: PM-GA-023
+// Rule: PM-FUND-006
 function Decided({ decision }: { decision: Part<Schemas["DecisionView"]> }) {
   if (!decision.ok) return <div className="as-note" style={FAILED}>{unanswered(decision.by, "решението по точката")}</div>;
   const d = decision.data;
@@ -531,6 +534,7 @@ function Decided({ decision }: { decision: Part<Schemas["DecisionView"]> }) {
         {d.annulmentCloses && <div><span className="k">Обжалване до</span>{date(d.annulmentCloses)}</div>}
         {d.finalOn && <div><span className="k">Окончателно от</span>{date(d.finalOn)}</div>}
         {d.supersedes && <div><span className="k">Слято с неприсъствените</span>{d.mergedAt && sofiaTime(d.mergedAt)} · <Party id={d.mergedBy} /> · заменя <Party id={d.supersedes} /></div>}
+        {d.spending && <div><span className="k">Разход от фонда</span>{spendingLine(d.spending)}</div>}   {/* Rule: PM-FUND-006 — the mark as stored */}
         <div><span className="k">Основание</span><span className="mono" title={d.basisHash}>{d.basisHash.slice(0, 12)}</span></div>
       </div>
     </>

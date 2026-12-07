@@ -9,6 +9,7 @@ import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { sofiaInstant } from "@/lib/sofia";
+import { respondentOf, spendingOf } from "@/lib/spending";
 import { outcomeOf, type Outcome, type QueuedVote } from "@/lib/voteQueue";
 
 export type ConveneState = { refused?: string; values?: Record<string, string> };
@@ -60,16 +61,21 @@ export type AgendaState = { refused?: string; values?: Record<string, string> };
  * bearer. Whether this person runs the assembly, whether its agenda is still open and which majority the item's type
  * is bound to are all the api's; a refusal is shown in its words, the form kept as filled. An item added after the
  * notice was posted voids it (PM-GA-006): the api says so, and the page says it on the assembly it returns to.
+ * Rule: PM-VOTE-006 — an expulsion names its respondent, a party of the book; the id goes only when typed, so that an
+ * expulsion without one, or another item with one, is the api's to refuse in its words.
  */
+// Rule: PM-VOTE-006
 export async function addAgendaItem(_: AgendaState, form: FormData): Promise<AgendaState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "text", "itemType", "absenteeEligible"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "text", "itemType", "absenteeEligible", "respondent"].map((n) => [n, text(n)]));
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly)) return { refused: "Събранието не е посочено.", values };
+  const respondent = respondentOf(values.respondent);
+  if ("refused" in respondent) return { refused: respondent.refused, values };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly } },
-      body: { text: values.text, itemType: values.itemType, absenteeEligible: values.absenteeEligible === "on" },   // Rule: PM-GA-017 — the drafter's tag
+      body: { text: values.text, itemType: values.itemType, absenteeEligible: values.absenteeEligible === "on", ...respondent },   // Rule: PM-GA-017 — the drafter's tag
     }),
   );
   if (!answer?.data) {
@@ -307,22 +313,28 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
  * close carries an Idempotency-Key minted once per form: a refusal closed nothing, so the form comes back under a new key;
  * an answer lost, or a 5xx, keeps the key, so the same form sent again is the same close. The one thing asked
  * here is that the person confirms it: once closed, no vote on the item is taken. A refusal is shown in its words.
+ * Rule: PM-FUND-006 — the decision may carry a fund spending mark, its ceiling typed in euros and sent as minor units;
+ * with none the close sends no body. A mark the web cannot send is refused before the call, the key and form kept.
  */
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-014
 // Rule: PM-VOTE-016
 // Rule: PM-SEC-001
 // Rule: PM-SYS-014
+// Rule: PM-FUND-006
 export async function closeItem(_: CloseState, form: FormData): Promise<CloseState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "item"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling"].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly) || !UUID.test(values.item) || !UUID.test(key)) return { refused: "Точката от дневния ред не е посочена.", values, key: randomUUID() };
   if (form.get("final") !== "on") return { refused: "Потвърдете, че приключвате точката — след това по нея не се гласува.", values, key };
+  const spending = spendingOf(values.spendingPurpose, values.spendingCeiling);
+  if ("refused" in spending) return { refused: spending.refused, values, key };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
+      ...(spending.mark && { body: { spending: spending.mark } }),
     }),
   );
   if (!answer?.data) {
