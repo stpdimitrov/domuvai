@@ -4,11 +4,13 @@ import { useActionState } from "react";
 import type { Schemas } from "@/lib/api/client";
 import { completeness, date, KIND, OUTCOME, partyLine, sofiaTime } from "@/lib/book";
 import { occupantLine } from "@/lib/temporaryOccupants";
+import { rightsLine } from "@/lib/ownerUserRights";
 import { read, type BookState } from "./actions";
 import OccupantForm from "./OccupantForm";
+import RightsForm from "./RightsForm";
 
 const BODY = { margin: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" } as const;
-const ROW = { display: "grid", gridTemplateColumns: "90px 90px 110px minmax(200px, 3fr) 70px minmax(140px, 1.5fr) minmax(180px, 2fr) 90px", gap: 12 } as const;
+const ROW = { display: "grid", gridTemplateColumns: "90px 90px 110px minmax(200px, 3fr) 70px minmax(140px, 1.5fr) minmax(180px, 2fr) minmax(220px, 2.5fr) 90px", gap: 12 } as const;
 
 /**
  * The book read, or its log (WEB-44) — works without a script. A purpose is typed before every read: the page reads
@@ -37,6 +39,7 @@ export default function BookForm({ entrance, today }: { entrance: string; today:
       </form>
       {state.book && <Book book={state.book} />}
       {state.book && <OccupantForm entrance={entrance} units={state.book.units} />}
+      {state.book && <RightsForm entrance={entrance} units={state.book.units} />}
       {state.log && <Log log={state.log} />}
     </>
   );
@@ -44,7 +47,7 @@ export default function BookForm({ entrance, today }: { entrance: string; today:
 
 /**
  * The book as the API built it (Rule: PM-BOOK-001, PM-BOOK-002): each unit's designation, area, ideal parts, parties,
- * household, non-use and temporary occupants (each with its entry's number, for a correction to name), and whether it — and the book — is complete, as the API says. Parties by name, role and share
+ * household, non-use, temporary occupants and agreed owner–user rights (each with its entry's number, for a correction to name), and whether it — and the book — is complete, as the API says. Parties by name, role and share
  * only (Rule: PM-BOOK-011).
  */
 // Rule: PM-BOOK-001, PM-BOOK-002, PM-BOOK-011
@@ -58,7 +61,7 @@ function Book({ book }: { book: Schemas["CondominiumBook"] }) {
       {book.units.length > 0 && (
         <div style={{ ...ROW, fontWeight: 500 }}>
           <div>Обект</div><div className="num">Площ, м²</div><div className="num">Идеални части, %</div><div>Собственици и ползватели</div>
-          <div className="num">Живущи</div><div>Не се ползва</div><div>Временни обитатели</div><div>Вписване</div>
+          <div className="num">Живущи</div><div>Не се ползва</div><div>Временни обитатели</div><div>Права между собственик и ползвател</div><div>Вписване</div>
         </div>
       )}
       {book.units.map((u) => (
@@ -70,6 +73,7 @@ function Book({ book }: { book: Schemas["CondominiumBook"] }) {
           <div className="num">{u.householdCount}</div>
           <div>{u.nonUse.length ? u.nonUse.map((n, i) => <div key={i}>{date(n.from)} – {date(n.to)}</div>) : "—"}</div>
           <div>{u.temporaryOccupants.length ? u.temporaryOccupants.map((o) => <div key={o.entryId}>{occupantLine(o)} <code>{o.entryId}</code></div>) : "—"}</div>
+          <div>{u.ownerUserRights.length ? u.ownerUserRights.map((r) => <div key={r.entryId}>{rightsLine(r)} <code>{r.entryId}</code></div>) : "—"}</div>
           <div><span className={`badge ${completeness(u.complete).badge}`}>{completeness(u.complete).label}</span></div>
         </div>
       ))}
