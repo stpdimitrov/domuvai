@@ -1,10 +1,11 @@
 /**
  * A decision the general assembly took on paper (WEB-54): recorded from its protocol, shown as the API answers it, and
- * offered to the forms that cite a decision. Pure: no import but the refusal's words, so it is tested on Node's own
- * runner. The web decides nothing here: what is missing from a record, who may record one and who is told the
+ * offered to the forms that cite a decision. Pure: no import but the refusal's words and the protocol posting's, so it
+ * is tested on Node's own runner. The web decides nothing here: what is missing from a record, who may record one and who is told the
  * custodian are the API's (Rule: PM-SEC-001, PM-SEC-002, enforced there).
  */
-import { undoneBy } from "./refusal.ts";
+import { postingRead, type Posted } from "./protocol.ts";
+import { refused, undoneBy } from "./refusal.ts";
 
 export type PaperDecision = {
   id: string; decisionText: string; protocolDate: string; protocolRef: string; archiveLocation: string; custodian?: string;
@@ -52,3 +53,16 @@ export const paperOffer = (d: PaperDecision) => ({
   id: d.id,
   label: `ОС на хартия ${d.protocolDate}, ${d.protocolRef}: ${shortened(d.decisionText)}`,
 });
+
+/**
+ * The posting of a paper decision's protocol (WEB-92) as the API read it, meant as an assembly's is (`postingRead`): the
+ * posting, to show — its day, its place and the last day to seek annulment, all the API's; its 404 — none entered, so
+ * the form is open; any other answer, or none, said in the API's words with no form. The web counts no days.
+ */
+// Rule: PM-GA-020
+export const paperPostingRead = (answer: { data?: Posted; error?: unknown; response: { status: number } } | null) =>
+  postingRead(answer?.data ? { ok: true, data: answer.data } : { ok: false, by: answer ? refused(answer) : null });
+
+/** A posting the API refused, in its words — PM-GA-020's 400 for a posting without its place among them. */
+// Rule: PM-GA-020
+export const paperPostingRefused = (answer: Parameters<typeof undoneBy>[0]): string => undoneBy(answer, "впишете обявяването на протокола");
