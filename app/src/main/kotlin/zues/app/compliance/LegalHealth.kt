@@ -35,7 +35,7 @@ enum class CheckState { MET, NOT_MET, UNKNOWN }
 /** The six checks PM-SYS-008 names, in its order. */
 enum class HealthCheck { OVERDUE_FILINGS, INTERNAL_RULES, EXPIRED_MANDATES, TECHNICAL_PASSPORT, FUND_ADEQUACY, GA_CADENCE }
 
-/** One check on a day: its state, why, in words, and the rule that decides it. */
+/** One check on a day: its state, why, in Bulgarian words (the console's), and the rule that decides it. */
 data class CheckResult(val check: HealthCheck, val state: CheckState, val reason: String, val rule: String)
 
 /**
@@ -79,18 +79,18 @@ private fun swept(inputs: HealthInputs) =
 // Rule: PM-SYS-008, PM-SYS-011
 fun overdueFilings(lastSweptOn: LocalDate?, tasks: List<TaskOnDay>): CheckResult {
     val rule = "PM-SYS-011"
-    if (lastSweptOn == null) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.UNKNOWN, "the compliance sweep has not reached this entrance yet", rule)
+    if (lastSweptOn == null) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.UNKNOWN, "проверката за съответствие още не е достигнала този вход", rule)
     val overdue = tasks.filter { it.state == TaskState.OVERDUE && it.task.ruleId != ComplianceSweep.GA_YEARLY }
-    if (overdue.isEmpty()) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.MET, "no statutory task overdue, as last swept on $lastSweptOn", rule)
-    val listed = overdue.joinToString("; ") { "${it.task.ruleId} due ${it.task.dueOn}" }
-    return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.NOT_MET, "${overdue.size} statutory task(s) overdue: $listed", rule)
+    if (overdue.isEmpty()) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.MET, "няма просрочено законово задължение към проверката от $lastSweptOn", rule)
+    val listed = overdue.joinToString("; ") { "${it.task.ruleId} със срок ${it.task.dueOn}" }
+    return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.NOT_MET, "просрочени законови задължения: ${overdue.size} — $listed", rule)
 }
 
 /** The internal rules in force on the day; their absence is a breach. */
 // Rule: PM-SYS-008, PM-GOV-016
 fun internalRules(inForce: HouseRulesVersion?, on: LocalDate): CheckResult =
-    if (inForce == null) CheckResult(HealthCheck.INTERNAL_RULES, CheckState.NOT_MET, "no internal rules are in force on $on", "PM-GOV-016")
-    else CheckResult(HealthCheck.INTERNAL_RULES, CheckState.MET, "version ${inForce.number} is in force from ${inForce.inForceFrom}", "PM-GOV-016")
+    if (inForce == null) CheckResult(HealthCheck.INTERNAL_RULES, CheckState.NOT_MET, "няма правилник за вътрешния ред в сила към $on", "PM-GOV-016")
+    else CheckResult(HealthCheck.INTERNAL_RULES, CheckState.MET, "в сила е версия ${inForce.number} от ${inForce.inForceFrom}", "PM-GOV-016")
 
 /**
  * The mandates in force on the day: not met where a manager's or a board member's term has run out and the holder is acting
@@ -101,29 +101,38 @@ fun expiredMandates(standing: List<StandingMandate>): CheckResult {
     val rule = "PM-GOV-004"
     val expired = standing.filter { it.standing.kind == StandingKind.EXPIRED_ACTING }
     if (expired.isNotEmpty()) {
-        val listed = expired.joinToString("; ") { "${it.role} mandate ${it.mandateId} ran out on ${it.validTo}" }
-        return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.NOT_MET, "acting past term: $listed", rule)
+        val listed = expired.joinToString("; ") { "${office(it.role)} — мандат ${it.mandateId}, изтекъл на ${it.validTo}" }
+        return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.NOT_MET, "действа след изтичане на мандата: $listed", rule)
     }
     if (standing.none { it.role == Role.BM || it.role == Role.MB }) {
-        return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.UNKNOWN, "no manager's or board member's mandate is in force on record", rule)
+        return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.UNKNOWN, "няма вписан действащ мандат на управител или член на управителния съвет", rule)
     }
-    return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.MET, "every manager's and board member's mandate in force is within its term", rule)
+    return CheckResult(HealthCheck.EXPIRED_MANDATES, CheckState.MET, "всеки действащ мандат на управител и член на управителния съвет е в срок", rule)
+}
+
+/** The office a mandate holds, in the console's words. */
+private fun office(role: Role) = when (role) {
+    Role.BM -> "управител"
+    Role.MB -> "член на управителния съвет"
+    Role.CTL -> "контрольор"
+    Role.CSH -> "касиер"
+    else -> role.name
 }
 
 /** The technical passport: no module holds it yet — maintenance waits on ADR-004 — so it cannot be met. */
 // Rule: PM-SYS-008, PM-MNT-005
 fun technicalPassport(): CheckResult =
-    CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.UNKNOWN, "no module holds the technical passport yet (maintenance waits on ADR-004)", "PM-MNT-005")
+    CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.UNKNOWN, "техническият паспорт още не се води в системата (поддръжката чака ADR-004)", "PM-MNT-005")
 
 /** FUND-11's projection: not met where a year is underfunded; unknown with no fund account, or no passport measure to project against. */
 // Rule: PM-SYS-008, PM-FUND-011
 fun fundAdequacy(adequacy: FundAdequacy?): CheckResult {
     val rule = "PM-FUND-011"
-    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "the entrance has no fund account on record", rule)
-    if (adequacy.measures.isEmpty()) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "no passport measure is planned to project the fund against", rule)
+    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "входът няма вписана сметка на фонда", rule)
+    if (adequacy.measures.isEmpty()) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "няма планирана мярка от паспорта, спрямо която да се прогнозира фондът", rule)
     val first = adequacy.firstUnderfundedYear
-        ?: return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.MET, "the fund covers every planned measure from ${adequacy.from}", rule)
-    return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.NOT_MET, "underfunded from $first; largest gap ${adequacy.largestGapMinor} EUR minor units", rule)
+        ?: return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.MET, "фондът покрива всяка планирана мярка от ${adequacy.from}", rule)
+    return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.NOT_MET, "фондът не стига от $first; най-голям недостиг ${adequacy.largestGapMinor} евроцента", rule)
 }
 
 /**
@@ -136,15 +145,15 @@ fun gaCadence(lastSweptOn: LocalDate?, tasks: List<TaskOnDay>, heldThisYear: Hel
     val yearly = tasks.filter { it.task.ruleId == ComplianceSweep.GA_YEARLY }
     val overdue = yearly.filter { it.state == TaskState.OVERDUE }
     if (overdue.isNotEmpty()) {
-        return CheckResult(HealthCheck.GA_CADENCE, CheckState.NOT_MET, "no assembly held in ${overdue.joinToString(", ") { it.task.subject }}", rule)
+        return CheckResult(HealthCheck.GA_CADENCE, CheckState.NOT_MET, "не е проведено общо събрание през ${overdue.joinToString(", ") { it.task.subject }}", rule)
     }
     val year = heldThisYear.year
     if (heldThisYear.met) {
-        return CheckResult(HealthCheck.GA_CADENCE, CheckState.MET, "held ${heldThisYear.held} of ${heldThisYear.required} in $year, first on ${heldThisYear.firstHeldOn}", rule)
+        return CheckResult(HealthCheck.GA_CADENCE, CheckState.MET, "проведени ${heldThisYear.held} от ${heldThisYear.required} през $year, първото на ${heldThisYear.firstHeldOn}", rule)
     }
     val open = yearly.firstOrNull { it.task.subject == year.toString() }
-        ?: return CheckResult(HealthCheck.GA_CADENCE, CheckState.UNKNOWN, if (lastSweptOn == null) "the compliance sweep has not run yet" else "the sweep holds no task for $year yet", rule)
-    return CheckResult(HealthCheck.GA_CADENCE, CheckState.MET, "${heldThisYear.held} of ${heldThisYear.required} held in $year so far; due by ${open.task.dueOn}", rule)
+        ?: return CheckResult(HealthCheck.GA_CADENCE, CheckState.UNKNOWN, if (lastSweptOn == null) "проверката за съответствие още не е изпълнявана" else "проверката още няма задача за $year", rule)
+    return CheckResult(HealthCheck.GA_CADENCE, CheckState.MET, "проведени ${heldThisYear.held} от ${heldThisYear.required} през $year досега; срок до ${open.task.dueOn}", rule)
 }
 
 interface SweepRunRepository : Repository<SweepRun, UUID> {

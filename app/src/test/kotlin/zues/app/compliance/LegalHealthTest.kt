@@ -94,10 +94,10 @@ class LegalHealthTest {
             HealthCheck.OVERDUE_FILINGS, HealthCheck.INTERNAL_RULES, HealthCheck.EXPIRED_MANDATES, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
         )
         // the overdue assembly is the cadence's, not counted again as a filing
-        assertThat(stateOf(bad, HealthCheck.OVERDUE_FILINGS).reason).contains("1 statutory task(s)", "PM-GOV-018 due 2026-11-01").doesNotContain("PM-GA-001")
+        assertThat(stateOf(bad, HealthCheck.OVERDUE_FILINGS).reason).contains("просрочени законови задължения: 1", "PM-GOV-018 със срок 2026-11-01").doesNotContain("PM-GA-001")
         assertThat(stateOf(bad, HealthCheck.GA_CADENCE).reason).contains("2025")
-        assertThat(stateOf(bad, HealthCheck.EXPIRED_MANDATES).reason).contains("ran out on 2026-10-01")
-        assertThat(stateOf(bad, HealthCheck.FUND_ADEQUACY).reason).contains("underfunded from 2028")
+        assertThat(stateOf(bad, HealthCheck.EXPIRED_MANDATES).reason).contains("изтекъл на 2026-10-01")
+        assertThat(stateOf(bad, HealthCheck.FUND_ADEQUACY).reason).contains("фондът не стига от 2028")
     }
 
     @Test
@@ -115,7 +115,7 @@ class LegalHealthTest {
         assertThat(expiredMandates(listOf(mandate(Role.CTL, StandingKind.IN_TERM))).state).isEqualTo(CheckState.UNKNOWN)
         // the year's assembly not yet held, its task open within the year: the cadence holds
         val open = gaCadence(today, listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31"))), held(0))
-        assertThat(open.state to open.reason).isEqualTo(CheckState.MET to "0 of 1 held in 2026 so far; due by 2026-12-31")
+        assertThat(open.state to open.reason).isEqualTo(CheckState.MET to "проведени 0 от 1 през 2026 досега; срок до 2026-12-31")
     }
 
     @Test
@@ -145,12 +145,42 @@ class LegalHealthTest {
             val health = reading.of(entrance, Asking(null, party))
             assertThat(health.on).isEqualTo(sofiaDay)
             assertThat(health.score).isEqualTo("3 of 6 met")
-            assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).contains("no fund account")
+            assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).isEqualTo("входът няма вписана сметка на фонда")
         }
         val owner = UUID.randomUUID().also { roles[it] = Role.OWN }
         assertThatThrownBy { reading.of(entrance, Asking(null, owner)) }.isInstanceOf(LegalHealthForbidden::class.java)
         assertThatThrownBy { reading.of(entrance, Asking(null, null)) }.isInstanceOf(LegalHealthForbidden::class.java)
         verify(adequacies, org.mockito.kotlin.times(3)).project(any())
         verify(sweep, never()).run()
+    }
+
+    @Test
+    fun `PM-SYS-008 each check states its reason in Bulgarian, in every state`() {
+        val on = LocalDate.parse("2026-12-07")
+        val reasons = { h: LegalHealth -> h.checks.associate { it.check to (it.state to it.reason) } }
+        assertThat(reasons(legalHealth(entrance, today, healthy()))).containsExactlyInAnyOrderEntriesOf(mapOf(
+            HealthCheck.OVERDUE_FILINGS to (CheckState.MET to "няма просрочено законово задължение към проверката от $on"),
+            HealthCheck.INTERNAL_RULES to (CheckState.MET to "в сила е версия 2 от 2026-03-01"),
+            HealthCheck.EXPIRED_MANDATES to (CheckState.MET to "всеки действащ мандат на управител и член на управителния съвет е в срок"),
+            HealthCheck.TECHNICAL_PASSPORT to (CheckState.UNKNOWN to "техническият паспорт още не се води в системата (поддръжката чака ADR-004)"),
+            HealthCheck.FUND_ADEQUACY to (CheckState.MET to "фондът покрива всяка планирана мярка от ${adequacy().from}"),
+            HealthCheck.GA_CADENCE to (CheckState.MET to "проведени 1 от 1 през 2026, първото на ${held(1).firstHeldOn}"),
+        ))
+        val expired = mandate(Role.MB, StandingKind.EXPIRED_ACTING, validTo = "2026-10-01")
+        assertThat(overdueFilings(on, listOf(onDay(task(ComplianceSweep.GOV_HANDOVER, "x", "2026-11-01")))).reason)
+            .isEqualTo("просрочени законови задължения: 1 — PM-GOV-018 със срок 2026-11-01")
+        assertThat(overdueFilings(null, emptyList()).reason).isEqualTo("проверката за съответствие още не е достигнала този вход")
+        assertThat(internalRules(null, on).reason).isEqualTo("няма правилник за вътрешния ред в сила към 2026-12-07")
+        assertThat(expiredMandates(listOf(expired)).reason)
+            .isEqualTo("действа след изтичане на мандата: член на управителния съвет — мандат ${expired.mandateId}, изтекъл на 2026-10-01")
+        assertThat(expiredMandates(emptyList()).reason).isEqualTo("няма вписан действащ мандат на управител или член на управителния съвет")
+        assertThat(fundAdequacy(null).reason).isEqualTo("входът няма вписана сметка на фонда")
+        assertThat(fundAdequacy(adequacy(measures = false)).reason).isEqualTo("няма планирана мярка от паспорта, спрямо която да се прогнозира фондът")
+        val short = adequacy(underfunded = 2028)
+        assertThat(fundAdequacy(short).reason).isEqualTo("фондът не стига от 2028; най-голям недостиг ${short.largestGapMinor} евроцента")
+        assertThat(gaCadence(on, listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2025", "2025-12-31"))), held(0)).reason)
+            .isEqualTo("не е проведено общо събрание през 2025")
+        assertThat(gaCadence(null, emptyList(), held(0)).reason).isEqualTo("проверката за съответствие още не е изпълнявана")
+        assertThat(gaCadence(on, emptyList(), held(0)).reason).isEqualTo("проверката още няма задача за 2026")
     }
 }
