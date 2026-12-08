@@ -19,6 +19,9 @@ import java.util.UUID
 /** A read of money's personal data the policy refuses — a 403, naming the rule (ADR-002). */
 class MoneyReadForbidden(val ruleId: String) : RuntimeException("refused by $ruleId")
 
+/** What a log entry names as the rule when sign-in is switched off and nobody is asking (PM-SEC-004). */
+const val SIGN_IN_OFF = "OPEN"
+
 /** A write to an entrance's accounts the policy refuses — a 403, naming the rule (ADR-002). */
 class MoneyWriteForbidden(val ruleId: String) : RuntimeException("refused by $ruleId")
 
@@ -113,6 +116,32 @@ class MoneyAccess(
         keep(runCatching { UUID.fromString(entranceNamed) }.getOrNull() ?: throw MoneyWriteForbidden(Action.KEEP_ACCOUNTS.governedBy), who)
     }
 
+    /**
+     * Rule: PM-DEBT-007 — a certificate of a unit's outstanding obligations is issued by the manager or the board, and
+     * signed by whoever issues it: the sign-in's party. They are the ones who keep the entrance's accounts, so the
+     * existing KEEP_ACCOUNTS line of the policy matrix grants it — the matrix is not changed while the policy lane is held
+     * elsewhere (#651); a dedicated action can replace it there. Returns the rule the policy allowed it by, for the issue's log —
+     * `OPEN` with sign-in switched off, where nobody is asking and nobody signs.
+     */
+    fun certifier(entranceId: UUID, who: Asking): String {
+        if (unasked(who)) return SIGN_IN_OFF
+        val decision = policy.decide(who, Action.KEEP_ACCOUNTS, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed || who.party == null) throw MoneyWriteForbidden(decision.ruleId)
+        return decision.ruleId
+    }
+
+    /**
+     * Rule: PM-DEBT-007, PM-SEC-002 — a unit's certificates are read as its charges are: its owner, the manager, the board
+     * and the controller. Returns the rule that allowed the read, for its log; `OPEN` with sign-in switched off.
+     */
+    fun certificateReader(unitId: UUID, who: Asking): String {
+        if (unasked(who)) return SIGN_IN_OFF
+        val entranceId = units.entranceOf(unitId) ?: throw MoneyReadForbidden(Action.READ_UNIT_CHARGES.governedBy)
+        val decision = policy.decide(who, Action.READ_UNIT_CHARGES, Resource.OfUnit(entranceId, unitId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) throw MoneyReadForbidden(decision.ruleId)
+        return decision.ruleId
+    }
+
     private fun unasked(who: Asking) = open && who.login == null && who.party == null
 
     private fun require(action: Action, resource: Resource, who: Asking) {
@@ -132,7 +161,10 @@ class MoneyRefusals {
     @ExceptionHandler(MoneyWriteForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onWriteForbidden(e: MoneyWriteForbidden): Map<String, String> =
-        mapOf("error" to "an entrance's accounts are kept by its manager and its board", "rule" to e.ruleId)
+        mapOf(
+            "error" to (if (e.ruleId == "PM-DEBT-007") "a unit's certificate of obligations is issued by the manager or the board, signed in as a party" else "an entrance's accounts are kept by its manager and its board"),
+            "rule" to e.ruleId,
+        )
 
     /** A keeper of the accounts who does not hold the fund's account → 403: only its holder signs (Rule: PM-FUND-007). */
     @ExceptionHandler(NotTheHolder::class)

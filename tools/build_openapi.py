@@ -300,6 +300,16 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps'):
    ("A unit's complete escalation history — each step, its day, its evidence, when and by whom it was recorded — "
     "read by the manager, the board and the controller", ['PM-DEBT-009', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates'):
+   ("Issue a certificate of the unit's outstanding obligations, for use on sale — dated today in Sofia, signed by the "
+    "sign-in's party, its figure the unit's arrears on that day frozen at issue, a later posting never changing it — by the "
+    "manager or the board; the issue is logged", ['PM-DEBT-007', 'PM-SYS-004', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates'):
+   ("A unit's certificates of outstanding obligations, the latest first, each as issued — read as the unit's charges are, "
+    "by its owner, the manager, the board and the controller; the read is logged", ['PM-DEBT-007', 'PM-SEC-002', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates/{certificateId}'):
+   ("One certificate of outstanding obligations as issued — its frozen figure, its day, its signatory and what pins its "
+    "basis; read as the unit's charges are, the read logged", ['PM-DEBT-007', 'PM-SEC-002', 'PM-SEC-004']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
