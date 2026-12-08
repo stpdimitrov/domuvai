@@ -605,6 +605,28 @@ class VotePersistenceIT {
     }
 
     @Test
+    fun `PM-DEBT-004 a passed decision's announcement is read from the stored rows - the act none until the protocol's posting is entered, then its day and place`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m).andExpect(status().isCreated)
+        }
+        val id = decisions(m).single()["id"].toString()
+        val unposted = checkNotNull(standing.announcement(m.entranceId, id))
+        assertThat(unposted.text).isEqualTo("Ремонт на покрива")
+        assertThat(unposted.takenOn.toString()).isEqualTo(today)
+        assertThat(unposted.tally!!.majorityRuleId).isEqualTo(decisions(m).single()["majority_rule_id"])
+        assertThat(unposted.posting).isNull()
+        assertThat(standing.announcement(aside, id)).isNull()                     // another entrance's decision answers none
+        signedIn(m.manager) { postProtocol(m, today).andExpect(status().isCreated) }
+        val posted = checkNotNull(standing.announcement(m.entranceId, id)!!.posting)
+        assertThat(posted.postedOn.toString()).isEqualTo(today)
+        assertThat(posted.place).isEqualTo("the notice board by the lift")
+        assertThat(posted.recordedBy).isEqualTo(m.manager)
+    }
+
+    @Test
     fun `PM-SEC-002 how each owner voted is read by the manager, the board and the controller only - an owner and a stranger are a 403 naming the rule`() {
         val m = opened()
         val (ana, boris) = m.owners
