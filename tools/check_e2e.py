@@ -415,12 +415,12 @@ SCREENS = {
     "/debts?asOf=2026-09-30": [
         "2 обекта дължат, 2 в просрочие · 1 вход от 2 · към 30.09.2026",   # the second is the seed's business entrance: nothing issued, nothing owed
         "ул. Шипка 14, вх. Б · 2 обекта с неплатено €156,50",  # the entrance's total (PM-DEBT-001)
-        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — опрости",            # owed, the oldest debt's days overdue (PM-DEBT-002)
-        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — опрости",
+        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — стъпка · опрости",            # owed, the oldest debt's days overdue (PM-DEBT-002)
+        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — стъпка · опрости",
     ],
     "/debts?asOf=2026-09-05": [                              # before the due day: unpaid, but nothing overdue
         "6 обекта дължат, 0 в просрочие · 1 вход от 2 · към 05.09.2026",
-        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — опрости",
+        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — стъпка · опрости",
     ],
     # After October's run (WEB-18, PM-DEBT-001): the units that overpaid in September hold an advance against the new
     # debt — unpaid, the advance, and what is owed after it, each the API's. One covered in full is listed and owes nothing.
@@ -428,14 +428,14 @@ SCREENS = {
         "3 обекта дължат, 3 в просрочие · 1 вход от 2 · към 20.10.2026",
         "ул. Шипка 14, вх. Б · 6 обекта с неплатено €861,50 − покрито с аванси €468,50 €393,00",   # the entrance, after the advances
         "сортирано по неплатено ↓",                                           # the API's order: largest unpaid first —
-        "€183,00 — €183,00 — 35 дни — опрости ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
+        "€183,00 — €183,00 — 35 дни — стъпка · опрости ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
         "Общо 6 обекта с неплатено · 3 дължат",
-        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — опрости",                # no advance: all of it owed
-        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — опрости",       # covered in full
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — опрости",              # covered in part
+        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — стъпка · опрости",                # no advance: all of it owed
+        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — стъпка · опрости",       # covered in full
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — стъпка · опрости",              # covered in part
     ],
     "/debts?asOf=2026-10-10": [                              # October's debt not yet due: covered in part, and on time
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — опрости",
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — стъпка · опрости",
         "3 обекта дължат, 2 в просрочие",                    # ап. 5 and ап. 6 still owe September
     ],
     # WEB-19 — the portfolio: each entrance with what it owes after the advances as of the date (PM-DEBT-001) and its
