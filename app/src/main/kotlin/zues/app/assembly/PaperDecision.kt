@@ -20,6 +20,9 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+/** Marks the stated term in a paper record's request hash (PM-GA-025), so a record stating none hashes as before. */
+internal const val TERM = "term"
+
 /** A decision to record, as its protocol gives it. Each field may be missing: what is missing is said only to the administrator. */
 data class RecordPaperDecision(
     val decisionText: String? = null,
@@ -33,6 +36,8 @@ data class RecordPaperDecision(
     val remission: RemissionMark? = null,
     /** The standing authorisation the protocol gives the decision, if any (Rule: PM-VOTE-009): its cap and, where set, its last valid day. */
     val standingAuthorisation: StandingAuthorisation? = null,
+    /** The calendar date the protocol states as the decision's term, if it states one (Rule: PM-GA-025). */
+    val statedTerm: LocalDate? = null,
 )
 
 /**
@@ -62,6 +67,8 @@ data class PaperDecision(
     val spendingPurpose: String? = null,
     /** The ceiling of that spending in EUR minor units, only where the assembly voted one. */
     val spendingCeilingMinor: Long? = null,
+    /** The term the decision states (Rule: PM-GA-025); none where it states none — due the law's days from its posting. */
+    val statedTerm: LocalDate? = null,
 )
 
 /**
@@ -133,6 +140,7 @@ class PaperDecisions(
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
     // Rule: PM-VOTE-009
+    // Rule: PM-GA-025
     @Transactional
     fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision {
         val decision = reads.decided(entranceId, by, Action.RECORD_PAPER_DECISION)
@@ -155,7 +163,7 @@ class PaperDecisions(
             remission != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending?.purpose, spending?.ceilingMinor, REMISSION, remission.hashed())
             spending != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending.purpose, spending.ceilingMinor)
             else -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian)
-        }
+        }.let { if (request.statedTerm == null) it else VoteRequestKeys.hash(it, TERM, request.statedTerm) }   // likewise a record that states no term
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)) {
             is KeyDecision.Replay -> return checkNotNull(stored.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's record is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -167,7 +175,7 @@ class PaperDecisions(
                 PaperDecision(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
-                    spending?.purpose?.name, spending?.ceilingMinor,
+                    spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm,
                 ),
             ).also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
@@ -266,11 +274,13 @@ data class PaperDecisionView(
     val remission: RemissionMark? = null,
     /** The standing authorisation the decision carries (PM-VOTE-009); none where it gives none. */
     val standingAuthorisation: StandingAuthorisation? = null,
+    /** The term the decision states (PM-GA-025); none where it states none. */
+    val statedTerm: LocalDate? = null,
 ) {
     companion object {
         fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
-            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing,
+            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing, row.statedTerm,
         )
     }
 }

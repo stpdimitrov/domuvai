@@ -2287,8 +2287,6 @@
           }
         },
         "required": [
-          "agendaItemId",
-          "assemblyId",
           "basis",
           "basisHash",
           "courtActs",
@@ -4262,6 +4260,10 @@
           },
           "standingAuthorisation": {
             "$ref": "#/components/schemas/StandingAuthorisation"
+          },
+          "statedTerm": {
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
@@ -4959,6 +4961,10 @@
           },
           "standingAuthorisation": {
             "$ref": "#/components/schemas/StandingAuthorisation"
+          },
+          "statedTerm": {
+            "format": "date",
+            "type": "string"
           }
         },
         "type": "object"
@@ -8821,7 +8827,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403",
+        "summary": "The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted — a sitting's, or a paper decision's (then under the paper decision's id, its text the subject, no assembly or item named): the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403",
         "tags": [
           "assembly"
         ],
@@ -8937,7 +8943,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409",
+        "summary": "Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409. On a paper decision's task it is not entered yet: a 409 (#732)",
         "tags": [
           "assembly"
         ],
@@ -9135,7 +9141,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise",
+        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise. It may state its term (statedTerm), the calendar date it is to be executed by",
         "tags": [
           "assembly"
         ],
@@ -9146,6 +9152,7 @@
           "PM-FUND-006",
           "PM-DEBT-010",
           "PM-VOTE-009",
+          "PM-GA-025",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SYS-014"
@@ -9445,13 +9452,14 @@
             "description": "Conflict"
           }
         },
-        "summary": "Enter the day a paper decision's protocol was posted, and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up, the act that delivers the decision (no electronic message stands for it); a posting without its place is a 400 naming PM-GA-020. The answer carries the last day to seek annulment (the law's number, in force on the posting's day, as for a sitting's posting). Once, on a day from the protocol's date to today; a second posting is a 409. By the manager, the board or the controller, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made; the same key for another request is a 409",
+        "summary": "Enter the day a paper decision's protocol was posted, and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up, the act that delivers the decision (no electronic message stands for it); a posting without its place is a 400 naming PM-GA-020. The answer carries the last day to seek annulment (the law's number, in force on the posting's day, as for a sitting's posting). Once, on a day from the protocol's date to today; a second posting is a 409. By the manager, the board or the controller, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made; the same key for another request is a 409. Posting it announces the decision: it gets its execution task, in the same transaction, due on the term it states or the law's days from the posting's day — a replay opens none",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-020",
           "PM-SYS-013",
+          "PM-GA-025",
           "PM-SEC-001",
           "PM-SYS-014"
         ]

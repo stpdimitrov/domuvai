@@ -101,6 +101,21 @@ class PaperDecisionPersistenceIT {
     }
 
     @Test
+    fun `PM-GA-025 a paper decision's stated term is kept with it and answered - part of the keyed request, never changed`() {
+        val at = entrance()
+        val key = UUID.randomUUID().toString()
+        val body = content.dropLast(1) + ""","statedTerm":"2027-03-31"}"""
+        val id = record(at, key, body).andExpect(status().isCreated).andExpect(jsonPath("$.statedTerm").value("2027-03-31"))
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        record(at, key, body).andExpect(status().isCreated).andExpect(jsonPath("$.id").value(id))      // the same request again: the record first made
+        record(at, key).andExpect(status().isConflict)                                                // the same key without the term is another request
+        assertThat(records(at).single()["stated_term"].toString()).isEqualTo("2027-03-31")
+        assertThat(records(at).map { it["id"].toString() }).containsExactly(id)
+        assertThatThrownBy { jdbc.execute("UPDATE assembly.paper_decision SET stated_term = NULL WHERE id = '$id'") }.isInstanceOf(DataAccessException::class.java)
+        record(at).andExpect(status().isCreated).andExpect(jsonPath("$.statedTerm").doesNotExist())   // most state none
+    }
+
+    @Test
     fun `PM-DEBT-010 a paper decision's remission mark is kept with it, line by line, never changed, and the port answers it`() {
         val at = entrance()
         val (one, two) = UUID.randomUUID() to UUID.randomUUID()

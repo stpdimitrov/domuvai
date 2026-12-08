@@ -69,7 +69,8 @@ interface PaperProtocolPostingRepository : ListCrudRepository<PaperProtocolPosti
  * RECORD_VOTE's rule. Once, on a day from the protocol's date to today in Sofia. Entered under an `Idempotency-Key`
  * (PM-SYS-014): the same request again stores nothing more and is answered with the posting it first made; the same key
  * for another request or operation is an [IdempotencyKeyReused]. The appeal deadline is [annulmentCloses]: the law's
- * GA_ANNULMENT_DAYS through the one deadline utility, as for a sitting.
+ * GA_ANNULMENT_DAYS through the one deadline utility, as for a sitting. The posting is the decision's announcement: it
+ * opens the decision's execution task in its transaction (PM-GA-025), as a sitting's posting does.
  */
 @Service
 class PaperProtocolPostings(
@@ -78,12 +79,14 @@ class PaperProtocolPostings(
     private val postings: PaperProtocolPostingRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val keys: VoteRequestKeys,
+    private val executions: ExecutionTasks,
     private val clock: Clock,
 ) {
     // Rule: PM-GA-020
     // Rule: PM-SYS-013
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
+    // Rule: PM-GA-025
     @Transactional
     fun record(who: Asking, entranceId: UUID, paperDecisionId: UUID, key: String, postedOn: LocalDate, place: String?): PaperProtocolPosting {
         val by = acting.actor(who, Action.RECORD_VOTE, entranceId)
@@ -105,7 +108,7 @@ class PaperProtocolPostings(
         return try {
             aggregates.insert(
                 PaperProtocolPosting(UUID.randomUUID(), entranceId, paperDecisionId, postedOn, where, by.party, by.loginIssuer, by.loginSubject, clock.instant().truncatedTo(ChronoUnit.MICROS), made),
-            )
+            ).also { executions.open(it) }   // the announcement: the decision's execution task, in this transaction (PM-GA-025)
         } catch (e: DuplicateKeyException) {
             throw IllegalStateException("the protocol's posting is entered: it is entered once (PM-GA-020)", e)
         }

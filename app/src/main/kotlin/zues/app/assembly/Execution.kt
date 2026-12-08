@@ -55,26 +55,31 @@ internal fun dueWithBasis(dueOn: CivilDate, basis: String) = ExecutionDue(
 
 /**
  * What an adopted decision obliges (чл. 38 ал. 1): executed by [dueOn], reached as [basis] says — opened as the
- * assembly's protocol is posted ([postingId], the announcement), once per decision, never edited.
+ * assembly's protocol is posted ([postingId], the announcement), once per decision, never edited. A decision recorded
+ * from a paper protocol names no assembly, sitting decision or sitting posting: its task names the paper decision
+ * ([paperDecisionId], its canonical id) and its protocol's posting ([paperPostingId]) instead — exactly one of the two.
  */
 @Table("execution_task")
 data class ExecutionTask(
     @Id val id: UUID,
     val entranceId: UUID,
-    val assemblyId: UUID,
-    val decisionId: UUID,
-    val postingId: UUID,
+    val assemblyId: UUID?,
+    val decisionId: UUID?,
+    val postingId: UUID?,
     val dueOn: LocalDate,
     val basis: String,
     val basisHash: String,
     val lawVersion: String,
     val engineVersion: String,
     val recordedAt: Instant,
+    val paperDecisionId: UUID? = null,
+    val paperPostingId: UUID? = null,
 )
 
 interface ExecutionTaskRepository : ListCrudRepository<ExecutionTask, UUID> {
     fun findByEntranceIdOrderByDueOn(entranceId: UUID): List<ExecutionTask>
     fun findByAssemblyId(assemblyId: UUID): List<ExecutionTask>
+    fun findByPaperDecisionId(paperDecisionId: UUID): ExecutionTask?
 }
 
 /**
@@ -94,13 +99,25 @@ fun executionTask(decision: Decision, posting: ProtocolPosting, recordedAt: Inst
     }
 
 /**
+ * The task a paper decision gets from its protocol's [posting] — the announcement, as a sitting's posting is: due on the
+ * term the decision states, or the law's days from the posting's day, through [executionDue]; none where it answers none.
+ */
+// Rule: PM-GA-025
+fun executionTask(decision: PaperDecision, posting: PaperProtocolPosting, recordedAt: Instant): ExecutionTask? =
+    executionDue(posting.postedOn.toString(), decision.statedTerm?.toString())?.let {
+        ExecutionTask(UUID.randomUUID(), decision.entranceId, null, null, null, LocalDate.parse(it.dueOn), it.basis, it.basisHash, it.lawVersion, it.engineVersion, recordedAt,
+            paperDecisionId = decision.id, paperPostingId = posting.id)
+    }
+
+/**
  * An execution task as read: the decision and the item it decided (its text the subject), the due day and how it was
  * reached; where its execution stands today ([status], RUNNING or STAYED, PM-GA-024) and the acts of a court entered
- * against it, by day. [dueOn] is the one the posting gave; [recomputedDue] the one it resumed with once its stays were
+ * against it, by day. A paper decision's task names it by its own id ([decisionId], the canonical one) and its text as
+ * the subject; it has no assembly and no item, so [assemblyId] and [agendaItemId] are none. [dueOn] is the one the posting gave; [recomputedDue] the one it resumed with once its stays were
  * last lifted, if they were.
  */
 data class ExecutionTaskView(
-    val id: UUID, val assemblyId: UUID, val decisionId: UUID, val agendaItemId: UUID, val subject: String, val statedTerm: LocalDate?,
+    val id: UUID, val assemblyId: UUID?, val decisionId: UUID, val agendaItemId: UUID?, val subject: String, val statedTerm: LocalDate?,
     val dueOn: LocalDate, val basis: String, val basisHash: String, val lawVersion: String, val engineVersion: String,
     val status: String, val courtActs: List<CourtActView>, val recomputedDue: RecomputedDueView?,
 )
@@ -110,6 +127,7 @@ class ExecutionTasks(
     private val decisions: DecisionRepository,
     private val agenda: AgendaItemRepository,
     private val merged: MergedDecisionRepository,
+    private val paper: PaperDecisionRepository,
     private val tasks: ExecutionTaskRepository,
     private val courtActs: CourtActRepository,
     private val resumed: RecomputedDueRepository,
@@ -132,6 +150,18 @@ class ExecutionTasks(
         return adopted(decided, eligible, merges).mapNotNull { executionTask(it, posting, at) }.map { aggregates.insert(it) }
     }
 
+    /**
+     * Opens the task of [posting]'s paper decision, if it has none — inside the transaction of the posting, which holds
+     * the decision's lock: once per paper decision, a repeated request opening nothing more.
+     */
+    // Rule: PM-GA-025
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun open(posting: PaperProtocolPosting): ExecutionTask? {
+        if (tasks.findByPaperDecisionId(posting.paperDecisionId) != null) return null
+        val decision = paper.findById(posting.paperDecisionId).orElseThrow()
+        return executionTask(decision, posting, clock.instant().truncatedTo(ChronoUnit.MICROS))?.let { aggregates.insert(it) }
+    }
+
     /** The entrance's execution tasks, by due day — for anyone who reads its assemblies, asked before anything is read. */
     // Rule: PM-GA-024
     // Rule: PM-GA-025
@@ -140,15 +170,18 @@ class ExecutionTasks(
     fun of(who: Asking, entranceId: UUID): List<ExecutionTaskView> {
         reads.require(entranceId, who)
         val found = tasks.findByEntranceIdOrderByDueOn(entranceId)
-        val decided = decisions.findAllById(found.map { it.decisionId }).associateBy { it.id }
+        val decided = decisions.findAllById(found.mapNotNull { it.decisionId }).associateBy { it.id }
+        val onPaper = paper.findAllById(found.mapNotNull { it.paperDecisionId }).associateBy { it.id }
         val items = agenda.findAllById(decided.values.map { it.agendaItemId }).associateBy { it.id }
         val acted = courtActs.findByEntranceIdOrderByActedOnAscRecordedAtAsc(entranceId).groupBy { it.taskId }
         val latest = resumed.findByEntranceIdOrderByRecordedAt(entranceId).associateBy { it.taskId }   // the last one wins
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         return found.map { t ->
-            val d = decided.getValue(t.decisionId)
             val its = acted[t.id].orEmpty()
-            ExecutionTaskView(t.id, t.assemblyId, d.id, d.agendaItemId, items.getValue(d.agendaItemId).text, d.statedTerm, t.dueOn, t.basis, t.basisHash, t.lawVersion, t.engineVersion,
+            val d = t.decisionId?.let { decided.getValue(it) }
+            val p = t.paperDecisionId?.let { onPaper.getValue(it) }
+            ExecutionTaskView(t.id, t.assemblyId, d?.id ?: p!!.id, d?.agendaItemId, d?.let { items.getValue(it.agendaItemId).text } ?: p!!.decisionText,
+                d?.statedTerm ?: p?.statedTerm, t.dueOn, t.basis, t.basisHash, t.lawVersion, t.engineVersion,
                 executionStatus(its, today), its.map { it.view() }, latest[t.id]?.view())
         }
     }

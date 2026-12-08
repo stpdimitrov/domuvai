@@ -290,7 +290,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted: the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403 */
+        /** The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted — a sitting's, or a paper decision's (then under the paper decision's id, its text the subject, no assembly or item named): the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_execution_tasks"];
         put?: never;
         post?: never;
@@ -309,7 +309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409 */
+        /** Enter a court's act against an execution task: a CHALLENGE filed, a STAY ordered, or the LIFTING of a stay (naming the stay it lifts) — the court, the case number and the day, no later than today; a stay is lifted once, on or after its order. Never edited. A challenge leaves the task RUNNING; a stay makes it STAYED from its order's day until it is lifted. By whoever runs the task's assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the act it first entered; the same key for another request is a 409. On a paper decision's task it is not entered yet: a 409 (#732) */
         post: operations["post_assembly_entrances_entranceId_execution_tasks_taskId_court_acts"];
         delete?: never;
         options?: never;
@@ -327,7 +327,7 @@ export interface paths {
         /** List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_paper_decisions"];
         put?: never;
-        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise */
+        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise. It may state its term (statedTerm), the calendar date it is to be executed by */
         post: operations["post_assembly_entrances_entranceId_paper_decisions"];
         delete?: never;
         options?: never;
@@ -362,7 +362,7 @@ export interface paths {
         /** A paper decision's protocol posting as entered: its day, the place it was posted at, and the last day to seek annulment. None entered is a 404. Read as an assembly is; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_paper_decisions_paperDecisionId_protocol_posting"];
         put?: never;
-        /** Enter the day a paper decision's protocol was posted, and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up, the act that delivers the decision (no electronic message stands for it); a posting without its place is a 400 naming PM-GA-020. The answer carries the last day to seek annulment (the law's number, in force on the posting's day, as for a sitting's posting). Once, on a day from the protocol's date to today; a second posting is a 409. By the manager, the board or the controller, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made; the same key for another request is a 409 */
+        /** Enter the day a paper decision's protocol was posted, and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up, the act that delivers the decision (no electronic message stands for it); a posting without its place is a 400 naming PM-GA-020. The answer carries the last day to seek annulment (the law's number, in force on the posting's day, as for a sitting's posting). Once, on a day from the protocol's date to today; a second posting is a 409. By the manager, the board or the controller, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made; the same key for another request is a 409. Posting it announces the decision: it gets its execution task, in the same transaction, due on the term it states or the law's days from the posting's day — a replay opens none */
         post: operations["post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_protocol_posting"];
         delete?: never;
         options?: never;
@@ -2377,9 +2377,9 @@ export interface components {
         };
         ExecutionTaskView: {
             /** Format: uuid */
-            agendaItemId: string;
+            agendaItemId?: string;
             /** Format: uuid */
-            assemblyId: string;
+            assemblyId?: string;
             basis: string;
             basisHash: string;
             courtActs: components["schemas"]["CourtActView"][];
@@ -3007,6 +3007,8 @@ export interface components {
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
+            /** Format: date */
+            statedTerm?: string;
         };
         PartyRegisteredResponse: {
             /** Format: uuid */
@@ -3217,6 +3219,8 @@ export interface components {
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
+            /** Format: date */
+            statedTerm?: string;
         };
         RecordPaymentRequest: {
             /** Format: int64 */

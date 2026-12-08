@@ -97,12 +97,14 @@ class CourtActs(
         acting.actor(who, Action.RECORD_VOTE, entranceId)   // the policy first: a stranger learns nothing of the task
         val task = tasks.findById(taskId).orElse(null)?.takeIf { it.entranceId == entranceId }
             ?: throw NoSuchElementException("no execution task $taskId in entrance $entranceId")
-        val by = acts.runBy(who, entranceId, task.assemblyId, Action.RECORD_VOTE)
+        // a paper decision's task has no assembly whose runner enters its court acts: not entered here yet (#732)
+        val assemblyId = task.assemblyId ?: throw IllegalStateException("a court's act on a paper decision's execution task is not entered yet")
+        val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
         val idempotencyKey = VoteRequestKeys.keyOf(key)
         val court = request.court?.trim()?.takeIf { it.isNotEmpty() } ?: throw CourtActIncomplete("name the court (PM-GA-024)")
         val caseNumber = request.caseNumber?.trim()?.takeIf { it.isNotEmpty() } ?: throw CourtActIncomplete("name the case number (PM-GA-024)")
         if ((request.kind == CourtActKind.LIFTING) != (request.lifts != null)) throw CourtActIncomplete("a lifting, and only a lifting, names the stay it lifts (PM-GA-024)")
-        assemblies.lock(task.assemblyId, entranceId) ?: throw NoSuchElementException("no assembly ${task.assemblyId} in entrance $entranceId")
+        assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         val asked = VoteRequestKeys.hash(taskId, by.party, request.kind, court, caseNumber, request.actedOn, request.lifts)
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.ENTER_COURT_ACT, asked)) {
             is KeyDecision.Replay -> return checkNotNull(courtActs.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's act is kept" }
