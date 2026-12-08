@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
-import { actWords, day, dueOf, statusOf } from "@/lib/execution";
+import { actWords, day, dueOf, sourceOf, statusOf } from "@/lib/execution";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -14,9 +14,10 @@ const NOTE = { padding: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" };
 function Task({ task, entrance }: { task: Schemas["ExecutionTaskView"]; entrance: string }) {
   const due = dueOf(task);
   const status = statusOf(task.status);
+  const source = sourceOf(task, entrance);
   return (
     <article className="co-card as-facts" style={{ margin: "16px 24px" }}>
-      <div><strong>{task.subject}</strong> <span className={`badge ${status.kind}`}>{status.text}</span></div>
+      <div><strong>{task.subject}</strong> {source.origin && <span className="meta">{source.origin}</span>} <span className={`badge ${status.kind}`}>{status.text}</span></div>
       <div><span className="k">{due.label}</span><span className="num">{due.dueOn}</span></div>
       {due.resumed && (
         <div><span className="k">След спиране</span>добавени дни: {due.resumed.stayedDays} · срок при обявяването: {due.resumed.postedDueOn}</div>
@@ -29,7 +30,7 @@ function Task({ task, entrance }: { task: Schemas["ExecutionTaskView"]; entrance
           <ul style={{ margin: "4px 0", paddingLeft: 18 }}>{task.courtActs.map((a) => <li key={a.id}>{actWords(a)}</li>)}</ul>
         </div>
       )}
-      <div><Link href={`/entrance/assembly?entrance=${entrance}&assembly=${task.assemblyId}`}>Към събранието</Link></div>
+      <div><Link href={source.href}>{source.text}</Link></div>
     </article>
   );
 }

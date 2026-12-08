@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { actWords, dueOf, statusOf } from "./execution.ts";
+import { actWords, dueOf, paperAnchor, sourceOf, statusOf } from "./execution.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");   // the rules are quoted in the comments; what is scanned is the code
-const [library, page, sidebar] = ["./execution.ts", "../app/(console)/entrance/execution/page.tsx", "../app/(console)/entrance/EntranceSidebar.tsx"].map(read);
+const [library, page, sidebar, paperPage] = ["./execution.ts", "../app/(console)/entrance/execution/page.tsx", "../app/(console)/entrance/EntranceSidebar.tsx", "../app/(console)/entrance/paper-decisions/page.tsx"].map(read);
 
 const posted = {
   id: "t", assemblyId: "a", agendaItemId: "i", decisionId: "d", subject: "Ремонт на покрива", courtActs: [], status: "RUNNING",
@@ -54,4 +54,25 @@ test("PM-GA-025 the page shows what the library says: the label, the day in forc
 test("PM-GA-024 the stayed state is the API's status, never read off the court acts", () => {
   assert.match(page, /statusOf\(task\.status\)/);
   assert.doesNotMatch(code(page), /courtActs\.(some|find|filter)/);
+});
+
+const paper = { ...posted, assemblyId: undefined, agendaItemId: undefined, decisionId: "p", subject: "Подмяна на входната врата" };
+
+test("PM-GA-025 a sitting's decision's task links to its assembly", () => {
+  assert.deepEqual(sourceOf(posted, "e"), { origin: null, href: "/entrance/assembly?entrance=e&assembly=a", text: "Към събранието" });
+});
+
+test("PM-GA-025 a paper decision's task links to the paper decision and builds no assembly link from a missing id", () => {
+  const source = sourceOf(paper, "e");
+  assert.deepEqual(source, { origin: "решение от хартиен протокол", href: "/entrance/paper-decisions?entrance=e#paper-p", text: "Към решението" });
+  assert.doesNotMatch(source.href, /assembly|undefined|null/);
+  assert.equal(dueOf(paper).dueOn, "16.11.2026");   // its due day is the API's, as for any task
+  assert.match(paperPage, /id=\{paperAnchor\(d\.id\)\}/);   // the anchor the link names is on the paper decision
+  assert.equal(paperAnchor("p"), "paper-p");
+});
+
+test("PM-GA-025 the page takes its link from the library, never from the task's assembly id", () => {
+  assert.match(page, /sourceOf\(task, entrance\)/);
+  assert.match(page, /\{source\.origin && /);
+  assert.doesNotMatch(code(page), /task\.assemblyId/);
 });

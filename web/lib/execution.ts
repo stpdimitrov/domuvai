@@ -38,3 +38,19 @@ const ACT: Record<string, string> = {
 /** One act of a court entered against the decision, in words. */
 // Rule: PM-GA-024
 export const actWords = (a: CourtAct) => `${day(a.actedOn)} · ${ACT[a.kind] ?? a.kind} · ${a.court}, дело ${a.caseNumber}`;
+
+/**
+ * Where a task's decision was taken, and the console's page for it: a sitting's decision links to its assembly; a
+ * paper decision's task has no assembly (the API serves none), so it links to the entrance's paper decisions, at its
+ * own. A link is built only from an id the API served — never from a missing one.
+ */
+// Rule: PM-GA-025
+export function sourceOf(task: Pick<Task, "assemblyId" | "decisionId">, entrance: string) {
+  const at = `entrance=${encodeURIComponent(entrance)}`;
+  return task.assemblyId
+    ? { origin: null, href: `/entrance/assembly?${at}&assembly=${encodeURIComponent(task.assemblyId)}`, text: "Към събранието" }
+    : { origin: "решение от хартиен протокол", href: `/entrance/paper-decisions?${at}#${paperAnchor(task.decisionId)}`, text: "Към решението" };
+}
+
+/** The anchor of a paper decision on the entrance's paper decisions page. */
+export const paperAnchor = (decisionId: string) => `paper-${decisionId}`;
