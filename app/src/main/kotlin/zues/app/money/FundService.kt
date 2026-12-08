@@ -12,7 +12,10 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 
-/** A disbursement to sign off: its purpose, and a GA decision or an emergency's justification (PM-FUND-006…008). */
+/**
+ * A disbursement to sign off: its purpose, and a GA decision or an emergency's justification (PM-FUND-006…008) — or a
+ * GA decision's standing authorisation, cited by [decisionId] with the board's [urgentReason] (PM-VOTE-009).
+ */
 data class CommitDisbursement(
     val amountMinor: Long,
     val purpose: String,
@@ -20,6 +23,7 @@ data class CommitDisbursement(
     val decisionId: String? = null,
     val emergencyJustification: String? = null,
     val passportMeasure: String? = null,
+    val urgentReason: String? = null,
 )
 
 /** A payout the fund's bank made on [paidOn], recorded by the party holding the fund's account (PM-FUND-007). */
@@ -43,6 +47,10 @@ data class DisbursementView(
     val cancelledOn: LocalDate? = null,
     val cancelledBy: UUID? = null,
     val cancelReason: String? = null,
+    /** The board's reason the expense is urgent, where it rests on a standing authorisation (PM-VOTE-009). */
+    val urgentReason: String? = null,
+    /** The rule the sign-off rests on: a decision's spending mark, a standing authorisation, or an emergency. */
+    val basisRule: String = "PM-FUND-007",
 ) {
     /** Rule: PM-SEC-002 — the disbursement as an owner reads it: what, how much and when, not who signed (#253). */
     fun withoutParties() = copy(authorisedBy = null, paidBy = null, cancelledBy = null)
@@ -51,7 +59,15 @@ data class DisbursementView(
         fun of(row: FundDisbursementRow) = DisbursementView(
             row.id, row.amountMinor, row.purpose, row.decisionId, row.passportMeasure, row.emergencyJustification,
             row.authorisedBy, row.status, row.committedOn, row.paidOn, row.paidBy, row.cancelledOn, row.cancelledBy, row.cancelReason,
+            row.urgentReason, basisOf(row),
         )
+
+        // Rule: PM-VOTE-009
+        private fun basisOf(row: FundDisbursementRow) = when {
+            row.urgentReason != null -> "PM-VOTE-009"
+            row.emergencyJustification != null -> "PM-FUND-008"
+            else -> "PM-FUND-007"
+        }
     }
 }
 
@@ -78,6 +94,9 @@ class OverCeiling(message: String) : RuntimeException(message)
 /** A fund account whose holder is not a registered party, so nobody can sign off a disbursement (Rule: PM-FUND-007). */
 class FundUnsignable(message: String) : RuntimeException(message)
 
+/** A standing authorisation not in force on the day of the sign-off: before its decision was taken, or past its last valid day (Rule: PM-VOTE-009). */
+class AuthorisationNotInForce(message: String) : RuntimeException(message)
+
 /** A keeper of the accounts who is not the party holding the fund's account (Rule: PM-FUND-007). */
 class NotTheHolder(message: String) : RuntimeException(message)
 
@@ -88,7 +107,8 @@ class DisbursementClosed(message: String) : RuntimeException(message)
  * The repair and renewal fund's disbursements and balance. A disbursement is for a lawful purpose
  * (Rule: PM-FUND-006) and is signed off by the party holding the fund's account on a GA decision (Rule:
  * PM-FUND-007) — or, without one, as an emergency repair with its justification, and only while the
- * available balance covers it (Rule: PM-FUND-008). Once signed off it is paid out, or cancelled, once.
+ * available balance covers it (Rule: PM-FUND-008) — or as the board's urgent decision under a GA decision's standing
+ * authorisation, in force on the day and within its cap (Rule: PM-VOTE-009). Once signed off it is paid out, or cancelled, once.
  * The balance is what the fund's bank account received less what it paid out, read from the ledger;
  * committed but unpaid disbursements are not available (Rule: PM-FUND-009). The money moves in the
  * fund's own bank account, never through the platform (ADR-007) — a payout records what the bank did.
@@ -121,6 +141,8 @@ class FundService(
         require(decided != emergency) {
             "a disbursement rests on a GA decision, or is an emergency with its justification — one of the two (PM-FUND-007, PM-FUND-008)"
         }
+        val urgent = !command.urgentReason.isNullOrBlank()
+        require(!urgent || decided) { "an urgent disbursement cites the GA decision whose standing authorisation it rests on (PM-VOTE-009)" }
         if (emergency) {                                                                // Rule: PM-FUND-008
             require(purpose == DisbursementPurpose.WORKS) {
                 "only repair works may be ordered as an emergency, without a GA decision (PM-FUND-008)"
@@ -129,6 +151,8 @@ class FundService(
             if (command.amountMinor > available) {
                 throw FundShortfall("an emergency disbursement of ${command.amountMinor} exceeds the ${available} available (PM-FUND-008)")
             }
+        } else if (urgent) {                                                            // Rule: PM-VOTE-009
+            withinStanding(entranceId, command.decisionId.orEmpty(), command.amountMinor)
         } else {                                                                        // Rule: PM-FUND-007
             require(decisions.passed(entranceId, command.decisionId.orEmpty())) {
                 "no passed GA decision of this entrance is ${command.decisionId}: nothing is signed off without one (PM-FUND-007)"
@@ -149,6 +173,7 @@ class FundService(
                 authorisedBy = signatory,
                 status = DisbursementStatus.COMMITTED.name,
                 committedOn = today(),
+                urgentReason = command.urgentReason.takeIf { urgent },
             ),
         )
         keys.keep(entranceId, idempotencyKey, FundOperation.COMMIT, command.asRequest(), row.id)
@@ -241,6 +266,33 @@ class FundService(
         }
     }
 
+    /**
+     * The management board decides an urgent repair or non-deferrable expense without a further meeting (Rule: PM-VOTE-009)
+     * only under a passed decision's standing authorisation, in force on today's Sofia date, and only while this amount and
+     * every earlier disbursement not cancelled that cites the decision — under either of its ids (PM-VOTE-013), whatever
+     * path it was signed off on — stay within its cap: the same arithmetic as a spending ceiling (PM-FUND-006). No spending
+     * mark is asked after. What counts as urgent is the board's judgment, recorded as its reason. Read under the entrance's lock.
+     */
+    // Rule: PM-VOTE-009
+    // Rule: PM-VOTE-013
+    private fun withinStanding(entranceId: UUID, decisionId: String, amountMinor: Long) {
+        val standing = requireNotNull(decisions.standingAuthorisation(entranceId, decisionId)) {
+            "no passed GA decision of this entrance gives $decisionId a standing authorisation: nothing urgent is signed off without one (PM-VOTE-009)"
+        }
+        val today = today()
+        if (!standing.inForceOn(today)) {
+            throw AuthorisationNotInForce("the standing authorisation of GA decision $decisionId is not in force on $today (PM-VOTE-009)")
+        }
+        val decision = standing.decisionId ?: decisionId
+        val earlier = disbursements.findByEntranceId(entranceId).filter { it.decisionId != null && it.status != DisbursementStatus.CANCELLED.name }
+        val canonical = earlier.mapNotNull { it.decisionId }.distinct()
+            .associateWith { cited -> if (cited == decisionId) decision else decisions.standingAuthorisation(entranceId, cited)?.decisionId ?: cited }
+        val spent = earlier.filter { canonical[it.decisionId] == decision }.sumOf { it.amountMinor }
+        if (amountMinor > standing.capMinor - spent) {
+            throw OverCeiling("GA decision $decisionId lets the board spend ${standing.capMinor} as urgent; $spent is already signed off, so $amountMinor more exceeds it (PM-VOTE-009)")
+        }
+    }
+
     private fun DisbursementPurpose.asSpending(): SpendingPurpose = when (this) {
         DisbursementPurpose.WORKS -> SpendingPurpose.WORKS
         DisbursementPurpose.PASSPORT_MEASURE -> SpendingPurpose.PASSPORT_MEASURE
@@ -278,7 +330,7 @@ class FundService(
     private fun CommitDisbursement.asRequest() = mapOf(
         "amountMinor" to amountMinor, "purpose" to purpose, "authorisedBy" to authorisedBy?.toString(), "decisionId" to decisionId,
         "emergencyJustification" to emergencyJustification, "passportMeasure" to passportMeasure,
-    )
+    ) + (urgentReason?.let { mapOf("urgentReason" to it) } ?: emptyMap())   // absent when none, so earlier keys still match
 
     private fun PayDisbursement.asRequest(disbursementId: UUID) =
         mapOf("disbursementId" to disbursementId.toString(), "paidOn" to paidOn.toString(), "paidBy" to paidBy?.toString())

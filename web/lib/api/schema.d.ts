@@ -2067,6 +2067,7 @@ export interface components {
             emergencyJustification?: string;
             passportMeasure?: string;
             purpose: string;
+            urgentReason?: string;
         };
         CommitRequest: {
             /** Format: uuid */
@@ -2192,6 +2193,7 @@ export interface components {
             amountMinor: number;
             /** Format: uuid */
             authorisedBy?: string;
+            basisRule: string;
             cancelReason?: string;
             /** Format: uuid */
             cancelledBy?: string;
@@ -2210,6 +2212,7 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
             status: string;
+            urgentReason?: string;
         };
         DisclosureRequest: {
             allUnits?: boolean;

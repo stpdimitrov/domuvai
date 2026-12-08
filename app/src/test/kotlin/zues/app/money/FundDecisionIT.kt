@@ -147,4 +147,37 @@ class FundDecisionIT {
             .andExpect(status().isCreated)
         assertThat(disbursements.findByEntranceId(entrance).single().decisionId).isNull()
     }
+
+    private fun urgent(id: String, amount: Int = 20000) =
+        """{"amountMinor":$amount,"purpose":"WORKS","decisionId":"$id","urgentReason":"a burst riser floods the stairwell"}"""
+
+    @Test
+    fun `PM-VOTE-009 a paper decision's standing authorisation unlocks urgent spend up to its cap, with no spending mark`() {
+        val entrance = entranceWithFund()
+        val decision = paperDecision(entrance, spending = null)
+        val authorised = created(
+            "/api/assembly/entrances/$entrance/paper-decisions",
+            """{"decisionText":"Спешни ремонти","protocolDate":"2026-03-12","protocolRef":"Протокол 2","archiveLocation":"Папка","custodian":"Мария Иванова",""" +
+                """"standingAuthorisation":{"capMinor":30000}}""",
+            "id",
+        )
+        disburse(entrance, urgent(decision)).andExpect(status().isBadRequest)                     // no standing authorisation
+        val signed = disburse(entrance, urgent(authorised)).andExpect(status().isCreated).andReturn().response.contentAsString
+        assertThat(json.readTree(signed)["basisRule"].asText()).isEqualTo("PM-VOTE-009")
+        disburse(entrance, urgent(authorised)).andExpect(status().isConflict)                    // 20000 + 20000 > 30000
+        assertThat(disbursements.findByEntranceId(entrance).single().urgentReason).isEqualTo("a burst riser floods the stairwell")
+    }
+
+    @Test
+    fun `PM-VOTE-009 an expired standing authorisation is refused and nothing is recorded`() {
+        val entrance = entranceWithFund()
+        val expired = created(
+            "/api/assembly/entrances/$entrance/paper-decisions",
+            """{"decisionText":"Спешни ремонти","protocolDate":"2026-03-12","protocolRef":"Протокол 2","archiveLocation":"Папка","custodian":"Мария Иванова",""" +
+                """"standingAuthorisation":{"capMinor":30000,"validUntil":"2026-04-30"}}""",
+            "id",
+        )
+        disburse(entrance, urgent(expired)).andExpect(status().isConflict)
+        assertThat(disbursements.findByEntranceId(entrance)).isEmpty()
+    }
 }

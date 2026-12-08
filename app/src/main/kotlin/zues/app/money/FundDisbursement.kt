@@ -8,7 +8,8 @@ import java.util.UUID
 
 /**
  * A disbursement from the repair and renewal fund (Rule: PM-FUND-006): its purpose, what authorises it —
- * a GA decision (Rule: PM-FUND-007) or an emergency with its justification (Rule: PM-FUND-008) — and the
+ * a GA decision (Rule: PM-FUND-007), the board's urgent decision under a GA decision's standing authorisation with its
+ * reason (Rule: PM-VOTE-009), or an emergency with its justification (Rule: PM-FUND-008) — and the
  * party who signed it off. COMMITTED until paid out or cancelled, and committed money is not available
  * (Rule: PM-FUND-009). A payout is dated on the bank's value date and names who recorded it; a cancellation records
  * who withdrew it and why. It closes once, and the table refuses reopening it or rewriting what was signed off.
@@ -32,6 +33,8 @@ data class FundDisbursementRow(
     val cancelledOn: LocalDate? = null,
     val cancelledBy: UUID? = null,
     val cancelReason: String? = null,
+    /** The management board's reason the expense is urgent, where it rests on [decisionId]'s standing authorisation (PM-VOTE-009). */
+    val urgentReason: String? = null,
 )
 
 /** What fund money may be spent on (Rule: PM-FUND-006). */
