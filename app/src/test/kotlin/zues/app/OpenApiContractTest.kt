@@ -129,6 +129,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService
     @MockitoBean lateinit var dunning: zues.app.money.DunningService
     @MockitoBean lateinit var obligationCertificates: zues.app.money.ObligationCertificateService
+    @MockitoBean lateinit var enforcementPackets: zues.app.money.EnforcementPacketService
     @MockitoBean lateinit var statements: StatementService
     @MockitoBean lateinit var book: BookService
     @MockitoBean lateinit var retention: BookRetentionService

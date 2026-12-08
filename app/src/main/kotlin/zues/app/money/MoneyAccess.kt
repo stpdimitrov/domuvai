@@ -142,6 +142,18 @@ class MoneyAccess(
         return decision.ruleId
     }
 
+    /**
+     * Rule: PM-DEBT-003, PM-SEC-002 — a unit's чл. 410 ГПК packets are read as the entrance's arrears are: other persons'
+     * debts, read by the manager, the board and the controller. Returns the rule that allowed the read, for its log;
+     * `OPEN` with sign-in switched off. They are issued as a certificate is ([certifier]): by who keeps the accounts.
+     */
+    fun arrearsReader(entranceId: UUID, who: Asking): String {
+        if (unasked(who)) return SIGN_IN_OFF
+        val decision = policy.decide(who, Action.READ_ENTRANCE_ARREARS, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) throw MoneyReadForbidden(decision.ruleId)
+        return decision.ruleId
+    }
+
     private fun unasked(who: Asking) = open && who.login == null && who.party == null
 
     private fun require(action: Action, resource: Resource, who: Asking) {

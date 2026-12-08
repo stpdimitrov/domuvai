@@ -1192,6 +1192,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, the board and the controller; the read is logged */
+        get: operations["get_money_entrances_entranceId_units_unitId_enforcement_packets"];
+        put?: never;
+        /** Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged */
+        post: operations["post_money_entrances_entranceId_units_unitId_enforcement_packets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One чл. 410 ГПК packet as issued — its frozen contents, its debtors named from the book (the serving entered in the book's access log), what pins its basis; the read is logged */
+        get: operations["get_money_entrances_entranceId_units_unitId_enforcement_packets_packetId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates": {
         parameters: {
             query?: never;
@@ -2271,6 +2306,21 @@ export interface components {
         EndStayRequest: {
             on: string;
         };
+        EnforcementPacketRequest: {
+            decisionId: string;
+        };
+        EnforcementPacketView: {
+            basisHash: string;
+            contents: components["schemas"]["PacketContents"];
+            engineVersion: string;
+            /** Format: date-time */
+            issuedAt?: string;
+            /** Format: uuid */
+            issuedBy?: string;
+            lawVersion: string;
+            /** Format: uuid */
+            packetId: string;
+        };
         EnterCourtAct: {
             /** Format: date */
             actedOn: string;
@@ -2852,6 +2902,62 @@ export interface components {
         OwnerUserRightsRecordedResponse: {
             /** Format: uuid */
             entryId: string;
+        };
+        PacketAnnouncement: {
+            place?: string;
+            postedOn: string;
+            recordedAt: string;
+            /** Format: uuid */
+            recordedBy: string;
+        };
+        PacketClaimItem: {
+            debtDate: string;
+            dueOn: string;
+            /** Format: int64 */
+            outstandingMinor: number;
+        };
+        PacketContents: {
+            /** Format: int64 */
+            advanceMinor: number;
+            announcement: components["schemas"]["PacketAnnouncement"];
+            /** Format: int64 */
+            claimMinor: number;
+            debtors: components["schemas"]["PacketDebtor"][];
+            decision: components["schemas"]["PacketDecision"];
+            /** Format: uuid */
+            entranceId: string;
+            issuedOn: string;
+            items: components["schemas"]["PacketClaimItem"][];
+            /** Format: int64 */
+            overdueMinor: number;
+            rule: string;
+            tally?: components["schemas"]["PacketTally"];
+            /** Format: uuid */
+            unitId: string;
+        };
+        PacketDebtor: {
+            name?: string;
+            /** Format: uuid */
+            partyId: string;
+            share: string;
+        };
+        PacketDecision: {
+            decisionId: string;
+            protocolRef?: string;
+            takenOn: string;
+            text: string;
+        };
+        PacketTally: {
+            abstainParts: string;
+            againstParts: string;
+            basisHash: string;
+            comparison: string;
+            denominator: string;
+            forParts: string;
+            majorityRuleId: string;
+            merged: boolean;
+            represented: string;
+            thresholdPct: string;
         };
         PaperDecisionReadView: {
             /** Format: uuid */
@@ -8819,6 +8925,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DunningStepView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_units_unitId_enforcement_packets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnforcementPacketView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_units_unitId_enforcement_packets: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnforcementPacketRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnforcementPacketView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_units_unitId_enforcement_packets_packetId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+                packetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnforcementPacketView"];
                 };
             };
             /** @description Bad Request */
