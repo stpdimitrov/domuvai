@@ -118,10 +118,10 @@ class ObligationCertificateTest {
         val access = MoneyAccess(policy, units, clock)
         fun person(role: Role) = Asking(Login("https://id.example.test", "$role"), UUID.randomUUID()).also { held[it.party!!] = setOf(Held(role, entranceId, setOf(unitId))) }
 
-        for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-DEBT-007")
+        for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")
         for (other in listOf(Role.CTL, Role.OWN, Role.CSH)) {
             assertThatThrownBy { access.certifier(entranceId, person(other)) }
-                .isInstanceOfSatisfying(MoneyWriteForbidden::class.java) { assertThat(it.ruleId).isEqualTo("PM-DEBT-007") }
+                .isInstanceOfSatisfying(MoneyWriteForbidden::class.java) { assertThat(it.ruleId).isEqualTo("PM-SEC-001") }
         }
         assertThat(access.certificateReader(unitId, person(Role.OWN))).isEqualTo("PM-SEC-002")
         assertThat(access.certificateReader(unitId, person(Role.CTL))).isEqualTo("PM-GOV-008")

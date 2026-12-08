@@ -118,12 +118,14 @@ class MoneyAccess(
 
     /**
      * Rule: PM-DEBT-007 — a certificate of a unit's outstanding obligations is issued by the manager or the board, and
-     * signed by whoever issues it: the sign-in's party. Returns the rule the policy allowed it by, for the issue's log —
+     * signed by whoever issues it: the sign-in's party. They are the ones who keep the entrance's accounts, so the
+     * existing KEEP_ACCOUNTS line of the policy matrix grants it — the matrix is not changed while the policy lane is held
+     * elsewhere (#651); a dedicated action can replace it there. Returns the rule the policy allowed it by, for the issue's log —
      * `OPEN` with sign-in switched off, where nobody is asking and nobody signs.
      */
     fun certifier(entranceId: UUID, who: Asking): String {
         if (unasked(who)) return SIGN_IN_OFF
-        val decision = policy.decide(who, Action.ISSUE_OBLIGATION_CERTIFICATE, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        val decision = policy.decide(who, Action.KEEP_ACCOUNTS, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed || who.party == null) throw MoneyWriteForbidden(decision.ruleId)
         return decision.ruleId
     }
