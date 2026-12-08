@@ -1442,6 +1442,9 @@
           },
           "purpose": {
             "type": "string"
+          },
+          "urgentReason": {
+            "type": "string"
           }
         },
         "required": [
@@ -1839,6 +1842,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "basisRule": {
+            "type": "string"
+          },
           "cancelReason": {
             "type": "string"
           },
@@ -1880,10 +1886,14 @@
           },
           "status": {
             "type": "string"
+          },
+          "urgentReason": {
+            "type": "string"
           }
         },
         "required": [
           "amountMinor",
+          "basisRule",
           "committedOn",
           "id",
           "purpose",

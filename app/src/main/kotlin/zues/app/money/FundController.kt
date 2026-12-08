@@ -24,6 +24,7 @@ data class CommitDisbursementRequest(
     val decisionId: String? = null,               // the GA decision — or, instead, for WORKS only,
     val emergencyJustification: String? = null,   // an emergency's written justification (PM-FUND-008)
     val passportMeasure: String? = null,          // required for PASSPORT_MEASURE (PM-FUND-006)
+    val urgentReason: String? = null,             // with decisionId: the board's urgent decision under its standing authorisation (PM-VOTE-009)
 )
 
 /** A payout the fund's bank made: its value date. Who records it is the sign-in's party (PM-FUND-007). */
@@ -62,7 +63,7 @@ class FundController(private val fund: FundService, private val access: MoneyAcc
             entranceId, idempotencyKey,
             CommitDisbursement(
                 request.amountMinor, request.purpose, signatory,
-                request.decisionId, request.emergencyJustification, request.passportMeasure,
+                request.decisionId, request.emergencyJustification, request.passportMeasure, request.urgentReason,
             ),
         )
     }
@@ -104,10 +105,11 @@ class FundController(private val fund: FundService, private val access: MoneyAcc
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 
     /**
-     * An emergency the available balance does not cover, a decided one past its decision's ceiling, an account holder
-     * nobody can sign for, or a disbursement already closed → 409.
+     * An emergency the available balance does not cover, a decided one past its decision's ceiling or an urgent one past its
+     * standing authorisation's cap, a standing authorisation not in force today, an account holder nobody can sign for,
+     * or a disbursement already closed → 409.
      */
-    @ExceptionHandler(FundShortfall::class, OverCeiling::class, FundUnsignable::class, DisbursementClosed::class)
+    @ExceptionHandler(FundShortfall::class, OverCeiling::class, AuthorisationNotInForce::class, FundUnsignable::class, DisbursementClosed::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "conflicts with the fund's state"))
 
