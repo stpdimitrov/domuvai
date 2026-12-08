@@ -35,6 +35,22 @@ interface GaDecisions {
      * decision that carries no mark. Under either id of a merged decision the mark names the canonical id (PM-VOTE-013).
      */
     fun remission(entranceId: UUID, decisionId: String): RemissionMark?
+
+    /**
+     * The standing authorisation of [decisionId] (Rule: PM-VOTE-009): the cap up to which the management board may decide
+     * urgent repairs and non-deferrable expenses without a further meeting, the day the decision was taken and, where the
+     * assembly set one, the last day it is valid — for exactly the decisions [passed] answers true, none for any other or
+     * for a passed decision that carries none. Answered whatever the day; [StandingAuthorisation.inForceOn] says whether
+     * it authorises on a given one. Under either id of a merged decision it names the canonical id (PM-VOTE-013), and
+     * spending is summed against the cap by that id.
+     */
+    fun standingAuthorisation(entranceId: UUID, decisionId: String): StandingAuthorisation?
+
+    /**
+     * Every standing authorisation of [entranceId] in force on [onDate] (Rule: PM-VOTE-009): of a passed decision, taken
+     * on or before it, valid through it — each under its canonical id once, the earliest taken first.
+     */
+    fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation>
 }
 
 /** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
@@ -89,6 +105,7 @@ class GaDecisionsAdapter(
     private val merged: MergedDecisionRepository,
     private val paper: PaperDecisionRepository,
     private val remissions: RemissionMarks,
+    private val standing: StandingAuthorisations,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -121,6 +138,26 @@ class GaDecisionsAdapter(
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
         val mark = if (taken != null) remissions.ofDecision(taken.id) else remissions.ofPaper(id)
         return mark?.copy(decisionId = (taken?.id ?: id).toString())
+    }
+
+    // Rule: PM-VOTE-009
+    // Rule: PM-VOTE-013
+    override fun standingAuthorisation(entranceId: UUID, decisionId: String): StandingAuthorisation? {
+        if (!passed(entranceId, decisionId)) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+        if (taken != null) return standing.ofDecision(taken.id)?.copy(decisionId = taken.id.toString(), takenOn = LocalDate.parse(toSofiaDate(taken.decidedAt)))
+        val recorded = paper.findById(id).orElseThrow()
+        return standing.ofPaper(id)?.copy(decisionId = id.toString(), takenOn = recorded.protocolDate)
+    }
+
+    // Rule: PM-VOTE-009
+    // Rule: PM-VOTE-013
+    override fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation> {
+        // a merge keeps its decision's id for the mark: asked by the sitting decision's id, each decision is answered once
+        val marked = standing.marked(decisions.findByEntranceId(entranceId).map { it.id }, paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map { it.id })
+        return marked.mapNotNull { standingAuthorisation(entranceId, it.toString()) }.filter { it.inForceOn(onDate) }
+            .sortedWith(compareBy({ it.takenOn }, { it.decisionId }))
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */

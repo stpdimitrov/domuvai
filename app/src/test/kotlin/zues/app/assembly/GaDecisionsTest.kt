@@ -20,7 +20,8 @@ class GaDecisionsTest {
     private val merged: MergedDecisionRepository = mock()
     private val paper: PaperDecisionRepository = mock()
     private val remissionMarks: RemissionMarks = mock()
-    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks)
+    private val standingMarks: StandingAuthorisations = mock()
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks)
     private val entrance = UUID.randomUUID()
 
     init {
@@ -224,6 +225,72 @@ class GaDecisionsTest {
         val json = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
         assertThat(json.writeValueAsString(remits.copy(decisionId = "x"))).doesNotContain("decisionId")
         assertThat(json.readValue("""{"units":[{"unitId":"$unit","ceilingMinor":40000}]}""", RemissionMark::class.java).of(unit)).isEqualTo(RemittedUnit(unit, 40_000))
+    }
+
+    private val urgent = StandingAuthorisation(500_000, LocalDate.parse("2027-06-30"))
+
+    private fun standing(id: UUID) = port.standingAuthorisation(entrance, id.toString())
+
+    @Test
+    fun `PM-VOTE-009 a passed decision answers its standing authorisation under its canonical id, from the day it was taken`() {
+        val sitting = taken("PASSED")   // decided at the epoch: 1970-01-01 in Sofia
+        whenever(standingMarks.ofDecision(sitting.id)).thenReturn(urgent)
+        val merge = mergedInto(sitting, "PASSED")
+        val canonical = urgent.copy(decisionId = sitting.id.toString(), takenOn = LocalDate.EPOCH)
+        assertThat(standing(sitting.id)).isEqualTo(canonical)
+        assertThat(standing(merge.id)).isEqualTo(canonical)                // the merged decision's id answers the same, by the sitting's id
+        val paperDecision = recorded()
+        whenever(standingMarks.ofPaper(paperDecision.id)).thenReturn(urgent)
+        assertThat(standing(paperDecision.id)).isEqualTo(urgent.copy(decisionId = paperDecision.id.toString(), takenOn = paperDecision.protocolDate))
+    }
+
+    @Test
+    fun `PM-VOTE-009 a decision that did not pass, a merge that turned it, another entrance's, or one with no authorisation answers none`() {
+        val lost = taken("NOT_PASSED")
+        whenever(standingMarks.ofDecision(lost.id)).thenReturn(urgent)
+        assertThat(standing(lost.id)).isNull()
+        val turned = taken("PASSED")
+        whenever(standingMarks.ofDecision(turned.id)).thenReturn(urgent)
+        assertThat(standing(mergedInto(turned, "NOT_PASSED").id)).isNull()
+        assertThat(standing(turned.id)).isNull()
+        val elsewhere = recorded(of = UUID.randomUUID())
+        whenever(standingMarks.ofPaper(elsewhere.id)).thenReturn(urgent)
+        assertThat(standing(elsewhere.id)).isNull()
+        assertThat(standing(taken("PASSED").id)).isNull()
+        assertThat(port.standingAuthorisation(entrance, "GA-7")).isNull()
+    }
+
+    @Test
+    fun `PM-VOTE-009 a standing authorisation names its cap - none, nothing, less or a fraction of a cent is refused - and never its canonical id on the wire`() {
+        val json = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().findAndRegisterModules()
+        for (none in listOf(0L, -1L)) assertThatThrownBy { StandingAuthorisation(none) }.isInstanceOf(IllegalArgumentException::class.java)
+        for (wrong in listOf("""{}""", """{"validUntil":"2027-06-30"}""", """{"capMinor":0}""", """{"capMinor":12.5}"""))
+            assertThatThrownBy { json.readValue(wrong, StandingAuthorisation::class.java) }.describedAs(wrong).hasRootCauseInstanceOf(IllegalArgumentException::class.java)
+        assertThat(json.readValue("""{"capMinor":500000,"validUntil":"2027-06-30"}""", StandingAuthorisation::class.java)).isEqualTo(urgent)
+        assertThat(json.readValue("""{"capMinor":500000}""", StandingAuthorisation::class.java).validUntil).isNull()
+        assertThat(json.writeValueAsString(urgent.copy(decisionId = "x", takenOn = LocalDate.EPOCH))).doesNotContain("decisionId").doesNotContain("takenOn")
+        assertThatThrownBy { urgent.requireFrom(LocalDate.parse("2027-07-01")) }.isInstanceOf(LapsedAuthorisation::class.java)
+        urgent.requireFrom(LocalDate.parse("2027-06-30"))   // valid on the day it is taken
+    }
+
+    @Test
+    fun `PM-VOTE-009 the authorisations in force on a day - taken by it, valid through it, of a passed decision, each once`() {
+        val (open, until) = taken("PASSED") to taken("PASSED")
+        val lost = taken("NOT_PASSED")
+        mergedInto(open, "PASSED")
+        val onPaper = recorded()   // protocol of the epoch
+        whenever(decisions.findByEntranceId(entrance)).thenReturn(listOf(open, until, lost))
+        whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(onPaper))
+        whenever(standingMarks.marked(listOf(open.id, until.id, lost.id), listOf(onPaper.id))).thenReturn(listOf(open.id, until.id, lost.id, onPaper.id))
+        whenever(standingMarks.ofDecision(open.id)).thenReturn(StandingAuthorisation(100))
+        whenever(standingMarks.ofDecision(until.id)).thenReturn(StandingAuthorisation(200, LocalDate.parse("1970-01-31")))
+        whenever(standingMarks.ofDecision(lost.id)).thenReturn(StandingAuthorisation(300))
+        whenever(standingMarks.ofPaper(onPaper.id)).thenReturn(StandingAuthorisation(400))
+        fun caps(on: String) = port.standingAuthorisations(entrance, LocalDate.parse(on)).map { it.capMinor }
+        assertThat(caps("1970-01-31")).containsExactlyInAnyOrder(100, 200, 400)
+        assertThat(caps("1970-02-01")).containsExactlyInAnyOrder(100, 400)
+        assertThat(caps("1969-12-31")).isEmpty()   // before any was taken
+        assertThat(port.standingAuthorisations(entrance, LocalDate.EPOCH).map { it.decisionId }).doesNotHaveDuplicates().doesNotContainNull()
     }
 
     @Test

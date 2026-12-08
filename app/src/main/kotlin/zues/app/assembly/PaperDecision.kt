@@ -31,6 +31,8 @@ data class RecordPaperDecision(
     val spending: SpendingMark? = null,
     /** The remission mark the protocol gives the decision, if any (Rule: PM-DEBT-010): the units whose debt it remits. */
     val remission: RemissionMark? = null,
+    /** The standing authorisation the protocol gives the decision, if any (Rule: PM-VOTE-009): its cap and, where set, its last valid day. */
+    val standingAuthorisation: StandingAuthorisation? = null,
 )
 
 /**
@@ -119,6 +121,7 @@ class PaperDecisions(
     private val reads: AssemblyReads,
     private val keys: VoteRequestKeys,
     private val remissionMarks: RemissionMarks,
+    private val standingMarks: StandingAuthorisations,
     private val clock: Clock,
 ) {
     // Rule: PM-FEE-012
@@ -129,6 +132,7 @@ class PaperDecisions(
     // Rule: PM-SYS-014
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
+    // Rule: PM-VOTE-009
     @Transactional
     fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision {
         val decision = reads.decided(entranceId, by, Action.RECORD_PAPER_DECISION)
@@ -144,8 +148,10 @@ class PaperDecisions(
         val hash = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) }
         val spending = request.spending
         val remission = request.remission
+        val standing = request.standingAuthorisation?.also { it.requireFrom(date) }   // never lapsing before the protocol's date (PM-VOTE-009)
         // a record that carries no mark hashes as before the mark was asked, so its key still replays
         val asked = when {
+            standing != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending?.purpose, spending?.ceilingMinor, REMISSION, remission?.hashed(), STANDING, standing.hashed())
             remission != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending?.purpose, spending?.ceilingMinor, REMISSION, remission.hashed())
             spending != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending.purpose, spending.ceilingMinor)
             else -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian)
@@ -163,7 +169,10 @@ class PaperDecisions(
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
                     spending?.purpose?.name, spending?.ceilingMinor,
                 ),
-            ).also { remissionMarks.keep(remission, paperDecisionId = it.id) }   // with the record, never edited (PM-DEBT-010)
+            ).also {
+                remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
+                standingMarks.keep(standing, paperDecisionId = it.id)     // with the record, never edited (PM-VOTE-009)
+            }
         } catch (e: RuntimeException) {
             // the registry's own tables are not this module's to read: the foreign key — the key's or the record's — says who is missing
             if (missingReference(e) != null) throw NoSuchElementException("no entrance $entranceId")
@@ -197,8 +206,9 @@ class PaperDecisions(
         return rows.map { view(it, namesCustodian) }
     }
 
-    /** A record as it is read, with the remission mark it carries (PM-DEBT-010). */
-    fun view(row: PaperDecision, namesCustodian: Boolean): PaperDecisionView = PaperDecisionView.of(row, namesCustodian, remissionMarks.ofPaper(row.id))
+    /** A record as it is read, with the remission mark (PM-DEBT-010) and the standing authorisation (PM-VOTE-009) it carries. */
+    fun view(row: PaperDecision, namesCustodian: Boolean): PaperDecisionView =
+        PaperDecisionView.of(row, namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id))
 
     /**
      * The entrance's log of who read a paper decision's custodian, oldest first, this read's own entry among it — as the
@@ -254,11 +264,13 @@ data class PaperDecisionView(
     val spending: SpendingMark? = null,
     /** The remission mark the decision carries (PM-DEBT-010); none where it remits nothing. */
     val remission: RemissionMark? = null,
+    /** The standing authorisation the decision carries (PM-VOTE-009); none where it gives none. */
+    val standingAuthorisation: StandingAuthorisation? = null,
 ) {
     companion object {
-        fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null) = PaperDecisionView(
+        fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
-            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission,
+            row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing,
         )
     }
 }

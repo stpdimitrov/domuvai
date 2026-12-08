@@ -1415,6 +1415,9 @@
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
           },
+          "standingAuthorisation": {
+            "$ref": "#/components/schemas/StandingAuthorisation"
+          },
           "statedTerm": {
             "format": "date",
             "type": "string"
@@ -1711,6 +1714,9 @@
           },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
+          },
+          "standingAuthorisation": {
+            "$ref": "#/components/schemas/StandingAuthorisation"
           },
           "status": {
             "type": "string"
@@ -4000,6 +4006,9 @@
           },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
+          },
+          "standingAuthorisation": {
+            "$ref": "#/components/schemas/StandingAuthorisation"
           }
         },
         "required": [
@@ -4694,6 +4703,9 @@
           },
           "spending": {
             "$ref": "#/components/schemas/SpendingMark"
+          },
+          "standingAuthorisation": {
+            "$ref": "#/components/schemas/StandingAuthorisation"
           }
         },
         "type": "object"
@@ -5293,6 +5305,22 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "StandingAuthorisation": {
+        "properties": {
+          "capMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capMinor"
         ],
         "type": "object"
       },
@@ -6960,7 +6988,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request",
+        "summary": "Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request",
         "tags": [
           "assembly"
         ],
@@ -6973,6 +7001,7 @@
           "PM-GA-025",
           "PM-FUND-006",
           "PM-DEBT-010",
+          "PM-VOTE-009",
           "PM-SEC-001",
           "PM-SYS-014"
         ]
@@ -8853,7 +8882,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted",
+        "summary": "Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise",
         "tags": [
           "assembly"
         ],
@@ -8863,6 +8892,7 @@
           "PM-DOC-007",
           "PM-FUND-006",
           "PM-DEBT-010",
+          "PM-VOTE-009",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SYS-014"

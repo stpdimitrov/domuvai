@@ -29,7 +29,7 @@ import java.util.UUID
  * nobody named: the demo seed reaches it through the api so. Unlike the acts of a sitting, it has no party to name.
  */
 @WebMvcTest(PaperDecisionController::class, properties = ["domuvai.auth.mode=off"])
-@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, PaperDecisionSignInOffWebTest.Fixed::class)
+@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, PaperDecisionSignInOffWebTest.Fixed::class)
 class PaperDecisionSignInOffWebTest {
 
     class Fixed {
@@ -40,6 +40,7 @@ class PaperDecisionSignInOffWebTest {
     @MockitoBean lateinit var aggregates: JdbcAggregateTemplate
     @MockitoBean lateinit var stored: PaperDecisionRepository
     @MockitoBean lateinit var remissionLines: RemissionMarkLineRepository
+    @MockitoBean lateinit var standingRows: StandingAuthorisationRepository
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var kept: VoteRequestKeyRepository
     @MockitoBean lateinit var readLog: PaperDecisionReadRepository

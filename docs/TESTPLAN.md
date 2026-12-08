@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **135** (58%) |
-| Remaining | **98** |
+| Proved by a test named after the rule | **136** (58%) |
+| Remaining | **97** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -37,13 +37,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-17 rule(s) remaining across 3 slice(s).
+16 rule(s) remaining across 3 slice(s).
 
-### S-G2-01 · `assembly` · GA · VOTE · 4 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `assembly` · GA · 3 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-VOTE-009` | MUST | A standing authorisation with a monetary cap unlocks the manager's emergency-spend path. |
 | `PM-GA-011` | SHOULD ⚠ | Proxy form type drives the validation path. |
 | `PM-GA-008` | SHOULD | Sending email alone leaves the assembly in `DRAFT`. |
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
