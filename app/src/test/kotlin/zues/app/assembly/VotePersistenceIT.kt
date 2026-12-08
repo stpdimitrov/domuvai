@@ -626,6 +626,61 @@ class VotePersistenceIT {
         assertThat(posted.recordedBy).isEqualTo(m.manager)
     }
 
+    /** A decision recorded from a paper protocol of [m]'s entrance, dated [on]. */
+    private fun onPaper(m: Meeting, on: String): UUID = UUID.randomUUID().also {
+        jdbc.update(
+            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at)
+               VALUES (?, ?, 'Вноска за управление', ?::date, 'Протокол № 3', 'шкаф', 'Иван Иванов', 'basis', ?, 'v', 'e', now())""",
+            it, m.entranceId, on, "0".repeat(64),
+        )
+    }
+
+    @Test
+    fun `PM-GA-020 a paper decision's protocol posting is entered once with its place - answered with the law's last day to seek annulment, read back, never edited`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val paper = onPaper(m, LocalDate.parse(today).minusDays(3).toString())
+        val path = "/api/assembly/entrances/${m.entranceId}/paper-decisions/$paper/protocol-posting"
+        val key = UUID.randomUUID().toString()
+        val body = """{"postedOn":"$today","place":" the notice board by the lift "}"""
+        signedIn(m.owners[2]) { mvc.perform(post(path, body)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }   // an owner records votes, but runs no assembly
+        signedIn(m.manager) {
+            mvc.perform(post(path, """{"postedOn":"$today"}""")).andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GA-020"))
+            mvc.perform(post(path, """{"postedOn":"${LocalDate.parse(today).minusDays(4)}","place":"x"}""")).andExpect(status().isConflict)   // before the protocol's date
+            mvc.perform(post(path, """{"postedOn":"${LocalDate.parse(today).plusDays(1)}","place":"x"}""")).andExpect(status().isConflict)   // after today
+            mvc.perform(post(path, body, key)).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.postedOn").value(today)).andExpect(jsonPath("$.place").value("the notice board by the lift"))
+                .andExpect(jsonPath("$.annulmentCloses").value(statutoryDeadline(today, constantOn("GA_ANNULMENT_DAYS", today).value.toInt(), today)))
+            mvc.perform(post(path, body, key)).andExpect(status().isCreated)                                   // the same request again: the posting it first made
+            reused(mvc.perform(post(path, """{"postedOn":"$today","place":"the front door"}""", key)))
+            mvc.perform(post(path, """{"postedOn":"$today","place":"the front door"}""")).andExpect(status().isConflict)   // a second posting is refused
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("entered once")))
+        }
+        signedIn(m.owners[2]) { read(path).andExpect(status().isOk).andExpect(jsonPath("$.place").value("the notice board by the lift")) }
+        signedIn(m.manager) { read("/api/assembly/entrances/${m.entranceId}/paper-decisions/${onPaper(m, today)}/protocol-posting").andExpect(status().isNotFound) }   // none entered
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", Int::class.java, paper)).isEqualTo(1)
+        jdbc.update("UPDATE assembly.paper_protocol_posting SET place = 'elsewhere' WHERE paper_decision_id = ?", paper)
+        jdbc.update("DELETE FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", paper)
+        assertThat(jdbc.queryForObject("SELECT place FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", String::class.java, paper)).isEqualTo("the notice board by the lift")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.paper_protocol_posting") }.hasMessageContaining("is not emptied")
+    }
+
+    @Test
+    fun `PM-SYS-013 a paper decision's announcement carries its recorded posting act - none until the posting act is entered`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val paper = onPaper(m, today).toString()
+        assertThat(standing.announcement(m.entranceId, paper)!!.posting).isNull()
+        signedIn(m.manager) {
+            mvc.perform(post("/api/assembly/entrances/${m.entranceId}/paper-decisions/$paper/protocol-posting", """{"postedOn":"$today","place":"the notice board by the lift"}"""))
+                .andExpect(status().isCreated)
+        }
+        val act = checkNotNull(standing.announcement(m.entranceId, paper)!!.posting)
+        assertThat(act.postedOn.toString()).isEqualTo(today)
+        assertThat(act.place).isEqualTo("the notice board by the lift")
+        assertThat(act.recordedBy).isEqualTo(m.manager)
+    }
+
     @Test
     fun `PM-SEC-002 how each owner voted is read by the manager, the board and the controller only - an owner and a stranger are a 403 naming the rule`() {
         val m = opened()

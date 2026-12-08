@@ -23,7 +23,8 @@ class GaDecisionsTest {
     private val standingMarks: StandingAuthorisations = mock()
     private val agendaItems: AgendaItemRepository = mock()
     private val postings: ProtocolPostingRepository = mock()
-    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings)
+    private val paperPostings: PaperProtocolPostingRepository = mock()
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings, paperPostings)
     private val entrance = UUID.randomUUID()
 
     init {
@@ -376,9 +377,29 @@ class GaDecisionsTest {
     }
 
     @Test
-    fun `PM-DEBT-004 a paper decision answers from its recorded protocol - no tally, no posting recorded`() {
+    fun `PM-DEBT-004 a paper decision answers from its recorded protocol - no tally, and no posting while none is recorded`() {
         val onPaper = recorded()
         assertThat(announced(onPaper.id)).isEqualTo(DecisionAnnouncement(onPaper.id.toString(), "text", onPaper.protocolDate, null, "ref", null))
+    }
+
+    @Test
+    fun `PM-GA-020 a paper decision whose protocol's posting is recorded answers that posting act - another entrance's posting is none`() {
+        val onPaper = recorded()
+        val row = PaperProtocolPosting(UUID.randomUUID(), entrance, onPaper.id, LocalDate.parse("1970-01-05"), "the notice board by the lift", UUID.randomUUID(), "issuer", "subject", Instant.EPOCH, UUID.randomUUID())
+        whenever(paperPostings.findByPaperDecisionId(onPaper.id)).thenReturn(row)
+        assertThat(announced(onPaper.id)).isEqualTo(
+            DecisionAnnouncement(onPaper.id.toString(), "text", onPaper.protocolDate, null, "ref", PostingAct(row.postedOn, row.place, row.postedBy, row.recordedAt)),
+        )
+        val strayed = recorded()
+        whenever(paperPostings.findByPaperDecisionId(strayed.id)).thenReturn(row.copy(paperDecisionId = strayed.id, entranceId = UUID.randomUUID()))
+        assertThat(announced(strayed.id)!!.posting).isNull()
+    }
+
+    @Test
+    fun `PM-SYS-013 only a recorded posting act is a paper decision's delivery - without one the act is none`() {
+        val onPaper = recorded()
+        whenever(paperPostings.findByPaperDecisionId(onPaper.id)).thenReturn(null)
+        assertThat(announced(onPaper.id)!!.posting).isNull()
     }
 
     @Test

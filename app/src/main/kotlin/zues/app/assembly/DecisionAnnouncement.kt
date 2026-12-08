@@ -12,8 +12,8 @@ import java.util.UUID
  *
  * A decision taken at a sitting answers the agenda item's text, its [tally] as recorded — its absentee merge's, once
  * merged (PM-VOTE-013) — the sitting's day in Sofia and the protocol's posting ([posting]), none until one is entered.
- * A paper decision answers from its recorded protocol: its text, its date and [protocolRef]; it claims no tally, and
- * nothing records its protocol's posting, so its [posting] is none.
+ * A paper decision answers from its recorded protocol: its text, its date and [protocolRef]; it claims no tally, and its
+ * [posting] is its protocol's recorded posting (PM-GA-020), none until one is entered.
  */
 data class DecisionAnnouncement(
     /** The canonical id (PM-VOTE-013): a sitting decision's own under either of its ids, a paper decision's own. */
@@ -47,7 +47,7 @@ data class RecordedTally(
 )
 
 /**
- * The recorded act of posting an assembly's protocol (PM-GA-020, PM-GA-023): the day, the place — none on a posting
- * entered before the place was asked — the party who recorded it and when.
+ * The recorded act of posting a protocol — an assembly's or a paper decision's (PM-GA-020, PM-GA-023): the day, the
+ * place — none on a sitting's posting entered before the place was asked — the party who recorded it and when.
  */
 data class PostingAct(val postedOn: LocalDate, val place: String?, val recordedBy: UUID, val recordedAt: Instant)
