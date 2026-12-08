@@ -134,6 +134,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"),       # WEB-91: a чл. 410 packet issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"),
@@ -168,6 +169,8 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/annual-accounts"): 400,  # the same: no approval without a passed decision (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/payments"): 409,      # dated before the seeded payments: the demo stays as seeded
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): 400,   # a document nothing stored (PM-DEBT-009): no step recorded; dunning_screen reads the words
+                     ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"): 409,   # a seeded decision with no announcement act (PM-DEBT-004): no packet issued; packet_screen reads the words
+                     ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}"): 404,   # none is issued in CALLS: the read of an id nothing has
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -249,6 +252,13 @@ def a_certificate(entrance):
     found, raw = fetch(API[0], f"/api/money/entrances/{entrance}/units/{a_unit(entrance)}/obligation-certificates")
     listed = json.loads(raw) if found == 200 else []
     return listed[0]["certificateId"] if listed else NO_ONE
+
+
+def a_paper_decision(entrance):
+    """A decision the seed records from its paper protocol (tools/seed_demo.py), its id: no act of its announcement is recorded, so a чл. 410 packet under it is refused (PM-DEBT-004, WEB-91)."""
+    found, raw = fetch(API[0], f"/api/assembly/entrances/{entrance}/paper-decisions")
+    listed = json.loads(raw) if found == 200 else []
+    return listed[0]["id"] if listed else NO_ONE
 
 
 def seeded_handover(entrance):
@@ -337,6 +347,12 @@ CALLS = {
         f"/api/money/entrances/{e}/units/{a_unit(e)}/obligation-certificates", None),
     ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates/{certificateId}"): lambda e: (
         f"/api/money/entrances/{e}/units/{a_unit(e)}/obligation-certificates/{a_certificate(e)}", None),
+    ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"): lambda e: (   # WEB-91: issued by the board; refused, nothing stored
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/enforcement-packets", {"decisionId": a_paper_decision(e)}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"): lambda e: (
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/enforcement-packets", None),
+    ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}"): lambda e: (
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/enforcement-packets/{NO_ONE}", None),
     ("GET", "/api/money/units/{unitId}/open-debts"): lambda e: (f"/api/money/units/{a_unit(e)}/open-debts?asOf=2026-09-30", None),   # the payment form's pick list (WEB-53)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
@@ -429,12 +445,12 @@ SCREENS = {
     "/debts?asOf=2026-09-30": [
         "2 обекта дължат, 2 в просрочие · 1 вход от 2 · към 30.09.2026",   # the second is the seed's business entrance: nothing issued, nothing owed
         "ул. Шипка 14, вх. Б · 2 обекта с неплатено €156,50",  # the entrance's total (PM-DEBT-001)
-        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — стъпка · опрости · удостоверение",            # owed, the oldest debt's days overdue (PM-DEBT-002)
-        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — стъпка · опрости · удостоверение",
+        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — стъпка · опрости · удостоверение · чл. 410",            # owed, the oldest debt's days overdue (PM-DEBT-002)
+        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — стъпка · опрости · удостоверение · чл. 410",
     ],
     "/debts?asOf=2026-09-05": [                              # before the due day: unpaid, but nothing overdue
         "6 обекта дължат, 0 в просрочие · 1 вход от 2 · към 05.09.2026",
-        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — стъпка · опрости · удостоверение",
+        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — стъпка · опрости · удостоверение · чл. 410",
     ],
     # After October's run (WEB-18, PM-DEBT-001): the units that overpaid in September hold an advance against the new
     # debt — unpaid, the advance, and what is owed after it, each the API's. One covered in full is listed and owes nothing.
@@ -442,14 +458,14 @@ SCREENS = {
         "3 обекта дължат, 3 в просрочие · 1 вход от 2 · към 20.10.2026",
         "ул. Шипка 14, вх. Б · 6 обекта с неплатено €861,50 − покрито с аванси €468,50 €393,00",   # the entrance, after the advances
         "сортирано по неплатено ↓",                                           # the API's order: largest unpaid first —
-        "€183,00 — €183,00 — 35 дни — стъпка · опрости · удостоверение ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
+        "€183,00 — €183,00 — 35 дни — стъпка · опрости · удостоверение · чл. 410 ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
         "Общо 6 обекта с неплатено · 3 дължат",
-        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — стъпка · опрости · удостоверение",                # no advance: all of it owed
-        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — стъпка · опрости · удостоверение",       # covered in full
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — стъпка · опрости · удостоверение",              # covered in part
+        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — стъпка · опрости · удостоверение · чл. 410",                # no advance: all of it owed
+        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — стъпка · опрости · удостоверение · чл. 410",       # covered in full
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — стъпка · опрости · удостоверение · чл. 410",              # covered in part
     ],
     "/debts?asOf=2026-10-10": [                              # October's debt not yet due: covered in part, and on time
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — стъпка · опрости · удостоверение",
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — стъпка · опрости · удостоверение · чл. 410",
         "3 обекта дължат, 2 в просрочие",                    # ап. 5 and ап. 6 still owe September
     ],
     # WEB-19 — the portfolio: each entrance with what it owes after the advances as of the date (PM-DEBT-001) and its
@@ -2863,6 +2879,45 @@ def certificate_screen(api, web, entrance):
     return []
 
 
+def packet_screen(api, web, entrance):
+    """
+    WEB-91 (PM-DEBT-003, PM-DEBT-004) — `/debts`: a unit's чл. 410 packets, opened from its row, are listed with the passed
+    decisions to choose from; the form, posted as a browser with no script posts it under the first one, is either refused
+    in the API's words (a decision with no announcement act, nothing claimed — the seed's case: nothing is stored) or takes
+    the person to the packet, printable, its decision and claim the API's as read back with GET …/enforcement-packets/{id}.
+    """
+    unit = a_unit(entrance)
+    path = f"/debts?asOf=2026-09-05&entrance={entrance}&pkt={unit}"
+    status, page = fetch(web, path)
+    form = next(iter(re.findall(r'<form\b[^>]*id="pkt".*?</form>', page, re.S)), "")
+    offered = re.findall(r'<option\b[^>]*value="([^"]+)"', form)
+    if status != 200 or not form or "data-packets" not in form or not offered:
+        return [f"{path}: HTTP {status}, or no чл. 410 form with its packets and a passed decision under the unit's row"]
+    decision = html.unescape(offered[0])
+    status, location, answered = submit_form(web, path, page, 'id="pkt"', {"decision": decision})
+    found = re.search(r"/debts/packet\?entrance=[^&]+&unit=[^&]+&id=([0-9a-f-]{36})", location)
+    if status == 200 and not found:
+        text = visible_text(answered)
+        if "Системата не прие това:" not in text or not re.search(r"PM-DEBT-00[34]", text) or f'value="{decision}"' not in answered:
+            return [f"{path}: the packet under {decision} answered HTTP 200 without the API's refusal in its words, or the decision not kept: {text[:200]!r}"]
+        print(f"ok  {path}  a чл. 410 packet under {decision} is refused in the API's words, the decision kept (PM-DEBT-003/004)")
+        return []
+    if status not in (303, 307) or not found:
+        return [f"{path}: issuing a packet answered HTTP {status} {location!r}, neither the API's refusal nor a redirect to the packet"]
+    got, raw = fetch(api, f"/api/money/entrances/{entrance}/units/{unit}/enforcement-packets/{found.group(1)}")
+    status, shown = fetch(web, location.removeprefix(web))
+    text = visible_text(shown)
+    wanted = ["Решение на общото събрание", "Обявяване на решението", "Длъжници", "Претенция"]
+    if got == 200:
+        c = json.loads(raw)["contents"]
+        wanted += [c["decision"]["decisionId"], eur(c["claimMinor"]), ".".join(reversed(c["announcement"]["postedOn"].split("-")))]
+    missing = [w for w in wanted if w not in text]
+    if got != 200 or status != 200 or missing:
+        return [f"{location}: API HTTP {got}, page HTTP {status}, or the packet does not show {missing}"]
+    print(f"ok  {path}  a чл. 410 packet issued through the page is shown as issued: decision, announcement, debtors, claim (PM-DEBT-003/004)")
+    return []
+
+
 def payment_screen(api, web, entrance):
     """
     WEB-39 (PM-DEBT-008) — `/entrance/payments`: a payment designating a debt the unit does not owe, posted
@@ -3229,6 +3284,7 @@ def main():
     failures += remission_screen(web, entrance)        # refused: it records nothing
     failures += dunning_screen(web, entrance)          # refused: it records nothing
     failures += certificate_screen(api, web, entrance)  # records a certificate, which changes no figure
+    failures += packet_screen(api, web, entrance)      # refused in the seed: no announcement act; a packet changes no figure either
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
 
     # WEB-22 (PM-SYS-010) — every screen under the console's layout ends in the catalogue's version, the API's own

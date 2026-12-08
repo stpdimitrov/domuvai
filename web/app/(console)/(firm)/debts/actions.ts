@@ -95,3 +95,32 @@ export async function issueCertificate(_: CertificateState, form: FormData): Pro
   }
   redirect(`/debts/certificate?entrance=${entranceId}&unit=${unitId}&id=${answer.data.certificateId}`);
 }
+
+/** What the чл. 410 form holds after a refusal: the API's words, the decision chosen, and the key the next issue goes under. */
+export type PacketState = { refused?: string; decision?: string; key?: string };
+
+/**
+ * A чл. 410 ал. 1 т. 1 ГПК application packet issued from the debts screen (WEB-91). Rule: PM-DEBT-003 — under the
+ * passed decision chosen; its contents are the API's, frozen at issue. Rule: PM-DEBT-004 — whether the decision has an
+ * announcement act, the unit a debtor and a claim is the API's to refuse (409), shown in its words. Rule: PM-SEC-001 —
+ * who may issue one is the API's (the manager or the board). The Idempotency-Key is minted once per form, as for a
+ * certificate: a refusal under a new key, an answer lost under the same. The person is taken to the packet, printable.
+ */
+// Rule: PM-DEBT-003, PM-DEBT-004, PM-SEC-001
+export async function issuePacket(_: PacketState, form: FormData): Promise<PacketState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const [entranceId, unitId, key, decisionId] = [text("entrance"), text("unit"), text("key"), text("decision")];
+  if (!UUID.test(entranceId) || !UUID.test(unitId) || !UUID.test(key)) return { key: randomUUID(), decision: decisionId, refused: "Входът или обектът не е посочен." };
+  if (!decisionId) return { key, refused: "Изберете решението на общото събрание, което длъжникът не изпълнява." };
+
+  const answer = await reach(() =>
+    api.POST("/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets", {
+      params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } }, body: { decisionId },
+    }),
+  );
+  if (!answer?.data) {
+    const lost = "Системата не отговори — не е ясно дали пакетът е издаден. Изпратете формата отново: със същия ключ той не се издава втори.";
+    return answer && answer.response.status < 500 ? { key: randomUUID(), decision: decisionId, refused: undoneBy(answer, "издадете пакета по чл. 410 ГПК") } : { key, decision: decisionId, refused: lost };
+  }
+  redirect(`/debts/packet?entrance=${entranceId}&unit=${unitId}&id=${answer.data.packetId}`);
+}
