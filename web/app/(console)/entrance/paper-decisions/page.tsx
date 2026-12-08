@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
+import { paperAnchor } from "@/lib/execution";
 import { PAPER_DECISIONS, paperPostingRead } from "@/lib/paperDecision";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
@@ -59,7 +60,7 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
             {read?.data?.length === 0 && <div>Няма вписано решение от хартиен протокол.</div>}
             <ul>
               {read?.data?.map((d, i) => (
-                <li key={d.id}>
+                <li key={d.id} id={paperAnchor(d.id)}>
                   <PaperRecord decision={d} units={units} />
                   {postings[i].failed && <div className="as-refused">{postings[i].failed}</div>}
                   <PaperPostingForm entrance={view.entrance.id} decision={d.id} mintedKey={randomUUID()} read={postings[i].posted} open={postings[i].open} />
