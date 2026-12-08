@@ -133,6 +133,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/money/entrances/{entranceId}/payments"),
                      ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"),
@@ -243,6 +244,13 @@ def seeded(entrance, status):
     return listed[0]["id"] if listed else "00000000-0000-0000-0000-000000000000"
 
 
+def a_certificate(entrance):
+    """The latest certificate the API lists for the entrance's first unit (the CALLS entry before issues one), its id — a nil one, which the call then fails on, when none is listed."""
+    found, raw = fetch(API[0], f"/api/money/entrances/{entrance}/units/{a_unit(entrance)}/obligation-certificates")
+    listed = json.loads(raw) if found == 200 else []
+    return listed[0]["certificateId"] if listed else NO_ONE
+
+
 def seeded_handover(entrance):
     """The first handover statement the API lists (tools/seed_demo.py issues one), its id — a nil one, which the call then fails on, when none is listed."""
     found, raw = fetch(API[0], f"/api/money/entrances/{entrance}/fund/handover-statements")
@@ -323,6 +331,12 @@ CALLS = {
     ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): lambda e: (
         f"/api/money/entrances/{e}/dunning-steps", {"unitId": a_unit(e), "step": "REMINDER", "stepDate": "2026-10-01", "documentId": NO_ONE},
         {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"): lambda e: (   # WEB-90: issued by the board, no body (a POST is sent with one); it changes no figure
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/obligation-certificates", {}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"): lambda e: (
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/obligation-certificates", None),
+    ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates/{certificateId}"): lambda e: (
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/obligation-certificates/{a_certificate(e)}", None),
     ("GET", "/api/money/units/{unitId}/open-debts"): lambda e: (f"/api/money/units/{a_unit(e)}/open-debts?asOf=2026-09-30", None),   # the payment form's pick list (WEB-53)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
@@ -415,12 +429,12 @@ SCREENS = {
     "/debts?asOf=2026-09-30": [
         "2 обекта дължат, 2 в просрочие · 1 вход от 2 · към 30.09.2026",   # the second is the seed's business entrance: nothing issued, nothing owed
         "ул. Шипка 14, вх. Б · 2 обекта с неплатено €156,50",  # the entrance's total (PM-DEBT-001)
-        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — стъпка · опрости",            # owed, the oldest debt's days overdue (PM-DEBT-002)
-        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — стъпка · опрости",
+        "ап. 5 Надя Тодорова €80,00 — €80,00 — 15 дни — стъпка · опрости · удостоверение",            # owed, the oldest debt's days overdue (PM-DEBT-002)
+        "ап. 6 Петър Георгиев €76,50 — €76,50 — 15 дни — стъпка · опрости · удостоверение",
     ],
     "/debts?asOf=2026-09-05": [                              # before the due day: unpaid, but nothing overdue
         "6 обекта дължат, 0 в просрочие · 1 вход от 2 · към 05.09.2026",
-        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — стъпка · опрости",
+        "ап. 1 Иван Петров €132,00 — €132,00 — в срок — стъпка · опрости · удостоверение",
     ],
     # After October's run (WEB-18, PM-DEBT-001): the units that overpaid in September hold an advance against the new
     # debt — unpaid, the advance, and what is owed after it, each the API's. One covered in full is listed and owes nothing.
@@ -428,14 +442,14 @@ SCREENS = {
         "3 обекта дължат, 3 в просрочие · 1 вход от 2 · към 20.10.2026",
         "ул. Шипка 14, вх. Б · 6 обекта с неплатено €861,50 − покрито с аванси €468,50 €393,00",   # the entrance, after the advances
         "сортирано по неплатено ↓",                                           # the API's order: largest unpaid first —
-        "€183,00 — €183,00 — 35 дни — стъпка · опрости ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
+        "€183,00 — €183,00 — 35 дни — стъпка · опрости · удостоверение ап. 1 Иван Петров €132,00",           # — not by what is owed after the advance
         "Общо 6 обекта с неплатено · 3 дължат",
-        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — стъпка · опрости",                # no advance: all of it owed
-        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — стъпка · опрости",       # covered in full
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — стъпка · опрости",              # covered in part
+        "ап. 5 Надя Тодорова €200,00 — €200,00 — 35 дни — стъпка · опрости · удостоверение",                # no advance: all of it owed
+        "ап. 1 Иван Петров €132,00 €168,00 €0,00 — покрито с аванс — стъпка · опрости · удостоверение",       # covered in full
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — 5 дни — стъпка · опрости · удостоверение",              # covered in part
     ],
     "/debts?asOf=2026-10-10": [                              # October's debt not yet due: covered in part, and on time
-        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — стъпка · опрости",
+        "ап. 3 Мария Иванова €105,00 €95,00 €10,00 — в срок — стъпка · опрости · удостоверение",
         "3 обекта дължат, 2 в просрочие",                    # ап. 5 and ап. 6 still owe September
     ],
     # WEB-19 — the portfolio: each entrance with what it owes after the advances as of the date (PM-DEBT-001) and its
@@ -2820,6 +2834,35 @@ def dunning_screen(web, entrance):
     return []
 
 
+def certificate_screen(api, web, entrance):
+    """
+    WEB-90 (PM-DEBT-007) — `/debts`: a unit's certificates, opened from its row, are listed; the form, posted as a browser
+    with no script posts it, issues one and takes the person to it, printable: dated, signed, and its figure the API's
+    as issued — read back with GET …/obligation-certificates/{id}. A certificate changes no figure of the seed.
+    """
+    unit = a_unit(entrance)
+    path = f"/debts?asOf=2026-09-05&entrance={entrance}&cert={unit}"
+    status, page = fetch(web, path)
+    if status != 200 or 'id="cert"' not in page or "data-certificates" not in page:
+        return [f"{path}: HTTP {status}, or no certificate form with its list under the unit's row"]
+    status, location, _ = submit_form(web, path, page, 'id="cert"', {})
+    found = re.search(r"/debts/certificate\?entrance=[^&]+&unit=[^&]+&id=([0-9a-f-]{36})", location)
+    if status not in (303, 307) or not found:
+        return [f"{path}: issuing a certificate answered HTTP {status} {location!r}, not a redirect to the certificate"]
+    got, raw = fetch(api, f"/api/money/entrances/{entrance}/units/{unit}/obligation-certificates/{found.group(1)}")
+    status, shown = fetch(web, location.removeprefix(web))
+    text = visible_text(shown)
+    wanted = ["Удостоверение за наличието или липсата на задължения", "Подписано от:"]
+    if got == 200:
+        issued = json.loads(raw)
+        wanted += [".".join(reversed(issued["issuedOn"].split("-"))), eur(issued["netMinor"])]
+    missing = [w for w in wanted if w not in text]
+    if got != 200 or status != 200 or missing:
+        return [f"{location}: API HTTP {got}, page HTTP {status}, or the certificate does not show {missing}"]
+    print(f"ok  {path}  a certificate issued through the page is shown as issued: dated, signed, its figure the API's (PM-DEBT-007)")
+    return []
+
+
 def payment_screen(api, web, entrance):
     """
     WEB-39 (PM-DEBT-008) — `/entrance/payments`: a payment designating a debt the unit does not owe, posted
@@ -3185,6 +3228,7 @@ def main():
     failures += tariff_record(api, web, entrance)      # after charges_issue: that one reads the seeds' versions as they are
     failures += remission_screen(web, entrance)        # refused: it records nothing
     failures += dunning_screen(web, entrance)          # refused: it records nothing
+    failures += certificate_screen(api, web, entrance)  # records a certificate, which changes no figure
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
 
     # WEB-22 (PM-SYS-010) — every screen under the console's layout ends in the catalogue's version, the API's own

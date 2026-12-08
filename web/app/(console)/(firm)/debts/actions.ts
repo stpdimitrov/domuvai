@@ -69,3 +69,29 @@ export async function recordDunningStep(_: DunningState, form: FormData): Promis
   const day = /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? `asOf=${asOf}&` : "";
   redirect(`/debts?${day}entrance=${entranceId}&dun=${answer.data.unitId}#dun`);
 }
+
+/** What the certificate form holds after a refusal: the API's words, and the key the next issue goes under. */
+export type CertificateState = { refused?: string; key?: string };
+
+/**
+ * A certificate of the unit's outstanding obligations issued from the debts screen (WEB-90). Rule: PM-DEBT-007 — its
+ * day, its signatory and its figure are the API's, frozen at issue; a refusal is shown in its words. Rule: PM-SEC-001 —
+ * who may issue one is the API's (the manager or the board). The Idempotency-Key is minted once per form, as for a
+ * remission: a refusal under a new key, an answer lost under the same, so the form sent again is the same certificate.
+ * The person is taken to the certificate as issued, ready to print.
+ */
+// Rule: PM-DEBT-007, PM-SEC-001
+export async function issueCertificate(_: CertificateState, form: FormData): Promise<CertificateState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const [entranceId, unitId, key] = [text("entrance"), text("unit"), text("key")];
+  if (!UUID.test(entranceId) || !UUID.test(unitId) || !UUID.test(key)) return { key: randomUUID(), refused: "Входът или обектът не е посочен." };
+
+  const answer = await reach(() =>
+    api.POST("/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates", { params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } } }),
+  );
+  if (!answer?.data) {
+    const lost = "Системата не отговори — не е ясно дали удостоверението е издадено. Изпратете формата отново: със същия ключ то не се издава второ.";
+    return answer && answer.response.status < 500 ? { key: randomUUID(), refused: undoneBy(answer, "издадете удостоверението") } : { key, refused: lost };
+  }
+  redirect(`/debts/certificate?entrance=${entranceId}&unit=${unitId}&id=${answer.data.certificateId}`);
+}
