@@ -8,6 +8,8 @@ import NoEntrance from "@/app/(console)/NoEntrance";
 import { passedDecisions } from "@/app/(console)/entrance/charges/decisions";
 import { randomUUID } from "node:crypto";
 import RemissionForm from "./RemissionForm";
+import DunningForm from "./DunningForm";
+import { nextStep, STEP_LABEL, type DunningLine, type Step } from "@/lib/dunning";
 
 export const metadata: Metadata = { title: "Задължения — Етаж" };
 
@@ -81,20 +83,18 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(new Date());
 const date = (iso: string) => iso.split("-").reverse().join(".");
 
-// The чл. 38 ЗУЕС → чл. 410 ГПК ladder, as the design draws it — no step is recorded yet (PM-DEBT-009).
-const LEGEND = [
-  { c: "#17191A", t: "1 Покана" },
-  { c: "#7A5210", t: "2 Нотариална покана" },
-  { c: "#A32B23", t: "3 Решение на ОС" },
-  { c: "#5B1B14", t: "4 Заповед за изпълнение" },
-];
+// The чл. 38 ЗУЕС → чл. 410 ГПК ladder (PM-DEBT-009), in the rule's words; the colours are the design's.
+const TONE_OF: Record<Step, string> = { REMINDER: "#17191A", FORMAL_NOTICE: "#7A5210", DECISION: "#A32B23", ART_410: "#5B1B14" };
+const LEGEND = (Object.keys(TONE_OF) as Step[]).map((s, i) => ({ c: TONE_OF[s], t: `${i + 1} ${STEP_LABEL[s]}` }));
 const DIM = { color: "#6B6F6C" };
 const FAILED = { color: "#8E2318" };
 
 /** The unit whose remission form is open (`?entrance=&remit=`), with the entrance's passed decisions to cite — read only then. */
 type Remit = { entrance: string; unit: string; decisions: { id: string; label: string }[]; unread?: string };
+/** The unit whose dunning form is open (`?entrance=&dun=`): its history as the API lists it, and the decisions a DECISION may cite. */
+type Dun = Remit & { history: DunningLine[]; unreadHistory?: string };
 
-export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[]; entrance?: string | string[]; remit?: string | string[] }> }) {
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[]; entrance?: string | string[]; remit?: string | string[]; dun?: string | string[] }> }) {
   const query = await searchParams;
   const asOf = isDay(query.asOf) ? query.asOf : today();   // a repeated parameter is a list, and no date
   const view = await load(asOf);
@@ -104,6 +104,8 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
   const remit: Remit | null = asked && decisions
     ? { ...asked, decisions: "passed" in decisions ? decisions.passed : [], unread: "refused" in decisions ? decisions.refused : undefined }
     : null;
+
+  const dun = await dunning(view, query.entrance, query.dun);
 
   const ok = view.kind === "ok" ? view.groups.filter((g) => g.kind === "ok") : [];
   const failed = view.kind === "ok" ? view.groups.length - ok.length : 0;
@@ -130,7 +132,6 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button type="button" className="chip" disabled title="Поканите още не се водят в системата." style={{ opacity: 0.5, cursor: "not-allowed" }}>Генерирай покани</button>
-          <button type="button" className="chip active" disabled title="Стъпките по чл. 38 ЗУЕС още не се водят в системата." style={{ opacity: 0.5, cursor: "not-allowed" }}>Следваща стъпка</button>
         </div>
       </div>
 
@@ -143,13 +144,34 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ) : (
-        <Debts view={view} listed={listed.length} owing={owing} failed={failed} remit={remit} />
+        <Debts view={view} listed={listed.length} owing={owing} failed={failed} remit={remit} dun={dun} />
       )}
     </>
   );
 }
 
-function Debts({ view, listed, owing, failed, remit }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number; remit: Remit | null }) {
+/**
+ * The unit whose dunning form is asked for, if it is listed here: its complete escalation history, as the API keeps it
+ * (Rule: PM-DEBT-009), and the entrance's passed decisions a DECISION may cite — read only then.
+ */
+// Rule: PM-DEBT-009
+async function dunning(view: Loaded, entrance: unknown, unit: unknown): Promise<Dun | null> {
+  if (typeof entrance !== "string" || typeof unit !== "string" || view.kind !== "ok") return null;
+  if (!view.groups.some((g) => g.entrance.id === entrance && g.kind === "ok" && g.arrears.units.some((u) => u.unitId === unit))) return null;
+  const [history, decisions] = await Promise.all([
+    reach(() => api.GET("/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps", { params: { path: { entranceId: entrance, unitId: unit } } })),
+    passedDecisions(entrance),
+  ]);
+  return {
+    entrance, unit,
+    history: (history?.data ?? []).map((s) => ({ step: s.step, stepDate: s.stepDate, decisionId: s.decisionId, documentId: s.documentId, recordedAt: s.recordedAt })),
+    unreadHistory: history?.data ? undefined : unansweredBy(history, "стъпките по събирането"),
+    decisions: "passed" in decisions ? decisions.passed : [],
+    unread: "refused" in decisions ? decisions.refused : undefined,
+  };
+}
+
+function Debts({ view, listed, owing, failed, remit, dun }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number; remit: Remit | null; dun: Dun | null }) {
   return (
     <>
       <div style={{ padding: "16px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -163,7 +185,7 @@ function Debts({ view, listed, owing, failed, remit }: { view: Extract<Loaded, {
           ))}
         </div>
         <span style={{ font: "400 11.5px/1 'IBM Plex Mono', monospace", color: "#6B6F6C" }}>
-          стъпките по чл. 38 ЗУЕС и лихвата още не се водят · сортирано по неплатено ↓
+          лихвата още не се води · сортирано по неплатено ↓
         </span>
       </div>
 
@@ -224,14 +246,21 @@ function Debts({ view, listed, owing, failed, remit }: { view: Extract<Loaded, {
                 >
                   {covered(u) ? "покрито с аванс" : !u.oldestDebt ? "—" : overdue(u) ? count(u.oldestDebt.overdueDays, "ден", "дни") : "в срок"}
                 </div>
-                <div style={DIM}>—</div>
+                {/* Rule: PM-DEBT-009 — how far the running escalation has come, as money's arrears say */}
+                <div style={u.dunningStep ? { color: TONE_OF[u.dunningStep] } : DIM}>{u.dunningStep ? STEP_LABEL[u.dunningStep] : "—"}</div>
                 <div className="action">
+                  <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&dun=${u.unitId}#dun`} title="стъпки по събирането (PM-DEBT-009)">стъпка</Link>{" · "}
                   <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&remit=${u.unitId}#remit`} title="опрощаване по решение на ОС (PM-DEBT-010)">опрости</Link>
                 </div>
               </div>
               {remit && remit.entrance === g.entrance.id && remit.unit === u.unitId && (
                 <RemissionForm entrance={g.entrance.id} unit={u.unitId} designation={g.units.get(u.unitId) ?? u.unitId}
                   decisions={remit.decisions} unread={remit.unread} today={today()} mintedKey={randomUUID()} />
+              )}
+              {dun && dun.entrance === g.entrance.id && dun.unit === u.unitId && (
+                <DunningForm entrance={g.entrance.id} unit={u.unitId} designation={g.units.get(u.unitId) ?? u.unitId} asOf={view.asOf}
+                  history={dun.history} unreadHistory={dun.unreadHistory} next={nextStep(u.dunningStep)}
+                  decisions={dun.decisions} unread={dun.unread} today={today()} mintedKey={randomUUID()} />
               )}
               </Fragment>
             ))}
