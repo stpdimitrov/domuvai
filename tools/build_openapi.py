@@ -169,6 +169,12 @@ RUNNING = {
  ('get', '/api/assembly/entrances/{entranceId}/paper-decisions'):
    ("List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403",
     ['PM-GA-022', 'PM-DOC-007', 'PM-SEC-001', 'PM-SEC-002']),
+ ('post', '/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting'):
+   ("Enter the day a paper decision's protocol was posted, and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up, the act that delivers the decision (no electronic message stands for it); a posting without its place is a 400 naming PM-GA-020. The answer carries the last day to seek annulment (the law's number, in force on the posting's day, as for a sitting's posting). Once, on a day from the protocol's date to today; a second posting is a 409. By the manager, the board or the controller, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made; the same key for another request is a 409",
+    ['PM-GA-020', 'PM-SYS-013', 'PM-SEC-001', 'PM-SYS-014']),
+ ('get', '/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting'):
+   ("A paper decision's protocol posting as entered: its day, the place it was posted at, and the last day to seek annulment. None entered is a 404. Read as an assembly is; anybody else is a 403",
+    ['PM-GA-020', 'PM-SEC-001']),
  ('get', '/api/assembly/entrances/{entranceId}/paper-decisions/reads'):
    ("Read the log of who read a paper decision's custodian, oldest first: each entry's party and login, when, its outcome and rule, and whether it read a custodian or this log — never a name. Only the manager, the board and the controller; this read is itself entered in the log, and is among what it returns. An owner, the administrator, anybody else, and any read with sign-in switched off is a 403 naming PM-SEC-002, and enters nothing",
     ['PM-SEC-001', 'PM-SEC-002', 'PM-SEC-004', 'PM-GOV-008']),

@@ -55,7 +55,8 @@ interface GaDecisions {
     /**
      * The decision and its announcement (Rule: PM-DEBT-004), for an enforcement packet under чл. 410 ГПК: for exactly
      * the decisions [passed] answers true, none for any other. Under either id of a merged decision it names the
-     * canonical id and answers the merged tally (PM-VOTE-013). The posting act is none where none is recorded — the
+     * canonical id and answers the merged tally (PM-VOTE-013). The posting act — a sitting's protocol posting, or a paper
+     * decision's (PM-GA-020) — is none where none is recorded; no electronic message stands for it (PM-SYS-013). The
      * packet, not this port, refuses to export without it.
      */
     fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement?
@@ -116,6 +117,7 @@ class GaDecisionsAdapter(
     private val standing: StandingAuthorisations,
     private val agenda: AgendaItemRepository,
     private val postings: ProtocolPostingRepository,
+    private val paperPostings: PaperProtocolPostingRepository,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -172,6 +174,8 @@ class GaDecisionsAdapter(
 
     // Rule: PM-DEBT-004
     // Rule: PM-VOTE-013
+    // Rule: PM-GA-020
+    // Rule: PM-SYS-013
     override fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement? {
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
@@ -179,7 +183,9 @@ class GaDecisionsAdapter(
         val taken = decisions.findById(merge?.supersedes ?: id).orElse(null)
         if (taken == null) {
             val recorded = paper.findById(id).orElseThrow()
-            return DecisionAnnouncement(id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, null)
+            val posted = paperPostings.findByPaperDecisionId(id)?.takeIf { it.entranceId == entranceId }
+                ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }   // the recorded act, never a message (PM-SYS-013)
+            return DecisionAnnouncement(id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted)
         }
         val counted = merge ?: merged.findBySupersedes(taken.id)
         val tally = RecordedTally(

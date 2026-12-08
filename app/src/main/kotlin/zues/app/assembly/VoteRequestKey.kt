@@ -77,6 +77,7 @@ class VoteRequestKeys(private val keys: VoteRequestKeyRepository, private val ag
         const val MERGE_ABSENTEE = "MERGE_ABSENTEE"
         const val POST_PROTOCOL = "POST_PROTOCOL"
         const val ENTER_COURT_ACT = "ENTER_COURT_ACT"
+        const val POST_PAPER_PROTOCOL = "POST_PAPER_PROTOCOL"
 
         // Rule: PM-SYS-014
         /** Each field length-prefixed and a missing one apart from any text, so two requests hash alike only when they are alike. */
