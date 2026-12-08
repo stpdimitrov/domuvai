@@ -171,6 +171,8 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): 400,   # a document nothing stored (PM-DEBT-009): no step recorded; dunning_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"): 409,   # a seeded decision with no announcement act (PM-DEBT-004): no packet issued; packet_screen reads the words
                      ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}"): 404,   # none is issued in CALLS: the read of an id nothing has
+                     ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
+                     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -277,6 +279,10 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules/standing"): lambda e: (f"/api/identity/entrances/{e}/internal-rules/standing", None),   # WEB-69
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
+    ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): lambda e: (   # WEB-92
+        f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/protocol-posting", None),
+    ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): lambda e: (   # WEB-92: refused, no place
+        f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/protocol-posting", {"postedOn": "2026-03-13"}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/identity/me"): lambda e: ("/api/identity/me", None),
     ("GET", "/api/registry/me/units"): lambda e: ("/api/registry/me/units", None),   # WEB-58: the units the person signed in holds
     ("GET", "/api/law/version"): lambda e: ("/api/law/version", None),
