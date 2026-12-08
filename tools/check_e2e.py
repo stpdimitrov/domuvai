@@ -132,6 +132,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/imports/{id}/revert"),
                      ("POST", "/api/money/entrances/{entranceId}/payments"),
                      ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"),
@@ -165,6 +166,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/budgets"): 400,          # a decision nothing passed: refused, nothing recorded (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/annual-accounts"): 400,  # the same: no approval without a passed decision (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/payments"): 409,      # dated before the seeded payments: the demo stays as seeded
+                     ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): 400,   # a document nothing stored (PM-DEBT-009): no step recorded; dunning_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -316,6 +318,11 @@ CALLS = {
     ("GET", "/api/money/entrances/{entranceId}/arrears"): lambda e: (f"/api/money/entrances/{e}/arrears?asOf=2026-09-30", None),
     ("GET", "/api/money/units/{unitId}/statement"): lambda e: (f"/api/money/units/{a_unit(e)}/statement", None),
     ("GET", "/api/money/units/{unitId}/arrears"): lambda e: (f"/api/money/units/{a_unit(e)}/arrears?asOf=2026-09-30", None),
+    ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps"): lambda e: (
+        f"/api/money/entrances/{e}/units/{a_unit(e)}/dunning-steps", None),   # WEB-89: a unit's dunning history on the debts screen
+    ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): lambda e: (
+        f"/api/money/entrances/{e}/dunning-steps", {"unitId": a_unit(e), "step": "REMINDER", "stepDate": "2026-10-01", "documentId": NO_ONE},
+        {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/money/units/{unitId}/open-debts"): lambda e: (f"/api/money/units/{a_unit(e)}/open-debts?asOf=2026-09-30", None),   # the payment form's pick list (WEB-53)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
@@ -2792,6 +2799,27 @@ def remission_screen(web, entrance):
     return []
 
 
+def dunning_screen(web, entrance):
+    """
+    WEB-89 (PM-DEBT-009) — `/debts`: a unit's dunning form, opened from its row, lists its history and, posted as a
+    browser with no script posts it, a reminder evidenced by a document nothing stored is refused in the API's words, the
+    form kept: each step is evidenced. Nothing is recorded, so the seed's arrears stay as they are.
+    """
+    unit = a_unit(entrance)
+    path = f"/debts?asOf=2026-09-05&entrance={entrance}&dun={unit}"
+    status, page = fetch(web, path)
+    if status != 200 or 'id="dun"' not in page or "Стъпки по събирането" not in visible_text(page) or "data-dunning-history" not in page:
+        return [f"{path}: HTTP {status}, or no dunning form with its history under the unit's row"]
+    today = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date().isoformat()
+    fields = {"step": "REMINDER", "stepDate": today, "decision": "", "document": NO_ONE}
+    status, _, refused_page = submit_form(web, path, page, 'id="dun"', fields)
+    words = f"no document {NO_ONE} is stored for this entrance (PM-DEBT-009)"
+    if status != 200 or words not in visible_text(refused_page) or f'value="{NO_ONE}"' not in refused_page:
+        return [f"{path}: a step evidenced by no stored document answered HTTP {status} without the API's words, or the form not kept"]
+    print(f"ok  {path}  a dunning step evidenced by no stored document is refused in the API's words (PM-DEBT-009)")
+    return []
+
+
 def payment_screen(api, web, entrance):
     """
     WEB-39 (PM-DEBT-008) — `/entrance/payments`: a payment designating a debt the unit does not owe, posted
@@ -3156,6 +3184,7 @@ def main():
     failures += charges_issue(api, web, entrance)      # after: what the administrator just recorded is offered too
     failures += tariff_record(api, web, entrance)      # after charges_issue: that one reads the seeds' versions as they are
     failures += remission_screen(web, entrance)        # refused: it records nothing
+    failures += dunning_screen(web, entrance)          # refused: it records nothing
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
 
     # WEB-22 (PM-SYS-010) — every screen under the console's layout ends in the catalogue's version, the API's own
