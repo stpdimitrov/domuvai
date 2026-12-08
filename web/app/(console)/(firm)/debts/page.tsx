@@ -9,6 +9,8 @@ import { passedDecisions } from "@/app/(console)/entrance/charges/decisions";
 import { randomUUID } from "node:crypto";
 import RemissionForm from "./RemissionForm";
 import DunningForm from "./DunningForm";
+import CertificateForm from "./CertificateForm";
+import { unitCertificates } from "./certificates";
 import { nextStep, STEP_LABEL, type DunningLine, type Step } from "@/lib/dunning";
 
 export const metadata: Metadata = { title: "Задължения — Етаж" };
@@ -94,7 +96,7 @@ type Remit = { entrance: string; unit: string; decisions: { id: string; label: s
 /** The unit whose dunning form is open (`?entrance=&dun=`): its history as the API lists it, and the decisions a DECISION may cite. */
 type Dun = Remit & { history: DunningLine[]; unreadHistory?: string };
 
-export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[]; entrance?: string | string[]; remit?: string | string[]; dun?: string | string[] }> }) {
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ asOf?: string | string[]; entrance?: string | string[]; remit?: string | string[]; dun?: string | string[]; cert?: string | string[] }> }) {
   const query = await searchParams;
   const asOf = isDay(query.asOf) ? query.asOf : today();   // a repeated parameter is a list, and no date
   const view = await load(asOf);
@@ -106,6 +108,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
     : null;
 
   const dun = await dunning(view, query.entrance, query.dun);
+  const cert = await certificates(view, query.entrance, query.cert);
 
   const ok = view.kind === "ok" ? view.groups.filter((g) => g.kind === "ok") : [];
   const failed = view.kind === "ok" ? view.groups.length - ok.length : 0;
@@ -144,7 +147,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ) : (
-        <Debts view={view} listed={listed.length} owing={owing} failed={failed} remit={remit} dun={dun} />
+        <Debts view={view} listed={listed.length} owing={owing} failed={failed} remit={remit} dun={dun} cert={cert} />
       )}
     </>
   );
@@ -171,7 +174,17 @@ async function dunning(view: Loaded, entrance: unknown, unit: unknown): Promise<
   };
 }
 
-function Debts({ view, listed, owing, failed, remit, dun }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number; remit: Remit | null; dun: Dun | null }) {
+/** The unit whose certificates are asked for (`?entrance=&cert=`), if it is listed here: those issued, as the API lists them (Rule: PM-DEBT-007). */
+type Cert = { entrance: string; unit: string; issued: { id: string; line: string }[]; unread?: string };
+
+// Rule: PM-DEBT-007
+async function certificates(view: Loaded, entrance: unknown, unit: unknown): Promise<Cert | null> {
+  if (typeof entrance !== "string" || typeof unit !== "string" || view.kind !== "ok") return null;
+  if (!view.groups.some((g) => g.entrance.id === entrance && g.kind === "ok" && g.arrears.units.some((u) => u.unitId === unit))) return null;
+  return { entrance, unit, ...(await unitCertificates(entrance, unit)) };
+}
+
+function Debts({ view, listed, owing, failed, remit, dun, cert }: { view: Extract<Loaded, { kind: "ok" }>; listed: number; owing: number; failed: number; remit: Remit | null; dun: Dun | null; cert: Cert | null }) {
   return (
     <>
       <div style={{ padding: "16px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -250,7 +263,8 @@ function Debts({ view, listed, owing, failed, remit, dun }: { view: Extract<Load
                 <div style={u.dunningStep ? { color: TONE_OF[u.dunningStep] } : DIM}>{u.dunningStep ? STEP_LABEL[u.dunningStep] : "—"}</div>
                 <div className="action">
                   <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&dun=${u.unitId}#dun`} title="стъпки по събирането (PM-DEBT-009)">стъпка</Link>{" · "}
-                  <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&remit=${u.unitId}#remit`} title="опрощаване по решение на ОС (PM-DEBT-010)">опрости</Link>
+                  <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&remit=${u.unitId}#remit`} title="опрощаване по решение на ОС (PM-DEBT-010)">опрости</Link>{" · "}
+                  <Link href={`/debts?asOf=${view.asOf}&entrance=${g.entrance.id}&cert=${u.unitId}#cert`} title="удостоверение за задълженията на обекта (PM-DEBT-007)">удостоверение</Link>
                 </div>
               </div>
               {remit && remit.entrance === g.entrance.id && remit.unit === u.unitId && (
@@ -261,6 +275,10 @@ function Debts({ view, listed, owing, failed, remit, dun }: { view: Extract<Load
                 <DunningForm entrance={g.entrance.id} unit={u.unitId} designation={g.units.get(u.unitId) ?? u.unitId} asOf={view.asOf}
                   history={dun.history} unreadHistory={dun.unreadHistory} next={nextStep(u.dunningStep)}
                   decisions={dun.decisions} unread={dun.unread} today={today()} mintedKey={randomUUID()} />
+              )}
+              {cert && cert.entrance === g.entrance.id && cert.unit === u.unitId && (
+                <CertificateForm entrance={g.entrance.id} unit={u.unitId} designation={g.units.get(u.unitId) ?? u.unitId}
+                  issued={cert.issued} unread={cert.unread} mintedKey={randomUUID()} />
               )}
               </Fragment>
             ))}
