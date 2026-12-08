@@ -1,9 +1,11 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
-import { FIELDS, recordOf, recordRefused, type PaperDecisionInput } from "@/lib/paperDecision";
+import { FIELDS, paperPostingRefused, recordOf, recordRefused, type PaperDecisionInput } from "@/lib/paperDecision";
+import { postingOf } from "@/lib/protocol";
 import { unknownOutcome } from "@/lib/refusal";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
 import { spendingOf } from "@/lib/spending";
@@ -48,4 +50,35 @@ export async function record(_: PaperDecisionState, form: FormData): Promise<Pap
   if (!answer) return { values, refused: unknownOutcome("вписването на решението"), key };
   if (!answer.data) return { values, refused: recordRefused(answer), key: answer.response.status < 500 ? randomUUID() : key };
   return { done: answer.data, key: randomUUID() };
+}
+
+export type PaperPostingState = { refused?: string; values?: Record<string, string>; key?: string; posted?: Schemas["ProtocolPostingView"] };
+
+/**
+ * Entering the day a paper decision's protocol was posted, and where (WEB-92). Rule: PM-GA-020 — the notice that the
+ * minutes were drawn up, at a visible, publicly accessible place: the time to seek annulment runs from it. Who may
+ * (the manager, the board, the controller), whether the day is from the protocol's to today, whether one is already
+ * entered and the last day to seek annulment are all the API's. Asked here: a day, a place, and that the person
+ * confirms them — it is entered once. A refusal is shown in the API's words, the form kept.
+ * Rule: PM-SYS-014 — one Idempotency-Key per form: kept when the answer is lost or a 5xx, renewed after a refusal.
+ */
+// Rule: PM-GA-020, PM-SEC-001, PM-SYS-014
+export async function postPaper(_: PaperPostingState, form: FormData): Promise<PaperPostingState> {
+  const values = Object.fromEntries(["entrance", "decision", "postedOn", "place"].map((n) => [n, text(form, n)]));
+  const key = text(form, "key");
+  if (!UUID.test(values.entrance) || !UUID.test(values.decision) || !UUID.test(key)) return { refused: "Решението не е посочено.", values, key: randomUUID() };
+  const posting = postingOf({ postedOn: values.postedOn, place: values.place });
+  if ("refused" in posting) return { refused: posting.refused, values, key };
+  if (form.get("final") !== "on") return { refused: "Потвърдете деня и мястото — обявяването се вписва веднъж.", values, key };
+  const answer = await reach(() =>
+    api.POST("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting", {
+      params: { path: { entranceId: values.entrance, paperDecisionId: values.decision }, header: { "Idempotency-Key": key } },
+      body: posting,
+    }),
+  );
+  // no answer, or a 5xx: the posting may be entered — the same form, sent again, carries the same key
+  if (!answer) return { refused: unknownOutcome("вписването на обявяването"), values, key };
+  if (!answer.data) return { refused: paperPostingRefused(answer), values, key: answer.response.status < 500 ? randomUUID() : key };
+  revalidatePath("/entrance/paper-decisions");
+  return { posted: answer.data };
 }
