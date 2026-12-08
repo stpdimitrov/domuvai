@@ -74,7 +74,7 @@ class ExecutionTaskTest {
         val tasks = ExecutionTasks(
             mock { on { findByAssemblyId(assembly) } doReturn listOf(first, later) },
             mock { on { findByAssemblyIdOrderByOrdinal(assembly) } doReturn emptyList() },
-            mock(),
+            mock(), mock(),
             mock { on { findByAssemblyId(assembly) } doReturn listOf(held) },
             mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
         )
@@ -82,5 +82,46 @@ class ExecutionTaskTest {
         val inserted = argumentCaptor<ExecutionTask>()
         verify(aggregates, times(1)).insert(inserted.capture())
         assertThat(inserted.firstValue.decisionId).isEqualTo(later.id)
+    }
+
+    private fun paper(statedTerm: LocalDate? = null) = PaperDecision(
+        UUID.randomUUID(), entrance, "Ремонт на покрива", LocalDate.parse("2026-09-20"), "Протокол № 3", "шкаф", "Иван Иванов", "basis", "hash", "v", "e",
+        "iss", "sub", at, statedTerm = statedTerm,
+    )
+
+    private fun paperPosting(of: PaperDecision, on: String) =
+        PaperProtocolPosting(UUID.randomUUID(), entrance, of.id, LocalDate.parse(on), "the notice board", UUID.randomUUID(), "iss", "sub", at, UUID.randomUUID())
+
+    @Test
+    fun `PM-GA-025 a paper decision's task is due on the term it states, otherwise 14 days from its posting's day - under its own id, naming no assembly`() {
+        val stating = paper(LocalDate.parse("2027-01-30"))
+        assertThat(executionTask(stating, paperPosting(stating, "2026-10-01"), at)!!.dueOn).isEqualTo(LocalDate.parse("2027-01-30"))
+        val silent = paper()
+        val posted = paperPosting(silent, "2026-10-01")
+        val task = executionTask(silent, posted, at)!!
+        val due = executionDue("2026-10-01", null)!!
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-10-15"))
+        assertThat(listOf(task.basis, task.basisHash, task.lawVersion, task.engineVersion)).containsExactly(due.basis, due.basisHash, due.lawVersion, due.engineVersion)
+        assertThat(listOf(task.entranceId, task.paperDecisionId, task.paperPostingId)).containsExactly(entrance, silent.id, posted.id)
+        assertThat(listOf(task.assemblyId, task.decisionId, task.postingId)).containsOnlyNulls()
+        assertThat(executionTask(silent, paperPosting(silent, "2026-09-02"), at)).isNull()   // no law in force that day: no day is invented
+    }
+
+    @Test
+    fun `PM-GA-025 a paper decision's posting opens its task once - a request repeated for it opens none`() {
+        val decided = paper()
+        val posted = paperPosting(decided, "2026-10-01")
+        val aggregates = mock<JdbcAggregateTemplate> { on { insert(any<ExecutionTask>()) } doAnswer { it.getArgument(0) } }
+        val held = mutableListOf<ExecutionTask>()
+        val tasks = ExecutionTasks(
+            mock(), mock(), mock(),
+            mock { on { findById(decided.id) } doReturn java.util.Optional.of(decided) },
+            mock { on { findByPaperDecisionId(decided.id) } doAnswer { held.singleOrNull() } },
+            mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
+        )
+        val opened = tasks.open(posted)!!.also { held += it }
+        assertThat(opened.paperDecisionId).isEqualTo(decided.id)
+        assertThat(tasks.open(posted)).isNull()
+        verify(aggregates, times(1)).insert(any<ExecutionTask>())
     }
 }

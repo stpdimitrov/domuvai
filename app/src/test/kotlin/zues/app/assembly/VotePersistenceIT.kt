@@ -626,13 +626,53 @@ class VotePersistenceIT {
         assertThat(posted.recordedBy).isEqualTo(m.manager)
     }
 
-    /** A decision recorded from a paper protocol of [m]'s entrance, dated [on]. */
-    private fun onPaper(m: Meeting, on: String): UUID = UUID.randomUUID().also {
+    /** A decision recorded from a paper protocol of [m]'s entrance, dated [on], stating [term] if given. */
+    private fun onPaper(m: Meeting, on: String, term: String? = null): UUID = UUID.randomUUID().also {
         jdbc.update(
-            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at)
-               VALUES (?, ?, 'Вноска за управление', ?::date, 'Протокол № 3', 'шкаф', 'Иван Иванов', 'basis', ?, 'v', 'e', now())""",
-            it, m.entranceId, on, "0".repeat(64),
+            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, stated_term)
+               VALUES (?, ?, 'Вноска за управление', ?::date, 'Протокол № 3', 'шкаф', 'Иван Иванов', 'basis', ?, 'v', 'e', now(), ?::date)""",
+            it, m.entranceId, on, "0".repeat(64), term,
         )
+    }
+
+    @Test
+    fun `PM-GA-025 posting a paper decision's protocol opens its execution task - due on the term it states, else 14 days from the posting's day - once, none on a replay or before`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val stating = onPaper(m, today, "2027-03-31")
+        val silent = onPaper(m, today)
+        fun paperTasks(of: UUID) = jdbc.queryForList("SELECT * FROM assembly.execution_task WHERE paper_decision_id = ?", of)
+        val key = UUID.randomUUID().toString()
+        fun posting(of: UUID, k: String = UUID.randomUUID().toString()) =
+            mvc.perform(post("/api/assembly/entrances/${m.entranceId}/paper-decisions/$of/protocol-posting", """{"postedOn":"$today","place":"the notice board"}""", k))
+        assertThat(paperTasks(stating)).isEmpty()                                                         // not yet announced: no task
+        signedIn(m.manager) {
+            posting(stating, key).andExpect(status().isCreated)
+            posting(stating, key).andExpect(status().isCreated)                                            // a replay opens no second task
+            posting(stating).andExpect(status().isConflict)                                                // nor does a second posting
+            posting(silent).andExpect(status().isCreated)
+        }
+        val stated = paperTasks(stating).single()
+        val due = executionDue(today, "2027-03-31")!!
+        assertThat(listOf(stated["due_on"].toString(), stated["basis"], stated["basis_hash"], stated["law_version"], stated["engine_version"]))
+            .containsExactly("2027-03-31", due.basis, due.basisHash, zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
+        assertThat(listOf(stated["assembly_id"], stated["decision_id"], stated["posting_id"])).containsOnlyNulls()
+        assertThat(stated["paper_posting_id"]).isEqualTo(jdbc.queryForObject("SELECT id FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", UUID::class.java, stating))
+        val unstated = executionDue(today, null)!!
+        assertThat(paperTasks(silent).single()["due_on"].toString())
+            .isEqualTo(unstated.dueOn).isEqualTo(statutoryDeadline(today, constantOn("GA_EXECUTION_DAYS", today).value.toInt(), today))
+        signedIn(m.owners[2]) {
+            read("/api/assembly/entrances/${m.entranceId}/execution-tasks").andExpect(status().isOk)
+                .andExpect(jsonPath("$[?(@.decisionId == '$stating')].subject").value("Вноска за управление"))
+                .andExpect(jsonPath("$[?(@.decisionId == '$stating')].statedTerm").value("2027-03-31"))
+                .andExpect(jsonPath("$[?(@.decisionId == '$silent')].dueOn").value(unstated.dueOn))
+                .andExpect(jsonPath("$[?(@.decisionId == '$silent')].assemblyId").doesNotExist())
+        }
+        assertThat(jdbc.update("UPDATE assembly.execution_task SET due_on = due_on + 30 WHERE paper_decision_id = ?", stating)).isZero()
+        assertThatThrownBy {   // a task names exactly one decision: a sitting's or a paper one
+            jdbc.update("""INSERT INTO assembly.execution_task (id, entrance_id, due_on, basis, basis_hash, law_version, engine_version, recorded_at)
+                           VALUES (gen_random_uuid(), ?, ?::date, 'b', 'h', 'v', 'e', now())""", m.entranceId, today)
+        }.hasMessageContaining("execution_task_of_one_decision")
     }
 
     @Test
