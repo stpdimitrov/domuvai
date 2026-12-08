@@ -310,6 +310,17 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates/{certificateId}'):
    ("One certificate of outstanding obligations as issued — its frozen figure, its day, its signatory and what pins its "
     "basis; read as the unit's charges are, the read logged", ['PM-DEBT-007', 'PM-SEC-002', 'PM-SEC-004']),
+ ('post', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets'):
+   ("Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of "
+    "its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — "
+    "frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a "
+    "claim; the issue is logged", ['PM-DEBT-003', 'PM-DEBT-004', 'PM-SYS-004', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets'):
+   ("A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, "
+    "the board and the controller; the read is logged", ['PM-DEBT-003', 'PM-SEC-002', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}'):
+   ("One чл. 410 ГПК packet as issued — its frozen contents, its debtors named from the book (the serving entered in the "
+    "book's access log), what pins its basis; the read is logged", ['PM-DEBT-004', 'PM-SEC-002', 'PM-SEC-004', 'PM-BOOK-007']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

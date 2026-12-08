@@ -2074,6 +2074,53 @@
         ],
         "type": "object"
       },
+      "EnforcementPacketRequest": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisionId"
+        ],
+        "type": "object"
+      },
+      "EnforcementPacketView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "contents": {
+            "$ref": "#/components/schemas/PacketContents"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issuedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "packetId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "contents",
+          "engineVersion",
+          "lawVersion",
+          "packetId"
+        ],
+        "type": "object"
+      },
       "EnterCourtAct": {
         "properties": {
           "actedOn": {
@@ -3935,6 +3982,202 @@
         },
         "required": [
           "entryId"
+        ],
+        "type": "object"
+      },
+      "PacketAnnouncement": {
+        "properties": {
+          "place": {
+            "type": "string"
+          },
+          "postedOn": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "postedOn",
+          "recordedAt",
+          "recordedBy"
+        ],
+        "type": "object"
+      },
+      "PacketClaimItem": {
+        "properties": {
+          "debtDate": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "outstandingMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "debtDate",
+          "dueOn",
+          "outstandingMinor"
+        ],
+        "type": "object"
+      },
+      "PacketContents": {
+        "properties": {
+          "advanceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "announcement": {
+            "$ref": "#/components/schemas/PacketAnnouncement"
+          },
+          "claimMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/PacketDebtor"
+            },
+            "type": "array"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PacketDecision"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PacketClaimItem"
+            },
+            "type": "array"
+          },
+          "overdueMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "tally": {
+            "$ref": "#/components/schemas/PacketTally"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "advanceMinor",
+          "announcement",
+          "claimMinor",
+          "debtors",
+          "decision",
+          "entranceId",
+          "issuedOn",
+          "items",
+          "overdueMinor",
+          "rule",
+          "unitId"
+        ],
+        "type": "object"
+      },
+      "PacketDebtor": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "share": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "partyId",
+          "share"
+        ],
+        "type": "object"
+      },
+      "PacketDecision": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "protocolRef": {
+            "type": "string"
+          },
+          "takenOn": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisionId",
+          "takenOn",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PacketTally": {
+        "properties": {
+          "abstainParts": {
+            "type": "string"
+          },
+          "againstParts": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "comparison": {
+            "type": "string"
+          },
+          "denominator": {
+            "type": "string"
+          },
+          "forParts": {
+            "type": "string"
+          },
+          "majorityRuleId": {
+            "type": "string"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "represented": {
+            "type": "string"
+          },
+          "thresholdPct": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "abstainParts",
+          "againstParts",
+          "basisHash",
+          "comparison",
+          "denominator",
+          "forParts",
+          "majorityRuleId",
+          "merged",
+          "represented",
+          "thresholdPct"
         ],
         "type": "object"
       },
@@ -13985,6 +14228,330 @@
         "x-rules": [
           "PM-DEBT-009",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_units_unitId_enforcement_packets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnforcementPacketView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, the board and the controller; the read is logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-003",
+          "PM-SEC-002",
+          "PM-SEC-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_money_entrances_entranceId_units_unitId_enforcement_packets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnforcementPacketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnforcementPacketView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-003",
+          "PM-DEBT-004",
+          "PM-SYS-004",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_units_unitId_enforcement_packets_packetId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "packetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnforcementPacketView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "One чл. 410 ГПК packet as issued — its frozen contents, its debtors named from the book (the serving entered in the book's access log), what pins its basis; the read is logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-004",
+          "PM-SEC-002",
+          "PM-SEC-004",
+          "PM-BOOK-007"
         ]
       }
     },

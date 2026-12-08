@@ -1,0 +1,146 @@
+package zues.app.money
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import zues.app.assembly.DecisionAnnouncement
+import zues.app.assembly.GaDecisions
+import zues.app.assembly.PostingAct
+import zues.app.assembly.RecordedTally
+import zues.app.identity_org.PartyNames
+import zues.app.policy.Asking
+import zues.app.policy.Held
+import zues.app.policy.Login
+import zues.app.policy.Policy
+import zues.app.policy.Role
+import zues.app.policy.RoleSource
+import zues.app.registry.HeldOn
+import zues.app.registry.Holding
+import zues.app.registry.Holdings
+import zues.app.registry.TitleRole
+import zues.app.registry.UnitForCharging
+import zues.app.registry.Units
+import zues.law.CATALOGUE_VERSION
+import zues.law.ENGINE_VERSION
+import java.math.BigDecimal
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Optional
+import java.util.UUID
+
+/**
+ * чл. 410 ГПК packets (PM-DEBT-003, PM-DEBT-004): the decision, its tally and announcement, the debtors and the itemised
+ * claim, frozen at issue; refused without the announcement act. No database — the table and its log are in `EnforcementPacketIT`.
+ */
+class EnforcementPacketTest {
+
+    private val entranceId = UUID.randomUUID()
+    private val unitId = UUID.randomUUID()
+    private val owner = UUID.randomUUID()
+    private val decisionId = UUID.randomUUID().toString()
+    private val manager = Asking(Login("https://id.example.test", "manager"), UUID.randomUUID())
+    // 2026-09-09T22:30Z is already 10 September in Sofia (PM-SYS-004)
+    private val clock = Clock.fixed(Instant.parse("2026-09-09T22:30:00Z"), ZoneOffset.UTC)
+
+    private val ledger = mutableListOf<PostingRow>()
+    private val postings: PostingRepository = mock { on { findByUnitIdAndAccount(any(), any()) } doReturn emptyList() }
+    private val stored = mutableListOf<EnforcementPacketRow>()
+    private val packets: EnforcementPacketRepository = mock { on { findById(any()) } doReturn Optional.empty() }
+    private val inserted = mutableListOf<Any>()
+    private val aggregates: JdbcAggregateTemplate = mock { on { insert(any<Any>()) } doAnswer { inserted += it.arguments[0]; it.arguments[0] } }
+    private val units: Units = mock { on { forEntrance(any(), any()) } doReturn listOf(UnitForCharging(unitId, "ап. 1", "100.0000", false)) }
+    private val tally = RecordedTally("PM-VOTE-002", "TOTAL", "GT", BigDecimal("50"), BigDecimal("80.5"), BigDecimal("70.25"), BigDecimal("10.25"), BigDecimal.ZERO, false, "abc")
+    private val act = PostingAct(LocalDate.parse("2026-04-05"), "входа", UUID.randomUUID(), Instant.parse("2026-04-05T08:00:00Z"))
+    private var announced: DecisionAnnouncement? = DecisionAnnouncement(decisionId, "Месечна вноска за управление", LocalDate.parse("2026-04-01"), tally, null, act)
+    private val decisions: GaDecisions = mock { on { announcement(any(), any()) } doAnswer { announced } }
+    private val holdings: Holdings = mock {
+        on { inForce(any(), any(), any()) } doAnswer {
+            HeldOn(listOf(Holding(owner, unitId, "OWN", "1", "100", "100", "DECLARED"), Holding(UUID.randomUUID(), UUID.randomUUID(), "OWN", "1", "0", "0", "DECLARED")), emptyList())
+        }
+    }
+    private val names = PartyNames { _, _, ids, _ -> ids.associateWith { "Иван Петров" } }
+    private val service = EnforcementPacketService(packets, ArrearsService(postings) { 30L }, decisions, holdings, names, units, aggregates, mock(), clock)
+
+    private fun posted(date: String, amountMinor: Long) {
+        ledger += PostingRow(UUID.randomUUID(), entranceId, UUID.randomUUID(), Ledger.RECEIVABLE, unitId, amountMinor, "EUR", LocalDate.parse(date), null)
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(ledger.toList())
+    }
+
+    private fun issue(key: String): EnforcementPacketView {
+        val view = service.issue(entranceId, unitId, decisionId, key, manager, "PM-SEC-001")
+        stored += inserted.filterIsInstance<EnforcementPacketRow>().last()
+        whenever(packets.findById(stored.last().id)).thenReturn(Optional.of(stored.last()))
+        whenever(packets.findByUnitId(unitId)).thenReturn(stored.toList())
+        return view
+    }
+
+    @Test
+    fun `PM-DEBT-003 one call issues the packet with the decision, its tally and the arrears statement, frozen at issue`() {
+        posted("2026-07-01", 10_000)              // due 31 July: past due on 10 September
+        posted("2026-09-01", 5_000)               // due 1 October: not yet claimed
+        val issued = issue("k-1")
+        val c = issued.contents
+        assertThat(c.issuedOn).isEqualTo("2026-09-10")
+        assertThat(c.decision.decisionId to c.decision.text).isEqualTo(decisionId to "Месечна вноска за управление")
+        assertThat(c.tally!!.forParts to c.tally!!.represented).isEqualTo("70.25" to "80.5")
+        assertThat(c.items).containsExactly(PacketClaimItem("2026-07-01", "2026-07-31", 10_000))
+        assertThat(c.claimMinor).isEqualTo(10_000L)
+        assertThat(stored.single().lawVersion to stored.single().engineVersion).isEqualTo(CATALOGUE_VERSION to ENGINE_VERSION)
+        assertThat(stored.single().basisHash).isEqualTo(BasisJson.hash(stored.single().basis.json))
+        assertThat(inserted.filterIsInstance<EnforcementPacketLogRow>().map { it.act to it.packetId }).containsExactly("ISSUE" to stored.single().id)
+
+        posted("2026-09-10", -10_000)             // paid in full after the issue
+        val read = service.read(entranceId, unitId, issued.packetId, manager, "PM-SEC-002")
+        assertThat(read.contents.claimMinor).isEqualTo(10_000L)
+        assertThat(read.contents.items).isEqualTo(c.items)
+        assertThat(read.basisHash).isEqualTo(issued.basisHash)
+        assertThat(service.list(entranceId, unitId, manager, "PM-SEC-002").single().packetId).isEqualTo(issued.packetId)
+        assertThat(inserted.filterIsInstance<EnforcementPacketLogRow>().map { it.act }).containsExactly("ISSUE", "READ", "READ")
+    }
+
+    @Test
+    fun `PM-DEBT-004 the packet names the debtor and the announcement act, and refuses to export when the act is missing`() {
+        posted("2026-07-01", 10_000)
+        val c = issue("k-1").contents
+        assertThat(c.debtors).containsExactly(PacketDebtor(owner, "1", "Иван Петров"))
+        assertThat(c.announcement).isEqualTo(PacketAnnouncement("2026-04-05", "входа", act.recordedBy, "2026-04-05T08:00:00Z"))
+        assertThat(stored.single().basis.json).doesNotContain("Иван Петров")   // the name is served from the book, never copied
+
+        announced = announced!!.copy(posting = null, tally = null, protocolRef = "Протокол 3")   // a paper decision records no act
+        assertThatThrownBy { issue("k-2") }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("announcement")
+        announced = null                                                                          // not passed, or not this entrance's
+        assertThatThrownBy { issue("k-3") }.isInstanceOf(PacketRefused::class.java)
+        assertThat(inserted.filterIsInstance<EnforcementPacketRow>()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-DEBT-004 a packet is refused with no owner to name or nothing past due to claim`() {
+        posted("2026-09-01", 5_000)               // not yet due
+        assertThatThrownBy { issue("k-1") }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("owes nothing")
+        posted("2026-07-01", 10_000)
+        whenever(holdings.inForce(entranceId, LocalDate.parse("2026-09-10"), TitleRole.OWN)).thenReturn(HeldOn(emptyList(), emptyList()))
+        assertThatThrownBy { issue("k-2") }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("no owner")
+        assertThat(inserted.filterIsInstance<EnforcementPacketRow>()).isEmpty()
+    }
+
+    @Test
+    fun `PM-DEBT-003 the manager and the board issue it, the controller reads it, an owner does neither`() {
+        val held = mutableMapOf<UUID, Set<Held>>()
+        val policy = Policy(listOf(RoleSource { who, e, _ -> held[who.party].orEmpty().filter { it.entranceId == e }.toSet() }))
+        val access = MoneyAccess(policy, units, clock)
+        fun person(role: Role) = Asking(Login("https://id.example.test", "$role"), UUID.randomUUID()).also { held[it.party!!] = setOf(Held(role, entranceId, setOf(unitId))) }
+
+        for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")
+        for (office in listOf(Role.BM, Role.MB, Role.CTL)) assertThat(access.arrearsReader(entranceId, person(office))).isNotBlank()
+        assertThatThrownBy { access.certifier(entranceId, person(Role.CTL)) }.isInstanceOf(MoneyWriteForbidden::class.java)
+        assertThatThrownBy { access.arrearsReader(entranceId, person(Role.OWN)) }.isInstanceOf(MoneyReadForbidden::class.java)
+    }
+}
