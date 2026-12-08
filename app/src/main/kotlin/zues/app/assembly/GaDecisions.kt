@@ -51,6 +51,14 @@ interface GaDecisions {
      * on or before it, valid through it — each under its canonical id once, the earliest taken first.
      */
     fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation>
+
+    /**
+     * The decision and its announcement (Rule: PM-DEBT-004), for an enforcement packet under чл. 410 ГПК: for exactly
+     * the decisions [passed] answers true, none for any other. Under either id of a merged decision it names the
+     * canonical id and answers the merged tally (PM-VOTE-013). The posting act is none where none is recorded — the
+     * packet, not this port, refuses to export without it.
+     */
+    fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement?
 }
 
 /** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
@@ -106,6 +114,8 @@ class GaDecisionsAdapter(
     private val paper: PaperDecisionRepository,
     private val remissions: RemissionMarks,
     private val standing: StandingAuthorisations,
+    private val agenda: AgendaItemRepository,
+    private val postings: ProtocolPostingRepository,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -158,6 +168,29 @@ class GaDecisionsAdapter(
         val marked = standing.marked(decisions.findByEntranceId(entranceId).map { it.id }, paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map { it.id })
         return marked.mapNotNull { standingAuthorisation(entranceId, it.toString()) }.filter { it.inForceOn(onDate) }
             .sortedWith(compareBy({ it.takenOn }, { it.decisionId }))
+    }
+
+    // Rule: PM-DEBT-004
+    // Rule: PM-VOTE-013
+    override fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement? {
+        if (!passed(entranceId, decisionId)) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val merge = merged.findById(id).orElse(null)
+        val taken = decisions.findById(merge?.supersedes ?: id).orElse(null)
+        if (taken == null) {
+            val recorded = paper.findById(id).orElseThrow()
+            return DecisionAnnouncement(id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, null)
+        }
+        val counted = merge ?: merged.findBySupersedes(taken.id)
+        val tally = RecordedTally(
+            taken.majorityRuleId, taken.denominator, taken.comparison, taken.thresholdPct,
+            counted?.represented ?: taken.represented, counted?.tallyFor ?: taken.tallyFor, counted?.tallyAgainst ?: taken.tallyAgainst,
+            counted?.tallyAbstain ?: taken.tallyAbstain, merged = counted != null, basisHash = counted?.basisHash ?: taken.basisHash,
+        )
+        val posting = postings.findByAssemblyId(taken.assemblyId)?.takeIf { it.entranceId == entranceId }
+            ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }
+        val text = agenda.findById(taken.agendaItemId).orElseThrow().text
+        return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting)
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */

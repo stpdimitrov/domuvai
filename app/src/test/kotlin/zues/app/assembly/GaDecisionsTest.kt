@@ -21,7 +21,9 @@ class GaDecisionsTest {
     private val paper: PaperDecisionRepository = mock()
     private val remissionMarks: RemissionMarks = mock()
     private val standingMarks: StandingAuthorisations = mock()
-    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks)
+    private val agendaItems: AgendaItemRepository = mock()
+    private val postings: ProtocolPostingRepository = mock()
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings)
     private val entrance = UUID.randomUUID()
 
     init {
@@ -317,5 +319,74 @@ class GaDecisionsTest {
             listOf(turned.id, "item of ${turned.id}", DecisionSource.SITTING, LocalDate.EPOCH, false, false),
             listOf(onPaper.id, "text", DecisionSource.PAPER, LocalDate.EPOCH, true, true),
         )
+    }
+
+    private fun announced(id: UUID) = port.announcement(entrance, id.toString())
+
+    /** A sitting decision of the roof, its item's text kept, the sitting at the epoch: 1970-01-01 in Sofia. */
+    private fun roof(outcome: String = "PASSED", of: UUID = entrance): Decision = taken(outcome, of = of).also {
+        whenever(agendaItems.findById(it.agendaItemId)).thenReturn(Optional.of(AgendaItem(it.agendaItemId, of, it.assemblyId, 1, "Ремонт на покрива", "ORDINARY", "PM-GA-012")))
+    }
+
+    private fun postedFor(decision: Decision, place: String? = "the notice board by the lift", of: UUID = decision.entranceId): ProtocolPosting {
+        val row = ProtocolPosting(UUID.randomUUID(), of, decision.assemblyId, LocalDate.parse("1970-01-05"), UUID.randomUUID(), "issuer", "subject", Instant.EPOCH, place = place)
+        whenever(postings.findByAssemblyId(decision.assemblyId)).thenReturn(row)
+        return row
+    }
+
+    @Test
+    fun `PM-DEBT-004 a posted decision answers its text, its tally as recorded, the day it was taken and the posting act`() {
+        val sitting = roof()
+        val posting = postedFor(sitting)
+        val answer = announced(sitting.id)!!
+        assertThat(answer.decisionId).isEqualTo(sitting.id.toString())
+        assertThat(answer.text).isEqualTo("Ремонт на покрива")
+        assertThat(answer.takenOn).isEqualTo(LocalDate.EPOCH)
+        assertThat(answer.tally).isEqualTo(RecordedTally("PM-GA-012", "TOTAL", "MORE_THAN", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, false, "hash"))
+        assertThat(answer.protocolRef).isNull()
+        assertThat(answer.posting).isEqualTo(PostingAct(posting.postedOn, "the notice board by the lift", posting.postedBy, posting.recordedAt))
+        assertThat(announced(roof().also { postedFor(it, place = null) }.id)!!.posting!!.place).isNull()   // entered before the place was asked: still the act
+    }
+
+    @Test
+    fun `PM-DEBT-004 a passed decision whose protocol has no posting recorded answers the act as none - another entrance's posting is none too`() {
+        val unposted = roof()
+        whenever(postings.findByAssemblyId(unposted.assemblyId)).thenReturn(null)
+        assertThat(announced(unposted.id)!!.posting).isNull()
+        assertThat(announced(unposted.id)!!.text).isEqualTo("Ремонт на покрива")
+        val strayed = roof().also { postedFor(it, of = UUID.randomUUID()) }
+        assertThat(announced(strayed.id)!!.posting).isNull()
+    }
+
+    @Test
+    fun `PM-DEBT-004 a merged decision answers under either id with the canonical id and the merged tally`() {
+        val sitting = roof("NOT_PASSED")
+        val merge = mergedInto(sitting, "PASSED")
+        val posting = postedFor(sitting)
+        for (asked in listOf(sitting.id, merge.id)) {
+            val answer = announced(asked)!!
+            assertThat(answer.decisionId).isEqualTo(sitting.id.toString())
+            assertThat(answer.tally!!.merged).isTrue()
+            assertThat(answer.tally!!.forParts).isEqualTo(merge.tallyFor)
+            assertThat(answer.tally!!.basisHash).isEqualTo(merge.basisHash)
+            assertThat(answer.takenOn).isEqualTo(LocalDate.EPOCH)
+            assertThat(answer.posting!!.postedOn).isEqualTo(posting.postedOn)
+        }
+        assertThat(announced(mergedInto(roof(), "NOT_PASSED").id)).isNull()   // a merge that turned it: no decision to enforce
+    }
+
+    @Test
+    fun `PM-DEBT-004 a paper decision answers from its recorded protocol - no tally, no posting recorded`() {
+        val onPaper = recorded()
+        assertThat(announced(onPaper.id)).isEqualTo(DecisionAnnouncement(onPaper.id.toString(), "text", onPaper.protocolDate, null, "ref", null))
+    }
+
+    @Test
+    fun `PM-DEBT-004 a decision that did not pass, another entrance's, an unknown id or no id answers none`() {
+        assertThat(announced(roof("NOT_PASSED").id)).isNull()
+        assertThat(announced(roof(of = UUID.randomUUID()).id)).isNull()
+        assertThat(announced(recorded(of = UUID.randomUUID()).id)).isNull()
+        assertThat(announced(UUID.randomUUID())).isNull()
+        assertThat(port.announcement(entrance, "GA-7")).isNull()
     }
 }
