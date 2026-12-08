@@ -58,6 +58,9 @@ enum class Action(val governedBy: String) {
     /** one unit's charges: its statement, its arrears, how a payment for it was allocated */
     READ_UNIT_CHARGES("PM-SEC-002"),
 
+    /** issuing a certificate of a unit's outstanding obligations, for use on sale — dated, and signed by whoever issues it */
+    ISSUE_OBLIGATION_CERTIFICATE("PM-DEBT-007"),
+
     /** every unit of an entrance and what each was charged, paid and owes — its arrears, its journal: other persons' debts */
     READ_ENTRANCE_ARREARS("PM-SEC-002"),
 
@@ -212,7 +215,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 29
+        const val MATRIX_VERSION = 30
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -228,7 +231,9 @@ class Policy(private val sources: List<RoleSource>) {
          * runs the assembly it is for — an office, or the owner who convened on a petition — which of them it is being the
          * assembly's to say (PM-GA-009). The register of who is present is kept the same way, by whoever runs the
          * assembly, and by them its quorum is weighed and a sitting opened (PM-GA-012). A unit's charges: its owner, for their own unit (PM-SEC-002), the manager and the board, who
-         * certify a unit's obligations (PM-DEBT-007), and the controller, who reads everything (PM-GOV-008). An entrance's
+         * certify a unit's obligations (PM-DEBT-007), and the controller, who reads everything (PM-GOV-008); its certificate of
+         * outstanding obligations is issued by the manager and the board (PM-DEBT-007) — not the controller, who writes nothing
+         * (PM-GOV-008) — and read as its charges are. An entrance's
          * arrears — other persons' debts: the manager and the board, who pursue them (PM-DEBT-003), and the controller —
          * no owner as such. The cashier, a holder of use, an occupant and a firm's staff are given neither: no rule says so,
          * pending counsel. A declaration for the book: an owner or a user files their own, for a unit they hold
@@ -308,6 +313,8 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_UNIT_CHARGES, Role.BM, "PM-DEBT-007"),
             Permit(Action.READ_UNIT_CHARGES, Role.MB, "PM-DEBT-007"),
             Permit(Action.READ_UNIT_CHARGES, Role.CTL, "PM-GOV-008"),
+            Permit(Action.ISSUE_OBLIGATION_CERTIFICATE, Role.BM, "PM-DEBT-007"),
+            Permit(Action.ISSUE_OBLIGATION_CERTIFICATE, Role.MB, "PM-DEBT-007"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.BM, "PM-DEBT-003"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.MB, "PM-DEBT-003"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.CTL, "PM-GOV-008"),

@@ -3707,6 +3707,67 @@
         ],
         "type": "object"
       },
+      "ObligationCertificateView": {
+        "properties": {
+          "advanceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "certificateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issuedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "netMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "advanceMinor",
+          "basisHash",
+          "certificateId",
+          "engineVersion",
+          "entranceId",
+          "issuedOn",
+          "lawVersion",
+          "netMinor",
+          "totalMinor",
+          "unitId"
+        ],
+        "type": "object"
+      },
       "OldestDebt": {
         "properties": {
           "dueOn": {
@@ -13884,6 +13945,318 @@
         "x-rules": [
           "PM-DEBT-009",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_units_unitId_obligation_certificates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ObligationCertificateView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A unit's certificates of outstanding obligations, the latest first, each as issued — read as the unit's charges are, by its owner, the manager, the board and the controller; the read is logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-007",
+          "PM-SEC-002",
+          "PM-SEC-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_money_entrances_entranceId_units_unitId_obligation_certificates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObligationCertificateView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Issue a certificate of the unit's outstanding obligations, for use on sale — dated today in Sofia, signed by the sign-in's party, its figure the unit's arrears on that day frozen at issue, a later posting never changing it — by the manager or the board; the issue is logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-007",
+          "PM-SYS-004",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates/{certificateId}": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_units_unitId_obligation_certificates_certificateId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObligationCertificateView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "One certificate of outstanding obligations as issued — its frozen figure, its day, its signatory and what pins its basis; read as the unit's charges are, the read logged",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-007",
+          "PM-SEC-002",
+          "PM-SEC-004"
         ]
       }
     },
