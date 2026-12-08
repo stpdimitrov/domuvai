@@ -1084,6 +1084,32 @@ class VotePersistenceIT {
         assertThat(standing.remission(m.entranceId, id)).isEqualTo(RemissionMark(listOf(RemittedUnit(unit, 30_000)), id))
     }
 
+    @Test
+    fun `PM-VOTE-009 an item closed with a standing authorisation keeps it - cap and last valid day, part of the request, never edited - and the port answers it once passed`() {
+        val m = opened()
+        val key = UUID.randomUUID().toString()
+        val mark = """{"standingAuthorisation":{"capMinor":500000,"validUntil":"2999-12-31"}}"""
+        signedIn(m.manager) {
+            close(m, UUID.randomUUID().toString(), """{"standingAuthorisation":{"capMinor":500000,"validUntil":"2000-01-01"}}""").andExpect(status().isBadRequest)   // lapsed before it is taken
+            close(m, UUID.randomUUID().toString(), """{"standingAuthorisation":{"validUntil":"2999-12-31"}}""").andExpect(status().isBadRequest)              // no cap
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            close(m, key, mark).andExpect(status().isCreated).andExpect(jsonPath("$.standingAuthorisation.capMinor").value(500000))
+                .andExpect(jsonPath("$.standingAuthorisation.validUntil").value("2999-12-31")).andExpect(jsonPath("$.standingAuthorisation.decisionId").doesNotExist())
+            close(m, key, mark).andExpect(status().isCreated)                                                                                  // a replay stores nothing more
+            close(m, key, """{"standingAuthorisation":{"capMinor":600000,"validUntil":"2999-12-31"}}""").andExpect(status().isConflict)      // another cap is another request
+        }
+        val id = decisions(m).single()["id"].toString()
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.standing_authorisation WHERE decision_id = ?::uuid", Int::class.java, id)).isEqualTo(1)
+        for (change in listOf("UPDATE assembly.standing_authorisation SET cap_minor = 1", "DELETE FROM assembly.standing_authorisation", "TRUNCATE assembly.standing_authorisation"))
+            assertThatThrownBy { jdbc.execute(change) }.describedAs(change).isInstanceOf(DataIntegrityViolationException::class.java)
+        val answered = checkNotNull(standing.standingAuthorisation(m.entranceId, id))
+        assertThat(answered.capMinor to answered.validUntil).isEqualTo(500_000L to LocalDate.parse("2999-12-31"))
+        assertThat(answered.decisionId).isEqualTo(id)
+        val taken = checkNotNull(answered.takenOn)
+        assertThat(standing.standingAuthorisations(m.entranceId, taken)).containsExactly(answered)
+        assertThat(standing.standingAuthorisations(m.entranceId, taken.minusDays(1))).isEmpty()
+    }
+
     /** A money write as nobody — sign-in off, as `registered` does — under a fresh Idempotency-Key. */
     private fun asNobody(path: String, body: String): ResultActions = mvc.perform(
         MockMvcRequestBuilders.post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body),

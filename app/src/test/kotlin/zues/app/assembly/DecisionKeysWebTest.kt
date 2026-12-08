@@ -52,10 +52,10 @@ class DecisionKeysWebTest {
 
     @Test
     fun `PM-SYS-014 the key in the header is the one each act is given - a blank one is a 400 and a key used for another request a 409`() {
-        whenever(acts.close(any(), eq(entrance), eq(assembly), eq(item), eq("k-close"), anyOrNull(), anyOrNull(), anyOrNull())).thenThrow(IdempotencyKeyReused("Idempotency-Key k-close was used for another request"))
+        whenever(acts.close(any(), eq(entrance), eq(assembly), eq(item), eq("k-close"), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenThrow(IdempotencyKeyReused("Idempotency-Key k-close was used for another request"))
         whenever(merges.merge(any(), eq(entrance), eq(assembly), eq(item), eq("k-merge"))).thenThrow(IdempotencyKeyReused("Idempotency-Key k-merge was used for another request"))
         whenever(postings.record(any(), eq(entrance), eq(assembly), eq("k-post"), eq(LocalDate.parse("2026-03-14")), eq("the notice board by the lift"))).thenThrow(IdempotencyKeyReused("Idempotency-Key k-post was used for another request"))
-        whenever(acts.close(any(), any(), any(), any(), eq(" "), anyOrNull(), anyOrNull(), anyOrNull())).thenThrow(BlankIdempotencyKey("an action queued offline carries an idempotency key (PM-SYS-014)"))
+        whenever(acts.close(any(), any(), any(), any(), eq(" "), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenThrow(BlankIdempotencyKey("an action queued offline carries an idempotency key (PM-SYS-014)"))
         whenever(merges.merge(any(), any(), any(), any(), eq(" "))).thenThrow(BlankIdempotencyKey("an action queued offline carries an idempotency key (PM-SYS-014)"))
         whenever(postings.record(any(), any(), any(), eq(" "), any(), any())).thenThrow(BlankIdempotencyKey("an action queued offline carries an idempotency key (PM-SYS-014)"))
         writes.zip(listOf("k-close", "k-merge", "k-post")).forEach { (write, key) ->
@@ -63,7 +63,7 @@ class DecisionKeysWebTest {
             send(path, body, key).andExpect(status().isConflict).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Idempotency-Key $key")))
             send(path, body, " ").andExpect(status().isBadRequest)
         }
-        verify(acts).close(any(), eq(entrance), eq(assembly), eq(item), eq("k-close"), anyOrNull(), anyOrNull(), anyOrNull())
+        verify(acts).close(any(), eq(entrance), eq(assembly), eq(item), eq("k-close"), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
         verify(merges).merge(any(), eq(entrance), eq(assembly), eq(item), eq("k-merge"))
         verify(postings).record(any(), eq(entrance), eq(assembly), eq("k-post"), eq(LocalDate.parse("2026-03-14")), eq("the notice board by the lift"))
     }

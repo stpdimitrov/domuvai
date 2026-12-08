@@ -60,14 +60,21 @@ data class DecisionView(
     val spending: SpendingMark? = null,
     /** The remission mark entered as the item was closed (PM-DEBT-010): the units whose debt it remits, a ceiling each only where voted. */
     val remission: RemissionMark? = null,
+    /** The standing authorisation entered as the item was closed (PM-VOTE-009): its cap and, where one was set, its last valid day. */
+    val standingAuthorisation: StandingAuthorisation? = null,
 )
 
 /**
  * Closing an item: the calendar date the decision states as its term, if it states one (PM-GA-025), and the fund
  * spending mark it carries, if it spends fund money (PM-FUND-006), and the remission mark, if it remits units' debt
- * (PM-DEBT-010). No body states none of them.
+ * (PM-DEBT-010), and the standing authorisation, if it authorises the board's urgent spending (PM-VOTE-009). No body states none of them.
  */
-data class CloseItem(val statedTerm: LocalDate? = null, val spending: SpendingMark? = null, val remission: RemissionMark? = null)
+data class CloseItem(
+    val statedTerm: LocalDate? = null,
+    val spending: SpendingMark? = null,
+    val remission: RemissionMark? = null,
+    val standingAuthorisation: StandingAuthorisation? = null,
+)
 
 /**
  * The day an assembly's protocol was posted (PM-GA-023), and the place its notice was posted at (PM-GA-020): a new
@@ -89,19 +96,21 @@ class DecisionActs(
     private val postings: ProtocolPostingRepository,
     private val merged: MergedDecisionRepository,
     private val remissionMarks: RemissionMarks,
+    private val standingMarks: StandingAuthorisations,
     private val clock: Clock,
 ) {
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
+    // Rule: PM-VOTE-009
     @Transactional
     fun close(
         who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, statedTerm: LocalDate? = null, spending: SpendingMark? = null,
-        remission: RemissionMark? = null,
+        remission: RemissionMark? = null, standing: StandingAuthorisation? = null,
     ): Decision {
         val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
-        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending, remission)
+        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending, remission, standing)
     }
 
     /** The decision on [itemId], for anyone who reads the entrance's assemblies — asked before anything is read. None yet is a 404. */
@@ -135,6 +144,7 @@ class DecisionActs(
             merge?.outcome ?: decision.outcome, standing.status, standing.absenteeCloses, posted?.toString(), standing.annulmentCloses, standing.finalOn,
             merge?.basisHash ?: decision.basisHash, decision.decidedAt, decision.closedBy, merge?.let { decision.id }, merge?.mergedAt, merge?.mergedBy,
             markOf(decision.spendingPurpose, decision.spendingCeilingMinor), remissionMarks.ofDecision(decision.id),
+            standingMarks.ofDecision(decision.id),
         )
     }
 }
@@ -161,13 +171,14 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     // Rule: PM-GA-025
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
+    // Rule: PM-VOTE-009
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun close(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
         @RequestBody(required = false) request: CloseItem?,
-    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending, request?.remission))
+    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending, request?.remission, request?.standingAuthorisation))
 
     // Rule: PM-VOTE-011
     // Rule: PM-VOTE-013
@@ -191,10 +202,10 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     @ExceptionHandler(IllegalStateException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: IllegalStateException): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
-    /** A blank Idempotency-Key → 400 (PM-SYS-014); no other bad argument is mapped here. */
-    @ExceptionHandler(BlankIdempotencyKey::class)
+    /** A blank Idempotency-Key → 400 (PM-SYS-014), a standing authorisation lapsing before the sitting's day (PM-VOTE-009); no other bad argument is mapped here. */
+    @ExceptionHandler(BlankIdempotencyKey::class, LapsedAuthorisation::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun onInvalid(e: BlankIdempotencyKey): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
+    fun onInvalid(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
 }
 
 /**

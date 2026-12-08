@@ -58,7 +58,7 @@ private const val PAPER_API = "domuvai-api"
     PaperDecisionController::class,
     properties = ["domuvai.auth.issuer-uri=$PAPER_REALM", "domuvai.auth.audience=$PAPER_API", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
 class PaperDecisionWebTest {
 
     companion object {
@@ -77,6 +77,7 @@ class PaperDecisionWebTest {
     @MockitoBean lateinit var aggregates: JdbcAggregateTemplate
     @MockitoBean lateinit var stored: PaperDecisionRepository
     @MockitoBean lateinit var remissionLines: RemissionMarkLineRepository
+    @MockitoBean lateinit var standingRows: StandingAuthorisationRepository
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var kept: VoteRequestKeyRepository
     @MockitoBean lateinit var readLog: PaperDecisionReadRepository
@@ -166,6 +167,28 @@ class PaperDecisionWebTest {
         for (wrong in listOf("""{"units":[]}""", """{"units":[{"unitId":"$unit"},{"unitId":"$unit","ceilingMinor":5}]}""",
                 """{"units":[{"unitId":"$unit","ceilingMinor":0}]}""", """{"units":[{"unitId":"$unit","ceilingMinor":-1}]}""", """{"units":[{"unitId":"$unit","ceilingMinor":1.5}]}"""))
             send("operator", remitting(wrong)).andExpect(status().isBadRequest)
+        verifyNoInteractions(aggregates)
+    }
+
+    private fun authorising(standing: String) = body().dropLast(1) + ""","standingAuthorisation":$standing}"""
+
+    @Test
+    fun `PM-VOTE-009 a paper decision carries the standing authorisation its protocol gives - a cap, and a last valid day only where one was set`() {
+        answering()
+        send("operator", authorising("""{"capMinor":500000,"validUntil":"2027-06-30"}""")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.standingAuthorisation").doesNotExist())   // read back from its table, mocked here
+        send("operator", authorising("""{"capMinor":250000}""")).andExpect(status().isCreated)
+        val rows = argumentCaptor<Any>().apply { verify(aggregates, times(6)).insert(capture()) }.allValues.filterIsInstance<StandingAuthorisationRow>()
+        assertThat(rows.map { it.capMinor to it.validUntil }).containsExactly(500_000L to LocalDate.parse("2027-06-30"), 250_000L to null)
+        assertThat(rows.map { it.decisionId }).containsOnlyNulls()
+        assertThat(rows.map { it.paperDecisionId }).doesNotContainNull().doesNotHaveDuplicates()
+    }
+
+    @Test
+    fun `PM-VOTE-009 a standing authorisation with no cap, a cap of nothing, less or a fraction of a cent, or lapsing before the protocol is a 400 and nothing is written`() {
+        for (wrong in listOf("""{}""", """{"validUntil":"2027-06-30"}""", """{"capMinor":0}""", """{"capMinor":-100}""", """{"capMinor":12.5}""",
+                """{"capMinor":500000,"validUntil":"2026-03-13"}"""))
+            send("operator", authorising(wrong)).andExpect(status().isBadRequest)
         verifyNoInteractions(aggregates)
     }
 

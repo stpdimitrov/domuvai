@@ -164,6 +164,7 @@ class DecisionService(
     private val postings: ProtocolPostingRepository,
     private val executions: ExecutionTasks,
     private val remissionMarks: RemissionMarks,
+    private val standingMarks: StandingAuthorisations,
     private val clock: Clock,
 ) {
     /**
@@ -177,23 +178,27 @@ class DecisionService(
      * ([statedTerm], PM-GA-025), is stored with it and is part of the request; an item closed once the protocol is
      * posted gets its execution task as it closes. So is the fund spending mark it carries, if it carries one
      * ([spending], PM-FUND-006): its purpose, and its ceiling only where one was voted; and the remission mark
-     * ([remission], PM-DEBT-010): the units whose debt it remits, a ceiling each only where one was voted. An item marked necessary and
+     * ([remission], PM-DEBT-010): the units whose debt it remits, a ceiling each only where one was voted; and the standing authorisation ([standing], PM-VOTE-009): its cap,
+     * and the last day it is valid only where one was set, never before the sitting's day. An item marked necessary and
      * urgent whose tally does not pass is a [NecessaryNotRefusable] (PM-VOTE-008): nothing is stored, the item stays open.
      */
     // Rule: PM-VOTE-016
     // Rule: PM-VOTE-008
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
+    // Rule: PM-VOTE-009
     // Rule: PM-GA-025
     // Rule: PM-VOTE-014
     // Rule: PM-VOTE-011
     // Rule: PM-SYS-014
     @Transactional
-    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null, remission: RemissionMark? = null): Decision {
+    fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null, remission: RemissionMark? = null,
+              standing: StandingAuthorisation? = null): Decision {
         val idempotencyKey = VoteRequestKeys.keyOf(key)   // a blank key is a 400, said once the policy has been asked
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         // a close that states no term hashes as before the term was asked, so its key still replays
         val asked = when {
+            standing != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending?.purpose, spending?.ceilingMinor, REMISSION, remission?.hashed(), STANDING, standing.hashed())
             remission != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending?.purpose, spending?.ceilingMinor, REMISSION, remission.hashed())
             spending != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending.purpose, spending.ceilingMinor)
             statedTerm != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
@@ -210,6 +215,7 @@ class DecisionService(
         check(!decisions.existsByAgendaItemId(itemId)) { "this item is closed: its decision is stored (PM-VOTE-014)" }
         val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.quorumMet }
         check(LocalDate.parse(toSofiaDate(clock.instant())) == sitting.weighedOn) { "the items of sitting ${sitting.sessionNo} are closed on ${sitting.weighedOn}" }
+        standing?.requireFrom(sitting.weighedOn)   // valid until before the decision is taken would authorise nothing (PM-VOTE-009)
 
         val all = votes.findByAgendaItemId(itemId)
         val reversed = all.mapNotNull { it.reverses }.toSet()
@@ -241,6 +247,7 @@ class DecisionService(
             ),
         )
         remissionMarks.keep(remission, decisionId = decision.id)   // with the decision, never edited (PM-DEBT-010)
+        standingMarks.keep(standing, decisionId = decision.id)     // with the decision, never edited (PM-VOTE-009)
         postings.findByAssemblyId(assemblyId)?.let(executions::open)   // closed after the protocol's posting: its task from that day (PM-GA-025)
         return decision
     }
