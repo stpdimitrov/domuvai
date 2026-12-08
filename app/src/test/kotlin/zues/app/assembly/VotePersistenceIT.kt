@@ -1397,6 +1397,43 @@ class VotePersistenceIT {
     }
 
     @Test
+    fun `PM-GA-024 on a paper decision's task a challenge leaves the due day as it is - a court stay pauses it and its lifting resumes it with the stayed days`() {
+        val m = opened()
+        val today = toSofiaDate(Instant.now())
+        val ordered = LocalDate.parse(today).minusDays(10).toString()
+        val tasksOf = "/api/assembly/entrances/${m.entranceId}/execution-tasks"
+        val paper = onPaper(m, ordered, "2027-03-31")
+        signedIn(m.manager) {
+            mvc.perform(post("/api/assembly/entrances/${m.entranceId}/paper-decisions/$paper/protocol-posting", """{"postedOn":"$ordered","place":"the notice board"}"""))
+                .andExpect(status().isCreated)
+        }
+        val task = jdbc.queryForObject("SELECT id FROM assembly.execution_task WHERE paper_decision_id = ?", UUID::class.java, paper)
+        signedIn(m.owners[2]) { courtAct(m, task, "CHALLENGE", ordered).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
+        signedIn(person()) { courtAct(m, task, "CHALLENGE", ordered).andExpect(status().isForbidden) }
+        val key = UUID.randomUUID().toString()
+        signedIn(m.manager) {
+            courtAct(m, task, "CHALLENGE", ordered, key = key).andExpect(status().isCreated).andExpect(jsonPath("$.kind").value("CHALLENGE"))
+            courtAct(m, task, "CHALLENGE", ordered, key = key).andExpect(status().isCreated)                 // a replay enters nothing more
+        }
+        assertThat(courtActs(task)).hasSize(1)
+        fun ofPaper() = "$[?(@.decisionId == '$paper')]"
+        signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("${ofPaper()}.status").value("RUNNING")).andExpect(jsonPath("${ofPaper()}.dueOn").value("2027-03-31")) }
+        val stay = signedIn(m.manager) { json.readTree(courtAct(m, task, "STAY", ordered).andExpect(status().isCreated).andReturn().response.contentAsString)["id"].asText() }
+        signedIn(m.owners[2]) { read(tasksOf).andExpect(jsonPath("${ofPaper()}.status").value("STAYED")).andExpect(jsonPath("${ofPaper()}.dueOn").value("2027-03-31")) }
+        signedIn(m.manager) {
+            courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isCreated).andExpect(jsonPath("$.lifts").value(stay))
+            courtAct(m, task, "LIFTING", today, lifts = stay).andExpect(status().isConflict)                 // a stay is lifted once
+        }
+        val due = statutoryDeadline("2027-03-31", 10, today)
+        signedIn(m.owners[2]) {
+            read(tasksOf).andExpect(jsonPath("${ofPaper()}.status").value("RUNNING")).andExpect(jsonPath("${ofPaper()}.dueOn").value("2027-03-31"))
+                .andExpect(jsonPath("${ofPaper()}.recomputedDue.dueOn").value(due)).andExpect(jsonPath("${ofPaper()}.recomputedDue.stayedDays").value(10))
+        }
+        assertThat(courtActs(task).map { it["kind"] }).containsExactlyInAnyOrder("CHALLENGE", "STAY", "LIFTING")
+        assertThat(jdbc.queryForObject("SELECT due_on FROM assembly.execution_task WHERE id = ?", LocalDate::class.java, task).toString()).isEqualTo("2027-03-31")
+    }
+
+    @Test
     fun `PM-GA-025 a lifted stay's days are added to the due day - stored beside the task with its own basis - the task never edited`() {
         val m = opened()
         val today = toSofiaDate(Instant.now())

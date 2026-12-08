@@ -72,8 +72,8 @@ class CourtActIncomplete(message: String) : IllegalArgumentException(message)
 
 /**
  * Entering a court's act against an execution task — by whoever runs the assembly, as they record its votes
- * (RECORD_VOTE), under an `Idempotency-Key` (PM-SYS-014): the same request again stores nothing more and is answered with
- * the act it first entered; the same key for another request is an [IdempotencyKeyReused]. The day is no later than
+ * (RECORD_VOTE); on a paper decision's task, by whoever may post its protocol ([onPaper]) — under an `Idempotency-Key`
+ * (PM-SYS-014): the same request again stores nothing more and is answered with the act it first entered; the same key for another request is an [IdempotencyKeyReused]. The day is no later than
  * today; a lifting names a stay of the same task, not lifted yet, and falls on or after its order. The lifting that
  * leaves no stay of the task in force stores the due day the task resumes with, beside the task ([resumedDue]).
  */
@@ -82,6 +82,7 @@ class CourtActs(
     private val acting: Acting,
     private val acts: AssemblyActs,
     private val assemblies: AssemblyRepository,
+    private val paperPostings: PaperProtocolPostingRepository,
     private val tasks: ExecutionTaskRepository,
     private val courtActs: CourtActRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -97,14 +98,12 @@ class CourtActs(
         acting.actor(who, Action.RECORD_VOTE, entranceId)   // the policy first: a stranger learns nothing of the task
         val task = tasks.findById(taskId).orElse(null)?.takeIf { it.entranceId == entranceId }
             ?: throw NoSuchElementException("no execution task $taskId in entrance $entranceId")
-        // a paper decision's task has no assembly whose runner enters its court acts: not entered here yet (#732)
-        val assemblyId = task.assemblyId ?: throw IllegalStateException("a court's act on a paper decision's execution task is not entered yet")
-        val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
+        val by = task.assemblyId?.let { acts.runBy(who, entranceId, it, Action.RECORD_VOTE) } ?: onPaper(who, entranceId)
         val idempotencyKey = VoteRequestKeys.keyOf(key)
         val court = request.court?.trim()?.takeIf { it.isNotEmpty() } ?: throw CourtActIncomplete("name the court (PM-GA-024)")
         val caseNumber = request.caseNumber?.trim()?.takeIf { it.isNotEmpty() } ?: throw CourtActIncomplete("name the case number (PM-GA-024)")
         if ((request.kind == CourtActKind.LIFTING) != (request.lifts != null)) throw CourtActIncomplete("a lifting, and only a lifting, names the stay it lifts (PM-GA-024)")
-        assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
+        lock(task)
         val asked = VoteRequestKeys.hash(taskId, by.party, request.kind, court, caseNumber, request.actedOn, request.lifts)
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.ENTER_COURT_ACT, asked)) {
             is KeyDecision.Replay -> return checkNotNull(courtActs.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's act is kept" }
@@ -130,5 +129,24 @@ class CourtActs(
             aggregates.insert(RecomputedDue(UUID.randomUUID(), entranceId, taskId, act.id, LocalDate.parse(due.dueOn), days, due.basis, due.basisHash, due.lawVersion, due.engineVersion, at))
         }
         return act
+    }
+
+    /**
+     * Who enters a court's act on a paper decision's task: it has no assembly whose runner would narrow RECORD_VOTE to an
+     * office, so the party must also be one the policy lets convene an assembly today (CONVENE_ASSEMBLY) — as the paper
+     * protocol's posting asks ([PaperProtocolPostings]), the strictest reading; refused under RECORD_VOTE's rule either way.
+     */
+    // Rule: PM-SEC-001
+    private fun onPaper(who: Asking, entranceId: UUID): Actor {
+        val by = acting.actor(who, Action.RECORD_VOTE, entranceId)
+        try { acting.actor(who, Action.CONVENE_ASSEMBLY, entranceId) } catch (e: ActRefused) { throw ActRefused(Action.RECORD_VOTE.governedBy) }
+        return by
+    }
+
+    /** The task's decision, locked until the transaction ends — the assembly of a sitting's, the paper decision itself — so two acts on it take turns. */
+    private fun lock(task: ExecutionTask) {
+        task.assemblyId?.let { assemblies.lock(it, task.entranceId) ?: throw NoSuchElementException("no assembly $it in entrance ${task.entranceId}") }
+            ?: paperPostings.lockDecision(checkNotNull(task.paperDecisionId) { "a task names a sitting's decision or a paper one" }, task.entranceId)
+            ?: throw NoSuchElementException("no paper decision ${task.paperDecisionId} in entrance ${task.entranceId}")
     }
 }
