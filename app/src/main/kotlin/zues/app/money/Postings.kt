@@ -34,6 +34,9 @@ interface PostingRepository : ListCrudRepository<PostingRow, UUID> {
 
     /** The entrance's postings dated from [from] to [to], both included. */
     fun findByEntranceIdAndValueDateBetween(entranceId: UUID, from: LocalDate, to: LocalDate): List<PostingRow>
+
+    /** The entrance's postings dated up to [to], included. */
+    fun findByEntranceIdAndValueDateLessThanEqual(entranceId: UUID, to: LocalDate): List<PostingRow>
 }
 
 /**
