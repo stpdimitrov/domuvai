@@ -576,6 +576,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/pm-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
+        get: operations["get_identity_entrances_entranceId_mandates_pm_registration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/refusals": {
         parameters: {
             query?: never;
@@ -605,6 +622,23 @@ export interface paths {
         put?: never;
         /** Record the day a mandate ended — once; only the deployment's administrator. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_mandateId_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_registration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3225,6 +3259,27 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        PmRegistrationEntry: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            mandateId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            registerNo: string;
+            traderEik: string;
+            /** Format: date */
+            validUntil: string;
+        };
+        PmRegistrationStanding: {
+            entry?: components["schemas"]["PmRegistrationEntry"];
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: date */
+            on: string;
+            /** @enum {string} */
+            pmRegistration?: "VALID" | "EXPIRED" | "MISSING";
+        };
         PostProtocol: {
             place?: string;
             /** Format: date */
@@ -3403,6 +3458,12 @@ export interface components {
             /** Format: uuid */
             unitId: string;
             valueDate: string;
+        };
+        RecordPmRegistration: {
+            registerNo?: string;
+            traderEik?: string;
+            /** Format: date */
+            validUntil?: string;
         };
         RecordPostingRequest: {
             /** Format: uuid */
@@ -6786,6 +6847,63 @@ export interface operations {
             };
         };
     };
+    get_identity_entrances_entranceId_mandates_pm_registration: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmRegistrationStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_identity_entrances_entranceId_mandates_refusals: {
         parameters: {
             query?: never;
@@ -6960,6 +7078,66 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_pm_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPmRegistration"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmRegistrationEntry"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

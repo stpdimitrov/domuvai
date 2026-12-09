@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **142** (61%) |
-| Remaining | **91** |
+| Proved by a test named after the rule | **143** (61%) |
+| Remaining | **90** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -82,7 +82,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-65 rule(s) remaining across 8 slice(s).
+64 rule(s) remaining across 8 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -129,19 +129,18 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-002` | MUST ⚠ | 180/90/30-day renewal reminders. |
 | `PM-PMC-003` | MUST ⚠ | Insurance record with policy dates; a gap sets the company to `NON_COMPLIANT`. |
 | `PM-PMC-017` | MUST ⚠ | Duty matrix per building; undelegatable acts are marked and routed to the chair. |
-| `PM-PMC-001` | MUST | Company profile without a valid registration shows a blocking banner. |
 | `PM-PMC-004` | MUST | Building onboarding is blocked without it. |
 | `PM-PMC-005` | MUST | Powers are a checklist that drives in-app permissions for that building. |
 | `PM-PMC-007` | MUST | A property officer assigned to Building A cannot read Building B. |
 | `PM-PMC-009` | MUST | Two ledgers, two document series. |
 | `PM-PMC-010` | MUST | One-click export; the audit trail records what was handed over and when. |
 | `PM-PMC-013` | MUST | Every posting carries `acting_user_id` and `on_behalf_of_entrance_id`. |
+| `PM-PMC-014` | MUST | Feature flags by deployment mode; the volunteer manager never sees invoicing. |
 
-### S-G4-05 · `identity-org` · PMC · 7 rule(s) · ⚠ 1 unconfirmed
+### S-G4-05 · `identity-org` · PMC · 6 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-014` | MUST | Feature flags by deployment mode; the volunteer manager never sees invoicing. |
 | `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 | `PM-PMC-006` | SHOULD ⚠ | Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
