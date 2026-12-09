@@ -201,6 +201,10 @@ class AssemblyActs(
     // Rule: PM-GOV-004
     private fun running(who: Asking, entranceId: UUID, assemblyId: UUID): Actor = runningIt(who, entranceId, assemblyId).first
 
+    /** Whoever may record the assembly's posting act — the one running it — for an act that goes with that posting (PM-GA-008). */
+    // Rule: PM-GA-002
+    internal fun runner(who: Asking, entranceId: UUID, assemblyId: UUID): Actor = running(who, entranceId, assemblyId)
+
     private fun runningIt(who: Asking, entranceId: UUID, assemblyId: UUID): Pair<Actor, Assembly> {
         val allowed = acting.allowedAny(who, entranceId, Action.CONVENE_ASSEMBLY, Action.CONVENE_ON_PETITION)
         val assembly = assemblies.findById(assemblyId).filter { it.entranceId == entranceId }
