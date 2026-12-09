@@ -1,0 +1,131 @@
+package zues.app.assembly
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.mock
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import zues.app.registry.HeldOn
+import zues.app.registry.Holding
+import zues.app.registry.Holdings
+import zues.app.registry.Resident
+import zues.app.registry.TitleRole
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Optional
+import java.util.UUID
+
+/**
+ * The notice's electronic sends beside its posting act: repositories mocked, the clock fixed, the assembly "table" one
+ * variable — so what a send did to the assembly is what the last save left there.
+ */
+class NoticeSendTest {
+
+    private val now = Instant.parse("2026-10-09T09:00:00Z")
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private val entranceId = UUID.randomUUID()
+    private val convenor = UUID.randomUUID()
+    private val owner = UUID.randomUUID()
+    private val by = Actor(convenor, "https://id.example.test/realms/domuvai", "login-convenor")
+
+    private var stored: Assembly? = null
+    private var saves = 0
+    private val items = mutableListOf<AgendaItem>()
+    private val acts = mutableListOf<NoticePosting>()
+    private val sent = mutableListOf<NoticeSend>()
+    private val kept = mutableListOf<VoteRequestKeyRow>()
+
+    private val aggregates: JdbcAggregateTemplate = mock {
+        on { insert(any<Any>()) } doAnswer {
+            when (val row = it.arguments[0]) {
+                is Assembly -> stored = row
+                is AgendaItem -> items += row
+                is NoticePosting -> acts += row
+                is NoticeSend -> sent += row
+                is VoteRequestKeyRow -> kept += row
+            }
+            it.arguments[0]
+        }
+    }
+    private val assemblies: AssemblyRepository = mock {
+        on { lock(any(), any()) } doAnswer { stored }
+        on { findById(any<UUID>()) } doAnswer { Optional.ofNullable(stored) }
+        on { save(any<Assembly>()) } doAnswer { saves++; (it.arguments[0] as Assembly).also { saved -> stored = saved } }
+    }
+    private val agenda: AgendaItemRepository = mock { on { findByAssemblyIdOrderByOrdinal(any()) } doAnswer { items.toList() } }
+    private val postings: NoticePostingRepository = mock { on { findById(any<UUID>()) } doAnswer { inv -> Optional.ofNullable(acts.find { it.id == inv.arguments[0] }) } }
+    private val sends: NoticeSendRepository = mock {
+        on { findByRequestKeyId(any()) } doAnswer { inv -> sent.find { it.requestKeyId == inv.arguments[0] } }
+        on { findByNoticePostingIdOrderBySentAtAscIdAsc(any()) } doAnswer { inv -> sent.filter { it.noticePostingId == inv.arguments[0] }.sortedBy { it.sentAt } }
+    }
+    private val keyRows: VoteRequestKeyRepository = mock {
+        on { findByEntranceIdAndIdempotencyKey(any(), any()) } doAnswer { inv -> kept.find { it.entranceId == inv.arguments[0] && it.idempotencyKey == inv.arguments[1] } }
+    }
+    private val book = object : Holdings {
+        override fun inForce(entranceId: UUID, on: LocalDate, role: TitleRole) =
+            HeldOn(if (role == TitleRole.OWN) listOf(Holding(owner, UUID.randomUUID(), "OWN", "1", "10", "10", "DECLARED")) else emptyList(), emptyList())
+        override fun residents(entranceId: UUID, on: LocalDate): List<Resident> = emptyList()
+    }
+
+    private val convening = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock)
+    private val notices = NoticeService(aggregates, assemblies, agenda, book, clock)
+    private val electronic = NoticeSends(mock(), assemblies, postings, sends, aggregates, VoteRequestKeys(keyRows, aggregates, clock), clock)
+
+    private fun convened(): Assembly = convening.convene(
+        entranceId, Convene(convenor, "BM", Instant.parse("2026-10-20T16:00:00Z"), "фоайето на вх. А", "IN_PERSON"), by,
+    ).also { convening.addAgendaItem(entranceId, it.id, "Отчет на управителя", "GENERAL") }
+
+    private fun send(assembly: Assembly, channel: String = "EMAIL", at: Instant = now, key: String = UUID.randomUUID().toString()) =
+        electronic.recordAs(by, entranceId, assembly.id, key, RecordNoticeSendRequest(channel, at, 12))
+
+    @Test
+    fun `PM-GA-008 sending email alone leaves the assembly in DRAFT - only the posting act moves it, and a send after it moves nothing`() {
+        val assembly = convened()
+        for (channel in listOf("EMAIL", "PORTAL", "SMS")) {
+            assertThatThrownBy { send(assembly, channel) }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("PM-GA-008")
+        }
+        assertThat(sent).isEmpty()
+        assertThat(kept).isEmpty()                                          // a refused send keeps no key either
+        assertThat(stored!!.status).isEqualTo("DRAFT")
+
+        notices.recordPosting(entranceId, assembly.id, by, now, owner, "3f".repeat(32))
+        assertThat(stored!!.status).isEqualTo("NOTICED")                    // the posting act alone is the transition
+        val savesAfterPosting = saves
+        val email = send(assembly)
+        assertThat(email.noticePostingId).isEqualTo(acts.single().id)
+        assertThat(saves).isEqualTo(savesAfterPosting)                      // the send never saved the assembly
+        assertThat(stored!!.status).isEqualTo("NOTICED")
+    }
+
+    @Test
+    fun `PM-SYS-007 physical posting remains a first-class, recorded action - the sends are evidence beside it`() {
+        val assembly = convened()
+        assertThat(electronic.delivery(stored!!)).isNull()                  // nothing delivered before the posting act
+        notices.recordPosting(entranceId, assembly.id, by, now, owner, "3f".repeat(32))
+
+        assertThatThrownBy { send(assembly, at = now.minusSeconds(60)) }    // a send before the posting stood instead of it
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("PM-GA-008")
+        assertThatThrownBy { send(assembly, at = now.plusSeconds(1)) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { send(assembly, channel = "PUSH") }.isInstanceOf(IllegalArgumentException::class.java)
+
+        val sms = send(assembly, "SMS", key = "k-1")
+        assertThat(send(assembly, "SMS", key = "k-1")).isEqualTo(sms)        // the same request again stores nothing more
+        assertThatThrownBy { send(assembly, "PORTAL", key = "k-1") }.isInstanceOf(IdempotencyKeyReused::class.java)
+        send(assembly, "PORTAL")
+
+        val (posting, beside) = electronic.delivery(stored!!)!!
+        assertThat(posting.id).isEqualTo(stored!!.noticePostingId)          // the posting act is the delivery
+        assertThat(beside.map { it.channel }).containsExactly("SMS", "PORTAL")
+        assertThat(beside.map { it.recordedBy }.distinct()).containsExactly(convenor)
+
+        // an item added after posting voids the notice: the assembly is a draft again, and a send has nothing to go beside
+        convening.addAgendaItem(entranceId, assembly.id, "Ремонт на покрива", "GENERAL")
+        assertThat(stored!!.status).isEqualTo("DRAFT")
+        assertThatThrownBy { send(assembly) }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(electronic.delivery(stored!!)).isNull()
+    }
+}

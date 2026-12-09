@@ -29,7 +29,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it */
+        /** Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it. Once the notice is posted, how it was delivered: the posting act first, and the electronic sends recorded beside it */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId"];
         put?: never;
         post?: never;
@@ -190,6 +190,23 @@ export interface paths {
         put?: never;
         /** Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the assembly's notice was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting act exists: before it, or a send dated before it, is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record the posting act (the one running the assembly), as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_notice_sends"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1938,6 +1955,7 @@ export interface components {
             minutesLate?: boolean;
             minutesOverdue?: boolean;
             mode: string;
+            notice?: components["schemas"]["NoticeDeliveryView"];
             /** Format: date-time */
             noticePostedAt?: string;
             place: string;
@@ -2997,6 +3015,10 @@ export interface components {
             code: "NO_RUN" | "NO_ENTRANCE";
             error: string;
         };
+        NoticeDeliveryView: {
+            electronicSends: components["schemas"]["NoticeSendView"][];
+            posting: components["schemas"]["NoticePostingView"];
+        };
         NoticePostingView: {
             /** Format: uuid */
             coSignatoryPartyId: string;
@@ -3011,6 +3033,17 @@ export interface components {
             statedPlace: string;
             /** Format: date-time */
             statedScheduledAt: string;
+        };
+        NoticeSendView: {
+            channel: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            recipientCount: number;
+            /** Format: uuid */
+            recordedBy: string;
+            /** Format: date-time */
+            sentAt: string;
         };
         ObligationCertificateView: {
             /** Format: int64 */
@@ -3384,6 +3417,13 @@ export interface components {
             /** Format: int32 */
             plannedYear: number;
             title: string;
+        };
+        RecordNoticeSendRequest: {
+            channel: string;
+            /** Format: int32 */
+            recipientCount: number;
+            /** Format: date-time */
+            sentAt: string;
         };
         RecordOwnerUserRights: {
             /** Format: date */
@@ -4971,6 +5011,79 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_notice_sends: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordNoticeSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSendView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

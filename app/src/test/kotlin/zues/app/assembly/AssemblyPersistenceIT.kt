@@ -274,6 +274,40 @@ class AssemblyPersistenceIT {
     }
 
     @Test
+    fun `PM-SYS-007 the posting act stays the delivery - an email sent first is a 409 and leaves DRAFT, sends after it are kept beside it`() {
+        val entranceId = entrance()
+        val convenor = manager(entranceId)
+        val owner = owner(entranceId)
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val id = created(base, convening(convenor)).get("id").asText()
+        created("$base/$id/agenda", """{"text":"Отчет на управителя","itemType":"GENERAL"}""")
+        fun send(key: String, at: Instant = Instant.now()) = post("$base/$id/notice-sends").header("Idempotency-Key", key)
+            .contentType(MediaType.APPLICATION_JSON).content("""{"channel":"EMAIL","sentAt":"$at","recipientCount":12}""")
+
+        mvc.perform(send("too-early")).andExpect(status().isConflict)                      // PM-GA-008: email alone is no notice
+        assertThat(read(base, id).get("status").asText()).isEqualTo("DRAFT")
+        assertThat(read(base, id).has("notice")).isFalse()
+
+        val posted = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        val act = created("$base/$id/notice-posting", """{"postedAt":"$posted","coSignatoryPartyId":"$owner","photoHash":"${"3f".repeat(32)}"}""")
+        val first = json.readTree(mvc.perform(send("after")).andExpect(status().isCreated).andReturn().response.contentAsString)
+        val again = json.readTree(mvc.perform(send("after", Instant.parse(first.get("sentAt").asText()))).andExpect(status().isCreated).andReturn().response.contentAsString)
+        assertThat(again.get("id")).isEqualTo(first.get("id"))                               // the same request again: the same send
+        signedIn(owner) { mvc.perform(send("an-owner")).andExpect(status().isForbidden) }    // whoever runs the assembly records it
+
+        val noticed = read(base, id)
+        assertThat(noticed.get("status").asText()).isEqualTo("NOTICED")
+        assertThat(noticed.get("notice").get("posting").get("id").asText()).isEqualTo(act.get("id").asText())
+        assertThat(noticed.get("notice").get("electronicSends").map { it.get("id").asText() }).containsExactly(first.get("id").asText())
+
+        // the sends are evidence: not rewritten, not removed, not emptied
+        jdbc.update("UPDATE assembly.notice_send SET channel = 'SMS' WHERE assembly_id = ?::uuid", id)
+        jdbc.update("DELETE FROM assembly.notice_send WHERE assembly_id = ?::uuid", id)
+        assertThat(jdbc.queryForObject("SELECT channel FROM assembly.notice_send WHERE assembly_id = ?::uuid", String::class.java, id)).isEqualTo("EMAIL")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.notice_send") }.hasMessageContaining("is not emptied")
+    }
+
+    @Test
     fun `PM-GA-006 an agenda item added after posting returns the assembly to DRAFT, and the next act states the new agenda`() {
         val entranceId = entrance()
         val convenor = manager(entranceId)

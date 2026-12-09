@@ -488,6 +488,9 @@
           "mode": {
             "type": "string"
           },
+          "notice": {
+            "$ref": "#/components/schemas/NoticeDeliveryView"
+          },
           "noticePostedAt": {
             "format": "date-time",
             "type": "string"
@@ -3927,6 +3930,24 @@
         ],
         "type": "object"
       },
+      "NoticeDeliveryView": {
+        "properties": {
+          "electronicSends": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeSendView"
+            },
+            "type": "array"
+          },
+          "posting": {
+            "$ref": "#/components/schemas/NoticePostingView"
+          }
+        },
+        "required": [
+          "electronicSends",
+          "posting"
+        ],
+        "type": "object"
+      },
       "NoticePostingView": {
         "properties": {
           "coSignatoryPartyId": {
@@ -3968,6 +3989,37 @@
           "statedAgenda",
           "statedPlace",
           "statedScheduledAt"
+        ],
+        "type": "object"
+      },
+      "NoticeSendView": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recipientCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "id",
+          "recipientCount",
+          "recordedBy",
+          "sentAt"
         ],
         "type": "object"
       },
@@ -5185,6 +5237,27 @@
           "passportReference",
           "plannedYear",
           "title"
+        ],
+        "type": "object"
+      },
+      "RecordNoticeSendRequest": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "recipientCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "recipientCount",
+          "sentAt"
         ],
         "type": "object"
       },
@@ -6883,7 +6956,7 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it",
+        "summary": "Read an assembly with its agenda — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Once a sitting opened, the last day to draw up its minutes and whether they are overdue; until drawing up has its own record, the posting of the protocol stands for it. Once the notice is posted, how it was delivered: the posting act first, and the electronic sends recorded beside it",
         "tags": [
           "assembly"
         ],
@@ -6891,6 +6964,7 @@
           "PM-GA-002",
           "PM-GA-005",
           "PM-GA-019",
+          "PM-SYS-007",
           "PM-SEC-001"
         ]
       }
@@ -8381,6 +8455,124 @@
           "PM-GA-006",
           "PM-GA-007",
           "PM-SYS-013",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-sends": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_notice_sends",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordNoticeSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSendView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record that the assembly's notice was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting act exists: before it, or a send dated before it, is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record the posting act (the one running the assembly), as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-008",
+          "PM-SYS-007",
+          "PM-SYS-013",
+          "PM-SYS-014",
           "PM-SEC-001"
         ]
       }

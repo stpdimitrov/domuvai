@@ -90,6 +90,8 @@ data class AssemblyView(
     val minutesOverdue: Boolean? = null,
     /** The protocol was posted after that day. None with no due day. */
     val minutesLate: Boolean? = null,
+    /** The posting act — the notice's delivery — and the electronic sends beside it (PM-SYS-007); none while not posted, and on the writes. */
+    val notice: NoticeDeliveryView? = null,
 )
 
 /** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened. */
@@ -108,6 +110,7 @@ class AssemblyController(
     private val assemblies: AssemblyService,
     private val minutes: MinutesReading,
     private val reads: AssemblyReads,
+    private val sends: NoticeSends,
     private val who: WhoAsks,
 ) {
 
@@ -147,9 +150,7 @@ class AssemblyController(
     fun recordPosting(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: RecordPostingRequest, signedIn: JwtAuthenticationToken?,
     ): NoticePostingView =
-        acts.recordPosting(who.of(signedIn), entranceId, assemblyId, request.postedAt, request.coSignatoryPartyId, request.photoHash).let {
-            NoticePostingView(it.id, it.postedAt, it.convenorPartyId, it.coSignatoryPartyId, it.photoHash, it.statedScheduledAt, it.statedPlace, it.statedAgenda)
-        }
+        view(acts.recordPosting(who.of(signedIn), entranceId, assemblyId, request.postedAt, request.coSignatoryPartyId, request.photoHash))
 
     /** An entrance's assemblies, the one meeting latest first: enough to find one and open it — for anyone holding a role in it. */
     // Rule: PM-GA-002
@@ -160,13 +161,17 @@ class AssemblyController(
         return assemblies.list(entranceId).map { AssemblySummaryView(it.id, it.status, it.scheduledAt, it.convenedAs) }
     }
 
-    /** The assembly, its agenda, and where its minutes stand today. */
+    /** The assembly, its agenda, where its minutes stand today, and how its notice was delivered: the posting act first, the electronic sends beside it. */
     // Rule: PM-SEC-001
     // Rule: PM-GA-019
+    // Rule: PM-SYS-007
     @GetMapping("/{assemblyId}")
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): AssemblyView {
         reads.require(entranceId, who.of(signedIn))
-        return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) -> view(assembly, agenda, minutes.of(assembly.id)) }
+        return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) ->
+            view(assembly, agenda, minutes.of(assembly.id))
+                .copy(notice = sends.delivery(assembly)?.let { (posting, sent) -> NoticeDeliveryView(view(posting), sent.map(::view)) })
+        }
     }
 
     /** [minutes]: none on the writes — an assembly convened or moved has not met. */
