@@ -12,6 +12,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.law.Comparison
 import zues.law.Denominator
+import zues.law.MajorityNotInForce
 import zues.law.MajorityRule
 import zues.law.majorityRuleOn
 import java.time.Clock
@@ -177,6 +178,46 @@ class AssemblyServiceTest {
                 .hasMessageContaining(type).hasMessageContaining("чл. 11 ал. 1 т. 10 ЗУЕС").hasMessageContaining("TODO(legal): PM-VOTE-010")
         }
         verify(aggregates, never()).insert(any<AgendaItem>())
+    }
+
+    @Test
+    fun `PM-VOTE-010 the law holds no majority for any of the three on any day, so none is bound before counsel's line lands`() {
+        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")) {
+            for (day in listOf("2026-11-20", "2099-12-31")) {
+                assertThatThrownBy { majorityRuleOn(type, day) }.isInstanceOfSatisfying(MajorityNotInForce::class.java) {
+                    assertThat(it.pending?.rule).isEqualTo("PM-VOTE-010")
+                    assertThat(it.known).isFalse()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `PM-VOTE-010 each of the three binds its own dated majority once the law has one, with no change in assembly`() {
+        // A law table of the test's own: the numbers are placeholders, never counsel's, and each type's differs.
+        val table = listOf(
+            MajorityRule("ADVERTISING", "61", Comparison.AT_LEAST, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-010"),
+            MajorityRule("DISTRICT_HEATING_OR_GAS", "62", Comparison.MORE_THAN, Denominator.REPRESENTED, "2026-01-01", "test", true, "PM-VOTE-010"),
+            MajorityRule("COMMON_PART_LETTING", "63", Comparison.AT_LEAST, Denominator.TOTAL, "2026-01-01", "test", true, "PM-VOTE-010"),
+            MajorityRule("COMMON_PART_LETTING", "64", Comparison.AT_LEAST, Denominator.TOTAL, "2026-12-01", "test", true, "PM-VOTE-010"),
+        )
+        val law = service(Majorities { type, on -> majorityRuleOn(type, on, table) })
+        val assembly = draft()                                   // meets on 2026-11-20 (Sofia)
+        val bound = listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING").associateWith { type ->
+            law.addAgendaItem(entranceId, assembly.id, "Точка", type).also { (item, majority) ->
+                assertThat(item.itemType).isEqualTo(type)
+                assertThat(majority.itemType).isEqualTo(type)
+                assertThat(item.majorityRuleId).isEqualTo("$type@2026-01-01")   // the rule in force on the day it meets, not a later one
+            }.majority
+        }
+        assertThat(bound.values.map { it.thresholdPct }).containsExactly("61", "62", "63")
+        assertThat(bound.getValue("DISTRICT_HEATING_OR_GAS").denominator).isEqualTo(Denominator.REPRESENTED)
+        assertThat(bound.getValue("ADVERTISING").denominator).isEqualTo(Denominator.TOTAL)
+
+        // a rule not yet in force on the day the assembly meets binds nothing: refused as pending, not as unknown
+        val later = service(Majorities { type, on -> majorityRuleOn(type, on, table.map { it.copy(inForceFrom = "2026-12-01") }) })
+        assertThatThrownBy { later.addAgendaItem(entranceId, assembly.id, "Точка", "ADVERTISING") }
+            .isInstanceOf(MajorityPending::class.java).hasMessageContaining("not yet in force")
     }
 
     @Test
