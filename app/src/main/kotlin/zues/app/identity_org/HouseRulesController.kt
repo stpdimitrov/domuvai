@@ -71,6 +71,11 @@ class HouseRulesController(private val administration: HouseRulesAdministration,
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onOutOfOrder(e: HouseRulesOutOfOrder): Map<String, String> = mapOf("error" to (e.message ?: "out of order"), "rule" to "PM-GOV-017")
 
+    /** A version in force before the protocol adopted it → 400, naming the rule. */
+    @ExceptionHandler(HouseRulesBeforeAdoption::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onBeforeAdoption(e: HouseRulesBeforeAdoption): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-GOV-017")
+
     /** Something the version lacks, a day that is not one → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)

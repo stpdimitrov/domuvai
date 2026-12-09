@@ -87,7 +87,7 @@ class HouseRulesIT {
         read(block, "reader-$block", "2025-01-15").andExpect(status().isOk).andExpect(jsonPath("$[0].number").value(1))
         send(block, "2025-07-01", text = "Чл. 1. Друго").andExpect(status().isOk).andExpect(jsonPath("$.number").value(2))
         send(block, "2025-07-01").andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GOV-017"))
-        send(entrance(), "2020-01-01").andExpect(status().isOk).andExpect(jsonPath("$.number").value(1))   // each entrance counts its own
+        send(entrance(), "2024-02-20").andExpect(status().isOk).andExpect(jsonPath("$.number").value(1))   // each entrance counts its own
 
         read(block, "reader-$block", "2025-01-15").andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].number").value(1)).andExpect(jsonPath("$[0].text").value("Чл. 1. Тишина"))
         read(block, "operator-h", "2025-07-01").andExpect(jsonPath("$[0].number").value(2)).andExpect(jsonPath("$[0].protocolRef").value("Протокол № 7")).andExpect(jsonPath("$[0].adoptedOn").value("2024-02-20"))
@@ -97,6 +97,16 @@ class HouseRulesIT {
         for (bad in listOf("15.01.2025", "0001-01-01")) read(block, "reader-$block", bad).andExpect(status().isBadRequest)
         send(block, "2026-01-01", text = "").andExpect(status().isBadRequest)
         send(UUID.randomUUID(), "2024-03-01").andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `PM-GOV-017 over HTTP a version in force before its adoption is a 400 naming the rule, and nothing is recorded — from its adoption day it is kept`() {
+        val block = entrance()
+        for (from in listOf("2024-02-19", "2020-01-01"))
+            send(block, from).andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-017")).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("2024-02-20")))
+        assertThat(reading.inForceOn(block, LocalDate.parse("2030-01-01"))).isNull()
+        send(block, "2024-02-20").andExpect(status().isOk).andExpect(jsonPath("$.inForceFrom").value("2024-02-20"))
+        send(block, "2024-02-21").andExpect(status().isOk).andExpect(jsonPath("$.number").value(2))
     }
 
     @Test
