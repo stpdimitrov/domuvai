@@ -17,6 +17,8 @@ import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.money.FundHandovers
+import zues.app.money.LedgerReads
+import zues.app.money.MonthlyReports
 import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
@@ -25,6 +27,7 @@ import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /** A statutory task the sweep raised, once per entrance, rule and subject (Rule: PM-SYS-011). Insert-only (Rule: PM-SEC-004). */
@@ -84,7 +87,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
 /**
  * The compliance sweep (Rule: PM-SYS-011): every entrance's statutory tasks, raised without anyone remembering to.
  * Each entrance is swept in its own transaction, so one that fails does not hold back the rest; the run is recorded.
- * Its sources: the year's general assembly (PM-GA-001) and the handover owed when a keeper's mandate ends (PM-GOV-018).
+ * Its sources: the year's general assembly (PM-GA-001), the handover owed when a keeper's mandate ends (PM-GOV-018) and
+ * the monthly income and expense report owed for every ended month (PM-REG-009).
  */
 @Service
 class ComplianceSweep(
@@ -92,6 +96,8 @@ class ComplianceSweep(
     private val yearly: YearlyAssembly,
     private val ended: EndedMandates,
     private val handovers: FundHandovers,
+    private val ledger: LedgerReads,
+    private val reports: MonthlyReports,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -126,7 +132,8 @@ class ComplianceSweep(
     internal fun sweep(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
         val (yearRaised, yearMet) = sweepYear(entranceId, today, at)
         val (handoverRaised, handoverMet) = sweepHandovers(entranceId, today, at)
-        return (yearRaised + handoverRaised) to (yearMet + handoverMet)
+        val (reportRaised, reportMet) = sweepReports(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised) to (yearMet + handoverMet + reportMet)
     }
 
     /**
@@ -185,6 +192,36 @@ class ComplianceSweep(
         return raised to found
     }
 
+    /**
+     * One entrance's monthly reports on [today] (Rule: PM-REG-009): an open task is recorded met on the sweep that finds
+     * its month's report posted ([MonthlyReports]) — the port names the month, not the day. Then every ended month from
+     * the first the entrance keeps its accounts on the platform — the month of its first journal ([LedgerReads]) — to
+     * the last one ended, with no posted report and no task, gets one, due the month's last day: the report is owed once
+     * the month has ended, and the rule adds no period. An entrance with no journal raises none. Returns how many tasks
+     * were raised and how many found met.
+     */
+    // Rule: PM-REG-009
+    private fun sweepReports(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, REG_MONTHLY_REPORT).associateBy { it.subject }
+        val metIds = met.findAllById(known.values.map { it.id }).map { it.taskId }.toSet()
+        val posted = reports.postedMonths(entranceId)
+        var found = 0
+        known.values.filter { it.id !in metIds && YearMonth.parse(it.subject) in posted }.forEach { task ->
+            aggregates.insert(StatutoryTaskMet(task.id, today, "the report of ${task.subject} is posted, as swept on $today", at))
+            found++
+        }
+        val lastEnded = YearMonth.from(today).minusMonths(1)
+        val first = ledger.journal(entranceId, LocalDate.EPOCH, lastEnded.atEndOfMonth()).journals.firstOrNull()?.valueDate ?: return 0 to found
+        var raised = 0
+        generateSequence(YearMonth.from(first)) { it.plusMonths(1) }.takeWhile { !it.isAfter(lastEnded) }
+            .filter { it !in posted && it.toString() !in known }
+            .forEach { month ->
+                aggregates.insert(reportTask(entranceId, month, first, today, at))
+                raised++
+            }
+        return raised to found
+    }
+
     /** The entrance's tasks as they stand on [on], by due day — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -197,6 +234,7 @@ class ComplianceSweep(
     companion object {
         const val GA_YEARLY = "PM-GA-001"
         const val GOV_HANDOVER = "PM-GOV-018"
+        const val REG_MONTHLY_REPORT = "PM-REG-009"
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
         // Rule: PM-GA-001
@@ -216,6 +254,18 @@ class ComplianceSweep(
             val basis = "handover act owed by the outgoing ${keeping.role} (party ${keeping.partyId}; mandate ${keeping.mandateId} from ${keeping.validFrom}), " +
                 "whose mandate ended on record on ${keeping.endedOn}; no handover statement names that party as outgoing as swept on $today; due ${keeping.endedOn}"
             return StatutoryTask(UUID.randomUUID(), entranceId, GOV_HANDOVER, keeping.mandateId.toString(), keeping.endedOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The month's report task, once per entrance and ended month (Rule: PM-REG-009): due the month's last day — no
+         * period of the law's is added — with how it was reached.
+         */
+        // Rule: PM-REG-009
+        fun reportTask(entranceId: UUID, month: YearMonth, firstJournalOn: LocalDate, today: LocalDate, at: Instant): StatutoryTask {
+            val due = month.atEndOfMonth()
+            val basis = "monthly income and expense report of $month owed once the month ended; accounts kept on the platform " +
+                "from the first journal on $firstJournalOn; no posted report as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, REG_MONTHLY_REPORT, month.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

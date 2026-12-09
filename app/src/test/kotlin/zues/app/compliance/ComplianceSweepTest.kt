@@ -17,12 +17,17 @@ import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.money.FundHandovers
 import zues.app.money.HandedOver
+import zues.app.money.JournalEntry
+import zues.app.money.JournalView
+import zues.app.money.LedgerReads
+import zues.app.money.MonthlyReports
 import zues.app.policy.Role
 import zues.app.registry.Entrance
 import zues.app.registry.RegistryService
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -42,6 +47,10 @@ class ComplianceSweepTest {
     private val handovers = mock<FundHandovers>()
     private val keepings = mutableListOf<EndedKeeping>()
     private val acts = mutableMapOf<UUID, HandedOver>()          // outgoing party → the act naming them
+    private val ledger = mock<LedgerReads>()
+    private val reports = mock<MonthlyReports>()
+    private val journalsOn = mutableListOf<LocalDate>()           // the entrance's journals, by value date
+    private val posted = mutableSetOf<YearMonth>()               // months whose report is posted
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -60,6 +69,12 @@ class ComplianceSweepTest {
         }
         whenever(ended.endedBy(any(), any())).thenAnswer { a -> keepings.filter { !it.endedOn.isAfter(a.arguments[1] as LocalDate) } }
         whenever(handovers.firstBy(any(), any(), any())).thenAnswer { a -> acts[a.arguments[1] as UUID] }
+        whenever(ledger.journal(any(), any(), any(), anyOrNull())).thenAnswer { a ->
+            val from = a.arguments[1] as LocalDate
+            val to = a.arguments[2] as LocalDate
+            JournalView(a.arguments[0] as UUID, from, to, null, journalsOn.filter { it in from..to }.sorted().map { JournalEntry(UUID.randomUUID(), it, null, emptyList()) })
+        }
+        whenever(reports.postedMonths(any())).thenAnswer { posted.toSet() }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
                 is StatutoryTask -> stored += row
@@ -76,10 +91,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -207,5 +222,61 @@ class ComplianceSweepTest {
         val run = sweepAt("2026-05-10T22:15:00Z")
         assertThat(stored.filter { it.ruleId == "PM-GOV-018" }).isEmpty()
         assertThat(run.raised).isZero()
+    }
+
+    private fun reportTasks() = stored.filter { it.ruleId == "PM-REG-009" }
+
+    @Test
+    fun `PM-REG-009 an ended month with no posted report raises a task, overdue from the next day until the report is posted`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        journalsOn += LocalDate.parse("2026-03-14")
+        sweepAt("2026-03-31T08:00:00Z")                                    // March not yet ended
+        assertThat(reportTasks()).isEmpty()
+
+        sweepAt("2026-03-31T22:15:00Z")                                    // 1 April in Sofia: March ended, nothing posted
+        sweepAt("2026-04-01T22:15:00Z")
+        val task = reportTasks().single()
+        assertThat(task.subject).isEqualTo("2026-03")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-03-31"))
+        assertThat(task.basis).contains("report of 2026-03", "first journal on 2026-03-14", "swept on 2026-04-01", "due 2026-03-31")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(task.lawVersion).isEqualTo(zues.law.CATALOGUE_VERSION)
+        assertThat(task.engineVersion).isEqualTo(zues.law.ENGINE_VERSION)
+        assertThat(stateOn("2026-04-01").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+
+        posted += YearMonth.parse("2026-03")
+        val run = sweepAt("2026-04-09T08:00:00Z")
+        assertThat(run.met).isEqualTo(1)
+        assertThat(stateOn("2026-04-09").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
+        assertThat(stateOn("2026-04-08").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        sweepAt("2026-04-10T08:00:00Z")
+        assertThat(metRows.filter { it.taskId == task.id }).hasSize(1)                                 // met once
+        assertThat(reportTasks()).hasSize(1)                                                           // raised once
+    }
+
+    @Test
+    fun `PM-REG-009 a month whose report is posted raises no task`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        journalsOn += LocalDate.parse("2026-02-03")
+        posted += YearMonth.parse("2026-02")
+        posted += YearMonth.parse("2026-03")
+        val run = sweepAt("2026-04-02T08:00:00Z")
+        assertThat(reportTasks()).isEmpty()
+        assertThat(run.raised).isZero()
+    }
+
+    @Test
+    fun `PM-REG-009 no task for a month before the entrance's first journal on the platform, nor for an entrance with none`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        sweepAt("2026-05-02T08:00:00Z")                                    // no journal yet: the platform keeps no accounts
+        assertThat(reportTasks()).isEmpty()
+
+        journalsOn += LocalDate.parse("2026-03-20")
+        posted += YearMonth.parse("2026-04")
+        sweepAt("2026-05-03T08:00:00Z")
+        assertThat(reportTasks().map { it.subject }).containsExactly("2026-03")              // not January or February; April posted
     }
 }
