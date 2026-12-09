@@ -43,6 +43,7 @@ Boot from this file. Everything a session needs is in this repo; nothing needed 
 | [012](adr/ADR-012-intake-format-agnostic.md) | Intake is format-agnostic — a per-import column mapping onto known domain fields, not a canonical spreadsheet; a pilot sheet is validation, not schema; a go-live gate caps the risk (§7) | **Accepted** |
 | [013](adr/ADR-013-openapi-from-code.md) | The published OpenAPI contract is **generated from the running code** (springdoc); the hand catalogue becomes the rule-traceability map (a running endpoint must cite its rules; unbuilt operations stay, marked planned); the wire format is what runs (`/api/<module>/…`, `camelCase`) | **Accepted** |
 | [014](adr/ADR-014-thin-client.md) | The client stays thin at 10,000 users; offline is an own-data read cache plus an idempotent pending-write queue, never a local copy of the record | Proposed — owner |
+| [015](adr/ADR-015-qes-provider.md) | Qualified signatures go through **Evrotrust**, hash-only (only `basis_hash` leaves the platform), behind one provider-neutral signing port; first use the fund handover statement signed by both parties (PM-FUND-010, #57). Live use waits on the contract and a sandbox key | **Accepted** |
 
 **Eleven of fourteen Accepted.** ADR-014 (thin client) is Proposed, awaiting the owner. **ADR-013** (Accepted 2026-09-26) makes the published OpenAPI spec generated from the running code: the precondition for ADR-011's generated TS client. ADR-004 and ADR-007 name counsel as a co-decider and stay Proposed until counsel answers (ADR-004 gates A19/A32, ADR-007 gates `rail` in Phase 5). **ADR-011** (Accepted 2026-09-21) settles the frontend as a **monorepo** (`web/` in this repo) with **OIDC · stateless api · Next.js BFF** auth — the provider deferred to the first FE auth slice (Keycloak marked as the default); the backend stays frontend-agnostic (REST + OpenAPI). **ADR-012** (Accepted) makes intake format-agnostic — the remaining intake work proceeds **without** a pilot spreadsheet, held to a **go-live gate** (§7): build freely, do not bill real money until a real sheet reproduces to the cent.
 
@@ -71,5 +72,6 @@ A8 is the serialisation point: it must be merged before two people build modules
 - [ ] Payments — partner licence, or own PISP authorisation from БНБ (A4)
 - [ ] Counsel on the four money-touching unverified rules (A3)
 - [ ] Counsel on the custodian's exposure in ADR-004 §4
-- [ ] QES provider for absentee ballots — Evrotrust or B-Trust
+- [x] QES provider — **Evrotrust**, hash-only ([ADR-015](adr/ADR-015-qes-provider.md), owner 2026-12-09, #57). Absentee ballots (PM-GA-018) may reuse its port — their slice decides
+- [ ] Evrotrust commercial contract and sandbox key — the owner (ADR-015 §6)
 - [ ] **A signed pilot firm, and one real fee spreadsheet** (A5) — still the highest-value *validation* (reproduce-to-the-cent against real numbers), but **no longer a blocker**: ADR-012 makes intake format-agnostic, so the work proceeds without it
