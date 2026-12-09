@@ -4661,6 +4661,68 @@
         ],
         "type": "object"
       },
+      "PmRegistrationEntry": {
+        "properties": {
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "registerNo": {
+            "type": "string"
+          },
+          "traderEik": {
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId",
+          "mandateId",
+          "recordedAt",
+          "registerNo",
+          "traderEik",
+          "validUntil"
+        ],
+        "type": "object"
+      },
+      "PmRegistrationStanding": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/PmRegistrationEntry"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "pmRegistration": {
+            "enum": [
+              "VALID",
+              "EXPIRED",
+              "MISSING"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
       "PostProtocol": {
         "properties": {
           "place": {
@@ -5213,6 +5275,21 @@
           "unitId",
           "valueDate"
         ],
+        "type": "object"
+      },
+      "RecordPmRegistration": {
+        "properties": {
+          "registerNo": {
+            "type": "string"
+          },
+          "traderEik": {
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordPostingRequest": {
@@ -10927,6 +11004,89 @@
         ]
       }
     },
+    "/api/identity/entrances/{entranceId}/mandates/pm-registration": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_pm_registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmRegistrationStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-001",
+          "PM-SEC-001"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/mandates/refusals": {
       "get": {
         "operationId": "get_identity_entrances_entranceId_mandates_refusals",
@@ -11195,6 +11355,101 @@
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_mandateId_pm_registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mandateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPmRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmRegistrationEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-001",
+          "PM-SEC-001",
+          "PM-SEC-004"
         ]
       }
     },

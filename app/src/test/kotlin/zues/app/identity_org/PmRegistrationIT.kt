@@ -1,0 +1,86 @@
+package zues.app.identity_org
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessException
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.utility.DockerImageName
+import java.util.UUID
+
+private const val PM_REALM_IT = "https://id.example.test/realms/domuvai"
+
+/** The firm's register entry over HTTP on a real Postgres, one administrator named (PM-PMC-001, PM-SEC-004). Docker-gated. */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$PM_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-pm"])
+@AutoConfigureMockMvc
+class PmRegistrationIT {
+
+    companion object {
+        @Container
+        @JvmStatic
+        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
+        }
+    }
+
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var jdbc: JdbcTemplate
+
+    private fun admin() = jwt().jwt { it.subject("operator-pm").issuer(PM_REALM_IT) }
+    private fun record(entrance: UUID, mandate: UUID, until: String) = mvc.perform(
+        post("/api/identity/entrances/$entrance/mandates/$mandate/pm-registration").contentType(MediaType.APPLICATION_JSON)
+            .content("""{"traderEik":"131234567","registerNo":"ПУ-0042","validUntil":"$until"}""").with(admin()),
+    )
+    private fun read(entrance: UUID, on: String) = mvc.perform(get("/api/identity/entrances/$entrance/mandates/pm-registration?on=$on").with(admin())).andExpect(status().isOk)
+
+    @Test
+    fun `PM-PMC-001 the firm's register entry is stored, read VALID to its last day then EXPIRED, MISSING before any, absent for a self-managed entrance, and never changed`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Търговец 1") }
+        fun anEntrance() = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        val managed = anEntrance()
+        val selfManaged = anEntrance()
+        // the firm's own mandate names no party; this api does not record one yet (PM-GOV-010), so it is written here
+        val firm = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to) VALUES (?, ?, 'PMC', '2026-01-01', '2027-01-01')", it, managed)
+        }
+
+        read(managed, "2026-03-01").andExpect(jsonPath("$.pmRegistration").value("MISSING")).andExpect(jsonPath("$.mandateId").value(firm.toString()))
+        read(selfManaged, "2026-03-01").andExpect(jsonPath("$.on").value("2026-03-01")).andExpect(jsonPath("$.pmRegistration").doesNotExist())
+
+        record(managed, firm, "2026-06-30").andExpect(status().isOk).andExpect(jsonPath("$.registerNo").value("ПУ-0042"))
+        read(managed, "2026-06-30").andExpect(jsonPath("$.pmRegistration").value("VALID")).andExpect(jsonPath("$.entry.traderEik").value("131234567"))
+        read(managed, "2026-07-01").andExpect(jsonPath("$.pmRegistration").value("EXPIRED"))
+        record(managed, firm, "2031-06-30").andExpect(status().isOk)                       // renewed: the later entry supersedes
+        read(managed, "2026-07-01").andExpect(jsonPath("$.pmRegistration").value("VALID")).andExpect(jsonPath("$.entry.validUntil").value("2031-06-30"))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.pm_registration WHERE mandate_id = ? AND by_subject = 'operator-pm'", Long::class.java, firm)).isEqualTo(2)
+
+        assertThatThrownBy { jdbc.update("UPDATE identity_org.pm_registration SET valid_until = '2040-01-01' WHERE mandate_id = ?", firm) }.isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy { jdbc.update("DELETE FROM identity_org.pm_registration WHERE mandate_id = ?", firm) }.isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy {
+            jdbc.update("INSERT INTO identity_org.pm_registration (id, entrance_id, mandate_id, trader_eik, register_no, valid_until, at) VALUES (?, ?, ?, '12', 'П', current_date, now())", UUID.randomUUID(), managed, firm)
+        }.isInstanceOf(DataAccessException::class.java)
+    }
+}
