@@ -32,7 +32,7 @@ test("PM-GOV-004 with a board, the chair the API marks is named; a board with no
 });
 
 test("PM-GOV-004 the dashboard fills both rows from the one mandates read, and says — where nothing stands", () => {
-  assert.equal(page.match(/\/api\/identity\/entrances\/\{entranceId\}\/mandates/g)?.length, 1);
+  assert.equal(page.match(/\/api\/identity\/entrances\/\{entranceId\}\/mandates"/g)?.length, 1);
   assert.match(page, /manager: mandates\?\.data \? managerRow\(mandates\.data\) : \{ failed: unansweredBy\(mandates, "мандатите на входа"\) \}/);
   assert.match(page, /<span>Управител<\/span>/);
   assert.match(page, /<span>Мандат до<\/span>/);

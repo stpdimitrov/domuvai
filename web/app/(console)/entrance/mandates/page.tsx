@@ -6,7 +6,7 @@ import PartyName from "@/app/(console)/PartyName";
 import { chairWords, OFFICE } from "@/lib/mandate";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { groundWords } from "@/lib/serviceRefusal";
-import { BoardForm, EndForm, RecordForm, RefusalForm, TieForm, UntieForm } from "./MandateForms";
+import { BoardForm, EndForm, RecordForm, RefusalForm, RegisterForm, TieForm, UntieForm } from "./MandateForms";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
@@ -22,13 +22,16 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * offered, and a refusal is shown in the API's words.
  * The entrance's refusals to serve on the board (WEB-85, Rule: PM-GOV-009) are listed as the API reads them — the person,
  * the day, the statutory ground and the protocol — and recorded on their own form, its ground a choice of the two.
+ * The professional manager's entry in the register is recorded on the firm's mandate the API names as in force today
+ * (WEB-95, Rule: PM-PMC-001); the form is offered with that mandate's id, or empty where the API names none.
  */
-// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-SEC-001
+// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const firm = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
   return (
     <>
       <div className="topbar">
@@ -72,6 +75,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
           <BoardForm entrance={view.entrance.id} />
           <EndForm entrance={view.entrance.id} />
           <RefusalForm entrance={view.entrance.id} />
+          <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />
           <TieForm />
           <UntieForm />
         </>

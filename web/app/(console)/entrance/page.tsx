@@ -9,6 +9,7 @@ import PartyName from "@/app/(console)/PartyName";
 import { countdowns, type Countdown } from "@/lib/electionCountdown";
 import { managerRow, type ManagerRow } from "@/lib/managerRow";
 import { rows, score, type Row } from "@/lib/legalHealth";
+import { registrationBanner, type Banner } from "@/lib/pmRegistration";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
 
@@ -24,12 +25,13 @@ type Loaded =
       fund: Schemas["FundView"] | null | Failed;                    // null: none registered
       operating: Schemas["OperatingAccountView"] | null | Failed;
       rules: Notice | null;                                          // null: the API says they are not missing
+      register: Banner | null;                                       // PM-PMC-001: null — the firm's entry is valid, or no firm runs the entrance
       elections: Countdown[] | Failed;                               // PM-GOV-005: the board's mandates and when an election is due
       manager: ManagerRow | null | Failed;                           // PM-GOV-004: who manages, until when; null: nobody stands
       health: { score: string; rows: Row[] } | Failed;                // PM-SYS-008: the compliance module's six checks, as it counted them
     }
   | Exclude<EntranceAt, { kind: "ok" }>
-  | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null };
+  | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null; register: Banner | null };
 
 const refusal = (r: { error?: { error?: string }; response: Response }) => r.error?.error ?? `HTTP ${r.response.status}`;
 const failed = <T,>(value: T | Failed): value is Failed => value !== null && typeof value === "object" && "failed" in value;
@@ -39,7 +41,8 @@ const failed = <T,>(value: T | Failed): value is Failed => value !== null && typ
  * for the book (PM-BOOK-003 — the registry's list and its due dates, names only, PM-BOOK-011), and its two accounts
  * (PM-FUND-009) — whether its internal rules are missing today (PM-GOV-016), and when the board's election falls due
  * (PM-GOV-005 — the mandates read's `electionDueBy` and `daysLeft`, WEB-78), and its legal health (PM-SYS-008 — the
- * compliance module's six checks and "N of 6 met", WEB-88). Every date, amount and count is the API's.
+ * compliance module's six checks and "N of 6 met", WEB-88), and whether the firm running it has a valid entry in the register
+ * of professional managers (PM-PMC-001 — the API's status, WEB-95). Every date, amount and count is the API's.
  * The declarations, each account and the rules' standing fail alone; without the units there is no entrance to show.
  */
 async function load(entranceId: string | undefined): Promise<Loaded> {
@@ -48,7 +51,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
   const { entrance } = at;
 
   const path = { entranceId: entrance.id };
-  const [units, overdue, fund, operating, standing, mandates, health] = await Promise.all([
+  const [units, overdue, fund, operating, standing, mandates, health, entry] = await Promise.all([
     reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),
     reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path } })),
     reach(() => api.GET("/api/money/entrances/{entranceId}/fund", { params: { path } })),
@@ -56,13 +59,16 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
     reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
     reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005, PM-GOV-004
     reach(() => api.GET("/api/compliance/entrances/{entranceId}/health", { params: { path } })),               // Rule: PM-SYS-008
+    reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path } })),  // Rule: PM-PMC-001
   ]);
   if (!units) return { kind: "down" };
   const rules = standingNotice(standing);
-  if (!units.data) return { kind: "refused", entrance, message: unansweredBy(units, "обектите на входа"), rules };
+  const register = registrationBanner(entry);
+  if (!units.data) return { kind: "refused", entrance, message: unansweredBy(units, "обектите на входа"), rules, register };
   return {
     kind: "ok",
     rules,
+    register,
     entrance,
     units: units.data,
     overdue: overdue?.data
@@ -149,6 +155,7 @@ export default async function EntrancePage({ searchParams }: { searchParams: Pro
       </div>
 
       {(view.kind === "ok" || view.kind === "refused") && view.rules && <RulesNotice notice={view.rules} q={q} />}
+      {(view.kind === "ok" || view.kind === "refused") && view.register && <RegisterBanner banner={view.register} q={q} />}
 
       {view.kind !== "ok" ? (
         <div style={{ padding: "16px 24px" }}>
@@ -178,6 +185,29 @@ function RulesNotice({ notice, q }: { notice: Notice; q: string }) {
           <>
             <span style={{ ...FAILED, fontWeight: 500 }}>Липсва действащ правилник за вътрешния ред</span> · {notice.missing} ·{" "}
             <Link href={`/entrance/internal-rules${q}`}>Към правилника</Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The firm running the entrance has no valid entry in the register of professional managers: said as the API says it, with the way to record one. */
+// Rule: PM-PMC-001, PM-SEC-001
+function RegisterBanner({ banner, q }: { banner: Banner; q: string }) {
+  return (
+    <div style={{ padding: "12px 24px 0" }}>
+      <div role="alert" style={{ background: "#FFFFFF", border: "1px solid #DEDDD9", borderLeft: "3px solid #A32B23", padding: "10px 14px", font: "400 13px/1.5 'IBM Plex Sans'" }}>
+        {"failed" in banner ? (
+          <span style={FAILED}>{banner.failed}</span>
+        ) : (
+          <>
+            <span style={{ ...FAILED, fontWeight: 500 }}>
+              {"missing" in banner
+                ? "Професионалният управител няма вписване в регистъра на ЕИСЕС"
+                : `Вписването на професионалния управител в регистъра на ЕИСЕС (№ ${banner.expired.registerNo}) е изтекло — валидно беше до ${date(banner.expired.validUntil)} включително`}
+            </span>{" "}
+            · чл. 47а ЗУЕС · PM-PMC-001 · <Link href={`/entrance/mandates${q}`}>Впишете номера и срока</Link>
           </>
         )}
       </div>

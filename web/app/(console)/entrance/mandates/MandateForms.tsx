@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { OFFICE } from "@/lib/mandate";
 import { GROUND } from "@/lib/serviceRefusal";
-import { elect, end, record, refuse, tie, untie, type MandateState } from "./actions";
+import { elect, end, record, refuse, register, tie, untie, type MandateState } from "./actions";
 
 const FORM = { margin: "16px 24px" } as const;
 
@@ -90,6 +90,31 @@ export function EndForm({ entrance }: { entrance: string }) {
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       {state.done && <div className="wide" role="status">Мандат <code>{state.done.mandateId}</code> е приключен на {state.done.on}.</div>}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Записва се…" : "Запиши края"}</button></div>
+    </form>
+  );
+}
+
+/**
+ * The professional manager's entry in the register kept in the ЕИСЕС (WEB-95) — works without a script. Rule: PM-PMC-001 —
+ * it goes on the firm's own mandate, given here when the API names the one in force; whether the mandate is the firm's,
+ * and what the entry must hold, are the API's (its 400 in its words). Only the administrator may (Rule: PM-SEC-001).
+ */
+// Rule: PM-PMC-001, PM-SEC-001
+export function RegisterForm({ entrance, mandate }: { entrance: string; mandate?: string }) {
+  const [state, act, pending] = useActionState<MandateState<{ entryId: string; registerNo: string; validUntil: string }>, FormData>(register, {});
+  const v = state.values ?? {};
+  return (
+    <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
+      <input type="hidden" name="entrance" value={entrance} />
+      <div className="wide acct-title">Вписване на професионалния управител в регистъра на ЕИСЕС</div>
+      <div className="wide as-hint">По удостоверението за вписване (чл. 47а ЗУЕС). Подновеното удостоверение е ново вписване — предишното не се променя.</div>
+      <label>Номер на мандата на управителя<input type="text" name="mandate" defaultValue={v.mandate ?? mandate} maxLength={36} required autoComplete="off" /></label>
+      <label>ЕИК на търговеца<input type="text" name="traderEik" defaultValue={v.traderEik} required inputMode="numeric" autoComplete="off" /></label>
+      <label>Номер в регистъра<input type="text" name="registerNo" defaultValue={v.registerNo} required autoComplete="off" /></label>
+      <label>Валидно до (ден)<input type="date" name="validUntil" defaultValue={v.validUntil} required /></label>
+      {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
+      {state.done && <div className="wide" role="status">Вписването е записано: № {state.done.registerNo}, валидно до {state.done.validUntil}. Номер: <code>{state.done.entryId}</code>.</div>}
+      <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Запиши вписването"}</button></div>
     </form>
   );
 }
