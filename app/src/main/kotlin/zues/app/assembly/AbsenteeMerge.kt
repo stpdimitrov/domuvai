@@ -149,6 +149,7 @@ class AbsenteeMergeService(
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
         val atTheClose = presentAtTheClose(decision.basis, sitting.basis)
         val represented = representedWithBallots(atTheClose, absent, owned)
+        // TODO(legal): PM-VOTE-010 — a PM-VOTE-010 item reaches here only once counsel's MajorityRule for its type is in zues.law (#653).
         val rule = majorities.on(item.itemType, decision.majorityRuleId.substringAfter('@'))
         check(rule.id == decision.majorityRuleId) { "the item was decided on ${decision.majorityRuleId}, the law now names ${rule.id}" }
         val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, owned, represented, rule, excludedBy(rule, item))
