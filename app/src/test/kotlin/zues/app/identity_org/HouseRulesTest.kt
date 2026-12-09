@@ -62,11 +62,25 @@ class HouseRulesTest {
     fun `PM-GOV-017 a version in force from no later a day than the last one's is refused, and so is the second of two recorded at one moment`() {
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(version(1, "2026-01-01"), version(2, "2026-06-10")))
         for (from in listOf("2025-12-31", "2026-01-01", "2026-03-01", "2026-06-10"))
-            assertThatThrownBy { administration.record(operator, entrance, asked(from)) }.describedAs(from).isInstanceOf(HouseRulesOutOfOrder::class.java)
+            assertThatThrownBy { administration.record(operator, entrance, asked(from).copy(adoptedOn = day("2025-12-01"))) }.describedAs(from).isInstanceOf(HouseRulesOutOfOrder::class.java)
         verify(store, never()).add(any(), any())
         whenever(store.add(any(), any())).doThrow(DuplicateKeyException("house_rules_version_entrance_id_number_key"))
         assertThatThrownBy { administration.record(operator, entrance, asked("2026-06-11")) }.isInstanceOf(HouseRulesOutOfOrder::class.java)
         verifyNoInteractions(acts)
+    }
+
+    @Test
+    fun `PM-GOV-017 a version in force before the protocol adopted it is refused with nothing stored — from the adoption day or a later one it is kept`() {
+        for (from in listOf("2026-05-31", "2020-01-01"))
+            assertThatThrownBy { administration.record(operator, entrance, asked(from)) }.describedAs(from).isInstanceOf(HouseRulesBeforeAdoption::class.java).hasMessageContaining("2026-06-01")
+        verify(store, never()).add(any(), any())
+        verifyNoInteractions(acts)
+
+        val sameDay = administration.record(operator, entrance, asked("2026-06-01")).done()
+        assertThat(sameDay.inForceFrom).isEqualTo(sameDay.adoptedOn)
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(sameDay))
+        assertThat(administration.record(operator, entrance, asked("2026-06-02")).done().number).isEqualTo(2)
+        assertThat(reading.standing(operator, entrance, day("2026-05-31")).done().missing).describedAs("the day before the adoption").isTrue()
     }
 
     @Test

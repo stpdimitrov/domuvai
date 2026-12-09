@@ -50,6 +50,9 @@ data class HouseRulesStanding(val on: LocalDate, val missing: Boolean, val rule:
 /** The version would be in force from no later a day than the last one's: versions are recorded in the order they come into force. */
 class HouseRulesOutOfOrder(message: String) : RuntimeException(message)
 
+/** The version would be in force before the protocol adopted it: no day before an adoption has internal rules (#576). */
+class HouseRulesBeforeAdoption(message: String) : IllegalArgumentException(message)
+
 /** A rule text is a document, not a file: the most characters one may have — a technical limit, no rule's. */
 const val HOUSE_RULES_TEXT_MAX = 200_000
 
@@ -112,6 +115,7 @@ class HouseRulesAdministration(
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
+    // Rule: PM-GOV-016
     // Rule: PM-GOV-017
     // Rule: PM-SEC-001
     // Rule: PM-SEC-004
@@ -134,6 +138,7 @@ class HouseRulesAdministration(
         val adopted = aDay(request.adoptedOn, "the day the protocol adopted the internal rules")
         require(!adopted.isAfter(today)) { "the day the protocol adopted the internal rules is not in the future" }
         val from = aDay(request.inForceFrom, "the day the internal rules are in force from")
+        if (from.isBefore(adopted)) throw HouseRulesBeforeAdoption("the internal rules are in force from no earlier a day than the protocol adopted them ($adopted), not $from")
 
         val last = versions.ofEntrance(entranceId).lastOrNull()
         if (last != null && !from.isAfter(last.inForceFrom))
