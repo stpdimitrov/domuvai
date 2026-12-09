@@ -39,6 +39,7 @@ import zues.app.money.ChargeRunStore
 import zues.app.money.FundAccountService
 import zues.app.money.MoneyAccess
 import zues.app.money.FundHandoverService
+import zues.app.money.HandoverSignatureService
 import zues.app.money.FundService
 import zues.app.money.HeadcountCheckService
 import zues.app.money.IssuedPeriodsService
@@ -125,6 +126,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var fundAdequacies: zues.app.money.FundAdequacies
     @MockitoBean lateinit var fundView: FundService
     @MockitoBean lateinit var fundHandover: FundHandoverService
+    @MockitoBean lateinit var handoverSigning: HandoverSignatureService
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService

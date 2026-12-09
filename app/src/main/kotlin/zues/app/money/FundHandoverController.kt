@@ -26,13 +26,21 @@ data class IssueHandoverRequest(
     val bankBalanceMinor: Long? = null,           // required: the balance on the bank's own statement, never a default
 )
 
+/** Which side signs (PM-FUND-010): OUTGOING or INCOMING. Who signs is the sign-in's party, never a body's word. */
+data class SignHandoverRequest(val side: HandoverSide)
+
 /**
  * The repair fund's handover statements (Rule: PM-FUND-010): issued once, read back as issued, listed newest first.
  * Issuing takes an `Idempotency-Key` (DEVBRIEF §8): a repeat returns the statement first issued, never a second one.
  */
 @RestController
 @RequestMapping("/api/money/entrances/{entranceId}/fund/handover-statements")
-class FundHandoverController(private val handovers: FundHandoverService, private val access: MoneyAccess, private val who: WhoAsks) {
+class FundHandoverController(
+    private val handovers: FundHandoverService,
+    private val signing: HandoverSignatureService,
+    private val access: MoneyAccess,
+    private val who: WhoAsks,
+) {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -68,6 +76,36 @@ class FundHandoverController(private val handovers: FundHandoverService, private
         access.fund(entranceId, asking)
         return handovers.find(entranceId, statementId).let { if (access.seesFundParties(entranceId, asking)) it else it.withoutParties() }
     }
+
+    /** Rule: PM-FUND-010 — one side signs the statement's hash through the signing port (ADR-015): only the party the statement names on it. */
+    @PostMapping("/{statementId}/signatures")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun sign(
+        @PathVariable entranceId: UUID, @PathVariable statementId: UUID, @RequestBody request: SignHandoverRequest, signedIn: JwtAuthenticationToken?,
+    ): HandoverSigning = signing.sign(entranceId, statementId, request.side, access.signer(who.of(signedIn)))
+
+    /** Rule: PM-FUND-010 — the statement's signatures and whether it is SIGNED; read as the fund is, an owner without who signed (PM-SEC-002). */
+    @GetMapping("/{statementId}/signatures")
+    fun signatures(@PathVariable entranceId: UUID, @PathVariable statementId: UUID, signedIn: JwtAuthenticationToken?): HandoverSigning {
+        val asking = who.of(signedIn)
+        access.fund(entranceId, asking)
+        return signing.signing(entranceId, statementId).let { if (access.seesFundParties(entranceId, asking)) it else it.withoutParties() }
+    }
+
+    /** Signed in as another party than the one the statement names on that side, or as no party → 403. */
+    @ExceptionHandler(NotTheNamedParty::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onNotNamed(e: NotTheNamedParty): Map<String, String> = mapOf("error" to (e.message ?: "not the party named on the statement"), "rule" to "PM-FUND-010")
+
+    /** No signature provider configured → 503: the statement stays issued and unsigned (ADR-015 §2.6). */
+    @ExceptionHandler(SigningUnavailable::class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    fun onUnavailable(e: SigningUnavailable): Map<String, String> = mapOf("error" to (e.message ?: "signing unavailable"))
+
+    /** A side that has already signed, or a signature over another hash than the statement's → 409; nothing is recorded. */
+    @ExceptionHandler(SignatureRefused::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onSigningConflict(e: SignatureRefused): Map<String, String> = mapOf("error" to (e.message ?: "the signature conflicts with the statement"))
 
     /** A missing bank balance, a handover date after today, a period starting after it, or one party on both sides → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
