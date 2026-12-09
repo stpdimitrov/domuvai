@@ -1202,7 +1202,7 @@ class VotePersistenceIT {
     }
 
     @Test
-    fun `PM-VOTE-009 an item closed with a standing authorisation keeps it - cap and last valid day, part of the request, never edited - and the port answers it once passed`() {
+    fun `PM-VOTE-009 an item closed with a standing authorisation keeps it - cap and last valid day, part of the request, never edited - and the port answers it once final`() {
         val m = opened()
         val key = UUID.randomUUID().toString()
         val mark = """{"standingAuthorisation":{"capMinor":500000,"validUntil":"2999-12-31"}}"""
@@ -1219,11 +1219,18 @@ class VotePersistenceIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.standing_authorisation WHERE decision_id = ?::uuid", Int::class.java, id)).isEqualTo(1)
         for (change in listOf("UPDATE assembly.standing_authorisation SET cap_minor = 1", "DELETE FROM assembly.standing_authorisation", "TRUNCATE assembly.standing_authorisation"))
             assertThatThrownBy { jdbc.execute(change) }.describedAs(change).isInstanceOf(DataIntegrityViolationException::class.java)
+        val taken = LocalDate.parse(toSofiaDate(clock.instant()))
+        assertThat(standing.standingAuthorisation(m.entranceId, id)).isNull()                     // PROVISIONAL: no protocol posted
+        signedIn(m.manager) { postProtocol(m, taken.toString()).andExpect(status().isCreated) }
+        assertThat(standing.standingAuthorisation(m.entranceId, id)).isNull()                     // still PROVISIONAL while annulment may be sought
+        assertThat(standing.standingAuthorisations(m.entranceId, taken)).isEmpty()
+        clock.by = Duration.ofDays(45)
+        val finalDay = LocalDate.parse(toSofiaDate(clock.instant()))
         val answered = checkNotNull(standing.standingAuthorisation(m.entranceId, id))
         assertThat(answered.capMinor to answered.validUntil).isEqualTo(500_000L to LocalDate.parse("2999-12-31"))
         assertThat(answered.decisionId).isEqualTo(id)
-        val taken = checkNotNull(answered.takenOn)
-        assertThat(standing.standingAuthorisations(m.entranceId, taken)).containsExactly(answered)
+        assertThat(answered.takenOn).isEqualTo(taken)
+        assertThat(standing.standingAuthorisations(m.entranceId, finalDay)).containsExactly(answered)
         assertThat(standing.standingAuthorisations(m.entranceId, taken.minusDays(1))).isEmpty()
     }
 
