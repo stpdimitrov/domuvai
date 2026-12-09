@@ -16,7 +16,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/** The `Idempotency-Key` a vote, an absentee ballot, a proxy, an attendance, a paper decision, an item's close, an absentee merge, a protocol posting or a court's act was made with (DEVBRIEF §8): the operation, a hash of the request, when. The rows it made name it. Insert-only. Rule: PM-SYS-014 */
+/** The `Idempotency-Key` a vote, an absentee ballot, a proxy, an attendance, a paper decision, an item's close, an absentee merge, a protocol posting, a court's act or a notice's electronic send was made with (DEVBRIEF §8): the operation, a hash of the request, when. The rows it made name it. Insert-only. Rule: PM-SYS-014 */
 @Table("vote_request_key")
 data class VoteRequestKeyRow(
     @Id val id: UUID,
@@ -78,6 +78,7 @@ class VoteRequestKeys(private val keys: VoteRequestKeyRepository, private val ag
         const val POST_PROTOCOL = "POST_PROTOCOL"
         const val ENTER_COURT_ACT = "ENTER_COURT_ACT"
         const val POST_PAPER_PROTOCOL = "POST_PAPER_PROTOCOL"
+        const val RECORD_NOTICE_SEND = "RECORD_NOTICE_SEND"
 
         // Rule: PM-SYS-014
         /** Each field length-prefixed and a missing one apart from any text, so two requests hash alike only when they are alike. */

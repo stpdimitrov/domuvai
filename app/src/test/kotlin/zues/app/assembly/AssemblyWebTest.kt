@@ -91,6 +91,7 @@ class AssemblyWebTest {
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var minutes: MinutesReading
     @MockitoBean lateinit var notices: NoticeService
+    @MockitoBean lateinit var sends: NoticeSends
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
     @MockitoBean lateinit var attendance: AttendanceService
