@@ -258,6 +258,21 @@ RUNNING = {
    ("The approved accounts of a year as the assembly approved them, and whether the year's postings still sum to them "
     "(`matchesLedger` false once a posting is dated into the year since) — read as the fund is",
     ['PM-FEE-013', 'PM-REG-011', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/monthly-reports/{month}'):
+   ("Generate and archive an ended month's income and expense report from the entrance's journal — the income and "
+    "expense lines by account, their totals, and each bank account and the cash box at the month's start and end — "
+    "frozen with its basis and the hash that stamps it; one per month, never altered — for the manager and the board",
+    ['PM-REG-009', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/monthly-reports/{month}/posting'):
+   ("Record that a month's issued report was posted at a visible, publicly accessible place — the day (from its issue "
+    "to today) and the place; once — for the manager and the board", ['PM-REG-009', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}'):
+   ("A month's report as archived, its posting if recorded, and whether the month's postings still sum to it "
+    "(`matchesLedger`) — read as the fund is", ['PM-REG-009', 'PM-SEC-002']),
+ ('get', '/api/money/entrances/{entranceId}/income-expense-book'):
+   ("The income and expenses book from one month to another: each month's figures as the journal holds them, beside "
+    "the month's report where one is issued and whether they match it exactly — read as the fund is",
+    ['PM-REG-010', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/fund/measures'):
    ("Record a remedial measure of the building's technical passport the fund is planned against — a code (the text a "
     "passport-measure disbursement names), a title, the planned year, the estimated cost in EUR minor units and the "

@@ -1108,6 +1108,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/income-expense-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The income and expenses book from one month to another: each month's figures as the journal holds them, beside the month's report where one is issued and whether they match it exactly — read as the fund is */
+        get: operations["get_money_entrances_entranceId_income_expense_book"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/journal": {
         parameters: {
             query?: never;
@@ -1119,6 +1136,41 @@ export interface paths {
         get: operations["get_money_entrances_entranceId_journal"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A month's report as archived, its posting if recorded, and whether the month's postings still sum to it (`matchesLedger`) — read as the fund is */
+        get: operations["get_money_entrances_entranceId_monthly_reports_month"];
+        put?: never;
+        /** Generate and archive an ended month's income and expense report from the entrance's journal — the income and expense lines by account, their totals, and each bank account and the cash box at the month's start and end — frozen with its basis and the hash that stamps it; one per month, never altered — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_monthly_reports_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a month's issued report was posted at a visible, publicly accessible place — the day (from its issue to today) and the place; once — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_monthly_reports_month_posting"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1979,6 +2031,14 @@ export interface components {
             /** Format: date */
             to?: string;
         };
+        BookMonth: {
+            basisHash?: string;
+            figures: components["schemas"]["MonthlyFigures"];
+            matchesReport?: boolean;
+            posted: boolean;
+            /** Format: uuid */
+            reportId?: string;
+        };
         BookNonUse: {
             /** Format: date */
             from: string;
@@ -2829,6 +2889,38 @@ export interface components {
             item: string;
             unitId: string;
         };
+        MoneyHeld: {
+            account: string;
+            /** Format: int64 */
+            closingMinor: number;
+            /** Format: int64 */
+            openingMinor: number;
+        };
+        MonthlyFigures: {
+            expense: components["schemas"]["ReportLine"][];
+            /** Format: int64 */
+            expenseMinor: number;
+            held: components["schemas"]["MoneyHeld"][];
+            income: components["schemas"]["ReportLine"][];
+            /** Format: int64 */
+            incomeMinor: number;
+            month: string;
+        };
+        MonthlyReportView: {
+            basisHash: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            figures: components["schemas"]["MonthlyFigures"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            issuedBy?: string;
+            issuedOn: string;
+            lawVersion: string;
+            matchesLedger: boolean;
+            posting?: components["schemas"]["ReportPostingView"];
+        };
         MyUnit: {
             designation: string;
             /** Format: uuid */
@@ -3103,6 +3195,10 @@ export interface components {
         PostProtocol: {
             place?: string;
             /** Format: date */
+            postedOn: string;
+        };
+        PostReport: {
+            place: string;
             postedOn: string;
         };
         ProfileRequest: {
@@ -3381,6 +3477,17 @@ export interface components {
             decisionRef: string;
             /** @enum {string} */
             period: "MONTH" | "YEAR";
+        };
+        ReportLine: {
+            account: string;
+            /** Format: int64 */
+            amountMinor: number;
+        };
+        ReportPostingView: {
+            place: string;
+            /** Format: uuid */
+            postedBy?: string;
+            postedOn: string;
         };
         RescheduleRequest: {
             place: string;
@@ -8861,6 +8968,75 @@ export interface operations {
             };
         };
     };
+    get_money_entrances_entranceId_income_expense_book: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookMonth"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_money_entrances_entranceId_journal: {
         parameters: {
             query: {
@@ -8909,6 +9085,211 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_monthly_reports_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReportView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_monthly_reports_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReportView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_monthly_reports_month_posting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostReport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReportView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
