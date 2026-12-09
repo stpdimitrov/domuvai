@@ -3,6 +3,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthDays, monthName, reach, shiftPeriod, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
+import { ACCOUNT } from "@/lib/accounts";
 import { PURPOSE } from "@/lib/disbursement";
 import { NOT_SIGNED } from "@/lib/handover";
 import NoEntrance from "@/app/(console)/NoEntrance";
@@ -88,19 +89,6 @@ const ACCOUNTS = [
   { key: "operating", label: "Оперативна сметка", account: "BANK:OPERATING" },
   { key: "cash", label: "Каса", account: "CASH" },
 ];
-
-/** The ledger's accounts in words; one the screen does not know is shown as the ledger names it. */
-const ACCOUNT: Record<string, string> = {
-  RECEIVABLE: "Вземания от обекти",
-  ADVANCE: "Аванси от обекти",
-  CASH: "Каса",
-  "BANK:REPAIR_RENEWAL": "Банка · сметка на фонда",
-  "BANK:OPERATING": "Банка · оперативна сметка",
-  "INCOME:MANAGEMENT": "Приход · управление",
-  "INCOME:MAINTENANCE": "Приход · поддръжка на общи части",
-  "INCOME:REPAIR_FUND": "Приход · фонд „Ремонт“",
-  "EXPENSE:REPAIR_FUND": "Разход · фонд „Ремонт“",
-};
 
 /** What wrote a journal, as the API says it; one nothing claims has no name. */
 const SOURCE: Record<string, string> = { CHARGE_RUN: "Начисление", PAYMENT: "Плащане", FUND_PAYOUT: "Изплащане от фонда", REMISSION: "Опрощаване по решение на ОС" };   // PM-DEBT-010: never a payment
