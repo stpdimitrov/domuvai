@@ -38,7 +38,7 @@ run "7/12  banned words"        python3 tools/check_banned_words.py
 run "8/12  legal thresholds"    python3 tools/check_legal_literals.py
 run "9/12  schema columns"      python3 tools/check_schema_columns.py
 run "10/12 legal today"         python3 tools/check_legal_today.py
-run "11/12 catalogue version"   python3 tools/check_catalogue_version.py
+run "11/12 catalogue version"   bash -c 'python3 tools/check_catalogue_version.py && python3 tools/adr_count.py'
 run "12/12 session hooks"       tools/test_hooks.sh
 
 # Only GENERATED paths belong here. A hand-written document changing is normal;
