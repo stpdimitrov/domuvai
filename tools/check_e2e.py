@@ -135,6 +135,8 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"),       # WEB-91: a чл. 410 packet issued from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}"),           # WEB-94: a month's report issued from the reports screen
+                     ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting"),   # WEB-94: its posting recorded there
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"),
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"),
@@ -171,6 +173,9 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): 400,   # a document nothing stored (PM-DEBT-009): no step recorded; dunning_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"): 409,   # a seeded decision with no announcement act (PM-DEBT-004): no packet issued; packet_screen reads the words
                      ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}"): 404,   # none is issued in CALLS: the read of an id nothing has
+                     ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}"): 400,           # WEB-94: a month not ended — nothing issued; reports_screen issues one through the page
+                     ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting"): 404,   # WEB-94: no report of that month — nothing posted
+                     ("GET", "/api/money/entrances/{entranceId}/monthly-reports/{month}"): 404,            # WEB-94: the read of a month nothing has
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
                      ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
@@ -271,6 +276,7 @@ def seeded_handover(entrance):
 
 
 NO_ONE = "00000000-0000-0000-0000-000000000000"   # an id nothing has: a call on it is the API's 404
+NOT_ENDED = "2099-01"   # a month that has not ended: no report of it is issued, nor can be (PM-REG-009, WEB-94)
 API = [""]   # the api's base, set in main() before CALLS is run
 CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
@@ -359,6 +365,11 @@ CALLS = {
         f"/api/money/entrances/{e}/units/{a_unit(e)}/enforcement-packets", None),
     ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}"): lambda e: (
         f"/api/money/entrances/{e}/units/{a_unit(e)}/enforcement-packets/{NO_ONE}", None),
+    ("GET", "/api/money/entrances/{entranceId}/income-expense-book"): lambda e: (f"/api/money/entrances/{e}/income-expense-book?from=2026-08&to=2026-10", None),   # WEB-94
+    ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}"): lambda e: (f"/api/money/entrances/{e}/monthly-reports/{NOT_ENDED}", {}),   # WEB-94: refused
+    ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting"): lambda e: (
+        f"/api/money/entrances/{e}/monthly-reports/{NOT_ENDED}/posting", {"place": "e2e: табло във входа", "postedOn": "2026-10-01"}),
+    ("GET", "/api/money/entrances/{entranceId}/monthly-reports/{month}"): lambda e: (f"/api/money/entrances/{e}/monthly-reports/{NOT_ENDED}", None),
     ("GET", "/api/money/units/{unitId}/open-debts"): lambda e: (f"/api/money/units/{a_unit(e)}/open-debts?asOf=2026-09-30", None),   # the payment form's pick list (WEB-53)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
@@ -2886,6 +2897,57 @@ def certificate_screen(api, web, entrance):
     return []
 
 
+def reports_screen(api, web, entrance):
+    """
+    WEB-94 (PM-REG-009, PM-REG-010) — `/entrance/reports`: the book's months up to September, each with the API's totals,
+    one with no posted report flagged. September's report, issued through the page's form as a browser with no script
+    posts it, takes the person to the report, printable: its figures and its hash the API's as read back with GET
+    …/monthly-reports/2026-09. Its posting, recorded through the next form, is the API's when read back, and the book
+    then says September is posted. A run against a database that already holds either step checks what is there.
+    """
+    month, path = "2026-09", f"/entrance/reports?entrance={entrance}&to=2026-09"
+    status, page = fetch(web, path)
+    got, raw = fetch(api, f"/api/money/entrances/{entrance}/income-expense-book?from=2026-09&to=2026-09")
+    if status != 200 or got != 200 or 'data-book' not in page:
+        return [f"{path}: page HTTP {status}, book HTTP {got}, or no book on the page"]
+    september = json.loads(raw)[0]
+    shown = visible_text(page)
+    missing = [w for w in (eur(september["figures"]["incomeMinor"]), "септември 2026") if w not in shown]
+    if not september["posted"] and "Без обявен отчет:" not in shown:
+        missing.append("Без обявен отчет:")
+    if missing:
+        return [f"{path}: does not show {missing}"]
+    if not september.get("reportId"):
+        status, location, _ = submit_form(web, path, page, f'id="issue-{month}"', {})
+        if status not in (303, 307) or f"/entrance/reports/report?entrance={entrance}&month={month}" not in location:
+            return [f"{path}: issuing the report answered HTTP {status} {location!r}, not a redirect to the report"]
+    got, raw = fetch(api, f"/api/money/entrances/{entrance}/monthly-reports/{month}")
+    status, report = fetch(web, f"/entrance/reports/report?entrance={entrance}&month={month}")
+    if got != 200 or status != 200:
+        return [f"{path}: the report reads HTTP {got} from the API, its page HTTP {status}"]
+    issued = json.loads(raw)
+    text = visible_text(report)
+    missing = [w for w in ("Отчет за приходите и разходите за септември 2026", issued["basisHash"], eur(issued["figures"]["incomeMinor"]),
+                           eur(issued["figures"]["expenseMinor"]), ".".join(reversed(issued["issuedOn"].split("-")))) if w not in text]
+    if missing:
+        return [f"/entrance/reports/report: does not show {missing}, the API's as issued"]
+    if not issued.get("posting"):
+        status, page = fetch(web, path)
+        status, location, _ = submit_form(web, path, page, f'id="post-{month}"', {"place": "e2e: таблото във входа", "postedOn": issued["issuedOn"]})
+        if status not in (303, 307) or f"done={month}" not in location:
+            return [f"{path}: recording the posting answered HTTP {status} {location!r}, not a redirect back"]
+        got, raw = fetch(api, f"/api/money/entrances/{entrance}/monthly-reports/{month}")
+        posting = json.loads(raw).get("posting") if got == 200 else None
+        if not posting or posting["place"] != "e2e: таблото във входа":
+            return [f"{path}: the posting the page recorded reads {posting!r} from the API"]
+    status, page = fetch(web, path)
+    row = f"септември 2026 {eur(september['figures']['incomeMinor'])} {eur(september['figures']['expenseMinor'])} Издаден и обявен"
+    if row not in visible_text(page):
+        return [f"{path}: does not show {row!r}"]
+    print(f"ok  {path}  a month's report issued and posted through the page, shown as frozen with its hash (PM-REG-009, PM-REG-010)")
+    return []
+
+
 def packet_screen(api, web, entrance):
     """
     WEB-91 (PM-DEBT-003, PM-DEBT-004) — `/debts`: a unit's чл. 410 packets, opened from its row, are listed with the passed
@@ -3292,6 +3354,7 @@ def main():
     failures += dunning_screen(web, entrance)          # refused: it records nothing
     failures += certificate_screen(api, web, entrance)  # records a certificate, which changes no figure
     failures += packet_screen(api, web, entrance)      # refused in the seed: no announcement act; a packet changes no figure either
+    failures += reports_screen(api, web, entrance)     # issues and posts September's report, which changes no figure
     failures += payment_screen(api, web, entrance)     # last: it records a payment, so the seeded figures above are read first
 
     # WEB-22 (PM-SYS-010) — every screen under the console's layout ends in the catalogue's version, the API's own
