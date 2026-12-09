@@ -197,7 +197,10 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
 REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 403}
 # Never run against the seeded demo: the retention run anonymises for good (PM-BOOK-010; the owner, 2026-10-29, WEB-47). The
 # check asks it only with its own token — the controller's, which the API refuses (403) — and only where it has one.
-NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention")}
+# The firm's register entry is recorded by the administrator alone (PM-PMC-001, PM-SEC-001, WEB-95): asked the same way, on a
+# mandate nothing has, the controller is refused in the API's words and nothing is recorded.
+NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
+             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
 NO_REMISSION_DECISION = "e2e-no-such-decision"
 # The seeded entrance's fund account — tools/seed_demo.py's iban("UNCR70001512998102").
@@ -282,6 +285,9 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
+    ("GET", "/api/identity/entrances/{entranceId}/mandates/pm-registration"): lambda e: (f"/api/identity/entrances/{e}/mandates/pm-registration", None),   # WEB-95: the api's own today
+    ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"): lambda e: (
+        f"/api/identity/entrances/{e}/mandates/{NO_ONE}/pm-registration", {"traderEik": "123456789", "registerNo": "e2e", "validUntil": "2027-01-31"}),   # WEB-95: refused (NEVER_RUN)
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules/standing"): lambda e: (f"/api/identity/entrances/{e}/internal-rules/standing", None),   # WEB-69
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
@@ -3287,7 +3293,8 @@ def main():
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
-        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing", *BOOK_READS) and api not in CARRIED:
+        if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
+                    "/api/identity/entrances/{entranceId}/mandates/pm-registration", *BOOK_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)

@@ -6,6 +6,7 @@ import { reach } from "@/lib/console";
 import { boardOf, boardRefused, endingOf, endRefused, mandateOf, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "@/lib/mandate";
 import { unknownOutcome } from "@/lib/refusal";
 import { refusalOf, refusalRefused } from "@/lib/serviceRefusal";
+import { entryOf, entryRefused } from "@/lib/pmRegistration";
 
 /** What a form here holds after a submission: the API's refusal in its words, the form as typed, and what the API did. */
 export type MandateState<T = never> = { refused?: string; values?: Record<string, string>; done?: T };
@@ -111,4 +112,25 @@ export async function refuse(_: MandateState<{ refusalId: string; on: string }>,
   if (!answer) return { values, refused: unknownOutcome("вписването на отказа") };
   if (!answer.data) return { values, refused: refusalRefused(answer) };
   return { done: { refusalId: answer.data.refusalId, on: answer.data.on } };
+}
+
+/**
+ * The professional manager's entry in the register kept in the ЕИСЕС, recorded on the firm's own mandate (WEB-95).
+ * Rule: PM-PMC-001 — the trader's ЕИК, the registration number and its last valid day; another office's mandate is the
+ * API's 400 naming the rule, in its words. Only the deployment's administrator may (Rule: PM-SEC-001).
+ */
+// Rule: PM-PMC-001, PM-SEC-001
+export async function register(_: MandateState<{ entryId: string; registerNo: string; validUntil: string }>, form: FormData): Promise<MandateState<{ entryId: string; registerNo: string; validUntil: string }>> {
+  const values = fields(form, ["entrance", "mandate", "traderEik", "registerNo", "validUntil"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = entryOf({ mandate: values.mandate, traderEik: values.traderEik, registerNo: values.registerNo, validUntil: values.validUntil });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["RecordPmRegistration"] = typed.body;
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration", {
+    params: { path: { entranceId: values.entrance, mandateId: typed.mandateId } }, body,
+  }));
+  // no answer: the entry may be recorded — sent again it would be a second entry
+  if (!answer) return { values, refused: unknownOutcome("вписването в регистъра") };
+  if (!answer.data) return { values, refused: entryRefused(answer) };
+  return { done: { entryId: answer.data.entryId, registerNo: answer.data.registerNo, validUntil: answer.data.validUntil } };
 }
