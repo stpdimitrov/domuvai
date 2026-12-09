@@ -8,8 +8,11 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import zues.app.registry.DecisionSource
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Optional
 import java.util.UUID
 
@@ -24,40 +27,49 @@ class GaDecisionsTest {
     private val agendaItems: AgendaItemRepository = mock()
     private val postings: ProtocolPostingRepository = mock()
     private val paperPostings: PaperProtocolPostingRepository = mock()
-    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings, paperPostings)
+    private val clock = Now(Instant.parse("2030-01-01T10:00:00Z"))
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings, paperPostings, clock)
     private val entrance = UUID.randomUUID()
 
     init {
         whenever(decisions.findById(any())).thenReturn(Optional.empty())
         whenever(merged.findById(any())).thenReturn(Optional.empty())
         whenever(paper.findById(any())).thenReturn(Optional.empty())
+        whenever(agendaItems.findById(any())).thenReturn(Optional.empty())
     }
 
-    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null): Decision {
+    /** The port's clock, set by a test that asks on a given day. */
+    class Now(var at: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?): Clock = this
+        override fun instant(): Instant = at
+    }
+
+    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null, at: Instant = Instant.EPOCH): Decision {
         val none = UUID.randomUUID()
         val row = Decision(
             UUID.randomUUID(), of, none, none, 1, "PM-GA-012", "TOTAL", "MORE_THAN", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO,
-            outcome, status, "basis", "hash", "v", "e", Instant.EPOCH, none, "issuer", "subject",
+            outcome, status, "basis", "hash", "v", "e", at, none, "issuer", "subject",
             spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
         )
         whenever(decisions.findById(row.id)).thenReturn(Optional.of(row))
         return row
     }
 
-    private fun mergedInto(decision: Decision, outcome: String): MergedDecision {
+    private fun mergedInto(decision: Decision, outcome: String, at: Instant = Instant.EPOCH): MergedDecision {
         val none = UUID.randomUUID()
         val row = MergedDecision(
             UUID.randomUUID(), decision.entranceId, decision.assemblyId, decision.agendaItemId, decision.id, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO,
-            outcome, "basis", "hash", "v", "e", Instant.EPOCH, none, "issuer", "subject",
+            outcome, "basis", "hash", "v", "e", at, none, "issuer", "subject",
         )
         whenever(merged.findById(row.id)).thenReturn(Optional.of(row))
         whenever(merged.findBySupersedes(decision.id)).thenReturn(row)
         return row
     }
 
-    private fun recorded(of: UUID = entrance, mark: SpendingMark? = null): PaperDecision {
+    private fun recorded(of: UUID = entrance, mark: SpendingMark? = null, on: LocalDate = LocalDate.EPOCH): PaperDecision {
         val row = PaperDecision(
-            UUID.randomUUID(), of, "text", LocalDate.EPOCH, "ref", "where", "who", "basis", "hash", "v", "e", null, null, Instant.EPOCH,
+            UUID.randomUUID(), of, "text", on, "ref", "where", "who", "basis", "hash", "v", "e", null, null, Instant.EPOCH,
             spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
         )
         whenever(paper.findById(row.id)).thenReturn(Optional.of(row))
@@ -231,15 +243,26 @@ class GaDecisionsTest {
     }
 
     private val urgent = StandingAuthorisation(500_000, LocalDate.parse("2027-06-30"))
+    private val sittingDay = LocalDate.parse("2026-03-02")   // a Monday
 
     private fun standing(id: UUID) = port.standingAuthorisation(entrance, id.toString())
 
+    /** A sitting held on [sittingDay] — its protocol posted that day unless [posted] says none, its item eligible for absentee ballots if [eligible]. */
+    private fun sat(outcome: String = "PASSED", posted: Boolean = true, eligible: Boolean = false): Decision = taken(outcome, at = Instant.parse("${sittingDay}T08:00:00Z")).also {
+        if (posted) whenever(postings.findByAssemblyId(it.assemblyId))
+            .thenReturn(ProtocolPosting(UUID.randomUUID(), entrance, it.assemblyId, sittingDay, UUID.randomUUID(), "issuer", "subject", Instant.EPOCH, place = "the board"))
+        whenever(agendaItems.findById(it.agendaItemId)).thenReturn(Optional.of(AgendaItem(it.agendaItemId, entrance, it.assemblyId, 1, "Авария", "ORDINARY", "PM-GA-012", eligible)))
+    }
+
+    /** The port asks on [day], noon in Sofia. */
+    private fun askOn(day: LocalDate) { clock.at = Instant.parse("${day}T10:00:00Z") }
+
     @Test
     fun `PM-VOTE-009 a passed decision answers its standing authorisation under its canonical id, from the day it was taken`() {
-        val sitting = taken("PASSED")   // decided at the epoch: 1970-01-01 in Sofia
+        val sitting = sat()
         whenever(standingMarks.ofDecision(sitting.id)).thenReturn(urgent)
         val merge = mergedInto(sitting, "PASSED")
-        val canonical = urgent.copy(decisionId = sitting.id.toString(), takenOn = LocalDate.EPOCH)
+        val canonical = urgent.copy(decisionId = sitting.id.toString(), takenOn = sittingDay)
         assertThat(standing(sitting.id)).isEqualTo(canonical)
         assertThat(standing(merge.id)).isEqualTo(canonical)                // the merged decision's id answers the same, by the sitting's id
         val paperDecision = recorded()
@@ -248,18 +271,52 @@ class GaDecisionsTest {
     }
 
     @Test
+    fun `PM-VOTE-009 a provisional decision's standing authorisation answers none, and the same decision answers it once final`() {
+        val sitting = sat()
+        whenever(standingMarks.ofDecision(sitting.id)).thenReturn(urgent)
+        val merge = mergedInto(sitting, "PASSED")
+        val finalOn = LocalDate.parse(checkNotNull(standing(sittingDay.toString(), sittingDay.toString(), sittingDay.toString()).finalOn))
+        assertThat(finalOn).isAfter(sittingDay.plusDays(30))                     // the time to seek annulment runs first (PM-GA-023)
+        for (day in listOf(sittingDay, finalOn.minusDays(1))) {
+            askOn(day)
+            assertThat(standing(sitting.id)).describedAs("on $day").isNull()
+            assertThat(standing(merge.id)).describedAs("on $day").isNull()
+            assertThat(port.passed(entrance, sitting.id.toString())).isTrue()   // still passed (#326): only the authorisation waits
+        }
+        askOn(finalOn)
+        assertThat(standing(sitting.id)).isEqualTo(urgent.copy(decisionId = sitting.id.toString(), takenOn = sittingDay))
+        assertThat(standing(merge.id)).isEqualTo(urgent.copy(decisionId = sitting.id.toString(), takenOn = sittingDay))
+    }
+
+    @Test
+    fun `PM-VOTE-009 a decision whose final day is not known answers none - no protocol posted, or absentee ballots not merged`() {
+        val unposted = sat(posted = false)
+        whenever(standingMarks.ofDecision(unposted.id)).thenReturn(urgent)
+        assertThat(standing(unposted.id)).isNull()                          // 2030: years on, still PROVISIONAL
+        val awaiting = sat(eligible = true)
+        whenever(standingMarks.ofDecision(awaiting.id)).thenReturn(urgent)
+        assertThat(standing(awaiting.id)).isNull()
+        val mergedOn = sittingDay.plusDays(60)
+        val merge = mergedInto(awaiting, "PASSED", at = Instant.parse("${mergedOn}T08:00:00Z"))
+        askOn(mergedOn.minusDays(1))
+        assertThat(standing(merge.id)).isNull()                             // final only on the merge's day
+        askOn(mergedOn)
+        assertThat(standing(merge.id)).isEqualTo(urgent.copy(decisionId = awaiting.id.toString(), takenOn = sittingDay))
+    }
+
+    @Test
     fun `PM-VOTE-009 a decision that did not pass, a merge that turned it, another entrance's, or one with no authorisation answers none`() {
-        val lost = taken("NOT_PASSED")
+        val lost = sat("NOT_PASSED")
         whenever(standingMarks.ofDecision(lost.id)).thenReturn(urgent)
         assertThat(standing(lost.id)).isNull()
-        val turned = taken("PASSED")
+        val turned = sat()
         whenever(standingMarks.ofDecision(turned.id)).thenReturn(urgent)
         assertThat(standing(mergedInto(turned, "NOT_PASSED").id)).isNull()
         assertThat(standing(turned.id)).isNull()
         val elsewhere = recorded(of = UUID.randomUUID())
         whenever(standingMarks.ofPaper(elsewhere.id)).thenReturn(urgent)
         assertThat(standing(elsewhere.id)).isNull()
-        assertThat(standing(taken("PASSED").id)).isNull()
+        assertThat(standing(sat().id)).isNull()
         assertThat(port.standingAuthorisation(entrance, "GA-7")).isNull()
     }
 
@@ -277,23 +334,25 @@ class GaDecisionsTest {
     }
 
     @Test
-    fun `PM-VOTE-009 the authorisations in force on a day - taken by it, valid through it, of a passed decision, each once`() {
-        val (open, until) = taken("PASSED") to taken("PASSED")
-        val lost = taken("NOT_PASSED")
+    fun `PM-VOTE-009 the authorisations in force on a day - taken by it, final by it, valid through it, of a passed decision, each once`() {
+        val finalOn = LocalDate.parse(checkNotNull(standing(sittingDay.toString(), sittingDay.toString(), sittingDay.toString()).finalOn))
+        val (open, until) = sat() to sat()
+        val lost = sat("NOT_PASSED")
         mergedInto(open, "PASSED")
-        val onPaper = recorded()   // protocol of the epoch
+        val onPaper = recorded(on = sittingDay)   // final as recorded
         whenever(decisions.findByEntranceId(entrance)).thenReturn(listOf(open, until, lost))
         whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(onPaper))
         whenever(standingMarks.marked(listOf(open.id, until.id, lost.id), listOf(onPaper.id))).thenReturn(listOf(open.id, until.id, lost.id, onPaper.id))
         whenever(standingMarks.ofDecision(open.id)).thenReturn(StandingAuthorisation(100))
-        whenever(standingMarks.ofDecision(until.id)).thenReturn(StandingAuthorisation(200, LocalDate.parse("1970-01-31")))
+        whenever(standingMarks.ofDecision(until.id)).thenReturn(StandingAuthorisation(200, finalOn.plusDays(10)))
         whenever(standingMarks.ofDecision(lost.id)).thenReturn(StandingAuthorisation(300))
         whenever(standingMarks.ofPaper(onPaper.id)).thenReturn(StandingAuthorisation(400))
-        fun caps(on: String) = port.standingAuthorisations(entrance, LocalDate.parse(on)).map { it.capMinor }
-        assertThat(caps("1970-01-31")).containsExactlyInAnyOrder(100, 200, 400)
-        assertThat(caps("1970-02-01")).containsExactlyInAnyOrder(100, 400)
-        assertThat(caps("1969-12-31")).isEmpty()   // before any was taken
-        assertThat(port.standingAuthorisations(entrance, LocalDate.EPOCH).map { it.decisionId }).doesNotHaveDuplicates().doesNotContainNull()
+        fun caps(on: LocalDate) = port.standingAuthorisations(entrance, on).map { it.capMinor }
+        assertThat(caps(finalOn.plusDays(10))).containsExactlyInAnyOrder(100, 200, 400)
+        assertThat(caps(finalOn.plusDays(11))).containsExactlyInAnyOrder(100, 400)
+        assertThat(caps(finalOn.minusDays(1))).containsExactly(400)           // the sittings' decisions are PROVISIONAL that day
+        assertThat(caps(sittingDay.minusDays(1))).isEmpty()                           // before any was taken
+        assertThat(port.standingAuthorisations(entrance, finalOn).map { it.decisionId }).doesNotHaveDuplicates().doesNotContainNull()
     }
 
     @Test

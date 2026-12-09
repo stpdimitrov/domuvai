@@ -9,6 +9,7 @@ import zues.app.registry.BindingDecisions
 import zues.app.registry.DecisionSource
 import zues.kernel.toSofiaDate
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 
@@ -39,16 +40,19 @@ interface GaDecisions {
     /**
      * The standing authorisation of [decisionId] (Rule: PM-VOTE-009): the cap up to which the management board may decide
      * urgent repairs and non-deferrable expenses without a further meeting, the day the decision was taken and, where the
-     * assembly set one, the last day it is valid — for exactly the decisions [passed] answers true, none for any other or
-     * for a passed decision that carries none. Answered whatever the day; [StandingAuthorisation.inForceOn] says whether
-     * it authorises on a given one. Under either id of a merged decision it names the canonical id (PM-VOTE-013), and
+     * assembly set one, the last day it is valid — for exactly the decisions [passed] answers true that stand FINAL on
+     * today's Sofia date, none for any other or for a passed decision that carries none. A sitting's decision is FINAL
+     * once absent owners may no longer vote and annulment may no longer be sought ([standing]); a paper decision, as it
+     * is recorded. While PROVISIONAL it answers none, so nothing urgent is signed off under it (the owner, 2026-12-09:
+     * no urgent repair while provisional); [passed] still counts it (#326). [StandingAuthorisation.inForceOn] says whether
+     * it authorises on a given day. Under either id of a merged decision it names the canonical id (PM-VOTE-013), and
      * spending is summed against the cap by that id.
      */
     fun standingAuthorisation(entranceId: UUID, decisionId: String): StandingAuthorisation?
 
     /**
      * Every standing authorisation of [entranceId] in force on [onDate] (Rule: PM-VOTE-009): of a passed decision, taken
-     * on or before it, valid through it — each under its canonical id once, the earliest taken first.
+     * on or before it, FINAL by it, valid through it — each under its canonical id once, the earliest taken first.
      */
     fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation>
 
@@ -118,6 +122,7 @@ class GaDecisionsAdapter(
     private val agenda: AgendaItemRepository,
     private val postings: ProtocolPostingRepository,
     private val paperPostings: PaperProtocolPostingRepository,
+    private val clock: Clock,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -154,13 +159,39 @@ class GaDecisionsAdapter(
 
     // Rule: PM-VOTE-009
     // Rule: PM-VOTE-013
-    override fun standingAuthorisation(entranceId: UUID, decisionId: String): StandingAuthorisation? {
+    override fun standingAuthorisation(entranceId: UUID, decisionId: String): StandingAuthorisation? =
+        standingAuthorisation(entranceId, decisionId, LocalDate.parse(toSofiaDate(clock.instant())))
+
+    /** The standing authorisation of [decisionId] where its decision stands FINAL on [onDate]; none while PROVISIONAL. */
+    // Rule: PM-VOTE-009
+    // Rule: PM-VOTE-013
+    private fun standingAuthorisation(entranceId: UUID, decisionId: String, onDate: LocalDate): StandingAuthorisation? {
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
-        if (taken != null) return standing.ofDecision(taken.id)?.copy(decisionId = taken.id.toString(), takenOn = LocalDate.parse(toSofiaDate(taken.decidedAt)))
-        val recorded = paper.findById(id).orElseThrow()
+        if (taken != null) {
+            val mark = standing.ofDecision(taken.id) ?: return null
+            val finalOn = finalOn(taken)
+            if (finalOn == null || onDate.isBefore(finalOn)) return null   // PROVISIONAL on that day
+            return mark.copy(decisionId = taken.id.toString(), takenOn = LocalDate.parse(toSofiaDate(taken.decidedAt)))
+        }
+        val recorded = paper.findById(id).orElseThrow()   // a paper decision stands final as it is recorded
         return standing.ofPaper(id)?.copy(decisionId = id.toString(), takenOn = recorded.protocolDate)
+    }
+
+    /**
+     * The day a sitting's [decision] stands FINAL, as the decision's own view says it ([standing]): after the absentee
+     * window and the time to seek annulment, and on an eligible item only once its ballots are merged; none while that
+     * day is not known — no protocol posted, or an eligible item not merged.
+     */
+    // Rule: PM-VOTE-013
+    // Rule: PM-GA-023
+    private fun finalOn(decision: Decision): LocalDate? {
+        val decidedOn = toSofiaDate(decision.decidedAt)
+        val posted = postings.findByAssemblyId(decision.assemblyId)?.postedOn
+        val eligible = agenda.findById(decision.agendaItemId).map { it.absenteeEligible }.orElse(false)
+        val mergedOn = if (eligible) merged.findBySupersedes(decision.id)?.let { toSofiaDate(it.mergedAt) } else null
+        return standing(decidedOn, posted?.toString(), decidedOn, eligible, mergedOn).finalOn?.let(LocalDate::parse)
     }
 
     // Rule: PM-VOTE-009
@@ -168,7 +199,7 @@ class GaDecisionsAdapter(
     override fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation> {
         // a merge keeps its decision's id for the mark: asked by the sitting decision's id, each decision is answered once
         val marked = standing.marked(decisions.findByEntranceId(entranceId).map { it.id }, paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map { it.id })
-        return marked.mapNotNull { standingAuthorisation(entranceId, it.toString()) }.filter { it.inForceOn(onDate) }
+        return marked.mapNotNull { standingAuthorisation(entranceId, it.toString(), onDate) }.filter { it.inForceOn(onDate) }
             .sortedWith(compareBy({ it.takenOn }, { it.decisionId }))
     }
 
