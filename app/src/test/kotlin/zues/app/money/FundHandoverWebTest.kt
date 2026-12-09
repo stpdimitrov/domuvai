@@ -27,6 +27,7 @@ class FundHandoverWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var handovers: FundHandoverService
+    @MockitoBean lateinit var signing: HandoverSignatureService
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
@@ -131,5 +132,39 @@ class FundHandoverWebTest {
         mvc.perform(issue(body.replace("2026-09-15", "15.09.2026")))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error").value("handoverOn and from are ISO dates (YYYY-MM-DD)"))
+    }
+
+    private fun sign(side: String) = post("/api/money/entrances/$entranceId/fund/handover-statements/${view.id}/signatures")
+        .contentType(MediaType.APPLICATION_JSON).content("""{"side":"$side"}""")
+
+    private val signed = HandoverSigning(
+        view.id, "ab12",
+        listOf(
+            HandoverSignatureView(HandoverSide.OUTGOING, chair, "ab12", "fake", "sig-1", Instant.parse("2026-12-09T08:00:00Z")),
+            HandoverSignatureView(HandoverSide.INCOMING, successor, "ab12", "fake", "sig-2", Instant.parse("2026-12-09T08:05:00Z")),
+        ),
+    )
+
+    @Test
+    fun `PM-FUND-010 a side signs as the sign-in's party, and the statement reads SIGNED with both - its signers hidden from an owner`() {
+        whenever(access.signer(anyOrNull())).thenReturn(successor)
+        whenever(signing.sign(entranceId, view.id, HandoverSide.INCOMING, successor)).thenReturn(signed)
+        mvc.perform(sign("INCOMING")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.status").value("SIGNED")).andExpect(jsonPath("$.signatures[1].signerPartyId").value(successor.toString()))
+        whenever(signing.signing(entranceId, view.id)).thenReturn(signed.copy(signatures = signed.signatures.take(1)))
+        mvc.perform(get("/api/money/entrances/$entranceId/fund/handover-statements/${view.id}/signatures"))
+            .andExpect(jsonPath("$.status").value("ISSUED")).andExpect(jsonPath("$.signatures[0].signerPartyId").doesNotExist())
+            .andExpect(jsonPath("$.signatures[0].signedHash").value("ab12"))
+    }
+
+    @Test
+    fun `PM-FUND-010 no signing adapter is a 503, another party than the one named a 403, a wrong hash or a second signature a 409`() {
+        for ((error, expected) in listOf(
+            SigningUnavailable() to 503, NotTheNamedParty("not named") to 403, SignatureRefused("another hash") to 409,
+        )) {
+            whenever(signing.sign(eq(entranceId), eq(view.id), any(), anyOrNull())).thenThrow(error)
+            mvc.perform(sign("OUTGOING")).andExpect(status().`is`(expected))
+        }
+        mvc.perform(sign("BOTH")).andExpect(status().isBadRequest)
     }
 }

@@ -2527,6 +2527,73 @@
         ],
         "type": "object"
       },
+      "HandoverSignatureView": {
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "OUTGOING",
+              "INCOMING"
+            ],
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signedHash": {
+            "type": "string"
+          },
+          "signerPartyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "side",
+          "signature",
+          "signedAt",
+          "signedHash"
+        ],
+        "type": "object"
+      },
+      "HandoverSigning": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "signatures": {
+            "items": {
+              "$ref": "#/components/schemas/HandoverSignatureView"
+            },
+            "type": "array"
+          },
+          "statementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ISSUED",
+              "SIGNED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "signatures",
+          "statementId",
+          "status"
+        ],
+        "type": "object"
+      },
       "HandoverStatement": {
         "properties": {
           "availableMinor": {
@@ -5449,6 +5516,21 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SignHandoverRequest": {
+        "properties": {
+          "side": {
+            "enum": [
+              "OUTGOING",
+              "INCOMING"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "side"
+        ],
         "type": "object"
       },
       "SittingView": {
@@ -13387,6 +13469,19 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "The entrance's fund handover statements as issued, newest first — a correction never hides the one it corrects; read as the fund is, an owner without the two parties, the recorder or the basis",
@@ -13492,6 +13587,19 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "Issue the repair fund's handover statement at a change of manager or management company — opening, received and paid out in the period, and closing, from the ledger, beside the bank's own balance and the difference; with the unpaid disbursements the incoming side inherits; stored as issued, with its canonical basis and that basis's hash, and the sign-in's party as who recorded it",
@@ -13589,6 +13697,19 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "A fund handover statement as it was issued — its canonical basis checked against the hash it was issued with; read as the fund is, an owner without the two parties, the recorder or the basis",
@@ -13599,6 +13720,235 @@
           "PM-FUND-010",
           "PM-GOV-008",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_fund_handover_statements_statementId_signatures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "statementId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverSigning"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "A fund handover statement's signatures as recorded, and whether it is SIGNED by both parties or still only issued; read as the fund is, an owner without who signed",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FUND-010",
+          "PM-GOV-008",
+          "PM-SEC-002"
+        ]
+      },
+      "post": {
+        "operationId": "post_money_entrances_entranceId_fund_handover_statements_statementId_signatures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "statementId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignHandoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverSigning"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "One side signs a fund handover statement's basis hash through the provider-neutral signing port (ADR-015) — only the party the statement names on that side, signed in as that party; once a side; a signature over another hash is refused and not recorded; no signing provider configured is a 503; the statement reads SIGNED only with both sides",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FUND-010",
+          "PM-SEC-004"
         ]
       }
     },

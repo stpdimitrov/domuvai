@@ -1073,6 +1073,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A fund handover statement's signatures as recorded, and whether it is SIGNED by both parties or still only issued; read as the fund is, an owner without who signed */
+        get: operations["get_money_entrances_entranceId_fund_handover_statements_statementId_signatures"];
+        put?: never;
+        /** One side signs a fund handover statement's basis hash through the provider-neutral signing port (ADR-015) — only the party the statement names on that side, signed in as that party; once a side; a signature over another hash is refused and not recorded; no signing provider configured is a 503; the statement reads SIGNED only with both sides */
+        post: operations["post_money_entrances_entranceId_fund_handover_statements_statementId_signatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/fund/measures": {
         parameters: {
             query?: never;
@@ -2464,6 +2482,25 @@ export interface components {
             holderName: string;
             iban: string;
         };
+        HandoverSignatureView: {
+            provider: string;
+            /** @enum {string} */
+            side: "OUTGOING" | "INCOMING";
+            signature: string;
+            /** Format: date-time */
+            signedAt: string;
+            signedHash: string;
+            /** Format: uuid */
+            signerPartyId?: string;
+        };
+        HandoverSigning: {
+            basisHash: string;
+            signatures: components["schemas"]["HandoverSignatureView"][];
+            /** Format: uuid */
+            statementId: string;
+            /** @enum {string} */
+            status: "ISSUED" | "SIGNED";
+        };
         HandoverStatement: {
             /** Format: int64 */
             availableMinor: number;
@@ -3369,6 +3406,10 @@ export interface components {
             decisionRef?: string;
             /** @enum {string} */
             period?: "MONTH" | "YEAR";
+        };
+        SignHandoverRequest: {
+            /** @enum {string} */
+            side: "OUTGOING" | "INCOMING";
         };
         SittingView: {
             basisHash: string;
@@ -8416,6 +8457,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_money_entrances_entranceId_fund_handover_statements: {
@@ -8488,6 +8540,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_money_entrances_entranceId_fund_handover_statements_statementId: {
@@ -8546,6 +8609,177 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_fund_handover_statements_statementId_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverSigning"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_fund_handover_statements_statementId_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignHandoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverSigning"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

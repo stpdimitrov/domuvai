@@ -290,6 +290,10 @@ RUNNING = {
    ("The entrance's fund handover statements as issued, newest first — a correction never hides the one it corrects; read as the fund is, an owner without the two parties, the recorder or the basis", ['PM-FUND-010', 'PM-GOV-008', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}'):
    ('A fund handover statement as it was issued — its canonical basis checked against the hash it was issued with; read as the fund is, an owner without the two parties, the recorder or the basis', ['PM-FUND-010', 'PM-GOV-008', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures'):
+  ("One side signs a fund handover statement's basis hash through the provider-neutral signing port (ADR-015) — only the party the statement names on that side, signed in as that party; once a side; a signature over another hash is refused and not recorded; no signing provider configured is a 503; the statement reads SIGNED only with both sides", ['PM-FUND-010', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures'):
+  ("A fund handover statement's signatures as recorded, and whether it is SIGNED by both parties or still only issued; read as the fund is, an owner without who signed", ['PM-FUND-010', 'PM-GOV-008', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/payments'):
    ('Record a payment — oldest debt first unless the payer designates one; the rule applied is stored',
     ['PM-DEBT-008', 'PM-SEC-001']),

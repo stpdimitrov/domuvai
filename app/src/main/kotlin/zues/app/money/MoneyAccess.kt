@@ -108,6 +108,17 @@ class MoneyAccess(
     }
 
     /**
+     * Rule: PM-FUND-010 — who signs a handover statement: the sign-in's party, whom the statement must name on the side
+     * signed (checked against the statement; ADR-015). Being named on it is the authority to sign it — no role is asked,
+     * since the outgoing side may hold no mandate by then and the incoming one none yet — so no policy line is added
+     * (the policy lane is held elsewhere, #651). Null only with sign-in switched off, where the named party is taken.
+     */
+    fun signer(who: Asking): UUID? {
+        if (unasked(who)) return null
+        return who.party ?: throw NotTheNamedParty("a handover statement is signed by a party it names, signed in as that party")
+    }
+
+    /**
      * Rule: PM-SEC-001 — a run previewed from a stated basis, for the entrance its body names. With somebody asking, a
      * body that names no entrance is kept by nobody: there is nothing to decide on, so it is refused.
      */

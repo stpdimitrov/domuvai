@@ -63,6 +63,7 @@ class FundPersistenceIT {
     @Autowired lateinit var tariffs: TariffVersions
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoBean lateinit var decisions: GaDecisions
+    @MockitoBean lateinit var signer: QesSigner                                         // the signing port's fake adapter (ADR-015)
 
     @BeforeEach
     fun everyCitedDecisionPassed() {
@@ -339,6 +340,55 @@ class FundPersistenceIT {
             .andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].id").value(secondId))                             // newest first: the correction
             .andExpect(jsonPath("$[1].id").value(firstId.toString()))
+    }
+
+    @Test
+    fun `PM-FUND-010 both parties sign the statement's hash - SIGNED only with both, once a side, never another hash or another party, never changed`() {
+        val (entranceId, unitId, chair) = entranceWithFund()
+        val successor = postFor("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")
+        pay(entranceId, unitId, 10_000, "REPAIR_RENEWAL")
+        val statements = "/api/money/entrances/$entranceId/fund/handover-statements"
+        val issued = json.readTree(
+            mvc.perform(
+                post(statements).header("Idempotency-Key", newKey()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"handoverOn":"2026-09-15","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":10000}"""),
+            ).andExpect(status().isCreated).andReturn().response.contentAsString,
+        )
+        val id = issued.get("id").asText()
+        val hash = issued.get("basisHash").asText()
+        whenever(signer.provider).thenReturn("fake")
+        whenever(signer.sign(any())).thenAnswer { QesResult((it.arguments[0] as QesRequest).hash, "sig", java.time.Instant.now()) }
+        fun sign(side: String) = mvc.perform(post("$statements/$id/signatures").contentType(MediaType.APPLICATION_JSON).content("""{"side":"$side"}"""))
+
+        sign("OUTGOING").andExpect(status().isCreated).andExpect(jsonPath("$.status").value("ISSUED"))
+        sign("OUTGOING").andExpect(status().isConflict)                                  // a side signs once
+        sign("INCOMING").andExpect(status().isCreated).andExpect(jsonPath("$.status").value("SIGNED"))
+            .andExpect(jsonPath("$.signatures[0].signerPartyId").value(chair.toString()))
+            .andExpect(jsonPath("$.signatures[1].signedHash").value(hash))
+
+        jdbc.update("UPDATE fund_handover_signature SET signed_hash = 'x', signature = 'forged' WHERE statement_id = ?::uuid", id)   // ignored
+        jdbc.update("DELETE FROM fund_handover_signature WHERE statement_id = ?::uuid", id)                                         // ignored
+        mvc.perform(get("$statements/$id/signatures")).andExpect(jsonPath("$.status").value("SIGNED")).andExpect(jsonPath("$.signatures[0].signature").value("sig"))
+
+        val other = json.readTree(
+            mvc.perform(
+                post(statements).header("Idempotency-Key", newKey()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"handoverOn":"2026-09-15","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":9000}"""),
+            ).andReturn().response.contentAsString,
+        ).get("id").asText()
+        fun insert(side: String, party: UUID, signedHash: String) = jdbc.update(
+            "INSERT INTO fund_handover_signature (id, statement_id, entrance_id, side, signer_party, signed_hash, provider, signature, signed_at, recorded_at) " +
+                "VALUES (gen_random_uuid(), ?::uuid, ?, ?, ?, ?, 'fake', 'sig', now(), now())",
+            other, entranceId, side, party, signedHash,
+        )
+        assertThatThrownBy { insert("OUTGOING", chair, hash) }                            // the first statement's hash, not this one's
+            .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("fund_handover_signature_of_its_hash")
+        val otherHash = jdbc.queryForObject("SELECT basis_hash FROM fund_handover_statement WHERE id = ?::uuid", String::class.java, other)
+        assertThatThrownBy { insert("OUTGOING", successor, otherHash) }                   // the incoming party on the outgoing side
+            .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("signed by the party it names")
+        insert("OUTGOING", chair, otherHash)
+        assertThatThrownBy { insert("OUTGOING", chair, otherHash) }
+            .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("fund_handover_signature_one_per_side")
     }
 
     @Test
