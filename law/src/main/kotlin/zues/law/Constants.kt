@@ -271,16 +271,20 @@ class MajorityNotInForce(val itemType: String, val on: LegalDate, val known: Boo
 private const val CATALOGUE_BASELINE: LegalDate = "2026-09-03"
 
 /**
- * A majority of at least [thresholdPct] of all the ideal parts, held from the catalogue's baseline: the number is
+ * A majority of at least (or, with [comparison], more than) [thresholdPct] of all the ideal parts, held from the catalogue's baseline: the number is
  * confirmed, the day it came into force is not, so an earlier legal date is refused.
  */
 // TODO(legal): PM-VOTE-003 — the day this majority came into force.
 // TODO(legal): PM-VOTE-005 — the day this majority came into force.
 // TODO(legal): PM-VOTE-007 — the day this majority came into force.
 // TODO(legal): PM-VOTE-006 — the day this majority came into force.
-private fun sinceBaseline(itemType: String, thresholdPct: String, rule: String, source: String = "чл. 17 ЗУЕС", excludesRespondent: Boolean = false) = MajorityRule(
-    itemType, thresholdPct, Comparison.AT_LEAST, Denominator.TOTAL, CATALOGUE_BASELINE, source, true, rule,
-    todoLegal = "Confirm the day this majority came into force: the catalogue states the number as of its baseline only.",
+// TODO(legal): PM-GOV-010 — the day this majority came into force.
+private fun sinceBaseline(
+    itemType: String, thresholdPct: String, rule: String, source: String = "чл. 17 ЗУЕС",
+    excludesRespondent: Boolean = false, comparison: Comparison = Comparison.AT_LEAST, alsoAsk: String = "",
+) = MajorityRule(
+    itemType, thresholdPct, comparison, Denominator.TOTAL, CATALOGUE_BASELINE, source, true, rule,
+    todoLegal = "Confirm the day this majority came into force: the catalogue states the number as of its baseline only.$alsoAsk",
     excludesRespondent = excludesRespondent,
 )
 
@@ -298,6 +302,11 @@ private val MAJORITY_RULES: List<MajorityRule> = listOf(
     sinceBaseline("ENERGY_EFFICIENCY", "51", "PM-VOTE-007"),
     // PM-VOTE-006 — expulsion of an owner, user or occupant: at least 75% of the ideal parts, the respondent's excluded.
     sinceBaseline("EXPULSION", "75", "PM-VOTE-006", "чл. 17 ЗУЕС, ЗС чл. 45", excludesRespondent = true),
+    // PM-GOV-010, PM-PMC-004 — delegating the executive powers to a professional manager: more than 50% of the ideal parts.
+    // The rules say "of ideal parts", not "represented" as PM-VOTE-002 does, so the strict reading is all of them (TOTAL).
+    // TODO(legal): PM-GOV-010 — counsel to confirm the base: all the ideal parts, or those represented (owner-question #765).
+    sinceBaseline("PM_DELEGATION", "50", "PM-GOV-010", "чл. 19 ЗУЕС", comparison = Comparison.MORE_THAN,
+        alsoAsk = " Confirm the base: all the ideal parts, or those represented at the meeting (owner-question #765)."),
 )
 
 private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
@@ -312,7 +321,7 @@ private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
     PendingMajority("COMMON_PART_LETTING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for letting common parts."),
 )
 
-/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-006, PM-VOTE-007, PM-VOTE-010 */
+/** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-GOV-010, PM-PMC-004, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-006, PM-VOTE-007, PM-VOTE-010 */
 fun majorityRuleOn(itemType: String, on: LegalDate, rules: List<MajorityRule> = MAJORITY_RULES): MajorityRule =
     rules.filter { it.itemType == itemType && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
         ?: throw rules.any { it.itemType == itemType }.let { dated ->
