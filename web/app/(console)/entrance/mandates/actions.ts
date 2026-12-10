@@ -19,12 +19,14 @@ const fields = (form: FormData, names: string[]) => Object.fromEntries(names.map
  * A mandate recorded from its protocol (WEB-49). Rule: PM-GOV-004 — its term, and the mandates it succeeds, are the API's;
  * only the deployment's administrator may (Rule: PM-SEC-001): anybody else is shown the API's refusal, the form kept.
  * Rule: PM-FUND-004 — the chair mark is sent with a board member's mandate; a second chair is the API's 409, in its words.
+ * Rule: PM-GOV-010, PM-PMC-004 — the professional manager's mandate is sent with the delegation decision it rests on; a
+ * decision that is not a passed one of this entrance is the API's 409, said in plain words.
  */
-// Rule: PM-GOV-004, PM-FUND-004, PM-SEC-001
+// Rule: PM-GOV-004, PM-FUND-004, PM-SEC-001, PM-GOV-010, PM-PMC-004
 export async function record(_: MandateState<{ mandateId: string; succeeded: string[] }>, form: FormData): Promise<MandateState<{ mandateId: string; succeeded: string[] }>> {
-  const values = fields(form, ["entrance", "body", "party", "protocolRef", "validFrom", "validTo", "chair"]);
+  const values = fields(form, ["entrance", "body", "party", "protocolRef", "validFrom", "validTo", "chair", "delegation"]);
   if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
-  const typed = mandateOf({ body: values.body, party: values.party, protocolRef: values.protocolRef, validFrom: values.validFrom, validTo: values.validTo, chair: values.chair === "on" });
+  const typed = mandateOf({ body: values.body, party: values.party, protocolRef: values.protocolRef, validFrom: values.validFrom, validTo: values.validTo, chair: values.chair === "on", delegation: values.delegation });
   if ("refused" in typed) return { values, refused: typed.refused };
   const body: components["schemas"]["RecordMandate"] = typed;
   const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: values.entrance } }, body }));
