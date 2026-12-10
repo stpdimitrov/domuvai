@@ -469,4 +469,21 @@ class GaDecisionsTest {
         assertThat(announced(UUID.randomUUID())).isNull()
         assertThat(port.announcement(entrance, "GA-7")).isNull()
     }
+
+    private fun underItem(decision: Decision, type: String): Decision = decision.also {
+        whenever(agendaItems.findById(it.agendaItemId)).thenReturn(Optional.of(AgendaItem(it.agendaItemId, it.entranceId, it.assemblyId, 1, "Възлагане на професионален управител", type, "$type@2026-09-03")))
+    }
+
+    @Test
+    fun `PM-GOV-010 the item type is told of a passed sitting decision only, under either id of a merged one`() {
+        val delegated = underItem(taken("PASSED"), "PM_DELEGATION")
+        assertThat(port.itemType(entrance, delegated.id.toString())).isEqualTo("PM_DELEGATION")
+        assertThat(port.itemType(entrance, underItem(taken("NOT_PASSED"), "PM_DELEGATION").id.toString())).isNull()
+        assertThat(port.itemType(entrance, underItem(taken("PASSED", of = UUID.randomUUID()), "PM_DELEGATION").id.toString())).isNull()
+        val turned = underItem(taken("NOT_PASSED"), "PM_DELEGATION")
+        assertThat(port.itemType(entrance, mergedInto(turned, "PASSED").id.toString())).isEqualTo("PM_DELEGATION")
+        assertThat(port.itemType(entrance, turned.id.toString())).isEqualTo("PM_DELEGATION")
+        assertThat(port.itemType(entrance, recorded().id.toString())).isNull()      // a paper decision claims no item
+        assertThat(port.itemType(entrance, "GA-7")).isNull()
+    }
 }

@@ -62,9 +62,9 @@ class PmRegistrationIT {
         fun anEntrance() = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
         val managed = anEntrance()
         val selfManaged = anEntrance()
-        // the firm's own mandate names no party; this api does not record one yet (PM-GOV-010), so it is written here
+        // the firm's own mandate, written here as it rests on its delegation decision (PM-PMC-004; MandateAdministrationIT records one through the api)
         val firm = UUID.randomUUID().also {
-            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to) VALUES (?, ?, 'PMC', '2026-01-01', '2027-01-01')", it, managed)
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', '2026-01-01', '2027-01-01', 'decision')", it, managed)
         }
 
         read(managed, "2026-03-01").andExpect(jsonPath("$.pmRegistration").value("MISSING")).andExpect(jsonPath("$.mandateId").value(firm.toString()))

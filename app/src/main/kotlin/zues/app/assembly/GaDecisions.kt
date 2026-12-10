@@ -64,6 +64,13 @@ interface GaDecisions {
      * packet, not this port, refuses to export without it.
      */
     fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement?
+
+    /**
+     * The agenda item type [decisionId] was taken under (e.g. `PM_DELEGATION`, Rule: PM-GOV-010) — for exactly the
+     * sitting decisions [passed] answers true, under either id of a merged one (PM-VOTE-013). A paper decision claims no
+     * item, majority or tally (DEC-01), so it answers none, as anything [passed] answers false for does.
+     */
+    fun itemType(entranceId: UUID, decisionId: String): String?
 }
 
 /** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
@@ -228,6 +235,15 @@ class GaDecisionsAdapter(
             ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }
         val text = agenda.findById(taken.agendaItemId).orElseThrow().text
         return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting)
+    }
+
+    // Rule: PM-GOV-010
+    // Rule: PM-VOTE-013
+    override fun itemType(entranceId: UUID, decisionId: String): String? {
+        if (!passed(entranceId, decisionId)) return null
+        val id = uuidOf(decisionId) ?: return null
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null) ?: return null
+        return agenda.findById(taken.agendaItemId).map { it.itemType }.orElse(null)
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */
