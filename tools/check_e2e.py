@@ -2388,6 +2388,8 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     The administrator ties a throwaway subject `e2e-spare-<hex>` to `--spare-party` (the page says so), ties it again (the API's
     409 in its words, form kept), unties it (the page says untied) and unties it again (the page says it was tied to none).
     Only that subject is ever tied — never a seeded login or a service client — and it is untied before the check ends.
+    WEB-96 (PM-GOV-010, PM-PMC-004) — the professional manager is offered as a fifth office; the administrator recording its mandate on a
+    decision the entrance never passed is the API's 409 naming PM-PMC-004 in plain words, the form kept, nothing recorded.
     WEB-85 (PM-GOV-009) — the form offers the two statutory grounds alone, none chosen; a board member recording a refusal is
     the API's 403 in its words, the form kept. The administrator sending a ground that is no statute's is refused naming the
     rule, nothing recorded; one for `--spare-party` on a statutory ground is recorded, read back in the API's list and listed
@@ -2404,7 +2406,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     failures += [] if [(g.get("type"), g.get("value")) for g in grounds] == [("radio", "LASTING_ILLNESS"), ("radio", "PROLONGED_ABSENCE")] and not any("checked" in g for g in grounds) else [f"{path}: PM-GOV-009 — the refusal's grounds offered are {grounds}, not the statute's two with none chosen"]
     refusals = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates/refusals")[1]) if CARRIED.get(api) else []
     offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
-    failures += [] if offered == ["BM", "MB", "CTL", "CSH"] else [f"{path}: offers the offices {offered}, not the API's BM, MB, CTL, CSH"]
+    failures += [] if offered == ["BM", "MB", "CTL", "CSH", "PMC"] else [f"{path}: offers the offices {offered}, not the API's BM, MB, CTL, CSH, PMC"]
     before = listed()
     failures += [f"{path}: does not show the mandate {m['mandateId']}" for m in before if m["mandateId"] not in page]
     # WEB-52 (PM-BOOK-006) — the board member is a reader of the book: each office-holder's name beside the id, as the controller's token reads it
@@ -2451,6 +2453,12 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
         two = {"members": f"{uuid.uuid4()}\n{uuid.uuid4()}", "chair": "", "validFrom": first, "validTo": last, "protocolRef": protocol}
         s, _, small = submit_form(web, path, page, "Впиши управителния съвет", two)
         failures += [] if s == 200 and word(visible_text(small)) and "PM-GOV-003" in visible_text(small) and f'value="{protocol}"' in small and two["members"] in small and listed() == before else [f"{path}: a board of two answered HTTP {s} without the API's 400 naming PM-GOV-003, the form not kept, or a mandate recorded: {visible_text(small)[:200]!r}"]
+        # WEB-96 (PM-GOV-010, PM-PMC-004) — the firm's mandate citing a decision the entrance never passed is the API's 409 naming
+        # the rule, said in plain words, the form kept, nothing recorded
+        firm = {"body": "PMC", "party": spare_party, "delegation": NO_REMISSION_DECISION, "validFrom": first, "validTo": last, "protocolRef": protocol}
+        s, _, undelegated = submit_form(web, path, page, "Впиши мандата", firm)
+        said = visible_text(undelegated)
+        failures += [] if s == 200 and "Мандатът на професионалния управител не е вписан" in said and "PM-PMC-004" in said and f'value="{NO_REMISSION_DECISION}"' in undelegated and listed() == before else [f"{path}: PM-PMC-004 — the firm's mandate on no delegation decision answered HTTP {s} without the API's 409 in plain words, the form not kept, or a mandate recorded: {said[:200]!r}"]
         s, _, recorded = submit_form(web, path, page, "Впиши мандата", {"body": "CTL", "party": spare_party, "validFrom": first, "validTo": last, "protocolRef": protocol})
         made = re.search(r"Мандатът е вписан\. Номер: ([0-9a-f-]{36})", visible_text(recorded))
         if s != 200 or not made:

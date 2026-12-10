@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { boardOf, boardRefused, chairWords, endingOf, endRefused, mandateOf, OFFICE, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "./mandate.ts";
+import { boardOf, boardRefused, chairWords, endingOf, endRefused, FIRM, mandateOf, OFFICE, recordRefused, tieOf, tieRefused, untieOf, untieRefused } from "./mandate.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/mandates/${f}`, import.meta.url), "utf8");
 const [actions, forms, page] = ["actions.ts", "MandateForms.tsx", "page.tsx"].map(source);
@@ -11,10 +11,11 @@ const ID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b";
 const said = (status: number, error: string) => ({ error: { error }, response: { status } });
 
 test("PM-GOV-004 a mandate is sent as typed, for the API's closed list of offices — the web types no term and does no date arithmetic", () => {
-  // OFFICES in MandateAdministration.kt (line 152 refuses anything else): the same four, in the same order
+  // RECORDED in MandateAdministration.kt (anything else is its 400): OFFICES then FIRM, in the same order
   const kotlin = readFileSync(new URL("../../app/src/main/kotlin/zues/app/identity_org/MandateAdministration.kt", import.meta.url), "utf8");
+  assert.match(kotlin, /val RECORDED = OFFICES \+ FIRM/);
   const listed = /val OFFICES = listOf\(([^)]*)\)/.exec(kotlin)?.[1].split(",").map((s) => s.trim().replace(/"/g, ""));
-  assert.deepEqual(Object.keys(OFFICE), listed);
+  assert.deepEqual(Object.keys(OFFICE), [...(listed ?? []), /const val FIRM = "(\w+)"/.exec(kotlin)?.[1]]);
   const typed = { body: "CTL", party: ` ${ID} `, protocolRef: " протокол 3 ", validFrom: "2026-10-01", validTo: "2026-12-31" };
   assert.deepEqual(mandateOf(typed), { body: "CTL", partyId: ID, protocolRef: "протокол 3", validFrom: "2026-10-01", validTo: "2026-12-31" });
   for (const bad of [{ body: "" }, { body: "OWN" }, { party: "1" }, { protocolRef: " " }, { validFrom: "" }, { validTo: "утре" }]) assert.ok("refused" in mandateOf({ ...typed, ...bad }), JSON.stringify(bad));
@@ -48,7 +49,7 @@ test("PM-FUND-004 the list says the board's chair only where the API marks one, 
 test("PM-FUND-004 a second chair is the API's 409 in its words, the form kept with its checkbox", () => {
   const words = "the board's chair from 2026-10-01 is in force on a day this mandate would be: one chair at a time";
   assert.equal(recordRefused(said(409, words)), `Системата не прие това: ${words}`);
-  assert.match(actions, /"validTo", "chair"\]\)/);                                    // kept in `values` …
+  assert.match(actions, /"validTo", "chair", "delegation"\]\)/);                                    // kept in `values` …
   assert.match(actions, /if \(!answer\.data\) return \{ values, refused: recordRefused\(answer\) \};/);   // … returned with the refusal …
   assert.match(forms, /<form action=\{act\} key=\{JSON\.stringify\(v\)\}/);            // … and the form re-made from them
 });
@@ -145,4 +146,29 @@ test("PM-FUND-004 a board's chair is sent for one member only, and only when nam
   assert.ok(!("chair" in boardOf(elected)));
   assert.ok("refused" in boardOf({ ...elected, chair: `${A} ${B}` }));   // two chairs cannot be said
   assert.equal((boardForm.match(/name="chair"/g) ?? []).length, 1);
+});
+
+test("PM-GOV-010 the professional manager is offered as an office, its mandate sent with the delegation decision it rests on", () => {
+  const typed = { body: FIRM, party: ID, protocolRef: "протокол 7", validFrom: "2026-10-01", validTo: "2027-09-30" };
+  assert.equal(OFFICE[FIRM], "професионален управител");
+  assert.deepEqual(mandateOf({ ...typed, delegation: ` ${ID} ` }), { ...{ body: FIRM, partyId: ID, protocolRef: "протокол 7", validFrom: "2026-10-01", validTo: "2027-09-30" }, delegationDecisionId: ID });
+  // the decision goes with the firm's mandate alone: on any other office it is left off, and the API's 400 stays the guard
+  for (const body of ["BM", "MB", "CTL", "CSH"]) assert.ok(!("delegationDecisionId" in mandateOf({ ...typed, body, delegation: ID })), body);
+  // the field reaches the builder, and the office list is the form's select
+  assert.match(forms, /name="delegation" defaultValue=\{v\.delegation\}/);
+  assert.match(actions, /delegation: values\.delegation/);
+  assert.match(forms, /Object\.entries\(OFFICE\)\.map/);
+  // the majority it needed is the API's: no share of ideal parts in the web's code
+  for (const s of [library, actions, forms].map(code)) assert.doesNotMatch(s, /\b50\b|%|0\.5\b/);
+});
+
+test("PM-PMC-004 the firm's mandate without its delegation decision is not sent, and the API's 409 is said in plain words", () => {
+  const typed = { body: FIRM, party: ID, protocolRef: "протокол 7", validFrom: "2026-10-01", validTo: "2027-09-30" };
+  for (const delegation of [undefined, "", "   "]) assert.match((mandateOf({ ...typed, delegation }) as { refused: string }).refused, /решението на общото събрание/, String(delegation));
+  const refusedFor = recordRefused({ error: { error: "the decision cited is no passed decision of this entrance's general assembly", rule: "PM-PMC-004" }, response: { status: 409 } });
+  assert.match(refusedFor, /^Мандатът на професионалния управител не е вписан: посоченото решение не е прието решение на общото събрание на този вход/);
+  assert.match(refusedFor, /PM-PMC-004: the decision cited is no passed decision/);
+  // another 409 (a second chair) and a 403 keep their own words, nothing said of a decision
+  assert.doesNotMatch(recordRefused(said(409, "another chair stands (PM-FUND-004)")), /професионалния управител/);
+  assert.match(recordRefused({ error: { error: "not the administrator", rule: "PM-SEC-001" }, response: { status: 403 } }), /^Нямате право да впишете мандат:/);
 });
