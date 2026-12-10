@@ -86,6 +86,12 @@ class MandateController(private val administration: MandateAdministration, priva
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onOutOfOrder(e: MandateOutOfOrder): Map<String, String> = mapOf("error" to (e.message ?: "out of order"))
 
+    /** The firm's mandate without a passed delegation decision of this entrance → 409, nothing stored (PM-PMC-004). */
+    @ExceptionHandler(DelegationNotDecided::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    // Rule: PM-PMC-004
+    fun onNotDelegated(e: DelegationNotDecided): Map<String, String> = mapOf("error" to (e.message ?: "no delegation decision"), "rule" to "PM-PMC-004")
+
     /** Another chair of the board in force on a day the new one would be → 409: one chair at a time (PM-FUND-004). */
     @ExceptionHandler(MandateChairTaken::class)
     @ResponseStatus(HttpStatus.CONFLICT)

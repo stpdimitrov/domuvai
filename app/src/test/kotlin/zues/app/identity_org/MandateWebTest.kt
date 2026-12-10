@@ -124,7 +124,11 @@ class MandateWebTest {
     @Test
     fun `what cannot be done is said to the administrator — something lacking a 400, a mandate ended already a 409, one the entrance has not a 404`() {
         send(bearer(issuer, "operator"), """{"body":"BM","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10"}""").andExpect(status().isBadRequest)
-        send(bearer(issuer, "operator"), """{"body":"PMC","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"x"}""").andExpect(status().isBadRequest)
+        send(bearer(issuer, "operator"), """{"body":"XYZ","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"x"}""").andExpect(status().isBadRequest)
+        // the firm's mandate on no passed delegation decision of the entrance: a 409 naming the rule, nothing stored (PM-PMC-004)
+        send(bearer(issuer, "operator"), """{"body":"PMC","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"x","delegationDecisionId":"d"}""")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-PMC-004"))
+        verifyNoInteractions(store)
         val mandate = UUID.randomUUID()
         send(bearer(issuer, "operator"), """{"on":"2026-03-01","protocolRef":"Протокол № 4"}""", "$url/$mandate/end").andExpect(status().isNotFound)
         whenever(store.find(entrance, mandate)).thenReturn(LocalDate.parse("2024-05-10") to LocalDate.parse("2026-01-01"))

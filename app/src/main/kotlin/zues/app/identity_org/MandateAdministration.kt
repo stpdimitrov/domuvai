@@ -40,6 +40,11 @@ data class RecordMandate(
     val protocolRef: String? = null,
     val chair: Boolean? = null,
     val remuneration: SetRemuneration? = null,
+    /**
+     * The firm's own mandate (`PMC`) only: the id of the GA decision that delegated the executive powers to the firm
+     * (Rule: PM-GOV-010, PM-PMC-004) — a passed decision of the delegation item in this entrance. Required for it.
+     */
+    val delegationDecisionId: String? = null,
 )
 
 /**
@@ -87,6 +92,12 @@ class MandateHolderUntitled(message: String) : RuntimeException(message)
 /** The board elected has an even number of members, or fewer than the law's minimum on its first day: none of it is recorded. */
 class BoardSizeUnlawful(message: String) : RuntimeException(message)
 
+/**
+ * The firm's mandate cites no decision, or one that is not a passed decision of the delegation item in this entrance:
+ * delegation to a professional manager rests on that decision (Rule: PM-PMC-004), and nothing is stored without it.
+ */
+class DelegationNotDecided(message: String) : RuntimeException(message)
+
 /** A protocol reference is a line, as the table has it. */
 const val PROTOCOL_REF_MAX = 500
 
@@ -129,6 +140,21 @@ class MandateStore(private val jdbc: JdbcClient) {
                 )
             }.list()
 
+    /**
+     * Adds the firm's own mandate (`PMC`) with the delegation decision it rests on (Rule: PM-PMC-004), kept on the row as
+     * the rest of it is: never changed.
+     */
+    // Rule: PM-PMC-004
+    fun addDelegated(id: UUID, entranceId: UUID, partyId: UUID, validFrom: LocalDate, validTo: LocalDate, protocolRef: String, delegationDecisionId: String, remuneration: Remuneration? = null) {
+        jdbc.sql(
+            "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, chair, delegation_decision_id, " +
+                "remuneration_minor, remuneration_currency, remuneration_period, remuneration_decision_ref) VALUES (?, ?, 'PMC', ?, ?, ?, ?, false, ?, ?, ?, ?, ?)",
+        ).params(
+            id, entranceId, partyId, validFrom, validTo, protocolRef, delegationDecisionId,
+            remuneration?.amountMinor, remuneration?.currency, remuneration?.period?.name, remuneration?.decisionRef,
+        ).update()
+    }
+
     /** Whether the entrance has a mandate of these offices beginning on [from] or after. */
     fun beginsNoEarlier(entranceId: UUID, bodies: Collection<String>, from: LocalDate): Boolean =
         jdbc.sql("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = :entrance AND body IN (:bodies) AND valid_from >= :from")
@@ -160,6 +186,8 @@ data class MandateAct(
     val protocolRef: String? = null,
     val chair: Boolean? = null,
     val remuneration: Remuneration? = null,
+    /** The decision a firm's mandate rests on (Rule: PM-PMC-004); none on any other. */
+    val delegationDecisionId: String? = null,
 )
 
 /** The record of who was given which office: written once, never changed — the table sees to that. */
@@ -170,11 +198,11 @@ class MandateActLog(private val jdbc: JdbcClient, private val clock: Clock) {
     fun record(entry: MandateAct) {
         jdbc.sql(
             "INSERT INTO identity_org.mandate_act (id, act, entrance_id, mandate_id, body, party_id, valid_from, valid_to, on_day, succeeded_by, protocol_ref, by_issuer, by_subject, rule_id, at, chair, " +
-                "remuneration_minor, remuneration_period, remuneration_decision_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "remuneration_minor, remuneration_period, remuneration_decision_ref, delegation_decision_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).params(
             UUID.randomUUID(), entry.act, entry.entranceId, entry.mandateId, entry.body, entry.partyId, entry.validFrom, entry.validTo, entry.onDay,
             entry.succeededBy, entry.protocolRef, entry.by?.issuer, entry.by?.subject, entry.ruleId, Timestamp.from(clock.instant()), entry.chair,
-            entry.remuneration?.amountMinor, entry.remuneration?.period?.name, entry.remuneration?.decisionRef,
+            entry.remuneration?.amountMinor, entry.remuneration?.period?.name, entry.remuneration?.decisionRef, entry.delegationDecisionId,
         ).update()
     }
 }
@@ -198,12 +226,15 @@ class MandateAdministration(
     /** The law module's number in force on a legal date (Rule: PM-SYS-002): the law's own, save where a test dates a change. */
     private val lawOn: (String, LegalDate) -> Double,
     mode: String = "",
+    /** The assembly's answer on the decision a firm's mandate rests on (Rule: PM-PMC-004); none where nothing answers it. */
+    private val delegations: DelegationDecisions = NONE_DELEGATED,
 ) {
     @Autowired
     constructor(
         mandates: MandateStore, policy: Policy, acts: MandateActLog, clock: Clock, titles: TitleHolders,
         @Value("\${domuvai.auth.mode:}") mode: String = "",
-    ) : this(mandates, policy, acts, clock, titles, ::numberOn, mode)
+        delegations: DelegationDecisions = NONE_DELEGATED,
+    ) : this(mandates, policy, acts, clock, titles, ::numberOn, mode, delegations)
 
     private val open = mode.trim().equals("off", ignoreCase = true)
 
@@ -213,16 +244,23 @@ class MandateAdministration(
      * succeeds every open executive mandate before it; a board member an earlier manager, and earlier board members whose
      * own dates have run out — never a fellow member still in term. A controller ends nobody: a controller does not
      * continue, so their end is the one on record.
+     *
+     * The firm's own mandate (`PMC`) is recorded only on a passed decision of the delegation item in this entrance
+     * (Rule: PM-GOV-010, PM-PMC-004) — refused before anything is stored otherwise — and succeeds as a board member does.
+     * The firm is the party; it sits on no board, so no title is asked of it.
      */
     // Rule: PM-SEC-001
     // Rule: PM-GOV-004
     // Rule: PM-FUND-004
     // Rule: PM-GOV-006
     // Rule: PM-GOV-015
+    // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = request.body?.let(::kept), partyId = request.partyId, chair = request.chair)))
-        val body = request.body?.takeIf { it in OFFICES } ?: throw IllegalArgumentException("the office is one of ${OFFICES.joinToString()}")
+        val body = request.body?.takeIf { it in RECORDED } ?: throw IllegalArgumentException("the office is one of ${RECORDED.joinToString()}")
+        require(request.delegationDecisionId == null || body == FIRM) { "only the firm's own mandate ($FIRM) rests on a delegation decision (PM-PMC-004)" }
         val chair = request.chair == true
         require(!chair || body == "MB") { "only a board member's mandate is marked the chair of the board (PM-FUND-004)" }
         val party = requireNotNull(request.partyId) { "the party the mandate is given to is required" }
@@ -233,10 +271,11 @@ class MandateAdministration(
         val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
         val remuneration = request.remuneration?.let(::remunerationOf)
         seated(entranceId, body, party, from)
+        val delegation = if (body == FIRM) delegated(entranceId, request.delegationDecisionId) else null
         inOrder(entranceId, body, from)
         val recorded = Mandate(UUID.randomUUID(), entranceId, body, party, from, to, null, chair, remuneration)
         if (chair) oneChair(recorded)
-        stored(login, recorded, protocol)
+        stored(login, recorded, protocol, delegation)
         return MandateAnswer.Done(MandateRecorded(recorded.id, succession(login, listOf(recorded))))
     }
 
@@ -276,6 +315,22 @@ class MandateAdministration(
     }
 
     /**
+     * The decision the firm's mandate rests on, as cited (Rule: PM-PMC-004): a passed decision of the delegation item in
+     * this entrance (Rule: PM-GOV-010 — its majority is the item's, bound when the agenda was set). None cited, or one
+     * the assembly does not answer so for, and nothing is stored.
+     */
+    // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
+    private fun delegated(entranceId: UUID, cited: String?): String {
+        val decision = cited?.trim().orEmpty()
+        if (decision.isEmpty()) throw DelegationNotDecided("the firm's mandate rests on the GA decision that delegated the executive powers to it: cite it (PM-PMC-004)")
+        if (decision.length > PROTOCOL_REF_MAX || !delegations.delegates(entranceId, decision)) {
+            throw DelegationNotDecided("the decision cited is no passed decision of this entrance's general assembly on delegating the executive powers to a professional manager (PM-GOV-010, PM-PMC-004)")
+        }
+        return decision
+    }
+
+    /**
      * A board of [count] members may be elected on [firstDay] (Rule: PM-GOV-003): an odd number, and no fewer than the
      * law's minimum in force on that day (Rule: PM-SYS-002). That the count is odd is the rule's structure and lives here;
      * the minimum is the law module's, and no figure of it lives here.
@@ -302,11 +357,14 @@ class MandateAdministration(
         return Remuneration(amount, period, decision)
     }
 
-    /** The mandate runs no longer than a mandate of its office may on its first day. */
+    /**
+     * The mandate runs no longer than a mandate of its office may on its first day. The catalogue gives the firm's own
+     * mandate no term (PM-GOV-010, PM-PMC-004 name none): its dates are the delegation's, and no figure is assumed.
+     */
     // Rule: PM-GOV-004
     // Rule: PM-GOV-007
     private fun withinTerm(body: String, from: LocalDate, to: LocalDate) =
-        require(!to.isAfter(from.plusYears(termYears(body, from)))) {
+        if (body == FIRM) Unit else require(!to.isAfter(from.plusYears(termYears(body, from)))) {
             "the mandate is longer than a mandate of this office may be on its first day" + (TERM_RULE[body]?.let { " ($it)" } ?: " (the cashier's term is the law module's, not yet confirmed)")
         }
 
@@ -329,7 +387,7 @@ class MandateAdministration(
     private fun inOrder(entranceId: UUID, body: String, from: LocalDate) {
         val besideOrBehind = when (body) {
             "BM" -> mandates.beginsNoEarlier(entranceId, EXECUTIVE, from)
-            BOARD -> mandates.beginsNoEarlier(entranceId, listOf("BM"), from)
+            BOARD, FIRM -> mandates.beginsNoEarlier(entranceId, listOf("BM"), from)
             else -> false
         }
         if (besideOrBehind) throw MandateOutOfOrder("the entrance has an executive mandate from $from or later: mandates are recorded in the order they began")
@@ -342,14 +400,18 @@ class MandateAdministration(
     }
 
     /** Stores the mandate and its entry (Rule: PM-SEC-004). The table's word on it — an unregistered entrance or party — is said to the administrator. */
-    private fun stored(login: Login?, m: Mandate, protocol: String) {
-        val party = checkNotNull(m.partyId) { "this api records a party's mandate, never a firm's" }
+    private fun stored(login: Login?, m: Mandate, protocol: String, delegation: String? = null) {
+        val party = checkNotNull(m.partyId) { "a mandate recorded here names its party — the firm's, the firm" }
         try {
-            mandates.add(m.id, m.entranceId, m.body, party, m.validFrom, m.validTo, protocol, m.chair, m.remuneration)
+            if (delegation != null) {
+                mandates.addDelegated(m.id, m.entranceId, party, m.validFrom, m.validTo, protocol, delegation, m.remuneration)
+            } else {
+                mandates.add(m.id, m.entranceId, m.body, party, m.validFrom, m.validTo, protocol, m.chair, m.remuneration)
+            }
         } catch (e: DataIntegrityViolationException) {
             throw explained(e, m.entranceId, party)
         }
-        acts.record(MandateAct("RECORDED", m.entranceId, login, GOVERNED_BY, m.id, m.body, party, m.validFrom, m.validTo, protocolRef = protocol, chair = m.chair, remuneration = m.remuneration))
+        acts.record(MandateAct("RECORDED", m.entranceId, login, GOVERNED_BY, m.id, m.body, party, m.validFrom, m.validTo, protocolRef = protocol, chair = m.chair, remuneration = m.remuneration, delegationDecisionId = delegation))
     }
 
     /**
@@ -458,6 +520,12 @@ class MandateAdministration(
 
     private companion object {
         val OFFICES = listOf("BM", "MB", "CTL", "CSH")
+        /** The firm's own mandate (Rule: PM-PMC-004): recorded on its delegation decision, and roleless ([Mandate.role]). */
+        const val FIRM = "PMC"
+        /** What [record] records: the offices, and the firm's own mandate. */
+        val RECORDED = OFFICES + FIRM
+        /** Without the assembly's answer, no decision is a delegation: the strictest reading. */
+        val NONE_DELEGATED = DelegationDecisions { _, _ -> false }
         val EXECUTIVE = listOf("BM", "MB")
         const val BOARD = "MB"
         /** The law module's constant for the fewest members a management board has (Rule: PM-GOV-003). */

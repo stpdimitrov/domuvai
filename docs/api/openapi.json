@@ -5190,6 +5190,9 @@
           "chair": {
             "type": "boolean"
           },
+          "delegationDecisionId": {
+            "type": "string"
+          },
           "partyId": {
             "format": "uuid",
             "type": "string"
@@ -11078,14 +11081,16 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller or cashier; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. On the record, refusals too",
+        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-FUND-004",
           "PM-GOV-004",
+          "PM-GOV-010",
           "PM-GOV-015",
+          "PM-PMC-004",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"

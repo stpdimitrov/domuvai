@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
@@ -27,6 +28,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
+import zues.app.assembly.GaDecisions
 import zues.app.policy.Asking
 import zues.app.policy.Login
 import zues.app.policy.Role
@@ -70,6 +72,7 @@ class MandateAdministrationIT {
     @Autowired lateinit var mandateStore: MandateStore
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoSpyBean lateinit var log: MandateActLog      // the real one; one test makes it fail
+    @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port; the real adapter asks it (GaDecisionsTest has its answers)
 
     private val run = UUID.randomUUID().toString().take(8)
     private val operator = Asking(Login(MANDATE_REALM_IT, "operator-m"), null)
@@ -374,6 +377,35 @@ class MandateAdministrationIT {
         assertThat((administration.end(operator, block, recorded, today, "Протокол № 6") as MandateAnswer.Done).value.on).isEqualTo(today)
         assertThatThrownBy { jdbc.update("UPDATE identity_org.management_mandate SET succeeded_at = current_date - 30 WHERE id = ?", recorded) }.isInstanceOf(DataIntegrityViolationException::class.java)   // not moved
         assertThatThrownBy { jdbc.update("UPDATE identity_org.management_mandate SET succeeded_at = NULL WHERE id = ?", recorded) }.isInstanceOf(DataIntegrityViolationException::class.java)               // nor taken back
+    }
+
+    @Test
+    fun `PM-PMC-004 the firm's mandate is stored over HTTP on its delegation decision, kept as the mandate is — refused with a 409 and nothing stored otherwise`() {
+        val block = entrance()
+        val elsewhere = entrance()
+        val firm = party("Управител ООД $run")
+        val (passed, failed, theirs) = listOf("passed", "failed", "theirs").map { UUID.randomUUID().toString() }
+        whenever(decisions.itemType(block, passed)).thenReturn("PM_DELEGATION")
+        whenever(decisions.itemType(elsewhere, theirs)).thenReturn("PM_DELEGATION")   // another entrance's decision
+        fun firmsMandate(decision: String?) = aMandate("PMC", firm, today, today.plusYears(3)).replace("}", decision?.let { ""","delegationDecisionId":"$it"}""" } ?: "}")
+        for (decision in listOf(null, failed, theirs)) {
+            mvc.perform(json("/api/identity/entrances/$block/mandates", firmsMandate(decision)).by("operator-m"))
+                .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-PMC-004"))
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.management_mandate WHERE entrance_id = ?", Long::class.java, block)).isEqualTo(0)
+        mvc.perform(json("/api/identity/entrances/$block/mandates", firmsMandate(passed)).by("operator-m")).andExpect(status().isOk)
+        val recorded = mandateId(block, firm)
+        assertThat(jdbc.queryForObject("SELECT delegation_decision_id FROM identity_org.management_mandate WHERE id = ?", String::class.java, recorded)).isEqualTo(passed)
+        assertThat(jdbc.queryForObject("SELECT delegation_decision_id FROM identity_org.mandate_act WHERE mandate_id = ? AND act = 'RECORDED'", String::class.java, recorded)).isEqualTo(passed)
+        assertThat(roles.held(Asking(null, firm), block, today)).isEmpty()      // roleless: the firm and its staff hold nothing yet
+        for (change in listOf("SET delegation_decision_id = 'друго'", "SET succeeded_at = valid_from, delegation_decision_id = NULL"))
+            assertThatThrownBy { jdbc.update("UPDATE identity_org.management_mandate $change WHERE id = ?", recorded) }.describedAs(change).isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref) VALUES (gen_random_uuid(), ?, 'PMC', ?, ?, ?, 'п')", block, firm, today, today.plusYears(1))
+        }.hasMessageContaining("management_mandate_firm_is_delegated")
+        assertThatThrownBy {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, delegation_decision_id) VALUES (gen_random_uuid(), ?, 'CSH', ?, ?, ?, 'п', 'x')", block, firm, today, today.plusYears(1))
+        }.hasMessageContaining("management_mandate_delegation_only_firm")
     }
 }
 

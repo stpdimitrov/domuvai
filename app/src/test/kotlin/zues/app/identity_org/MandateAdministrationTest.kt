@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
@@ -62,6 +63,40 @@ class MandateAdministrationTest {
         verify(acts).record(MandateAct("RECORDED", entrance, operator.login!!, "PM-SEC-001", done.mandateId, "CTL", maria, from, to, protocolRef = "Протокол № 3 от 10.05.2026", chair = false))
         assertThat(done.succeeded).isEmpty()
         verify(store, never()).end(any(), any())
+    }
+
+    /** The assembly's answer: only "delegated" in [entrance] is a passed decision of the delegation item (PM-GOV-010). */
+    private val delegations = DelegationDecisions { at, decision -> at == entrance && decision == "delegated" }
+    private val firmRecorder = MandateAdministration(store, policy, acts, clock, titled, "", delegations)
+    private val firm = UUID.randomUUID()
+    private fun theFirms(decision: String?) = RecordMandate("PMC", firm, from, from.plusYears(5), "Протокол № 5", delegationDecisionId = decision)
+
+    @Test
+    fun `PM-GOV-010 the firm's mandate is recorded on a passed decision of the delegation item in this entrance — the decision kept on it and its entry`() {
+        val done = (firmRecorder.record(operator, entrance, theFirms(" delegated ")) as MandateAnswer.Done).value
+        verify(store).addDelegated(done.mandateId, entrance, firm, from, from.plusYears(5), "Протокол № 5", "delegated", null)
+        verify(store, never()).add(any(), any(), any(), any(), any(), any(), any(), any(), anyOrNull())
+        verify(acts).record(MandateAct("RECORDED", entrance, operator.login!!, "PM-SEC-001", done.mandateId, "PMC", firm, from, from.plusYears(5), protocolRef = "Протокол № 5", chair = false, delegationDecisionId = "delegated"))
+        // the firm sits on no board, so no title is asked of it; its mandate stays roleless
+        assertThat(Mandate(done.mandateId, entrance, "PMC", firm, from, from.plusYears(5), null).role).isNull()
+    }
+
+    @Test
+    fun `PM-PMC-004 the firm's mandate without a passed delegation decision of this entrance is refused, and nothing is stored`() {
+        val otherEntrance = DelegationDecisions { at, decision -> at != entrance && decision == "delegated" }
+        val cases = mapOf(
+            "no decision" to (firmRecorder to theFirms(null)),
+            "a blank one" to (firmRecorder to theFirms("  ")),
+            "a failed or another item's decision" to (firmRecorder to theFirms("failed")),
+            "another entrance's decision" to (MandateAdministration(store, policy, acts, clock, titled, "", otherEntrance) to theFirms("delegated")),
+            "no assembly to answer" to (administration to theFirms("delegated")),
+        )
+        for ((case, run) in cases) {
+            assertThatThrownBy { run.first.record(operator, entrance, run.second) }.describedAs(case).isInstanceOf(DelegationNotDecided::class.java)
+        }
+        assertThatThrownBy { firmRecorder.record(operator, entrance, aMandate("BM").copy(delegationDecisionId = "delegated")) }.isInstanceOf(IllegalArgumentException::class.java)
+        verifyNoInteractions(store)
+        verify(acts, never()).record(any())
     }
 
     @Test
@@ -224,7 +259,7 @@ class MandateAdministrationTest {
     @Test
     fun `a mandate that is not recorded is not on the record as recorded — whatever it lacks, the administrator is told`() {
         val lacking = listOf(
-            aMandate().copy(body = null), aMandate().copy(body = "PMC"), aMandate().copy(body = "KING"), aMandate().copy(partyId = null),
+            aMandate().copy(body = null), aMandate().copy(body = "KING"), aMandate().copy(partyId = null),
             aMandate().copy(validFrom = null), aMandate().copy(validTo = null), aMandate().copy(validTo = from), aMandate().copy(validTo = from.minusDays(1)),
             aMandate().copy(protocolRef = null), aMandate().copy(protocolRef = "  "), aMandate().copy(protocolRef = "\u0000\n"), aMandate().copy(protocolRef = "п".repeat(PROTOCOL_REF_MAX + 1)),
         )
