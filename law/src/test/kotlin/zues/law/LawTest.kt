@@ -169,4 +169,37 @@ class LawTest {
         assertNull(constantInForce(MINIMUM_WAGE_MINOR, "2026-12-05"))            // named: a none, never a throw
         assertNull(fundFloorOn("2026-12-05"))                                    // so no floor is in force on any day
     }
+
+    /** Whether a FOR share, in percent of the rule's base, meets the rule — read off its comparison, as the tally does. */
+    private fun meets(rule: MajorityRule, forPct: String): Boolean {
+        val c = java.math.BigDecimal(forPct).compareTo(java.math.BigDecimal(rule.thresholdPct))
+        return if (rule.comparison == Comparison.MORE_THAN) c > 0 else c >= 0
+    }
+
+    @Test
+    fun `PM-GOV-010 delegation to a professional manager needs more than 50 percent of all the ideal parts`() {
+        val m = majorityRuleOn("PM_DELEGATION", "2026-09-03")
+        assertEquals("50", m.thresholdPct)
+        assertEquals(Comparison.MORE_THAN, m.comparison)
+        assertEquals(Denominator.TOTAL, m.denominator)              // "of ideal parts", not "represented" (PM-VOTE-002)
+        assertEquals("PM-GOV-010", m.rule)
+        assertEquals("чл. 19 ЗУЕС", m.source)
+        assertEquals("PM_DELEGATION@2026-09-03", m.id)
+        assertTrue(m.verified)
+        assertTrue(m.todoLegal!!.contains("#765"))                  // counsel confirms the base
+        assertFalse(meets(m, "50"))                                 // exactly half is not more than half
+        assertTrue(meets(m, "50.0001"))
+        val refused = assertThrows(MajorityNotInForce::class.java) { majorityRuleOn("PM_DELEGATION", "2026-09-02") }
+        assertTrue(refused.known)
+        assertNull(refused.pending)
+    }
+
+    @Test
+    fun `PM-PMC-004 the delegation decision is a dated majority of all the ideal parts that an item can store`() {
+        val m = majorityRuleOn("PM_DELEGATION", "2026-12-10")         // in force on any day from the baseline
+        assertEquals("PM_DELEGATION@2026-09-03", m.id)              // what the agenda item, and so the protocol, pins
+        assertEquals(Denominator.TOTAL, m.denominator)
+        assertFalse(meets(m, "50"))
+        assertTrue(meets(m, "50.01"))
+    }
 }

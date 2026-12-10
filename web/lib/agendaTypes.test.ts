@@ -40,3 +40,7 @@ test("PM-VOTE-003 PM-VOTE-005 PM-VOTE-007 the agenda form offers each item type 
   // GENERAL stays the default, and the select holds the list's options and nothing written beside them
   assert.match(form, /<select name="itemType" defaultValue=\{v\.itemType \|\| "GENERAL"\}>\s*\{TYPES\.map\(\(t\) => <option key=\{t\.value\} value=\{t\.value\}>\{t\.label\}<\/option>\)\}\s*<\/select>/);
 });
+
+test("PM-GOV-010 the agenda form offers delegation to a professional manager as an item type", () => {
+  labelled({ PM_DELEGATION: "възлагане на управлението на професионален управител" });
+});
