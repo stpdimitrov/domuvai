@@ -68,7 +68,8 @@ interface GaDecisions {
     /**
      * The agenda item type [decisionId] was taken under (e.g. `PM_DELEGATION`, Rule: PM-GOV-010) — for exactly the
      * sitting decisions [passed] answers true, under either id of a merged one (PM-VOTE-013). A paper decision claims no
-     * item, majority or tally (DEC-01), so it answers none, as anything [passed] answers false for does.
+     * item or tally (DEC-01): it answers `PM_DELEGATION` only where it carries a delegation mark, which met the law's
+     * delegation majority as it was recorded (PM-PMC-004), and none otherwise — as anything [passed] answers false for.
      */
     fun itemType(entranceId: UUID, decisionId: String): String?
 }
@@ -238,11 +239,13 @@ class GaDecisionsAdapter(
     }
 
     // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
     // Rule: PM-VOTE-013
     override fun itemType(entranceId: UUID, decisionId: String): String? {
         if (!passed(entranceId, decisionId)) return null
         val id = uuidOf(decisionId) ?: return null
-        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null) ?: return null
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+            ?: return paper.findById(id).orElseThrow().delegationMajorityRuleId?.let { DELEGATION_ITEM }   // a paper decision: its mark, or none
         return agenda.findById(taken.agendaItemId).map { it.itemType }.orElse(null)
     }
 

@@ -21,6 +21,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
+import zues.app.identity_org.DelegationDecisions
 import zues.app.identity_org.Logins
 import java.util.UUID
 
@@ -98,6 +99,35 @@ class PaperDecisionPersistenceIT {
                     purpose, ceiling, capped,
                 )
             }.describedAs("$purpose $ceiling").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_spending")
+    }
+
+    @Autowired lateinit var delegations: DelegationDecisions
+
+    @Test
+    fun `PM-PMC-004 a paper delegation above 50 percent is kept with its majority, answers PM_DELEGATION, and is never changed - 50 percent stores nothing`() {
+        val at = entrance()
+        fun delegating(forParts: String) = content.replace("2026-03-14", "2026-11-14").dropLast(1) + ""","delegation":{"forParts":$forParts}}"""
+        record(at, body = delegating("50")).andExpect(status().isUnprocessableEntity)
+        assertThat(records(at)).isEmpty()
+        assertThat(keys(at)).isEmpty()
+        val id = record(at, body = delegating("50.01")).andExpect(status().isCreated).andExpect(jsonPath("$.delegation.majorityRuleId").value("PM_DELEGATION@2026-09-03"))
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        val unmarked = recorded(at)
+        assertThat(standing.itemType(at, id)).isEqualTo("PM_DELEGATION")
+        assertThat(standing.itemType(at, unmarked)).isNull()
+        assertThat(delegations.delegates(at, id)).isTrue()
+        assertThat(delegations.delegates(at, unmarked)).isFalse()
+        assertThat(records(at).first { it["id"].toString() == id }["delegation_for_parts"].toString()).isEqualTo("50.01")
+        assertThatThrownBy { jdbc.execute("UPDATE assembly.paper_decision SET delegation_for_parts = 40 WHERE id = '$id'") }.isInstanceOf(DataAccessException::class.java)
+        for ((parts, rule) in listOf("60" to null, null to "PM_DELEGATION@2026-09-03", "0" to "x", "100.5" to "x"))
+            assertThatThrownBy {
+                jdbc.update(
+                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, " +
+                        "law_version, engine_version, recorded_at, delegation_for_parts, delegation_majority_rule_id) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
+                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, ?::numeric, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                    parts, rule, id,
+                )
+            }.describedAs("$parts $rule").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_delegation")
     }
 
     @Test

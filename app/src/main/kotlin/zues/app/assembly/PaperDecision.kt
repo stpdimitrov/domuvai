@@ -13,6 +13,7 @@ import zues.kernel.KeyDecision
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
@@ -38,6 +39,8 @@ data class RecordPaperDecision(
     val standingAuthorisation: StandingAuthorisation? = null,
     /** The calendar date the protocol states as the decision's term, if it states one (Rule: PM-GA-025). */
     val statedTerm: LocalDate? = null,
+    /** The delegation mark the protocol gives the decision, if any (Rule: PM-GOV-010, PM-PMC-004): the ideal parts in favour. */
+    val delegation: DelegationMark? = null,
 )
 
 /**
@@ -69,6 +72,10 @@ data class PaperDecision(
     val spendingCeilingMinor: Long? = null,
     /** The term the decision states (Rule: PM-GA-025); none where it states none — due the law's days from its posting. */
     val statedTerm: LocalDate? = null,
+    /** The ideal parts in favour of delegating to a professional manager (Rule: PM-GOV-010), in percent; none where it delegates nothing. */
+    val delegationForParts: BigDecimal? = null,
+    /** The law's PM_DELEGATION majority those parts met on the protocol's date (Rule: PM-PMC-004); with the parts, never without. */
+    val delegationMajorityRuleId: String? = null,
 )
 
 /**
@@ -141,6 +148,8 @@ class PaperDecisions(
     // Rule: PM-DEBT-010
     // Rule: PM-VOTE-009
     // Rule: PM-GA-025
+    // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
     @Transactional
     fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision {
         val decision = reads.decided(entranceId, by, Action.RECORD_PAPER_DECISION)
@@ -157,6 +166,7 @@ class PaperDecisions(
         val spending = request.spending
         val remission = request.remission
         val standing = request.standingAuthorisation?.also { it.requireFrom(date) }   // never lapsing before the protocol's date (PM-VOTE-009)
+        val delegation = request.delegation?.met(date)   // the law's delegation majority on the protocol's date, or a 422 and nothing kept (PM-GOV-010)
         // a record that carries no mark hashes as before the mark was asked, so its key still replays
         val asked = when {
             standing != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending?.purpose, spending?.ceilingMinor, REMISSION, remission?.hashed(), STANDING, standing.hashed())
@@ -164,6 +174,7 @@ class PaperDecisions(
             spending != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending.purpose, spending.ceilingMinor)
             else -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian)
         }.let { if (request.statedTerm == null) it else VoteRequestKeys.hash(it, TERM, request.statedTerm) }   // likewise a record that states no term
+            .let { if (delegation == null) it else VoteRequestKeys.hash(it, DELEGATION_MARK, delegation.hashed()) }   // and one that delegates nothing
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)) {
             is KeyDecision.Replay -> return checkNotNull(stored.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's record is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -175,7 +186,7 @@ class PaperDecisions(
                 PaperDecision(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
-                    spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm,
+                    spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.forParts, delegation?.majorityRuleId,
                 ),
             ).also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
@@ -276,11 +287,14 @@ data class PaperDecisionView(
     val standingAuthorisation: StandingAuthorisation? = null,
     /** The term the decision states (PM-GA-025); none where it states none. */
     val statedTerm: LocalDate? = null,
+    /** The delegation mark the decision carries and the majority it met (PM-GOV-010); none where it delegates nothing. */
+    val delegation: DelegationMark? = null,
 ) {
     companion object {
         fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
             row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing, row.statedTerm,
+            delegationOf(row.delegationForParts, row.delegationMajorityRuleId),
         )
     }
 }

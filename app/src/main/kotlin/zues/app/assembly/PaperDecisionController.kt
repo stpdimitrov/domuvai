@@ -32,6 +32,8 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
     // Rule: PM-VOTE-009
+    // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun record(
@@ -71,6 +73,13 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
 
     /** The Idempotency-Key was used for another request, or by a racing one (PM-SYS-014) → 409. */
+    /** A delegation mark short of the law's majority on the protocol's date: understood, and not recorded. */
+    // Rule: PM-GOV-010
+    // Rule: PM-PMC-004
+    @ExceptionHandler(DelegationShort::class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    fun onShort(e: DelegationShort): Map<String, String> = mapOf("error" to (e.message ?: "majority not met"), "rule" to "PM-GOV-010")
+
     @ExceptionHandler(IdempotencyKeyReused::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onReused(e: IdempotencyKeyReused): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
