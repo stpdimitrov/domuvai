@@ -1251,6 +1251,14 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
         else:
             row = f"{put[0]['ordinal']} {item} GENERAL · и неприсъствено {put[0]['majorityRuleId']}"
             failures += [] if row in visible_text(fetch(web, here)[1]) else [f"{here}: the agenda does not show {row!r}"]
+            # WEB-97 (PM-GA-026): the papers print the item the form stored — on the notice, the ballot and the extract —
+            # and the place the form convened at, with nothing typed again
+            papers = f"/entrance/assembly/papers?entrance={entrance}&assembly={made.group(1)}"
+            status, raw = fetch(web, papers)
+            printed = visible_text(raw) if status == 200 else ""
+            failures += [] if html.escape(papers, quote=True) in fetch(web, here)[1] else [f"{here}: does not link to {papers}"]
+            if status != 200 or printed.count(item) != 3 or place not in printed or "Присъствен списък" not in printed:
+                failures.append(f"{papers}: HTTP {status} — the item is not on the notice, the ballot and the extract ({printed.count(item)} of 3), or the place is not on the notice")
     # WEB-66 (PM-VOTE-005): a type with its own majority, offered by the form's list and bound by the API to that type's.
     # Added second: the checks below vote on and close the first item.
     useful = item + " (полезен разход)"
