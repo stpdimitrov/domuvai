@@ -67,10 +67,11 @@ class GaDecisionsTest {
         return row
     }
 
-    private fun recorded(of: UUID = entrance, mark: SpendingMark? = null, on: LocalDate = LocalDate.EPOCH): PaperDecision {
+    private fun recorded(of: UUID = entrance, mark: SpendingMark? = null, on: LocalDate = LocalDate.EPOCH, delegation: String? = null): PaperDecision {
         val row = PaperDecision(
             UUID.randomUUID(), of, "text", on, "ref", "where", "who", "basis", "hash", "v", "e", null, null, Instant.EPOCH,
             spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
+            delegationForParts = delegation?.let(::BigDecimal), delegationMajorityRuleId = delegation?.let { "PM_DELEGATION@2026-09-03" },
         )
         whenever(paper.findById(row.id)).thenReturn(Optional.of(row))
         return row
@@ -485,5 +486,21 @@ class GaDecisionsTest {
         assertThat(port.itemType(entrance, turned.id.toString())).isEqualTo("PM_DELEGATION")
         assertThat(port.itemType(entrance, recorded().id.toString())).isNull()      // a paper decision claims no item
         assertThat(port.itemType(entrance, "GA-7")).isNull()
+    }
+
+    @Test
+    fun `PM-GOV-010 a paper decision answers PM_DELEGATION only where it carries a delegation mark, an unmarked one none`() {
+        val marked = recorded(delegation = "60")
+        val unmarked = recorded()
+        assertThat(port.itemType(entrance, marked.id.toString())).isEqualTo("PM_DELEGATION")
+        assertThat(port.itemType(entrance, unmarked.id.toString())).isNull()
+        assertThat(port.itemType(UUID.randomUUID(), marked.id.toString())).isNull()   // another entrance's
+    }
+
+    @Test
+    fun `PM-PMC-004 the firm's mandate may cite a marked paper decision and no other`() {
+        val adapter = DelegationDecisionsAdapter(port)
+        assertThat(adapter.delegates(entrance, recorded(delegation = "50.5").id.toString())).isTrue()
+        assertThat(adapter.delegates(entrance, recorded().id.toString())).isFalse()
     }
 }

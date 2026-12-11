@@ -192,6 +192,34 @@ class PaperDecisionWebTest {
         verifyNoInteractions(aggregates)
     }
 
+    private fun delegating(forParts: String, date: String = "2026-11-14") = body(date = date).dropLast(1) + ""","delegation":{"forParts":$forParts}}"""
+
+    @Test
+    fun `PM-GOV-010 a paper delegation of exactly 50 percent of the ideal parts is a 422 naming the rule and nothing is written`() {
+        answering()
+        for (short in listOf("50", "50.000", "49.99"))
+            send("operator", delegating(short)).andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.rule").value("PM-GOV-010"))
+        send("operator", delegating("50.01", date = "2026-09-02")).andExpect(status().isUnprocessableEntity)   // before any delegation majority is in force
+        verifyNoInteractions(aggregates)
+    }
+
+    @Test
+    fun `PM-PMC-004 a paper delegation of more than 50 percent of the ideal parts is recorded with the majority it met`() {
+        answering()
+        send("operator", delegating("50.0001")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.delegation.forParts").value(50.0001)).andExpect(jsonPath("$.delegation.majorityRuleId").value("PM_DELEGATION@2026-09-03"))
+        val row = argumentCaptor<Any>().apply { verify(aggregates, times(2)).insert(capture()) }.allValues.filterIsInstance<PaperDecision>().single()
+        assertThat(row.delegationForParts).isEqualByComparingTo("50.0001")
+        assertThat(row.delegationMajorityRuleId).isEqualTo("PM_DELEGATION@2026-09-03")
+    }
+
+    @Test
+    fun `PM-GOV-010 a delegation mark with no parts, nothing, less or more than all of them is a 400 and nothing is written`() {
+        for (wrong in listOf("null", "0", "-1", "100.01")) send("operator", delegating(wrong)).andExpect(status().isBadRequest)
+        send("operator", body().dropLast(1) + ""","delegation":{"majorityRuleId":"PM_DELEGATION@2026-09-03"}}""").andExpect(status().isBadRequest)
+        verifyNoInteractions(aggregates)
+    }
+
     @Test
     fun `PM-SEC-001 every other role is a 403 naming the rule, a login of nobody too, whatever the body says, and nothing is written`() {
         for ((role, party) in parties) {

@@ -344,7 +344,7 @@ export interface paths {
         /** List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403 */
         get: operations["get_assembly_entrances_entranceId_paper_decisions"];
         put?: never;
-        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise. It may state its term (statedTerm), the calendar date it is to be executed by */
+        /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise. It may state its term (statedTerm), the calendar date it is to be executed by. It may carry a delegation mark (delegation): the ideal parts in favour of delegating the executive powers to a professional manager, in percent of all of them, more than nothing and at most 100 — checked against the law's delegation majority in force on the protocol's date; a mark that falls short, or a protocol dated before any such majority is in force, is a 422 naming PM-GOV-010 and nothing is recorded. A marked decision is answered as taken under the delegation item, so the firm's mandate can rest on it */
         post: operations["post_assembly_entrances_entranceId_paper_decisions"];
         delete?: never;
         options?: never;
@@ -2355,6 +2355,10 @@ export interface components {
             id: string;
             templateVersion: string;
         };
+        DelegationMark: {
+            forParts: number;
+            readonly majorityRuleId?: string;
+        };
         DeviationView: {
             act: string;
             /** Format: uuid */
@@ -3191,6 +3195,7 @@ export interface components {
             basisHash: string;
             custodian?: string;
             decisionText: string;
+            delegation?: components["schemas"]["DelegationMark"];
             engineVersion: string;
             /** Format: uuid */
             id: string;
@@ -3442,6 +3447,7 @@ export interface components {
             archiveLocation?: string;
             custodian?: string;
             decisionText?: string;
+            delegation?: components["schemas"]["DelegationMark"];
             /** Format: date */
             protocolDate?: string;
             protocolRef?: string;
@@ -5757,6 +5763,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_assembly_entrances_entranceId_paper_decisions: {
@@ -5829,6 +5846,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_assembly_entrances_entranceId_paper_decisions_reads: {
@@ -5886,6 +5914,17 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
