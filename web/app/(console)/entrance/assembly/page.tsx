@@ -274,6 +274,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
       <div style={{ margin: "24px 0 0", display: "flex", alignItems: "center", gap: 10 }}>
         <span style={HEADING}>Общо събрание</span>
         <span className={`badge ${status.kind}`}>{status.text}</span>
+        <Link href={`/entrance/assembly/papers?entrance=${entrance}&assembly=${a.id}`}>документи за печат</Link>   {/* Rule: PM-GA-026 */}
       </div>
       <div className="co-card as-facts" style={{ marginTop: 12 }}>
         <div><span className="k">Кога</span>{sofiaTime(a.scheduledAt)}</div>
