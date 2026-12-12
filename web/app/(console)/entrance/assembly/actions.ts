@@ -7,7 +7,8 @@ import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
-import { undoneBy, unknownOutcome } from "@/lib/refusal";
+import { refused, undoneBy, unknownOutcome } from "@/lib/refusal";
+import { expulsionRefused, filingOf, warningOf } from "@/lib/expulsion";
 import { sofiaInstant } from "@/lib/sofia";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
 import { necessaryOf, respondentOf, spendingOf } from "@/lib/spending";
@@ -507,4 +508,43 @@ export async function appointProxy(_: ProxyState, form: FormData): Promise<Proxy
   if (!answer) return { refused: unknownOutcome("вписването на пълномощното"), values, key };
   if (!answer.data) return { refused: proxyRefused(answer), values, key: answer.response.status < 500 ? randomUUID() : key };
   redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+}
+
+export type ExpulsionState = { refused?: string; values?: Record<string, string>; key?: string };
+
+/**
+ * One step of a passed expulsion's execution (Rule: PM-DEBT-005, PM-SEC-001) — the api's act: the written warning under
+ * чл. 45 ал. 2 ЗС with its stored document, or the court filing with that warning attached. Whether the decision is a
+ * passed expulsion, whether this person runs its assembly, the order and the days are all the api's; a 409 on the order
+ * is said in plain words, the form kept. The filing is not sent while no warning is on record.
+ */
+// Rule: PM-DEBT-005
+// Rule: PM-SEC-001
+// Rule: PM-SYS-014
+export async function recordExpulsionStep(_: ExpulsionState, form: FormData): Promise<ExpulsionState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const values = Object.fromEntries(["entrance", "assembly", "decision", "step", "givenOn", "document", "filedOn", "court", "caseReference"].map((n) => [n, text(n)]));
+  const key = text("key");
+  const { entrance, assembly, decision, step } = values;
+  if (![entrance, assembly, decision, key].every((v) => UUID.test(v))) return { refused: "Решението не е посочено.", values, key: randomUUID() };
+  const path = { entranceId: entrance, decisionId: decision };
+  const header = { "Idempotency-Key": key };
+  let answer;
+  if (step === "warning") {
+    const body = warningOf({ givenOn: values.givenOn, document: values.document });
+    if ("refused" in body) return { ...body, values, key };
+    answer = await reach(() => api.POST("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning", { params: { path, header }, body }));
+  } else {
+    const body = filingOf({ filedOn: values.filedOn, court: values.court, caseReference: values.caseReference }, form.get("warned") === "on");
+    if ("refused" in body) return { ...body, values, key };
+    answer = await reach(() => api.POST("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing", { params: { path, header }, body }));
+  }
+  const act = step === "warning" ? "впишете писменото предупреждение" : "впишете исковата молба";
+  if (!answer?.data) {
+    // entered before its answer was lost, or behind a 5xx: the same form, sent again, carries the same key
+    return answer && answer.response.status < 500
+      ? { refused: expulsionRefused(refused(answer), act), values, key: randomUUID() }
+      : { refused: answer ? expulsionRefused(refused(answer), act) : unknownOutcome(step === "warning" ? "вписването на предупреждението" : "вписването на исковата молба"), values, key };
+  }
+  redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
 }

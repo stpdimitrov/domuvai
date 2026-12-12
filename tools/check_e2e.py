@@ -163,6 +163,9 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("GET", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion"): 404,              # WEB-99: no decision of this id
+                     ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning"): 404,     # WEB-99: nothing recorded
+                     ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing"): 404,      # WEB-99: nothing recorded
                      ("POST", "/api/money/entrances/{entranceId}/tariff-versions"): 400,   # a decision nothing passed: refused, nothing recorded; tariff_record records one through the page
                      ("POST", "/api/money/entrances/{entranceId}/charge-runs"): 409,   # September is seeded as billed: a bill is not reissued
                      ("GET", "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual"): 404,   # no budget is seeded: budget_screen checks the page says so (WEB-76)
@@ -380,6 +383,12 @@ CALLS = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies"): lambda e: (f"/api/assembly/entrances/{e}/assemblies", None),
     ("GET", "/api/assembly/entrances/{entranceId}/years/{year}"): lambda e: (f"/api/assembly/entrances/{e}/years/{sofia_year()}", None),
     ("GET", "/api/assembly/entrances/{entranceId}/execution-tasks"): lambda e: (f"/api/assembly/entrances/{e}/execution-tasks", None),   # WEB-74
+    # WEB-99: the seed passes no expulsion — each asked on a decision nothing has, the API's 404 (REFUSED_BY_DESIGN): nothing recorded
+    ("GET", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion"): lambda e: (f"/api/assembly/entrances/{e}/decisions/{NO_ONE}/expulsion", None),
+    ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning"): lambda e: (
+        f"/api/assembly/entrances/{e}/decisions/{NO_ONE}/expulsion/warning", {"givenOn": "2026-10-01", "documentId": NO_ONE}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing"): lambda e: (
+        f"/api/assembly/entrances/{e}/decisions/{NO_ONE}/expulsion/filing", {"filedOn": "2026-10-01", "court": "e2e", "caseReference": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/registry/entrances/{entranceId}/binding-decisions"): lambda e: (f"/api/registry/entrances/{e}/binding-decisions", None),   # WEB-75
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/profile"): lambda e: (
         f"/api/intake/entrances/{e}/fee-sheet/profile", {"csv": INTAKE_SHEET}),
