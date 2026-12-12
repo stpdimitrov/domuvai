@@ -10,12 +10,14 @@ import { refused, unanswered, type Refused } from "@/lib/refusal";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
 import { remissionMarkLine } from "@/lib/remission";
 import { spendingLine } from "@/lib/spending";
+import { stepsOf } from "@/lib/expulsion";
 import AgendaForm from "./AgendaForm";
 import BallotForm from "./BallotForm";
 import MergeForm from "./MergeForm";
 import ProtocolForm from "./ProtocolForm";
 import AttendanceForm from "./AttendanceForm";
 import CloseForm from "./CloseForm";
+import ExpulsionForms from "./ExpulsionForms";
 import ConveneForm from "./ConveneForm";
 import NoticeForm from "./NoticeForm";
 import ProxyForm from "./ProxyForm";
@@ -49,6 +51,8 @@ type Shown = {
   posting: Part<Schemas["ProtocolPostingView"]>;
   /** The book's units, read on an OPEN assembly only: the remission mark is picked from them and shown by them (PM-DEBT-010). */
   units: Part<Schemas["UnitView"][]>;
+  /** A passed expulsion's execution, by item id — read for an EXPULSION item whose decision passed only (PM-DEBT-005). */
+  expulsions: Record<string, Part<Schemas["ExpulsionView"]>>;
 };
 type Loaded =
   | {
@@ -90,7 +94,14 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
       open ? reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting", of)) : null,   // Rule: PM-GA-020
       open ? reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })) : null,   // Rule: PM-DEBT-010
     ]);
+    const expelled = items.flatMap((i, n) => {   // Rule: PM-DEBT-005 — only a passed expulsion is executed
+      const d = decisions[n]?.data;
+      return i.itemType === "EXPULSION" && d?.outcome === "PASSED" ? [{ item: i.id, decisionId: d.id }] : [];
+    });
+    const expulsions = await Promise.all(expelled.map(({ decisionId }) =>
+      reach(() => api.GET("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion", { params: { path: { ...path, decisionId } } }))));
     return {
+      expulsions: Object.fromEntries(expelled.map(({ item }, n) => [item, part(expulsions[n])])),
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
@@ -264,7 +275,7 @@ function Listed({ entrance, listed, year, asked }: {
 // Rule: PM-SEC-001
 // Rule: PM-VOTE-008 (the agenda row shows a works item's necessary and urgent mark)
 function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance: string; voided: Voided; myself?: string }) {
-  const { assembly, quorum, attendance, proxies, votes, decisions } = shown;
+  const { assembly, quorum, attendance, proxies, votes, decisions, expulsions } = shown;
   const protocol = postingRead(shown.posting);
   if (!assembly.ok) return <div className="as-note" style={FAILED}>{unanswered(assembly.by, "събранието")}</div>;
   const a = assembly.data;
@@ -352,7 +363,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         </div>
       )}
       {a.status === "OPEN" && [...a.agenda].sort((x, y) => x.ordinal - y.ordinal).map((i) => (
-        <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} units={shown.units} />
+        <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} units={shown.units} expulsion={expulsions[i.id]} />
       ))}
       {a.status === "OPEN" && (   // the posting as the api reads it, or the form while it answers 404. On which day, by whom and who may read it are the api's (PM-GA-023, PM-SEC-001)
         <>
@@ -465,9 +476,9 @@ function Register({ attendance, proxies, entrance, assembly }: { attendance: Sho
 // Rule: PM-SEC-001
 // Rule: PM-SEC-002
 // Rule: PM-GA-017
-function Votes({ item, votes, decision, entrance, assembly, myself, units }: {
+function Votes({ item, votes, decision, entrance, assembly, myself, units, expulsion }: {
   item: Schemas["AgendaItemView"]; votes: Part<Schemas["VoteView"][]> | undefined; decision: Part<Schemas["DecisionView"]> | undefined; entrance: string; assembly: string; myself?: string;
-  units: Shown["units"];
+  units: Shown["units"]; expulsion?: Part<Schemas["ExpulsionView"]>;
 }) {
   const book = units.ok ? units.data.map((u) => ({ id: u.id, designation: u.designation })) : null;   // Rule: PM-DEBT-010 — the mark's units
   const unread = units.ok ? undefined : `${unanswered(units.by, "обектите на входа")} Обектът за опрощаване се посочва с идентификатора му.`;
@@ -498,6 +509,7 @@ function Votes({ item, votes, decision, entrance, assembly, myself, units }: {
         </div>
       )}
       {decision && !open && <Decided decision={decision} designation={(id) => book?.find((u) => u.id === id)?.designation} />}
+      {expulsion && decision?.ok && <Expulsion expulsion={expulsion} entrance={entrance} assembly={assembly} decision={decision.data.id} />}
       {item.absenteeEligible && decision?.ok && !decision.data.supersedes && (   // closed, tagged, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />
@@ -507,6 +519,14 @@ function Votes({ item, votes, decision, entrance, assembly, myself, units }: {
       )}
     </>
   );
+}
+
+/** A passed expulsion's execution: its steps and forms, or the refusal in place of them (WEB-99). */
+// Rule: PM-DEBT-005
+function Expulsion({ expulsion, entrance, assembly, decision }: { expulsion: Part<Schemas["ExpulsionView"]>; entrance: string; assembly: string; decision: string }) {
+  if (!expulsion.ok) return <div className="as-note" style={FAILED}>{unanswered(expulsion.by, "изпълнението на изключването")}</div>;
+  const { steps, warningOpen, filingOpen } = stepsOf(expulsion.data);
+  return <ExpulsionForms entrance={entrance} assembly={assembly} decision={decision} steps={steps} warningOpen={warningOpen} filingOpen={filingOpen} mintedKey={randomUUID()} />;
 }
 
 /**
