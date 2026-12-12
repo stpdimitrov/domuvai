@@ -192,7 +192,8 @@ class PaperDecisionWebTest {
         verifyNoInteractions(aggregates)
     }
 
-    private fun delegating(forParts: String, date: String = "2026-11-14") = body(date = date).dropLast(1) + ""","delegation":{"forParts":$forParts}}"""
+    private fun delegating(forParts: String, date: String = "2026-11-14") = body(date = date).dropLast(1) + ""","delegation":{"forParts":"$forParts"}}"""
+    private fun delegatingRaw(forParts: String) = body(date = "2026-11-14").dropLast(1) + ""","delegation":{"forParts":$forParts}}"""
 
     @Test
     fun `PM-GOV-010 a paper delegation of exactly 50 percent of the ideal parts is a 422 naming the rule and nothing is written`() {
@@ -207,15 +208,32 @@ class PaperDecisionWebTest {
     fun `PM-PMC-004 a paper delegation of more than 50 percent of the ideal parts is recorded with the majority it met`() {
         answering()
         send("operator", delegating("50.0001")).andExpect(status().isCreated)
-            .andExpect(jsonPath("$.delegation.forParts").value(50.0001)).andExpect(jsonPath("$.delegation.majorityRuleId").value("PM_DELEGATION@2026-09-03"))
+            .andExpect(jsonPath("$.delegation.forParts").value("50.0001")).andExpect(jsonPath("$.delegation.majorityRuleId").value("PM_DELEGATION@2026-09-03"))
         val row = argumentCaptor<Any>().apply { verify(aggregates, times(2)).insert(capture()) }.allValues.filterIsInstance<PaperDecision>().single()
         assertThat(row.delegationForParts).isEqualByComparingTo("50.0001")
         assertThat(row.delegationMajorityRuleId).isEqualTo("PM_DELEGATION@2026-09-03")
     }
 
     @Test
+    fun `PM-GOV-010 a paper delegation's ideal parts are a plain decimal string read exactly - 50,0000000001 delegates, 50 does not`() {
+        answering()
+        send("operator", delegating("50.0000000001")).andExpect(status().isCreated).andExpect(jsonPath("$.delegation.forParts").value("50.0000000001"))
+        val row = argumentCaptor<Any>().apply { verify(aggregates, times(2)).insert(capture()) }.allValues.filterIsInstance<PaperDecision>().single()
+        assertThat(row.delegationForParts).isEqualTo(java.math.BigDecimal("50.0000000001"))   // the scale as sent: no double between
+        send("operator", delegating("50")).andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.rule").value("PM-GOV-010"))
+    }
+
+    @Test
+    fun `PM-GOV-010 a delegation mark's parts as a JSON number, a signed, exponent or malformed string is a 400 and nothing is written`() {
+        for (number in listOf("50.0000000001", "60", "true", "[\"60\"]")) send("operator", delegatingRaw(number)).andExpect(status().isBadRequest)
+        for (malformed in listOf("", " 60", "+60", "6e1", "60.", ".5", "60,5", "sixty", "0x3C")) send("operator", delegating(malformed)).andExpect(status().isBadRequest)
+        verifyNoInteractions(aggregates)
+    }
+
+    @Test
     fun `PM-GOV-010 a delegation mark with no parts, nothing, less or more than all of them is a 400 and nothing is written`() {
-        for (wrong in listOf("null", "0", "-1", "100.01")) send("operator", delegating(wrong)).andExpect(status().isBadRequest)
+        for (wrong in listOf("0", "-1", "100.01")) send("operator", delegating(wrong)).andExpect(status().isBadRequest)
+        send("operator", delegatingRaw("null")).andExpect(status().isBadRequest)
         send("operator", body().dropLast(1) + ""","delegation":{"majorityRuleId":"PM_DELEGATION@2026-09-03"}}""").andExpect(status().isBadRequest)
         verifyNoInteractions(aggregates)
     }

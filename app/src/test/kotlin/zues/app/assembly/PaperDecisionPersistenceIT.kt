@@ -106,7 +106,7 @@ class PaperDecisionPersistenceIT {
     @Test
     fun `PM-PMC-004 a paper delegation above 50 percent is kept with its majority, answers PM_DELEGATION, and is never changed - 50 percent stores nothing`() {
         val at = entrance()
-        fun delegating(forParts: String) = content.replace("2026-03-14", "2026-11-14").dropLast(1) + ""","delegation":{"forParts":$forParts}}"""
+        fun delegating(forParts: String) = content.replace("2026-03-14", "2026-11-14").dropLast(1) + ""","delegation":{"forParts":"$forParts"}}"""
         record(at, body = delegating("50")).andExpect(status().isUnprocessableEntity)
         assertThat(records(at)).isEmpty()
         assertThat(keys(at)).isEmpty()
