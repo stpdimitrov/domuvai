@@ -2343,6 +2343,97 @@
         ],
         "type": "object"
       },
+      "ExpulsionFilingView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "caseReference": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "filedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "warning": {
+            "$ref": "#/components/schemas/ExpulsionWarningView"
+          }
+        },
+        "required": [
+          "basisHash",
+          "caseReference",
+          "court",
+          "filedOn",
+          "id",
+          "warning"
+        ],
+        "type": "object"
+      },
+      "ExpulsionView": {
+        "properties": {
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "filing": {
+            "$ref": "#/components/schemas/ExpulsionFilingView"
+          },
+          "respondentPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "warning": {
+            "$ref": "#/components/schemas/ExpulsionWarningView"
+          }
+        },
+        "required": [
+          "decisionId",
+          "respondentPartyId"
+        ],
+        "type": "object"
+      },
+      "ExpulsionWarningView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "givenOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "warnedPartyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "documentHash",
+          "documentId",
+          "givenOn",
+          "id",
+          "warnedPartyId"
+        ],
+        "type": "object"
+      },
       "FeeSheetDryRunRequest": {
         "properties": {
           "businessMultiplier": {
@@ -5178,6 +5269,40 @@
           "step",
           "stepDate",
           "unitId"
+        ],
+        "type": "object"
+      },
+      "RecordExpulsionFiling": {
+        "properties": {
+          "caseReference": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "filedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filedOn"
+        ],
+        "type": "object"
+      },
+      "RecordExpulsionWarning": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "givenOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "givenOn"
         ],
         "type": "object"
       },
@@ -9304,6 +9429,336 @@
           "PM-GA-014",
           "PM-GA-015",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_decisions_decisionId_expulsion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "decisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpulsionView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The execution of a passed expulsion as recorded: the decision, the person it names, the written warning under чл. 45 ал. 2 ЗС (the day it was given, to whom, the stored document and its SHA-256) and the court filing (the day, the court, the case reference) with that warning attached. A decision that is not an expulsion is a 404. For anyone holding a role in the entrance; anybody else is a 403",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-DEBT-005",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_decisions_decisionId_expulsion_filing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "decisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordExpulsionFiling"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpulsionFilingView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the court filing executing a passed EXPULSION decision: the day, the court and the case reference — only once its written warning is on record, on or after the warning's day and no later than today, and answered with that warning attached; a filing before the warning is a 409 naming PM-DEBT-005. Once per decision, never edited. By whoever runs the decision's assembly; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the filing it first recorded; the same key for another request is a 409",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-DEBT-005",
+          "PM-SEC-001",
+          "PM-SYS-014"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_decisions_decisionId_expulsion_warning",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "decisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordExpulsionWarning"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpulsionWarningView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the written warning under чл. 45 ал. 2 ЗС executing a passed EXPULSION decision (one tallied without the respondent's ideal parts): the day it was given — on or after the decision, no later than today — and a document stored for the entrance; it is addressed to the person the decision names. Once per decision, never edited. Any other decision is a 409 naming PM-DEBT-005. By whoever runs the decision's assembly; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the warning it first recorded; the same key for another request is a 409",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-DEBT-005",
+          "PM-VOTE-006",
+          "PM-SEC-001",
+          "PM-SYS-014"
         ]
       }
     },

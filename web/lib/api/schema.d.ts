@@ -300,6 +300,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The execution of a passed expulsion as recorded: the decision, the person it names, the written warning under чл. 45 ал. 2 ЗС (the day it was given, to whom, the stored document and its SHA-256) and the court filing (the day, the court, the case reference) with that warning attached. A decision that is not an expulsion is a 404. For anyone holding a role in the entrance; anybody else is a 403 */
+        get: operations["get_assembly_entrances_entranceId_decisions_decisionId_expulsion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the court filing executing a passed EXPULSION decision: the day, the court and the case reference — only once its written warning is on record, on or after the warning's day and no later than today, and answered with that warning attached; a filing before the warning is a 409 naming PM-DEBT-005. Once per decision, never edited. By whoever runs the decision's assembly; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the filing it first recorded; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_decisions_decisionId_expulsion_filing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the written warning under чл. 45 ал. 2 ЗС executing a passed EXPULSION decision (one tallied without the respondent's ideal parts): the day it was given — on or after the decision, no later than today — and a document stored for the entrance; it is addressed to the person the decision names. Once per decision, never edited. Any other decision is a 409 naming PM-DEBT-005. By whoever runs the decision's assembly; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the warning it first recorded; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_decisions_decisionId_expulsion_warning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/execution-tasks": {
         parameters: {
             query?: never;
@@ -2531,6 +2582,36 @@ export interface components {
             status: string;
             subject: string;
         };
+        ExpulsionFilingView: {
+            basisHash: string;
+            caseReference: string;
+            court: string;
+            /** Format: date */
+            filedOn: string;
+            /** Format: uuid */
+            id: string;
+            warning: components["schemas"]["ExpulsionWarningView"];
+        };
+        ExpulsionView: {
+            /** Format: uuid */
+            decisionId: string;
+            filing?: components["schemas"]["ExpulsionFilingView"];
+            /** Format: uuid */
+            respondentPartyId: string;
+            warning?: components["schemas"]["ExpulsionWarningView"];
+        };
+        ExpulsionWarningView: {
+            basisHash: string;
+            documentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            givenOn: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            warnedPartyId: string;
+        };
         FeeSheetDryRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
@@ -3393,6 +3474,18 @@ export interface components {
             stepDate: string;
             /** Format: uuid */
             unitId: string;
+        };
+        RecordExpulsionFiling: {
+            caseReference?: string;
+            court?: string;
+            /** Format: date */
+            filedOn: string;
+        };
+        RecordExpulsionWarning: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            givenOn: string;
         };
         RecordHouseRules: {
             /** Format: date */
@@ -5523,6 +5616,219 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SittingView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_decisions_decisionId_expulsion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                decisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpulsionView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_decisions_decisionId_expulsion_filing: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                decisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordExpulsionFiling"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpulsionFilingView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_decisions_decisionId_expulsion_warning: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                decisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordExpulsionWarning"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpulsionWarningView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Forbidden */
