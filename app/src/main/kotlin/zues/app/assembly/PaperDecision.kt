@@ -186,7 +186,7 @@ class PaperDecisions(
                 PaperDecision(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
-                    spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.forParts, delegation?.majorityRuleId,
+                    spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.parts, delegation?.majorityRuleId,
                 ),
             ).also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
