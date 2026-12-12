@@ -4,6 +4,7 @@ import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { typesIn } from "@/lib/units";
+import { pctOf } from "@/lib/idealParts";
 import { TitleForm } from "./TitleForm";
 import PartyPicker from "../PartyPicker";
 import { UnitsForm } from "./UnitsForm";
@@ -46,7 +47,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Promis
             <ul>
               {units.map((u) => (
                 <li key={u.id}>
-                  {u.designation} · {u.unitType} · {u.areaM2 != null ? `${u.areaM2} кв. м` : "без площ"} · идеални части {u.idealPartsPct}% ({SOURCE[u.idealPartsSource] ?? u.idealPartsSource}){u.businessUse && " · стопанска дейност"}{u.separateEntrance && " · самостоятелен вход"}
+                  {u.designation} · {u.unitType} · {u.areaM2 != null ? `${u.areaM2} кв. м` : "без площ"} · идеални части {pctOf(u.idealParts)} ({SOURCE[u.idealPartsSource] ?? u.idealPartsSource}){u.businessUse && " · стопанска дейност"}{u.separateEntrance && " · самостоятелен вход"}
                 </li>
               ))}
             </ul>

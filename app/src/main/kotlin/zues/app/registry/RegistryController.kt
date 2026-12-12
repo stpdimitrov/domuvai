@@ -55,7 +55,7 @@ data class UnitView(
     val designation: String,
     val unitType: String,
     val areaM2: BigDecimal?,
-    val idealPartsPct: BigDecimal,
+    val idealParts: String,          // PM-ORG-002 — the exact decimal percent as stored, e.g. "33.3334"; a string, never a JSON number a client reads as a float (ADR-006)
     val separateEntrance: Boolean,
     val businessUse: Boolean,
     val idealPartsSource: String,    // PM-ORG-003 — DECLARED | DERIVED; a DERIVED value is shown with a warning
@@ -234,10 +234,11 @@ class RegistryController(private val registrations: Registrations, private val b
     ): StayEnded =
         book.endAnimalStay(entranceId, unitId, animalId, request.on, who.of(signedIn))
 
+    // Rule: PM-ORG-002
     @GetMapping("/{entranceId}/units")
     fun listUnits(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<UnitView> =
         book.listUnits(entranceId, who.of(signedIn)).map {
-            UnitView(it.id, it.designation, it.unitType, it.areaM2, it.idealPartsPct, it.separateEntrance, it.businessUse, it.idealPartsSource)
+            UnitView(it.id, it.designation, it.unitType, it.areaM2, it.idealPartsPct.toPlainString(), it.separateEntrance, it.businessUse, it.idealPartsSource)
         }
 
     /**

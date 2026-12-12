@@ -10,7 +10,7 @@ import { day } from "./statement.ts";
 
 export type Item = { id: string; ordinal: number; text: string; itemType: string; majorityRuleId: string; absenteeEligible: boolean };
 export type Assembly = { id: string; scheduledAt: string; place: string; mode: string; convenedAs: string; noticePostedAt?: string; urgent: boolean; urgencyReason?: string; agenda: Item[] };
-export type Unit = { id: string; designation: string; idealPartsPct: number | string };
+export type Unit = { id: string; designation: string; idealParts: string };   // the exact decimal string the API sends (PM-ORG-002, ADR-006)
 export type Decision = { agendaItemId: string; outcome: string; result: string; tallyFor: string; tallyAgainst: string; tallyAbstain: string; represented: string; decidedAt: string; status: string; protocolPostedOn?: string };
 
 /** One agenda line, as every paper prints it. */
@@ -42,7 +42,7 @@ export function papersOf(assembly: Assembly, units: Unit[], decisions: Decision[
       agenda,
     },
     sheet: [...units].sort((x, y) => x.designation.localeCompare(y.designation, "bg", { numeric: true }))
-      .map((u) => ({ designation: u.designation, idealParts: String(u.idealPartsPct) })),
+      .map((u) => ({ designation: u.designation, idealParts: u.idealParts })),
     ballot: { agenda, choices: ["за", "против", "въздържал се"] },
     extract: items.map((i, n) => {
       const d = byItem.get(i.id);

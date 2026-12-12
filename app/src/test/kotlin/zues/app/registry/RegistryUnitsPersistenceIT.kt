@@ -107,7 +107,7 @@ class RegistryUnitsPersistenceIT {
         mvc.perform(get("/api/registry/entrances/$entranceId/units"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].idealPartsPct").exists())
+            .andExpect(jsonPath("$[0].idealParts").exists())
     }
 
     @Test
@@ -153,9 +153,9 @@ class RegistryUnitsPersistenceIT {
         fun unit(designation: String, field: String) = "$[?(@.designation == '$designation')].$field"
         mvc.perform(get("/api/registry/entrances/$entranceId/units"))
             .andExpect(status().isOk)
-            .andExpect(jsonPath(unit("ап. 1", "idealPartsPct")).value(33.3334))
-            .andExpect(jsonPath(unit("ап. 2", "idealPartsPct")).value(33.3333))
-            .andExpect(jsonPath(unit("ап. 3", "idealPartsPct")).value(33.3333))
+            .andExpect(jsonPath(unit("ап. 1", "idealParts")).value("33.3334"))
+            .andExpect(jsonPath(unit("ап. 2", "idealParts")).value("33.3333"))
+            .andExpect(jsonPath(unit("ап. 3", "idealParts")).value("33.3333"))
             .andExpect(jsonPath("$[*].idealPartsSource").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.equalTo("DERIVED"))))
     }
 
@@ -165,7 +165,7 @@ class RegistryUnitsPersistenceIT {
         postUnits(entranceId, """{"designation":"ап. 1","unitType":"FLAT","areaM2":70,"idealParts":"100.0000"}""").andExpect(status().isCreated)
         mvc.perform(get("/api/registry/entrances/$entranceId/units"))
             .andExpect(jsonPath("$[0].idealPartsSource").value("DECLARED"))
-            .andExpect(jsonPath("$[0].idealPartsPct").value(100.0))
+            .andExpect(jsonPath("$[0].idealParts").value("100.0000"))
     }
 
     @Test
