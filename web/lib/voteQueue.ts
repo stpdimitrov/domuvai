@@ -62,10 +62,19 @@ const put = (shelf: Shelf, votes: QueuedVote[]): boolean => {
   }
 };
 
+/**
+ * The vote's own fields and nothing else (Rule: PM-SEC-012): whatever else a caller hands in — a name, a unit, an
+ * amount of the book — never reaches the device.
+ */
+// Rule: PM-SEC-012
+const onlyVote = ({ key, by, entrance, assembly, item, ownerPartyId, choice, correction }: QueuedVote): QueuedVote =>
+  ({ key, by, entrance, assembly, item, ownerPartyId, choice, correction });
+
 /** Keeps a vote, once per key. `false`: the shelf took nothing, so the vote is not queued. */
 // Rule: PM-SYS-014
+// Rule: PM-SEC-012
 export const enqueue = (shelf: Shelf, vote: QueuedVote): boolean =>
-  put(shelf, [...queued(shelf).filter((v) => v.key !== vote.key), vote]);
+  put(shelf, [...queued(shelf).filter((v) => v.key !== vote.key), onlyVote(vote)]);
 
 /** Off the shelf once the api recorded or refused it; an unknown outcome leaves it queued. */
 // Rule: PM-SYS-014
