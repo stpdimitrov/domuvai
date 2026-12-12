@@ -1,0 +1,172 @@
+package zues.app.compliance
+
+import org.springframework.http.HttpStatus
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Service
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import zues.app.identity_org.WhoAsks
+import zues.app.policy.Action
+import zues.app.policy.Asking
+import zues.app.policy.Policy
+import zues.app.policy.Resource
+import zues.kernel.toSofiaDate
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+
+/** A category of personal data the platform holds — one entry of the records-of-processing register (GDPR art. 30). */
+enum class DataCategory { BOOK_ENTRIES, OCCUPANTS, LOGINS, MANAGEMENT_BODIES, VOTES_AND_PROXIES, PAYMENTS, DOCUMENTS, ACCESS_AUDIT }
+
+/**
+ * The GDPR art. 6 basis a purpose rests on. Not ours to choose: until counsel answers owner-question #787 every purpose
+ * reads [PENDING_COUNSEL]. TODO(legal): PM-SEC-005 — the bases counsel names are added here, and set per purpose, then.
+ */
+enum class LegalBasis { PENDING_COUNSEL }
+
+/** Why the data is processed, in the console's words, with the catalogue rules that require it and its legal basis. */
+data class Purpose(val text: String, val rules: List<String>, val legalBasis: LegalBasis = LegalBasis.PENDING_COUNSEL)
+
+/** One category: what it holds, and every purpose it is processed for (PM-SEC-005: a purpose attached to each category). */
+data class RegisterEntry(val category: DataCategory, val holds: String, val purposes: List<Purpose>)
+
+/** The register as an entrance's manager, board and controller read it — the same for every entrance, held in one place. */
+data class ProcessingRegister(val entranceId: UUID, val on: LocalDate, val rule: String, val basisQuestion: String, val entries: List<RegisterEntry>)
+
+/**
+ * The records-of-processing register (Rule: PM-SEC-005): data in one place, read by nobody's table. [TABLES] says which
+ * table holds which category, and [NO_PERSONAL_DATA] which tables hold none; a test reads every migration and fails on
+ * a table that is in neither, so a new table of personal data cannot land without its category.
+ */
+object Register {
+    const val RULE = "PM-SEC-005"
+    const val BASIS_QUESTION = "#787"
+
+    // Rule: PM-SEC-005
+    val ENTRIES: List<RegisterEntry> = listOf(
+        RegisterEntry(
+            DataCategory.BOOK_ENTRIES, "собствениците и ползвателите, техните права върху обектите, декларациите им и уговорените между тях права",
+            listOf(
+                Purpose("воденето на книгата на етажната собственост", listOf("PM-BOOK-001", "PM-BOOK-002", "PM-BOOK-003", "PM-BOOK-006")),
+                Purpose("кой участва в общото събрание и кой дължи разходите", listOf("PM-GA-012", "PM-FEE-002")),
+            ),
+        ),
+        RegisterEntry(
+            DataCategory.OCCUPANTS, "членовете на домакинствата, временно пребиваващите, домашните животни и периодите на отсъствие",
+            listOf(
+                Purpose("разделите на книгата на етажната собственост", listOf("PM-BOOK-002", "PM-BOOK-005", "PM-BOOK-008")),
+                Purpose("разпределянето на разходите на брой лица", listOf("PM-FEE-002")),
+            ),
+        ),
+        RegisterEntry(
+            DataCategory.LOGINS, "кой вход в системата на кое лице принадлежи, и кога е свързан или развързан",
+            listOf(Purpose("достъп според ролята в етажната собственост", listOf("PM-SEC-001"))),
+        ),
+        RegisterEntry(
+            DataCategory.MANAGEMENT_BODIES, "мандатите на управител, управителен съвет, контрольор и касиер, отказите, вписването на фирмата и отговорниците за задължения",
+            listOf(
+                Purpose("кой заема длъжност в органите на управление към дата", listOf("PM-GOV-002", "PM-GOV-004", "PM-SEC-011")),
+                Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
+            ),
+        ),
+        RegisterEntry(
+            DataCategory.VOTES_AND_PROXIES, "гласовете, писмените гласове, пълномощията, присъствието, проверката на самоличност, подписките и поканите",
+            listOf(
+                Purpose("кворумът и мнозинството на общото събрание", listOf("PM-GA-012")),
+                Purpose("упълномощаването на представител", listOf("PM-GA-009")),
+                Purpose("искането на собствениците за свикване", listOf("PM-GA-003")),
+                Purpose("неизменимият запис на гласуването", listOf("PM-VOTE-014")),
+            ),
+        ),
+        RegisterEntry(
+            DataCategory.PAYMENTS, "начисленията, плащанията, задълженията, опрощаванията, поканите за плащане, удостоверенията, сметките и предаването на фонда",
+            listOf(
+                Purpose("начисляването и събирането на разходите", listOf("PM-FEE-001", "PM-FEE-002", "PM-DEBT-001", "PM-DEBT-003")),
+                Purpose("фондът „Ремонт и обновяване“", listOf("PM-FUND-001")),
+            ),
+        ),
+        RegisterEntry(
+            DataCategory.DOCUMENTS, "съхранените документи и тяхното съдържание",
+            listOf(Purpose("неизменимото доказателство за правно значимите документи", listOf("PM-DOC-001", "PM-DOC-002"))),
+        ),
+        RegisterEntry(
+            DataCategory.ACCESS_AUDIT, "кой какво е прочел, разкрил или вписал, и кога",
+            listOf(Purpose("отчетността за достъпа до лични данни", listOf("PM-BOOK-007", "PM-SEC-003", "PM-SEC-004"))),
+        ),
+    )
+
+    /** The schemas whose every table is classified here: every schema a migration creates a table in. */
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance")
+
+    /** Which tables hold which category. A table holding several sits under the one it exists for. */
+    // Rule: PM-SEC-005
+    val TABLES: Map<DataCategory, Set<String>> = mapOf(
+        DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.owner_user_rights"),
+        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration"),
+        DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
+        DataCategory.MANAGEMENT_BODIES to setOf(
+            "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "compliance.task",
+        ),
+        DataCategory.VOTES_AND_PROXIES to setOf(
+            "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
+            "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
+            "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
+            "assembly.paper_decision", "assembly.execution_court_act", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
+            "assembly.decision",
+        ),
+        DataCategory.PAYMENTS to setOf(
+            "money.charge_line", "money.posting", "money.payment", "money.arrear", "money.remission", "money.dunning_step",
+            "money.obligation_certificate", "money.enforcement_packet", "money.fund_account", "money.fund_disbursement",
+            "money.fund_handover_statement", "money.fund_handover_signature", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
+        ),
+        DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob"),
+        DataCategory.ACCESS_AUDIT to setOf(
+            "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
+            "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
+            "identity_org.house_rules_act", "compliance.precondition_deviation",
+        ),
+    )
+
+    /** Tables that name no person, no login and no unit: an entrance, its decisions, budgets, runs and idempotency keys. */
+    val NO_PERSONAL_DATA: Set<String> = setOf(
+        "registry.condominium", "registry.entrance", "registry.reverted_import",
+        "assembly.protocol", "assembly.execution_task",
+        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key",
+        "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
+        "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
+        "compliance.registry_filing", "maintenance.work_order",
+    )
+}
+
+/** The policy refused the reader → 403 naming the rule. */
+class ProcessingRegisterForbidden(val ruleId: String) : RuntimeException("the processing register is read by the entrance's manager, board and controller")
+
+/**
+ * The register for an entrance (Rule: PM-SEC-005). Compliance reporting, so read by those who read its deviations
+ * (READ_DEVIATIONS, PM-SYS-006) — its manager, board and controller; no access rule of its own.
+ */
+@Service
+class ProcessingRegisterReading(private val policy: Policy, private val clock: Clock) {
+    // Rule: PM-SEC-005
+    fun of(entranceId: UUID, who: Asking): ProcessingRegister {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))               // the legal today (PM-SYS-004)
+        val decision = policy.decide(who, Action.READ_DEVIATIONS, Resource.OfEntrance(entranceId), today)
+        if (!decision.allowed) throw ProcessingRegisterForbidden(decision.ruleId)
+        return ProcessingRegister(entranceId, today, Register.RULE, Register.BASIS_QUESTION, Register.ENTRIES)
+    }
+}
+
+@RestController
+class ProcessingRegisterController(private val register: ProcessingRegisterReading, private val who: WhoAsks) {
+    /** Every category of personal data held, each with its purposes, their rules and their legal basis (PM-SEC-005); 403 to anyone but the manager, board and controller. */
+    // Rule: PM-SEC-005
+    @GetMapping("/api/compliance/entrances/{entranceId}/processing-register")
+    fun register(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): ProcessingRegister = register.of(entranceId, who.of(signedIn))
+
+    @ExceptionHandler(ProcessingRegisterForbidden::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onForbidden(e: ProcessingRegisterForbidden): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
+}

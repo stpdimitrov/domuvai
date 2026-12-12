@@ -506,6 +506,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/processing-register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_processing_register"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/internal-rules": {
         parameters: {
             query?: never;
@@ -3294,6 +3311,15 @@ export interface components {
             place: string;
             postedOn: string;
         };
+        ProcessingRegister: {
+            basisQuestion: string;
+            /** Format: uuid */
+            entranceId: string;
+            entries: components["schemas"]["RegisterEntry"][];
+            /** Format: date */
+            on: string;
+            rule: string;
+        };
         ProfileRequest: {
             csv: string;
         };
@@ -3336,6 +3362,12 @@ export interface components {
             /** Format: date-time */
             registeredAt: string;
             scope: string;
+        };
+        Purpose: {
+            /** @enum {string} */
+            legalBasis: "PENDING_COUNSEL";
+            rules: string[];
+            text: string;
         };
         QuorumView: {
             cannotWeigh: string[];
@@ -3529,6 +3561,12 @@ export interface components {
             condominiumId?: string;
             label: string;
             managementForm: string;
+        };
+        RegisterEntry: {
+            /** @enum {string} */
+            category: "BOOK_ENTRIES" | "OCCUPANTS" | "LOGINS" | "MANAGEMENT_BODIES" | "VOTES_AND_PROXIES" | "PAYMENTS" | "DOCUMENTS" | "ACCESS_AUDIT";
+            holds: string;
+            purposes: components["schemas"]["Purpose"][];
         };
         RegisterFundAccountRequest: {
             holderKind: string;
@@ -6458,6 +6496,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LegalHealth"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_processing_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRegister"];
                 };
             };
             /** @description Forbidden */

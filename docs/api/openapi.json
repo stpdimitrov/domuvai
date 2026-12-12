@@ -4823,6 +4823,38 @@
         ],
         "type": "object"
       },
+      "ProcessingRegister": {
+        "properties": {
+          "basisQuestion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/RegisterEntry"
+            },
+            "type": "array"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisQuestion",
+          "entranceId",
+          "entries",
+          "on",
+          "rule"
+        ],
+        "type": "object"
+      },
       "ProfileRequest": {
         "properties": {
           "csv": {
@@ -4982,6 +5014,31 @@
           "principalPartyId",
           "registeredAt",
           "scope"
+        ],
+        "type": "object"
+      },
+      "Purpose": {
+        "properties": {
+          "legalBasis": {
+            "enum": [
+              "PENDING_COUNSEL"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "legalBasis",
+          "rules",
+          "text"
         ],
         "type": "object"
       },
@@ -5572,6 +5629,38 @@
         "required": [
           "label",
           "managementForm"
+        ],
+        "type": "object"
+      },
+      "RegisterEntry": {
+        "properties": {
+          "category": {
+            "enum": [
+              "BOOK_ENTRIES",
+              "OCCUPANTS",
+              "LOGINS",
+              "MANAGEMENT_BODIES",
+              "VOTES_AND_PROXIES",
+              "PAYMENTS",
+              "DOCUMENTS",
+              "ACCESS_AUDIT"
+            ],
+            "type": "string"
+          },
+          "holds": {
+            "type": "string"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/Purpose"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "holds",
+          "purposes"
         ],
         "type": "object"
       },
@@ -10656,6 +10745,55 @@
           "PM-FUND-011",
           "PM-GA-001",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/processing-register": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_processing_register",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRegister"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-SEC-005",
+          "PM-SYS-006"
         ]
       }
     },
