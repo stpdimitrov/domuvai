@@ -1,0 +1,67 @@
+package zues.app.compliance
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+/** The records-of-processing register (PM-SEC-005) against what the migrations actually create. */
+class ProcessingRegisterTest {
+
+    private val sql: String by lazy {
+        val migrations = checkNotNull(javaClass.getResource("/db/migration")) { "the migrations are on the classpath" }
+        java.io.File(migrations.toURI()).listFiles().orEmpty().sortedBy { it.name }.joinToString("\n") { it.readText() }
+    }
+
+    /** Every table a migration creates, schema-qualified, with its columns — those added later included. */
+    private val tables: Map<String, Set<String>> by lazy {
+        val created = Regex("""(?is)create table (?:if not exists )?(\w+\.\w+)\s*\((.*?)\n\);""").findAll(sql).associate { m ->
+            m.groupValues[1].lowercase() to m.groupValues[2].lines().mapNotNull { Regex("""^\s*([a-z_][a-z0-9_]*)\s""").find(it)?.groupValues?.get(1) }.toSet()
+        }
+        val added = Regex("""(?is)alter table (?:if exists )?(\w+\.\w+)(.*?);""").findAll(sql).flatMap { m ->
+            Regex("""(?i)add column (?:if not exists )?(\w+)""").findAll(m.groupValues[2]).map { m.groupValues[1].lowercase() to it.groupValues[1].lowercase() }
+        }.groupBy({ it.first }, { it.second })
+        created.mapValues { (t, cols) -> cols + added[t].orEmpty() }
+    }
+
+    /** A column that names or points at a person, a login or a unit. */
+    private fun personal(column: String) =
+        column in setOf("unit_id", "actor", "full_name", "contact", "id_value", "display_name", "holder_name", "iban", "officer_name", "custodian", "signature") ||
+            column.endsWith("_party_id") || column.endsWith("_party") || column == "party_id" || column.endsWith("_by") ||
+            column.startsWith("login_") || column.startsWith("by_")
+
+    @Test
+    fun `PM-SEC-005 purpose is attached to each data category`() {
+        assertThat(Register.ENTRIES.map { it.category }).containsExactlyInAnyOrder(*DataCategory.entries.toTypedArray())
+        Register.ENTRIES.forEach { entry ->
+            assertThat(entry.holds).describedAs("what ${entry.category} holds").isNotBlank()
+            assertThat(entry.purposes).describedAs("the purposes of ${entry.category}").isNotEmpty
+            entry.purposes.forEach { purpose ->
+                assertThat(purpose.text).isNotBlank()
+                assertThat(purpose.rules).describedAs("the rules behind '${purpose.text}'").isNotEmpty.allMatch { it.matches(Regex("""PM-[A-Z]+-\d{3}""")) }
+            }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-005 no legal basis is chosen in code - every purpose waits on counsel`() {
+        assertThat(Register.ENTRIES.flatMap { it.purposes }.map { it.legalBasis }).containsOnly(LegalBasis.PENDING_COUNSEL)
+        assertThat(Register.BASIS_QUESTION).isEqualTo("#787")
+    }
+
+    @Test
+    fun `PM-SEC-005 every table the migrations create has a register category or is declared to hold no personal data`() {
+        val classified = Register.TABLES.values.flatten()
+        assertThat(classified).doesNotHaveDuplicates()
+        assertThat(classified.intersect(Register.NO_PERSONAL_DATA)).isEmpty()
+        assertThat(tables.keys.map { it.substringBefore('.') }.toSet()).describedAs("a schema the register does not cover").isSubsetOf(Register.SCHEMAS)
+        val unclassified = tables.keys.filter { it.substringBefore('.') in Register.SCHEMAS } - classified.toSet() - Register.NO_PERSONAL_DATA
+        assertThat(unclassified).describedAs("tables with no register category").isEmpty()
+        assertThat(classified + Register.NO_PERSONAL_DATA).describedAs("register names a table no migration creates").allMatch { it in tables.keys }
+    }
+
+    @Test
+    fun `PM-SEC-005 a table declared to hold no personal data has no column naming a person, a login or a unit`() {
+        Register.NO_PERSONAL_DATA.forEach { table ->
+            assertThat(tables.getValue(table).filter(::personal)).describedAs("personal columns of $table").isEmpty()
+        }
+    }
+}

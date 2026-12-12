@@ -35,7 +35,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-14 rule(s) remaining across 3 slice(s).
+13 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · 2 rule(s) · ⚠ 1 unconfirmed
 
@@ -54,12 +54,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GOV-013` | MUST | Document generator produces the agreement from stored data. |
 | `PM-GOV-014` | MUST | Protocol picker forces selection of the deciding body. |
 
-### S-G2-03 · `policy` · SEC · 7 rule(s) · ⚠ 1 unconfirmed
+### S-G2-03 · `policy` · SEC · 6 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
-| `PM-SEC-005` | MUST | Purpose is attached to each data category. |
 | `PM-SEC-006` | MUST | Onboarding checklist includes the data agreement. |
 | `PM-SEC-007` | MUST | Request workflow with a 30-day clock. |
 | `PM-SEC-008` | MUST | Incident workflow with the clock started at detection. |
