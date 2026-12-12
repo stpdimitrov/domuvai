@@ -55,7 +55,7 @@ class VotePersistenceIT {
 
     companion object {
         /** The writes made under an Idempotency-Key (PM-SYS-014): a proxy, an attendance, an item's close, an absentee merge, a protocol posting, a court's act. */
-        private val KEYED = listOf("/proxies", "/attendance", "/decision", "/absentee-merge", "/protocol-posting", "/court-acts")
+        private val KEYED = listOf("/proxies", "/attendance", "/decision", "/absentee-merge", "/protocol-posting", "/court-acts", "/expulsion/warning", "/expulsion/filing")
 
         @Container
         @JvmStatic
@@ -77,6 +77,7 @@ class VotePersistenceIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var clock: ShiftedClock
     @Autowired lateinit var standing: GaDecisions
+    @Autowired lateinit var documents: zues.app.evidence.Documents
 
     /** The app's clock, moved forward by a test that needs a later day — and back, after it. */
     class ShiftedClock(var by: Duration = Duration.ZERO) : Clock() {
@@ -1478,5 +1479,62 @@ class VotePersistenceIT {
         assertThat(jdbc.update("DELETE FROM assembly.execution_due_recomputed WHERE task_id = ?", task)).isZero()
         assertThat(recomputed().map { it["due_on"].toString() }).containsExactly(due, due)
         assertThatThrownBy { jdbc.execute("TRUNCATE assembly.execution_due_recomputed") }.hasMessageContaining("is not emptied")
+    }
+
+    /** An expulsion of the third owner — absent, a quarter — passed by the other two: 75 of the 75 left (PM-VOTE-006). */
+    private fun expelled(): Pair<Meeting, String> {
+        val m = opened(itemType = "EXPULSION", respondent = 2)
+        val decision = signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            vote(m, m.owners[1], "FOR").andExpect(status().isCreated)
+            answer(close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))).get("id").asText()
+        }
+        return m to "/api/assembly/entrances/${m.entranceId}/decisions/$decision/expulsion"
+    }
+
+    @Test
+    fun `PM-DEBT-005 the expulsion is executed in order - a filing before the warning is a 409, then the warning with its document, then the filing attaching it - never edited`() {
+        val (m, base) = expelled()
+        val today = toSofiaDate(Instant.now())
+        val document = documents.store(zues.app.evidence.StoreDocument(m.entranceId, "party:${m.owners[2]}", "NOTICE", "application/pdf", "предупреждение".toByteArray(), m.manager))
+        signedIn(m.owners[0]) {   // an owner reads, records nothing
+            mvc.perform(post("$base/warning", """{"givenOn":"$today","documentId":"${document.id}"}""")).andExpect(status().isForbidden)
+        }
+        signedIn(m.manager) {
+            mvc.perform(post("$base/filing", """{"filedOn":"$today","court":"Районен съд София","caseReference":"77/2026"}"""))
+                .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-DEBT-005"))
+            mvc.perform(post("$base/warning", """{"givenOn":"$today"}""")).andExpect(status().isBadRequest)
+            val key = UUID.randomUUID().toString()
+            val warning = answer(mvc.perform(post("$base/warning", """{"givenOn":"$today","documentId":"${document.id}"}""", key)).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.warnedPartyId").value(m.owners[2].toString())).andExpect(jsonPath("$.documentHash").value(document.contentHash)))
+            mvc.perform(post("$base/warning", """{"givenOn":"$today","documentId":"${document.id}"}""", key)).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.id").value(warning.get("id").asText()))   // a replay records nothing more
+            mvc.perform(post("$base/filing", """{"filedOn":"$today","court":"Районен съд София","caseReference":"77/2026"}""")).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.warning.id").value(warning.get("id").asText())).andExpect(jsonPath("$.warning.documentId").value(document.id.toString()))
+        }
+        signedIn(m.owners[0]) {
+            read(base).andExpect(status().isOk).andExpect(jsonPath("$.respondentPartyId").value(m.owners[2].toString()))
+                .andExpect(jsonPath("$.filing.caseReference").value("77/2026")).andExpect(jsonPath("$.filing.warning.documentHash").value(document.contentHash))
+        }
+        val decision = UUID.fromString(base.substringAfter("/decisions/").substringBefore("/"))
+        assertThat(jdbc.queryForList("SELECT kind FROM assembly.expulsion_step WHERE decision_id = ? ORDER BY recorded_at", decision).map { it["kind"] })
+            .containsExactly("WARNING", "FILING")
+        assertThat(jdbc.update("UPDATE assembly.expulsion_step SET court = 'other' WHERE decision_id = ?", decision)).isZero()
+        assertThat(jdbc.update("DELETE FROM assembly.expulsion_step WHERE decision_id = ?", decision)).isZero()
+    }
+
+    @Test
+    fun `PM-DEBT-005 a decision that is not a passed expulsion takes no warning or filing - a 409 naming the rule`() {
+        val m = opened()
+        val decision = signedIn(m.manager) {
+            vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            answer(close(m).andExpect(status().isCreated)).get("id").asText()
+        }
+        val document = documents.store(zues.app.evidence.StoreDocument(m.entranceId, "party:${m.owners[2]}", "NOTICE", "application/pdf", "x".toByteArray(), m.manager))
+        signedIn(m.manager) {
+            mvc.perform(post("/api/assembly/entrances/${m.entranceId}/decisions/$decision/expulsion/warning", """{"givenOn":"${toSofiaDate(Instant.now())}","documentId":"${document.id}"}"""))
+                .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-DEBT-005"))
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.expulsion_step WHERE decision_id = ?::uuid", Int::class.java, decision)).isZero()
     }
 }
