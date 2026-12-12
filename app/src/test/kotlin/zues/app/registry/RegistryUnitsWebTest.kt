@@ -133,4 +133,20 @@ class RegistryUnitsWebTest {
             .andExpect(jsonPath("$[0].idealPartsSource").value("DERIVED"))
             .andExpect(jsonPath("$[1].idealPartsSource").value("DECLARED"))
     }
+
+    @Test
+    fun `PM-ORG-002 GET units sends each unit's ideal parts as the exact decimal string, never a number`() {
+        whenever(registry.listUnits(entranceId)).thenReturn(
+            listOf(
+                PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("3.333"), false),
+                PropertyUnit(UUID.randomUUID(), entranceId, "ап. 2", "FLAT", null, BigDecimal("96.6670"), false),
+            ),
+        )
+        val body = mvc.perform(get("/api/registry/entrances/$entranceId/units"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].idealParts").value("3.333"))
+            .andExpect(jsonPath("$[1].idealParts").value("96.6670"))     // the stored scale kept, not stripped
+            .andReturn().response.contentAsString
+        assertThat(body).contains("\"idealParts\":\"3.333\"").doesNotContain("idealPartsPct")   // a JSON string on the wire, not 3.333 as a number
+    }
 }

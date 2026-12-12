@@ -6513,8 +6513,8 @@
             "format": "uuid",
             "type": "string"
           },
-          "idealPartsPct": {
-            "type": "number"
+          "idealParts": {
+            "type": "string"
           },
           "idealPartsSource": {
             "type": "string"
@@ -6530,7 +6530,7 @@
           "businessUse",
           "designation",
           "id",
-          "idealPartsPct",
+          "idealParts",
           "idealPartsSource",
           "separateEntrance",
           "unitType"

@@ -9,7 +9,7 @@ const assembly: Assembly = {
   noticePostedAt: "2026-10-20T07:00:00Z", urgent: false,
   agenda: [item("i2", 2, "Бюджет за 2027"), item("i1", 1, "Отчет на управителя"), item("i3", 3, "Ремонт на покрива")],   // as the API may order them
 };
-const units: Unit[] = [{ id: "u10", designation: "Ап. 10", idealPartsPct: 7.125 }, { id: "u2", designation: "Ап. 2", idealPartsPct: "12.500" }];
+const units: Unit[] = [{ id: "u10", designation: "Ап. 10", idealParts: "7.125" }, { id: "u2", designation: "Ап. 2", idealParts: "12.500" }];
 const decision: Decision = {
   agendaItemId: "i2", outcome: "PASSED", result: "За 61.20% > 50% от представените", tallyFor: "61.20", tallyAgainst: "30.00", tallyAbstain: "8.80",
   represented: "72.40", decidedAt: "2026-11-05T17:10:00Z", status: "PROVISIONAL", protocolPostedOn: "2026-11-12",
@@ -48,6 +48,6 @@ test("PM-GA-026 a change to the dataset reaches every paper at once — an item 
 test("PM-GA-026 the papers page builds every paper through papersOf and types no fact of its own", () => {
   const page = readFileSync(new URL("../app/(console)/entrance/assembly/papers/page.tsx", import.meta.url), "utf8");
   assert.equal(page.match(/papersOf\(/g)?.length, 1);
-  assert.doesNotMatch(page.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, ""), /data\.(agenda\.(map|sort)|scheduledAt|place|mode|convenedAs)|idealPartsPct|tallyFor/);   // no second reading of the dataset
+  assert.doesNotMatch(page.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, ""), /data\.(agenda\.(map|sort)|scheduledAt|place|mode|convenedAs)|units\??\.data\??\.(map|reduce|find|filter)|tallyFor/);   // no second reading of the dataset
   assert.doesNotMatch(page, /<input|<textarea|<form/);                                // nothing typed on a paper
 });

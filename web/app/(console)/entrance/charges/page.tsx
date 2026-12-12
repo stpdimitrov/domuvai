@@ -4,6 +4,7 @@ import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthName, reach, shiftPeriod as shift, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { lineWords } from "@/lib/basis";
+import { idealSum, pctOf } from "@/lib/idealParts";
 import IssueForm from "./IssueForm";
 import { NONE_IN_FORCE, versionInForce } from "./version";
 import NoEntrance from "@/app/(console)/NoEntrance";
@@ -12,10 +13,9 @@ export const metadata: Metadata = { title: "Начисления — Етаж" }
 
 type UnitCharge = Schemas["UnitChargeResponse"];
 
-const pct = (value: number) => value.toLocaleString("de-DE", { minimumFractionDigits: 4, maximumFractionDigits: 6 }) + "%";
 
 type Loaded =
-  | { kind: "ok"; entrance: Schemas["EntranceView"]; run: Schemas["ChargeRunResponse"]; ideal: Map<string, number>; owners: Map<string, string>; namesFailed?: string; version: Schemas["TariffVersionView"] }
+  | { kind: "ok"; entrance: Schemas["EntranceView"]; run: Schemas["ChargeRunResponse"]; ideal: Map<string, string>; owners: Map<string, string>; namesFailed?: string; version: Schemas["TariffVersionView"] }
   | { kind: "noversion"; entrance: Schemas["EntranceView"]; message: string }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Schemas["EntranceView"]; message: string; aboutMultiple: boolean };
@@ -68,7 +68,7 @@ async function load(entranceId: string | undefined, period: string, legalDate: s
     kind: "ok",
     entrance,
     run: run.data,
-    ideal: new Map((units.data ?? []).map((u) => [u.id, u.idealPartsPct])),
+    ideal: new Map((units.data ?? []).map((u) => [u.id, u.idealParts])),
     version: inForce.version,
     owners: new Map([...names].map(([unit, list]) => [unit, list.sort((a, b) => a.localeCompare(b, "bg")).join(", ")])),   // the API lists them in no fixed order
     // The amounts are money's and stay; what the registry did not give is said to be refused, never left as a dash.
@@ -173,7 +173,9 @@ export default async function ChargesPage({ searchParams }: { searchParams: Prom
 function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>; period: string; multiple: Multiple }) {
   const { run, ideal, owners, namesFailed, version } = view;
   // No ideal parts read (the units were refused): no sum of them either — a dash, never 0%.
-  const idealSum = ideal.size === 0 ? "—" : pct(run.charges.reduce((total, c) => total + (ideal.get(c.unitId) ?? 0), 0));
+  // The sum is exact (PM-ORG-002, ADR-006): the strings added as decimals, never as floats.
+  const summed = ideal.size === 0 ? undefined : idealSum(run.charges.map((c) => ideal.get(c.unitId) ?? "0"));
+  const idealTotal = summed === undefined ? "—" : pctOf(summed);
   const totals = ["MANAGEMENT", "MAINTENANCE", "REPAIR_FUND"].map((s) => run.charges.reduce((t, c) => t + sum(stream(c, s)), 0));
 
   return (
@@ -222,7 +224,7 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
             <div className="num">{c.chargeablePersons}</div>
             <div style={DIM}>—</div>
             <div className="num" style={DIM}>—</div>
-            <div className="num">{ideal.has(c.unitId) ? pct(ideal.get(c.unitId)!) : "—"}</div>
+            <div className="num">{ideal.has(c.unitId) ? pctOf(ideal.get(c.unitId)!) : "—"}</div>
             {["MANAGEMENT", "MAINTENANCE"].map((s) => (
               <div key={s} className="num" title={how(stream(c, s))}>{eur(sum(stream(c, s)))}</div>
             ))}
@@ -238,7 +240,7 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
           <div className="num">{run.charges.reduce((t, c) => t + c.chargeablePersons, 0)}</div>
           <div />
           <div />
-          <div className="num">{idealSum}</div>
+          <div className="num">{idealTotal}</div>
           <div className="num">{eur(totals[0])}</div>
           <div className="num">{eur(totals[1])}</div>
           <div className="num" style={DIM}>—</div>
@@ -251,7 +253,7 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
         <div>
           <div style={{ font: "400 12px/1.5 'IBM Plex Sans'", color: "#5C605E" }}>
             Изчислено от API: {run.charges.length} обекта · сумата на идеалните части е{" "}
-            <span style={{ color: "#14584A", fontWeight: 500 }}>{idealSum}</span> · посочете сума, за да видите как е изведена
+            <span style={{ color: "#14584A", fontWeight: 500 }}>{idealTotal}</span> · посочете сума, за да видите как е изведена
           </div>
           <div style={{ font: "400 11.5px/1.4 'IBM Plex Mono', monospace", color: "#6B6F6C" }}>
             Преглед на тарифата в сила — нищо не е записано. Издаването е по-долу.

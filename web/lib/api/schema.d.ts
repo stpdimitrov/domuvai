@@ -3823,7 +3823,7 @@ export interface components {
             designation: string;
             /** Format: uuid */
             id: string;
-            idealPartsPct: number;
+            idealParts: string;
             idealPartsSource: string;
             separateEntrance: boolean;
             unitType: string;
