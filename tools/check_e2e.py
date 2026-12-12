@@ -2631,8 +2631,8 @@ def units_in(web, entrance, administrator, owner, owner_party, party, party_name
         failures += [] if s == 200 and ids else [f"{path}: two units with no ideal parts answered HTTP {s} without their numbers: {visible_text(made_units)[:200]!r}"]
         read = visible_text(fetch(web, path)[1])
         for name, kind in ((f"e2e-{tag}a", "APARTMENT"), (f"e2e-{tag}b", "SHOP")):
-            failures += [] if re.search(rf"{name} · {kind} · [^·]*кв\. м · идеални части [0-9.]+% \(изчислени по площ\)", read) else [f"{path}: {name} is not read back as derived by area"]
-        failures += [] if re.search(rf"e2e-{tag}b · SHOP · [^·]*кв\. м · идеални части [0-9.]+% \(изчислени по площ\) · стопанска дейност", read) else [f"{path}: the unit typed with a business use does not read back as one"]
+            failures += [] if re.search(rf"{name} · {kind} · [^·]*кв\. м · идеални части [0-9,]+% \(изчислени по площ\)", read) else [f"{path}: {name} is not read back as derived by area"]
+        failures += [] if re.search(rf"e2e-{tag}b · SHOP · [^·]*кв\. м · идеални части [0-9,]+% \(изчислени по площ\) · стопанска дейност", read) else [f"{path}: the unit typed with a business use does not read back as one"]
         if ids:
             titles = fetch(web, path)[1]
             unit = {"unit": ids.group(1), "party": party, "role": "OWN", "share": "1", "validFrom": "", "validTo": ""}
