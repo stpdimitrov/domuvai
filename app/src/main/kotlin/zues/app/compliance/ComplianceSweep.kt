@@ -19,6 +19,9 @@ import zues.app.identity_org.EndedMandates
 import zues.app.money.FundHandovers
 import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
+import zues.app.registry.ClosedComplexContracts
+import zues.app.registry.ContractStanding
+import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
@@ -88,7 +91,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * The compliance sweep (Rule: PM-SYS-011): every entrance's statutory tasks, raised without anyone remembering to.
  * Each entrance is swept in its own transaction, so one that fails does not hold back the rest; the run is recorded.
  * Its sources: the year's general assembly (PM-GA-001), the handover owed when a keeper's mandate ends (PM-GOV-018) and
- * the monthly income and expense report owed for every ended month (PM-REG-009).
+ * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
+ * contract that changed hands unentered with the Registry Agency (PM-ORG-007).
  */
 @Service
 class ComplianceSweep(
@@ -98,6 +102,8 @@ class ComplianceSweep(
     private val handovers: FundHandovers,
     private val ledger: LedgerReads,
     private val reports: MonthlyReports,
+    private val contracts: ClosedComplexContracts,
+    private val ownership: OwnershipChanges,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -133,7 +139,8 @@ class ComplianceSweep(
         val (yearRaised, yearMet) = sweepYear(entranceId, today, at)
         val (handoverRaised, handoverMet) = sweepHandovers(entranceId, today, at)
         val (reportRaised, reportMet) = sweepReports(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised) to (yearMet + handoverMet + reportMet)
+        val (entryRaised, entryMet) = sweepContractEntry(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised) to (yearMet + handoverMet + reportMet + entryMet)
     }
 
     /**
@@ -222,6 +229,36 @@ class ComplianceSweep(
         return raised to found
     }
 
+    /**
+     * A closed complex's contract entry on [today] (Rule: PM-ORG-007): an unregistered contract is not opposable to later
+     * buyers, so an ownership change ([OwnershipChanges]) on a day the entrance had no contract entered with the Registry
+     * Agency ([ClosedComplexContracts] — none at all, or one with no entry by then) raises a task, due that day, one at a
+     * time per entrance. An open task is recorded met on the sweep that finds the contract entered; a change after that
+     * day with the entry missing again raises a new one. An entrance of any other management form raises none, and none is
+     * raised for a past change once the contract stands entered. Returns how many were raised and how many found met.
+     */
+    // Rule: PM-ORG-007
+    private fun sweepContractEntry(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val standing = contracts.standing(entranceId, today)
+        if (standing == ContractStanding.NOT_CLOSED_COMPLEX) return 0 to 0
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, ORG_CONTRACT_ENTRY)
+        val metById = met.findAllById(known.map { it.id }).associateBy { it.taskId }
+        val open = known.filter { it.id !in metById }
+        if (standing == ContractStanding.REGISTERED) {
+            open.forEach { aggregates.insert(StatutoryTaskMet(it.id, today, "the management contract stands entered with the Registry Agency, as swept on $today", at)) }
+            return 0 to open.size
+        }
+        if (open.isNotEmpty()) return 0 to 0
+        val lastMet = metById.values.maxOfOrNull { it.metOn }
+        val change = ownership.changedOn(entranceId, today)
+            .filter { lastMet == null || it > lastMet }
+            .map { it to contracts.standing(entranceId, it) }
+            .firstOrNull { (_, then) -> then == ContractStanding.NO_CONTRACT || then == ContractStanding.UNREGISTERED }
+            ?: return 0 to 0
+        aggregates.insert(contractEntryTask(entranceId, change.first, change.second, today, at))
+        return 1 to 0
+    }
+
     /** The entrance's tasks as they stand on [on], by due day — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -235,6 +272,7 @@ class ComplianceSweep(
         const val GA_YEARLY = "PM-GA-001"
         const val GOV_HANDOVER = "PM-GOV-018"
         const val REG_MONTHLY_REPORT = "PM-REG-009"
+        const val ORG_CONTRACT_ENTRY = "PM-ORG-007"
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
         // Rule: PM-GA-001
@@ -266,6 +304,18 @@ class ComplianceSweep(
             val basis = "monthly income and expense report of $month owed once the month ended; accounts kept on the platform " +
                 "from the first journal on $firstJournalOn; no posted report as swept on $today; due $due"
             return StatutoryTask(UUID.randomUUID(), entranceId, REG_MONTHLY_REPORT, month.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The contract entry's task, once per flagged ownership change (Rule: PM-ORG-007): due the day ownership changed —
+         * no period of the law's is added — with how it was reached.
+         */
+        // Rule: PM-ORG-007
+        fun contractEntryTask(entranceId: UUID, changedOn: LocalDate, then: ContractStanding, today: LocalDate, at: Instant): StatutoryTask {
+            val why = if (then == ContractStanding.NO_CONTRACT) "no management contract on record" else "a management contract with no Registry Agency entry"
+            val basis = "closed complex: ownership changed on $changedOn with $why, not opposable to the later buyer; " +
+                "no entry reference as swept on $today; due $changedOn"
+            return StatutoryTask(UUID.randomUUID(), entranceId, ORG_CONTRACT_ENTRY, changedOn.toString(), changedOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
