@@ -908,6 +908,48 @@
         ],
         "type": "object"
       },
+      "BodyMember": {
+        "properties": {
+          "chair": {
+            "type": "boolean"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "OWN",
+              "USR",
+              "OCC",
+              "BM",
+              "MB",
+              "CTL",
+              "CSH",
+              "PMC_STAFF",
+              "MUN",
+              "SYS_ADMIN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "chair",
+          "mandateId",
+          "role"
+        ],
+        "type": "object"
+      },
       "BookAccessView": {
         "properties": {
           "actor": {
@@ -1751,6 +1793,25 @@
           "complete",
           "entranceId",
           "units"
+        ],
+        "type": "object"
+      },
+      "CondominiumIdentifier": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "condominiumId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entranceLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "condominiumId",
+          "entranceLabel"
         ],
         "type": "object"
       },
@@ -2728,6 +2789,85 @@
         "required": [
           "kind",
           "unitId"
+        ],
+        "type": "object"
+      },
+      "FilingPacket": {
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "condominium": {
+            "$ref": "#/components/schemas/CondominiumIdentifier"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "form": {
+            "$ref": "#/components/schemas/FormOfManagement"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PacketItem"
+            },
+            "type": "array"
+          },
+          "legalDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BodyMember"
+            },
+            "type": "array"
+          },
+          "protocolDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "repairFund": {
+            "items": {
+              "$ref": "#/components/schemas/AdoptedLine"
+            },
+            "type": "array"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "complete",
+          "entranceId",
+          "items",
+          "legalDate",
+          "members",
+          "repairFund",
+          "ruleId",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "FormOfManagement": {
+        "properties": {
+          "executive": {
+            "enum": [
+              "BOARD",
+              "MANAGER"
+            ],
+            "type": "string"
+          },
+          "managementForm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "managementForm"
         ],
         "type": "object"
       },
@@ -4899,6 +5039,31 @@
           "decisionId",
           "takenOn",
           "text"
+        ],
+        "type": "object"
+      },
+      "PacketItem": {
+        "properties": {
+          "element": {
+            "enum": [
+              "BUILDING_IDENTIFIER",
+              "FORM_OF_MANAGEMENT",
+              "BODY_MEMBERS_AND_CONTACTS",
+              "REPAIR_FUND_CONTRIBUTION",
+              "CERTIFIED_PROTOCOL"
+            ],
+            "type": "string"
+          },
+          "missing": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "element",
+          "present"
         ],
         "type": "object"
       },
@@ -11988,6 +12153,88 @@
         ],
         "x-rules": [
           "PM-SYS-006",
+          "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_filings_taskId_packet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "protocolDocumentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingPacket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-REG-003",
+          "PM-REG-001",
+          "PM-REG-002",
           "PM-GOV-008"
         ]
       }
