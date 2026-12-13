@@ -40,7 +40,9 @@ data class NoticePosting(
     val loginSubject: String? = null,
 )
 
-interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID>
+interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID> {
+    fun findByAssemblyIdOrderByPostedAtAscIdAsc(assemblyId: UUID): List<NoticePosting>
+}
 
 /** The notice was posted too close to the meeting: the act does not make the assembly noticed. */
 class NoticeTooLate(message: String) : IllegalStateException(message)

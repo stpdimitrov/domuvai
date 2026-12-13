@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **152** (65%) |
-| Remaining | **81** |
+| Proved by a test named after the rule | **153** (66%) |
+| Remaining | **80** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -74,7 +74,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-63 rule(s) remaining across 8 slice(s).
+62 rule(s) remaining across 8 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -129,7 +129,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-014` | MUST | Feature flags by deployment mode; the volunteer manager never sees invoicing. |
 | `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 
-### S-G4-05 · `identity-org` · PMC · 5 rule(s) · ⚠ 1 unconfirmed
+### S-G4-05 · `identity-org` · PMC · 4 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -137,7 +137,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
-| `PM-PMC-018` | SHOULD | Every notice has a delivery record. |
 
 ### S-G4-06 · `law` · LAW · 9 rule(s)
 
