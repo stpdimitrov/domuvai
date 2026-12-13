@@ -666,11 +666,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise) */
+        /** The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash, the BULSTAT registration that stands (null while none is) and applicantEligible — false, with its reason naming PM-REG-005, while no BULSTAT is recorded; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise) */
         get: operations["get_identity_entrances_entranceId_association"];
         put?: never;
         /** Record the owners' association's founding agreement — name, seat, purpose, decision-making order, its bodies' composition and mandate, the founding owners and the day agreed, each required (400 otherwise); only the deployment's administrator, as a mandate is. The founders' ideal parts as owners on that day, read from the registry, must reach the founding threshold in force then — short is a 422 naming PM-GOV-011, and nothing is stored. Only for an entrance managed as ASSOCIATION or GA+ASSOCIATION, once (409 otherwise). Added, never changed. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_association"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/association/bulstat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the association's BULSTAT registration — the ЕИК/BULSTAT code (9 or 13 digits with a valid check digit), the day registered (not before the agreement, not after today in Sofia) and the registering authority's reference, each required (400 otherwise); only the deployment's administrator, as the agreement is; 409 naming PM-REG-005 where no agreement is recorded. Added, never changed: a correction is a new entry that supersedes the last. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_association_bulstat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2229,8 +2246,11 @@ export interface components {
             agreedOn: string;
             /** Format: uuid */
             agreementId: string;
+            applicantEligible: boolean;
+            applicantIneligibleReason?: string;
             basisHash: string;
             bodies: components["schemas"]["AssociationBody"][];
+            bulstat?: components["schemas"]["AssociationBulstat"];
             decisionOrder: string;
             engineVersion: string;
             /** Format: uuid */
@@ -2254,6 +2274,18 @@ export interface components {
             composition?: string;
             mandate?: string;
             name?: string;
+        };
+        AssociationBulstat: {
+            /** Format: uuid */
+            agreementId: string;
+            authorityRef: string;
+            code: string;
+            /** Format: uuid */
+            entryId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            registeredOn: string;
         };
         AssociationFounder: {
             idealPartsPct: number;
@@ -3869,6 +3901,12 @@ export interface components {
             name?: string;
             purpose?: string;
             seat?: string;
+        };
+        RecordAssociationBulstat: {
+            authorityRef?: string;
+            code?: string;
+            /** Format: date */
+            registeredOn?: string;
         };
         RecordAttendanceRequest: {
             /** Format: uuid */
@@ -7633,6 +7671,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssociationAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_association_bulstat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAssociationBulstat"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssociationBulstat"];
                 };
             };
             /** @description Bad Request */

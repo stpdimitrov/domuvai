@@ -31,8 +31,18 @@ class AssociationController(private val associations: Associations, private val 
             is MandateAnswer.Refused -> throw MandateAdministrationForbidden(answer.ruleId)
         }
 
-    /** The agreement as stored; 204 where none is recorded. */
+    /** The association's BULSTAT registration, recorded after its agreement; a correction supersedes the last. */
+    // Rule: PM-REG-005
+    @PostMapping("/bulstat")
+    fun recordBulstat(@PathVariable entranceId: UUID, @RequestBody request: RecordAssociationBulstat, signedIn: JwtAuthenticationToken?): AssociationBulstat =
+        when (val answer = associations.recordBulstat(who.of(signedIn), entranceId, request)) {
+            is MandateAnswer.Done -> answer.value
+            is MandateAnswer.Refused -> throw MandateAdministrationForbidden(answer.ruleId)
+        }
+
+    /** The agreement as stored, with its BULSTAT registration and grant-applicant standing; 204 where none is recorded. */
     // Rule: PM-GOV-013
+    // Rule: PM-REG-005
     @GetMapping
     fun read(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): ResponseEntity<AssociationAgreement> =
         when (val answer = associations.read(who.of(signedIn), entranceId)) {
@@ -46,7 +56,7 @@ class AssociationController(private val associations: Associations, private val 
     @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     fun onShort(e: FoundingThresholdNotReached): Map<String, String> = mapOf("error" to (e.message ?: "founding threshold not reached"), "rule" to "PM-GOV-011")
 
-    /** Not an entrance an association manages, or its agreement already recorded → 409; nothing is stored. */
+    /** Not an entrance an association manages, its agreement already recorded, or a BULSTAT with no agreement → 409; nothing is stored. */
     @ExceptionHandler(AssociationNotRecordable::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: AssociationNotRecordable): Map<String, String> = mapOf("error" to (e.message ?: "not recordable"), "rule" to e.ruleId)
