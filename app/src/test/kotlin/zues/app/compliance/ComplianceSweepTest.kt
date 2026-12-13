@@ -15,6 +15,10 @@ import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
+import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.Standing
+import zues.app.identity_org.StandingKind
+import zues.app.identity_org.StandingMandate
 import zues.app.money.FundHandovers
 import zues.app.money.HandedOver
 import zues.app.money.JournalEntry
@@ -60,6 +64,8 @@ class ComplianceSweepTest {
     private val enteredOn = mutableListOf<LocalDate>()            // the closed complex's contract entered on that day
     private var notarisedOn: LocalDate? = null                    // the closed complex's contract notarised on that day
     private val changes = mutableListOf<LocalDate>()             // days ownership changed hands
+    private val standing = mock<MandateStanding>()
+    private val offices = mutableListOf<Triple<Role, LocalDate, LocalDate?>>()   // a mandate: its role, first day, first day out of force
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -93,6 +99,12 @@ class ComplianceSweepTest {
                 else -> ContractStanding.UNREGISTERED
             }
         }
+        whenever(standing.of(any(), any())).thenAnswer { a ->
+            val on = a.arguments[1] as LocalDate
+            offices.filter { (_, from, out) -> from <= on && (out == null || on < out) }
+                .map { (role, from, _) -> StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, from, from.plusYears(3), Standing(StandingKind.IN_TERM)) }
+        }
+        whenever(tasks.findById(any())).thenAnswer { a -> stored.firstOrNull { it.id == a.arguments[0] } }
         whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
@@ -110,10 +122,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -364,5 +376,50 @@ class ComplianceSweepTest {
         changes += LocalDate.parse("2026-03-10")
         sweepAt("2026-03-11T08:00:00Z")
         assertThat(entryTasks()).isEmpty()
+    }
+
+    private fun filings() = stored.filter { it.ruleId in setOf("PM-REG-001", "PM-REG-002") }
+
+    @Test
+    fun `PM-REG-001 the election of a manager raises a filing task due a month on, with its evidence slot open`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-03-15"), null)
+        sweepAt("2026-03-15T22:15:00Z")
+        sweepAt("2026-03-16T22:15:00Z")
+        val task = filings().single()
+        assertThat(task.ruleId).isEqualTo("PM-REG-001")
+        assertThat(task.subject).isEqualTo("2026-03-15")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-04-15"))                  // MUNICIPAL_FILING_TERM_MONTHS in force on the election
+        assertThat(task.basis).contains("MUNICIPAL_FILING_TERM_MONTHS 1", "чл. 46б ЗУЕС", "unconfirmed", "due 2026-04-15")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(stateOn("2026-04-15").single { it.task.id == task.id }.state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stateOn("2026-04-16").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(metRows).isEmpty()                                                     // the sweep never files it itself
+    }
+
+    @Test
+    fun `PM-REG-001 a board elected together raises one filing, and a filing term ending on a weekend rolls to Monday`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        repeat(3) { offices += Triple(Role.MB, LocalDate.parse("2026-01-31"), null) }
+        offices += Triple(Role.CTL, LocalDate.parse("2026-01-31"), null)                // the controller is not filed for here
+        sweepAt("2026-02-01T22:15:00Z")
+        assertThat(filings().single().dueOn).isEqualTo(LocalDate.parse("2026-03-02"))   // 28 February is a Saturday
+    }
+
+    @Test
+    fun `PM-REG-002 a new manager after an earlier one re-opens the filing as a change due within 14 days`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        offices += Triple(Role.BM, LocalDate.parse("2026-06-01"), null)
+        sweepAt("2026-06-01T22:15:00Z")
+        sweepAt("2026-06-02T22:15:00Z")
+        assertThat(filings().map { it.ruleId to it.subject }).containsExactlyInAnyOrder("PM-REG-001" to "2026-01-05", "PM-REG-002" to "2026-06-01")
+        val change = filings().single { it.ruleId == "PM-REG-002" }
+        assertThat(change.dueOn).isEqualTo(LocalDate.parse("2026-06-15"))               // MUNICIPAL_CHANGE_TERM_DAYS, a Monday
+        assertThat(change.basis).contains("change of the filed data", "MUNICIPAL_CHANGE_TERM_DAYS 14", "1 manager or board mandate(s) in force the day before")
     }
 }
