@@ -116,6 +116,8 @@ ON_AN_ASSEMBLY = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies"),   # appointed through the page by the seeded owner (WEB-48b; proxies_on)
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies"),
+    ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-sends"),         # WEB-102: notice_sends_on
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries"),     # WEB-102
 }
 # The calls that keep an entrance's accounts or enter its book — for the manager and the board only (G-3, G-1, PM-SEC-001).
 KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"),   # WEB-60: the version in force the charges screen shows
@@ -182,6 +184,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("GET", "/api/money/entrances/{entranceId}/monthly-reports/{month}"): 404,            # WEB-94: the read of a month nothing has
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
                      ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
+                     ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends"): 409,       # WEB-102: its protocol is not posted — a send goes only beside the posting (PM-SYS-007)
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -307,6 +310,11 @@ CALLS = {
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): lambda e: (   # WEB-92
         f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/protocol-posting", None),
+    ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-deliveries"): lambda e: (   # WEB-102: none, nothing posted
+        f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/notice-deliveries", None),
+    ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends"): lambda e: (   # WEB-102: refused, not posted
+        f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/notice-sends",
+        {"notice": "PAPER_PROTOCOL", "channel": "EMAIL", "sentAt": "2026-03-13T10:00:00Z", "recipientCount": 3}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): lambda e: (   # WEB-92: refused, no place
         f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/protocol-posting", {"postedOn": "2026-03-13"}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/identity/me"): lambda e: ("/api/identity/me", None),
@@ -1509,6 +1517,7 @@ def moved_and_noticed(api, web, entrance, here, of, day, place, owner_party, own
     said = visible_text(refused_page)
     if status != 200 or back or "Системата не прие това:" not in said or f'value="{nobody}"' not in refused_page or stored().get("status") != "DRAFT":
         failures.append(f"{here}: PM-GA-007 — a posting act co-signed by no owner answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-GA-007), the form kept, the assembly a draft")
+    failures += notice_sends_on(api, web, here, of, posted, posted_yet=False)
     if not owner_party:
         if os.environ.get("CI"):                    # CI seeds an owner and passes it: a missing one is a broken run, not a skip
             return failures + ["PM-GA-007 — the notice posted through the page NOT checked in CI: no --owner-party"]
@@ -1522,6 +1531,7 @@ def moved_and_noticed(api, web, entrance, here, of, day, place, owner_party, own
     shown = visible_text(fetch(web, here)[1])
     failures += [] if f"Покана обявена на {date(posted[:10])} {posted[11:16]}" in shown and "Обявяване на поканата" not in shown else [
         f"{here}: the noticed assembly does not show the posting at {posted}, or still offers to post it"]
+    failures += notice_sends_on(api, web, here, of, posted, posted_yet=True)
     failures += sitting_too_soon(api, web, here, of)
     failures += register_too_soon(api, web, here, of, owner_party)
     failures += votes_before_open(api, web, here, of, owner_party)
@@ -1541,6 +1551,30 @@ def moved_and_noticed(api, web, entrance, here, of, day, place, owner_party, own
     elif 'name="attendeePartyId"' in fetch(web, here)[1]:
         failures.append(f"{here}: PM-GA-012 — the draft again still offers to enter a person in the register")
     return failures
+
+
+def notice_sends_on(api, web, here, of, posted, posted_yet):
+    """
+    WEB-102 (PM-PMC-018, PM-SYS-007) on the assembly moved_and_noticed works on: a send recorded through the page's own
+    form before the notice is posted is refused in the API's words, nothing recorded; once posted, a send at the posting's
+    second is recorded, read back by the API beside the posting act, and the page shows the posting first and the send beside it.
+    """
+    fields = {"notice": "NOTICE", "channel": "SMS", "sentAt": posted, "recipientCount": "7"}
+    status, back, answered = submit_form(web, here, fetch(web, here)[1], 'name="recipientCount"', fields)
+    st, raw = fetch(api, of + "/notice-deliveries")
+    record = json.loads(raw) if st == 200 else None
+    if not posted_yet:
+        if status != 200 or back or "Системата не прие това:" not in visible_text(answered) or record != []:
+            return [f"{here}: PM-SYS-007 — a send before the notice is posted answers HTTP {status} → {back or 'the page'}, the API's record {record} — expected the API's refusal, nothing recorded"]
+        return []
+    sends = [s for r in record or [] if r.get("notice") == "NOTICE" and r.get("inForce") for s in r.get("electronicSends", [])]
+    if status != 200 or len(sends) != 1 or sends[0].get("channel") != "SMS" or sends[0].get("recipientCount") != 7:
+        return [f"{here}: PM-PMC-018 — the send through the page answers HTTP {status}; the API's record {record} — expected the posting with one SMS send to 7"]
+    shown = visible_text(fetch(web, here)[1])
+    act, beside = shown.find("Покана за събранието обявено на"), shown.find("и изпратено: SMS")
+    if act < 0 or beside < act or "до 7 получатели" not in shown:
+        return [f"{here}: PM-SYS-007 — the page does not show the posting act first and the SMS send to 7 beside it"]
+    return []
 
 
 def sitting_too_soon(api, web, here, of):

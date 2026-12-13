@@ -13,6 +13,7 @@ import { sofiaInstant } from "@/lib/sofia";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
 import { necessaryOf, respondentOf, spendingOf } from "@/lib/spending";
 import { outcomeOf, type Outcome, type QueuedVote } from "@/lib/voteQueue";
+import { sendOf } from "@/lib/noticeHistory";
 
 export type ConveneState = { refused?: string; values?: Record<string, string> };
 
@@ -547,4 +548,44 @@ export async function recordExpulsionStep(_: ExpulsionState, form: FormData): Pr
       : { refused: answer ? expulsionRefused(refused(answer), act) : unknownOutcome(step === "warning" ? "вписването на предупреждението" : "вписването на исковата молба"), values, key };
   }
   redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
+}
+
+export type NoticeSendState = { refused?: string; values?: Record<string, string>; key?: string; sent?: boolean };
+
+/**
+ * Recording that a posted notice was also sent electronically (WEB-102) — beside its posting act, never instead of it:
+ * the assembly's notice or protocol, or a paper decision's protocol ([decision] given). Whether the notice is posted,
+ * whether the send is not before it, who may record it and how many recipients at least are all the api's; a refusal
+ * is shown in its words, the form kept. Rule: PM-SYS-014 — one Idempotency-Key per form: kept when the answer is lost
+ * or a 5xx, renewed after a refusal and after a send recorded.
+ */
+// Rule: PM-PMC-018
+// Rule: PM-SYS-007
+// Rule: PM-SEC-001
+// Rule: PM-SYS-014
+export async function recordNoticeSend(_: NoticeSendState, form: FormData): Promise<NoticeSendState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const values = Object.fromEntries(["entrance", "assembly", "decision", "notice", "channel", "sentAt", "recipientCount"].map((n) => [n, text(n)]));
+  const key = text("key");
+  const paper = UUID.test(values.decision);
+  if (!UUID.test(values.entrance) || !(paper || UUID.test(values.assembly)) || !UUID.test(key)) return { refused: "Поканата не е посочена.", values, key: randomUUID() };
+  const send = sendOf({ notice: values.notice, channel: values.channel, sentAt: values.sentAt, recipientCount: values.recipientCount });
+  if ("refused" in send) return { refused: send.refused, values, key };
+
+  const header = { "Idempotency-Key": key };
+  const answer = await reach(() => paper
+    ? api.POST("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends", {
+        params: { path: { entranceId: values.entrance, paperDecisionId: values.decision }, header }, body: send,
+      })
+    : api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-sends", {
+        params: { path: { entranceId: values.entrance, assemblyId: values.assembly }, header }, body: send,
+      }));
+  if (!answer?.data) {
+    // the send may be recorded before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
+    return answer && answer.response.status < 500
+      ? { refused: undoneBy(answer, "впишете изпращането"), values, key: randomUUID() }
+      : { refused: answer ? undoneBy(answer, "впишете изпращането") : unknownOutcome("вписването на изпращането"), values, key };
+  }
+  revalidatePath(paper ? "/entrance/paper-decisions" : "/entrance/assembly");   // the history is read again
+  return { sent: true, key: randomUUID() };
 }

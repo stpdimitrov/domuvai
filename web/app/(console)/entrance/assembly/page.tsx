@@ -20,6 +20,8 @@ import CloseForm from "./CloseForm";
 import ExpulsionForms from "./ExpulsionForms";
 import ConveneForm from "./ConveneForm";
 import NoticeForm from "./NoticeForm";
+import NoticeHistory from "./NoticeHistory";
+import NoticeSendForm from "./NoticeSendForm";
 import ProxyForm from "./ProxyForm";
 import ScheduleForm from "./ScheduleForm";
 import SittingForm from "./SittingForm";
@@ -53,6 +55,8 @@ type Shown = {
   units: Part<Schemas["UnitView"][]>;
   /** A passed expulsion's execution, by item id — read for an EXPULSION item whose decision passed only (PM-DEBT-005). */
   expulsions: Record<string, Part<Schemas["ExpulsionView"]>>;
+  /** Every notice the assembly posted, with its delivery record (PM-PMC-018) — read in every state. */
+  deliveries: Part<Schemas["NoticeDeliveryRecord"][]>;
 };
 type Loaded =
   | {
@@ -79,11 +83,12 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
   const asked = assemblyId ?? null;
   const shownFor = async (id: string): Promise<Shown> => {
     const of = { params: { path: { ...path, assemblyId: id } } };
-    const [assembly, quorum, attendance, proxies] = await Promise.all([
+    const [assembly, quorum, attendance, proxies, deliveries] = await Promise.all([
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/quorum", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies", of)),
+      reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries", of)),   // Rule: PM-PMC-018
     ]);
     const open = assembly?.data?.status === "OPEN" ? assembly.data : undefined;
     const items = open?.agenda ?? [];
@@ -105,7 +110,7 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
-      posting: part(posting), units: part(units),
+      posting: part(posting), units: part(units), deliveries: part(deliveries),
     };
   };
   const year = Number(sofiaTime(new Date().toISOString()).slice(6, 10));   // the calendar year in Sofia (PM-SYS-004), not this server's
@@ -294,6 +299,12 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         <div><span className="k">Свикано от</span>{word(CONVENED, a.convenedAs)} · <Party id={a.convenedBy} /></div>
         <div><span className="k">Покана</span>{a.noticePostedAt ? <>обявена на {sofiaTime(a.noticePostedAt)}</> : <span style={DIM}>не е обявена</span>}</div>
         <div><span className="k">Неотложно</span>{a.urgent ? <>да — {a.urgencyReason ?? <span style={FAILED}>без записана причина</span>}</> : "не"}</div>
+      </div>
+
+      <div style={{ margin: "20px 0 0", ...HEADING }}>Доставка на поканите</div>   {/* Rule: PM-PMC-018, PM-SYS-007 — the posting act first, the sends beside it */}
+      <div className="co-card" style={{ marginTop: 12 }}>
+        <NoticeHistory records={shown.deliveries.ok ? shown.deliveries.data : undefined} failed={shown.deliveries.ok ? undefined : unanswered(shown.deliveries.by, "историята на доставката")} />
+        <NoticeSendForm key={a.id} entrance={entrance} assembly={a.id} notices={["NOTICE", "PROTOCOL"]} mintedKey={randomUUID()} />
       </div>
 
       <div style={{ margin: "20px 0 0", ...HEADING }}>Дневен ред</div>
