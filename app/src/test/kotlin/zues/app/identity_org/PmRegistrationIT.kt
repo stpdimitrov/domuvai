@@ -104,4 +104,33 @@ class PmRegistrationIT {
         assertThat(listed.getValue(earlier).entry).isNull()
         assertThat(listed.getValue(current).entry!!.validUntil).isEqualTo(java.time.LocalDate.parse("2031-06-30"))
     }
+
+    @Test
+    fun `PM-PMC-003 the firm's insurance is stored, a gap read NON_COMPLIANT, a correction supersedes, never changed`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Търговец 3") }
+        val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'В', 'GA')", it, condominium) }
+        val firm = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', '2026-01-01', '2028-01-01', 'decision')", it, entrance)
+        }
+        mvc.perform(
+            post("/api/identity/entrances/$entrance/mandates/$firm/pm-registration").contentType(MediaType.APPLICATION_JSON)
+                .content("""{"traderEik":"131234567","registerNo":"ПУ-0042","validUntil":"2031-01-01","receivedOn":"2026-03-02"}""").with(admin()),
+        ).andExpect(status().isOk).andExpect(jsonPath("$.receivedOn").value("2026-03-02"))
+        fun insure(body: String) = mvc.perform(
+            post("/api/identity/entrances/$entrance/mandates/$firm/pm-insurance").contentType(MediaType.APPLICATION_JSON).content(body).with(admin()),
+        )
+        val first = insure("""{"insurer":"ЗК Пример","policyNo":"ПО-1","coverFrom":"2026-03-10","coverTo":"2026-09-30","concludedOn":"2026-03-10"}""")
+            .andExpect(status().isOk).andReturn().response.contentAsString.let { Regex("\"policyId\":\"([^\"]+)\"").find(it)!!.groupValues[1] }
+        read(entrance, "2026-03-18").andExpect(jsonPath("$.insurance.status").value("NON_COMPLIANT")).andExpect(jsonPath("$.insurance.breaches[0]").value("LATE_SUBMISSION"))
+        insure("""{"insurer":"ЗК Пример","policyNo":"ПО-1","coverFrom":"2026-03-10","coverTo":"2026-09-30","concludedOn":"2026-03-10","submittedOn":"2026-03-16","supersedes":"$first"}""")
+            .andExpect(status().isOk)
+        read(entrance, "2026-03-18").andExpect(jsonPath("$.insurance.status").value("COMPLIANT"))
+        read(entrance, "2026-10-01").andExpect(jsonPath("$.insurance.status").value("NON_COMPLIANT")).andExpect(jsonPath("$.insurance.breaches[0]").value("GAP"))
+        insure("""{"insurer":"ЗК Пример","policyNo":"ПО-1","coverFrom":"2026-03-10","coverTo":"2026-09-30","concludedOn":"2026-03-10","supersedes":"$first"}""")
+            .andExpect(status().isBadRequest)                                                // a record already superseded
+        assertThat(registrations.standingOf(entrance).single().insuranceOn(java.time.LocalDate.parse("2026-03-18")).status).isEqualTo(InsuranceStatus.COMPLIANT)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.pm_insurance WHERE mandate_id = ? AND by_subject = 'operator-pm'", Long::class.java, firm)).isEqualTo(2)
+        assertThatThrownBy { jdbc.update("UPDATE identity_org.pm_insurance SET cover_to = '2040-01-01' WHERE mandate_id = ?", firm) }.isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy { jdbc.update("DELETE FROM identity_org.pm_insurance WHERE mandate_id = ?", firm) }.isInstanceOf(DataAccessException::class.java)
+    }
 }

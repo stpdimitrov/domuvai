@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **167** (72%) |
-| Remaining | **66** |
+| Proved by a test named after the rule | **168** (72%) |
+| Remaining | **65** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -71,7 +71,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-51 rule(s) remaining across 7 slice(s).
+50 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -106,11 +106,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-REG-007` | MUST | Container application is a tracked task with a decision reference and a municipal acknowledgement slot. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 10 rule(s) · ⚠ 2 unconfirmed
+### S-G4-04 · `identity-org` · PMC · 9 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-003` | MUST ⚠ | Insurance record with policy dates; a gap sets the company to `NON_COMPLIANT`. |
 | `PM-PMC-017` | MUST ⚠ | Duty matrix per building; undelegatable acts are marked and routed to the chair. |
 | `PM-PMC-005` | MUST | Powers are a checklist that drives in-app permissions for that building. |
 | `PM-PMC-007` | MUST | A property officer assigned to Building A cannot read Building B. |

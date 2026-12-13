@@ -788,7 +788,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
+        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
         get: operations["get_identity_entrances_entranceId_mandates_pm_registration"];
         put?: never;
         post?: never;
@@ -833,6 +833,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a professional liability insurance policy on the firm's own mandate — insurer, policy number, first and last day of cover, the day concluded (not after today in Sofia) and the day submitted, if it was; only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-PMC-003; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a correction names the record it supersedes. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_insurance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration": {
         parameters: {
             query?: never;
@@ -842,7 +859,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
+        /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number, the last day it is valid and, optionally, the day the certificate was received, from which the insurance term of PM-PMC-003 runs; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_registration"];
         delete?: never;
         options?: never;
@@ -3198,6 +3215,34 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
         };
+        InsurancePolicy: {
+            /** Format: date */
+            concludedOn: string;
+            /** Format: date */
+            coverFrom: string;
+            /** Format: date */
+            coverTo: string;
+            insurer: string;
+            /** Format: uuid */
+            mandateId: string;
+            /** Format: uuid */
+            policyId: string;
+            policyNo: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            submittedOn?: string;
+            /** Format: uuid */
+            supersedes?: string;
+        };
+        InsuranceStanding: {
+            breaches: ("GAP" | "LATE_CONCLUSION" | "LATE_SUBMISSION")[];
+            /** Format: date */
+            on: string;
+            policies: components["schemas"]["InsurancePolicy"][];
+            /** @enum {string} */
+            status: "COMPLIANT" | "NON_COMPLIANT";
+        };
         InterestSegment: {
             /** Format: int64 */
             baseMinor: number;
@@ -3773,6 +3818,8 @@ export interface components {
             entryId: string;
             /** Format: uuid */
             mandateId: string;
+            /** Format: date */
+            receivedOn?: string;
             /** Format: date-time */
             recordedAt: string;
             registerNo: string;
@@ -3782,6 +3829,7 @@ export interface components {
         };
         PmRegistrationStanding: {
             entry?: components["schemas"]["PmRegistrationEntry"];
+            insurance?: components["schemas"]["InsuranceStanding"];
             /** Format: uuid */
             mandateId?: string;
             /** Format: date */
@@ -4025,7 +4073,23 @@ export interface components {
             unitId: string;
             valueDate: string;
         };
+        RecordPmInsurance: {
+            /** Format: date */
+            concludedOn?: string;
+            /** Format: date */
+            coverFrom?: string;
+            /** Format: date */
+            coverTo?: string;
+            insurer?: string;
+            policyNo?: string;
+            /** Format: date */
+            submittedOn?: string;
+            /** Format: uuid */
+            supersedes?: string;
+        };
         RecordPmRegistration: {
+            /** Format: date */
+            receivedOn?: string;
             registerNo?: string;
             traderEik?: string;
             /** Format: date */
@@ -8476,6 +8540,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MandateEnded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_pm_insurance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPmInsurance"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsurancePolicy"];
                 };
             };
             /** @description Bad Request */
