@@ -265,6 +265,11 @@ RUNNING = {
    ("The debts a payment valued on the date can settle, the oldest first, each with its date, the day it fell due and "
     "what is outstanding — the dates a payer can designate. Not the arrears of that date: a credit recorded after it has "
     "already closed its debt here, so for a past date this can show less than the arrears read", ['PM-DEBT-008', 'PM-DEBT-002', 'PM-SEC-002']),
+ ('get', '/api/money/units/{unitId}/default-interest'):
+   ("The unit's statutory default interest on its arrears up to a day (no day: the Sofia today), per charge and in total — "
+    "each charge's unpaid remainder from the day after it fell due, a partial payment lowering the base from its value date — "
+    "with its basis, basis hash, law and engine version; computed, never posted; a 409 naming PM-DEBT-006 while the law holds "
+    "no rate, never a zero — read as the unit's arrears are", ['PM-DEBT-006', 'PM-DEBT-002', 'PM-SYS-004', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/arrears'):
    ("The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day "
     "its oldest open debt fell due and how far its dunning has come — and their total", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
