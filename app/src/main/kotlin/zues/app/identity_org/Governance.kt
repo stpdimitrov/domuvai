@@ -40,7 +40,8 @@ enum class ExecutiveForm {
 
 /**
  * An entrance's governance on a date (Rule: PM-GOV-002): its [bodies], exactly the two, and the [executive]'s form that
- * day — the board's or the manager's, never both; null while no executive mandate is in force.
+ * day — the board's or the manager's, never both; null while no executive mandate is in force. A firm's mandate
+ * beside a board leaves the board the executive; alone, the firm is the manager.
  */
 data class EntranceGovernance(val entranceId: UUID, val on: LocalDate, val executive: ExecutiveForm?) {
     val bodies: List<GoverningBody> get() = GoverningBody.entries
@@ -57,8 +58,19 @@ class Governance(private val mandates: MandateStore) {
     // Rule: PM-GOV-002
     fun of(entranceId: UUID, on: LocalDate): EntranceGovernance {
         val all = mandates.ofEntrance(entranceId)
-        val forms = all.filter { it.inForceOn(on, all) }.mapNotNull { ExecutiveForm.of(it.body) }.toSet()
-        check(forms.size <= 1) { "entrance $entranceId has a board and a manager in force on $on — the executive is one or the other (PM-GOV-002)" }
-        return EntranceGovernance(entranceId, on, forms.singleOrNull())
+        val offices = all.filter { it.inForceOn(on, all) }.map { it.body }.toSet()
+        check(!(BOARD in offices && MANAGER in offices)) { "entrance $entranceId has a board and a sole manager in force on $on — the executive is one or the other (PM-GOV-002)" }
+        // A firm the board delegated to acts for the board, which stays the body; with no board, the firm is the manager.
+        val form = when {
+            BOARD in offices -> ExecutiveForm.BOARD
+            offices.any { ExecutiveForm.of(it) == ExecutiveForm.MANAGER } -> ExecutiveForm.MANAGER
+            else -> null
+        }
+        return EntranceGovernance(entranceId, on, form)
+    }
+
+    private companion object {
+        const val BOARD = "MB"
+        const val MANAGER = "BM"
     }
 }

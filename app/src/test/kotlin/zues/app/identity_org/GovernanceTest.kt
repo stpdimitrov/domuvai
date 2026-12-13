@@ -62,9 +62,13 @@ class GovernanceTest {
         assertThat(governance.of(entrance, day("2024-02-29")).executive).isNull()
         assertThat(governance.of(entrance, day("2026-05-09")).executive).describedAs("the manager acts past the term until a successor").isEqualTo(ExecutiveForm.MANAGER)
         assertThat(governance.of(entrance, day("2026-05-10")).executive).isEqualTo(ExecutiveForm.BOARD)
-        // a record that held both on one day is no governance the law knows: said, never resolved by a pick
-        val beside = mandate("MB", "2024-03-01", "2026-03-01")
-        whenever(store.ofEntrance(entrance)).thenReturn(listOf(beside, mandate("PMC", "2024-03-01", "2029-03-01")))
+        // a firm delegated beside a board acts for it — the board stays the executive; alone, the firm is the manager
+        val board = mandate("MB", "2024-03-01", "2026-03-01")
+        val firm = mandate("PMC", "2025-01-01", "2029-03-01")
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(firm))
+        assertThat(governance.of(entrance, day("2025-06-01")).executive).isEqualTo(ExecutiveForm.MANAGER)
+        // a record that held a board and a sole manager on one day is no governance the law knows: said, never resolved by a pick
+        whenever(store.ofEntrance(entrance)).thenReturn(listOf(board, mandate("BM", "2024-03-01", "2026-03-01")))
         assertThatThrownBy { governance.of(entrance, day("2025-01-01")) }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("PM-GOV-002")
     }
 
