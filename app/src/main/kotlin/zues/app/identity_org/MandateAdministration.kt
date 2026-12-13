@@ -228,13 +228,16 @@ class MandateAdministration(
     mode: String = "",
     /** The assembly's answer on the decision a firm's mandate rests on (Rule: PM-PMC-004); none where nothing answers it. */
     private val delegations: DelegationDecisions = NONE_DELEGATED,
+    /** The deployment's mode (Rule: PM-PMC-014): a firm's mandate only where the deployment is a professional one. */
+    private val deployment: Deployment = Deployment.SELF_MANAGED,
 ) {
     @Autowired
     constructor(
         mandates: MandateStore, policy: Policy, acts: MandateActLog, clock: Clock, titles: TitleHolders,
         @Value("\${domuvai.auth.mode:}") mode: String = "",
         delegations: DelegationDecisions = NONE_DELEGATED,
-    ) : this(mandates, policy, acts, clock, titles, ::numberOn, mode, delegations)
+        deployment: Deployment = Deployment.SELF_MANAGED,
+    ) : this(mandates, policy, acts, clock, titles, ::numberOn, mode, delegations, deployment)
 
     private val open = mode.trim().equals("off", ignoreCase = true)
 
@@ -247,7 +250,8 @@ class MandateAdministration(
      *
      * The firm's own mandate (`PMC`) is recorded only on a passed decision of the delegation item in this entrance
      * (Rule: PM-GOV-010, PM-PMC-004) — refused before anything is stored otherwise — and succeeds as a board member does.
-     * The firm is the party; it sits on no board, so no title is asked of it.
+     * The firm is the party; it sits on no board, so no title is asked of it. A self-managed deployment has no firm
+     * (Rule: PM-PMC-014): there the firm's mandate is refused, before anything is stored.
      */
     // Rule: PM-SEC-001
     // Rule: PM-GOV-004
@@ -256,10 +260,12 @@ class MandateAdministration(
     // Rule: PM-GOV-015
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
+    // Rule: PM-PMC-014
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = request.body?.let(::kept), partyId = request.partyId, chair = request.chair)))
         val body = request.body?.takeIf { it in RECORDED } ?: throw IllegalArgumentException("the office is one of ${RECORDED.joinToString()}")
+        if (body == FIRM) deployment.require(DeploymentFeature.PROFESSIONAL_MANAGER, "a professional manager's mandate")
         require(request.delegationDecisionId == null || body == FIRM) { "only the firm's own mandate ($FIRM) rests on a delegation decision (PM-PMC-004)" }
         val chair = request.chair == true
         require(!chair || body == "MB") { "only a board member's mandate is marked the chair of the board (PM-FUND-004)" }

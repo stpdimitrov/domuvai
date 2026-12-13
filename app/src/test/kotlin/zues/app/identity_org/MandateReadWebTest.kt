@@ -45,7 +45,7 @@ private const val READ_REALM = "https://id.example.test/realms/domuvai"
     MandateController::class,
     properties = ["domuvai.auth.issuer-uri=$READ_REALM", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, MandateRoles::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, MandateRoles::class, Policy::class, Administrators::class, Deployment::class)
 class MandateReadWebTest {
 
     companion object {

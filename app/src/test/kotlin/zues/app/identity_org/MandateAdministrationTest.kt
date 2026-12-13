@@ -67,7 +67,7 @@ class MandateAdministrationTest {
 
     /** The assembly's answer: only "delegated" in [entrance] is a passed decision of the delegation item (PM-GOV-010). */
     private val delegations = DelegationDecisions { at, decision -> at == entrance && decision == "delegated" }
-    private val firmRecorder = MandateAdministration(store, policy, acts, clock, titled, "", delegations)
+    private val firmRecorder = MandateAdministration(store, policy, acts, clock, titled, "", delegations, Deployment.PROFESSIONAL)
     private val firm = UUID.randomUUID()
     private fun theFirms(decision: String?) = RecordMandate("PMC", firm, from, from.plusYears(5), "Протокол № 5", delegationDecisionId = decision)
 
@@ -88,8 +88,8 @@ class MandateAdministrationTest {
             "no decision" to (firmRecorder to theFirms(null)),
             "a blank one" to (firmRecorder to theFirms("  ")),
             "a failed or another item's decision" to (firmRecorder to theFirms("failed")),
-            "another entrance's decision" to (MandateAdministration(store, policy, acts, clock, titled, "", otherEntrance) to theFirms("delegated")),
-            "no assembly to answer" to (administration to theFirms("delegated")),
+            "another entrance's decision" to (MandateAdministration(store, policy, acts, clock, titled, "", otherEntrance, Deployment.PROFESSIONAL) to theFirms("delegated")),
+            "no assembly to answer" to (MandateAdministration(store, policy, acts, clock, titled, deployment = Deployment.PROFESSIONAL) to theFirms("delegated")),
         )
         for ((case, run) in cases) {
             assertThatThrownBy { run.first.record(operator, entrance, run.second) }.describedAs(case).isInstanceOf(DelegationNotDecided::class.java)
