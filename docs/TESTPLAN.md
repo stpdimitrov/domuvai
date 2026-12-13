@@ -33,7 +33,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-10 rule(s) remaining across 3 slice(s).
+9 rule(s) remaining across 3 slice(s).
 
 ### S-G2-01 · `assembly` · GA · 2 rule(s) · ⚠ 1 unconfirmed
 
@@ -42,12 +42,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-GA-011` | SHOULD ⚠ | Proxy form type drives the validation path. |
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
 
-### S-G2-02 · `identity-org` · GOV · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G2-02 · `identity-org` · GOV · 1 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-GOV-012` | MUST ⚠ | Two chained statutory tasks with hard due dates and evidence upload. |
-| `PM-GOV-002` | MUST | Entrance governance config exposes exactly these two bodies; no third body type is creatable. |
 
 ### S-G2-03 · `policy` · SEC · 6 rule(s) · ⚠ 1 unconfirmed
 
