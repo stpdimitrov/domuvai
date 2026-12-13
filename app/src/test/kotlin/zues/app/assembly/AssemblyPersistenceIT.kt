@@ -341,6 +341,42 @@ class AssemblyPersistenceIT {
     }
 
     @Test
+    fun `PM-PMC-018 every notice has a delivery record - the send history reads back each posting act with its sends`() {
+        val entranceId = entrance()
+        val convenor = manager(entranceId)
+        val owner = owner(entranceId)
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val id = created(base, convening(convenor)).get("id").asText()
+        created("$base/$id/agenda", """{"text":"Отчет на управителя","itemType":"GENERAL"}""")
+        fun send(key: String, notice: String) = post("$base/$id/notice-sends").header("Idempotency-Key", key)
+            .contentType(MediaType.APPLICATION_JSON).content("""{"channel":"SMS","sentAt":"${Instant.now()}","recipientCount":7,"notice":"$notice"}""")
+        fun history() = json.readTree(mvc.perform(get("$base/$id/notice-deliveries")).andExpect(status().isOk).andReturn().response.contentAsString)
+
+        assertThat(history()).isEmpty()
+        val posted = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        val act = created("$base/$id/notice-posting", """{"postedAt":"$posted","coSignatoryPartyId":"$owner","photoHash":"${"3f".repeat(32)}"}""")
+        val sms = json.readTree(mvc.perform(send("n-1", "NOTICE")).andExpect(status().isCreated).andReturn().response.contentAsString)
+        mvc.perform(send("p-1", "PROTOCOL")).andExpect(status().isConflict)                  // no protocol posted: nothing to go beside
+
+        val record = history().single()
+        assertThat(record.get("notice").asText()).isEqualTo("NOTICE")
+        assertThat(record.get("postingId").asText()).isEqualTo(act.get("id").asText())
+        assertThat(record.get("inForce").asBoolean()).isTrue()
+        assertThat(record.get("electronicSends").map { it.get("id").asText() }).containsExactly(sms.get("id").asText())
+
+        // a send names exactly the posting act its kind says: a protocol's send with no protocol posting is refused
+        assertThatThrownBy {
+            jdbc.update(
+                "INSERT INTO assembly.notice_send (id, entrance_id, assembly_id, notice_posting_id, channel, sent_at, recipient_count, recorded_by, " +
+                    "login_issuer, login_subject, recorded_at, request_key_id, notice_kind) SELECT gen_random_uuid(), entrance_id, assembly_id, notice_posting_id, " +
+                    "channel, sent_at, recipient_count, recorded_by, login_issuer, login_subject, recorded_at, request_key_id, 'PROTOCOL' " +
+                    "FROM assembly.notice_send WHERE assembly_id = ?::uuid",
+                id,
+            )
+        }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("notice_send_names_its_posting")
+    }
+
+    @Test
     fun `PM-GA-006 an agenda item added after posting returns the assembly to DRAFT, and the next act states the new agenda`() {
         val entranceId = entrance()
         val convenor = manager(entranceId)

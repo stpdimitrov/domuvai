@@ -6,9 +6,9 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **153** (66%) |
-| Remaining | **80** |
-| Proposed slices at ~10 rules each | **14** |
+| Proved by a test named after the rule | **154** (66%) |
+| Remaining | **79** |
+| Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
@@ -74,7 +74,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-62 rule(s) remaining across 8 slice(s).
+61 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -114,7 +114,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-REG-008` | MUST | Filing status is `FILED` only with an acknowledgement reference or upload. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 10 rule(s) · ⚠ 4 unconfirmed
+### S-G4-04 · `identity-org` · PMC · 13 rule(s) · ⚠ 4 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -128,17 +128,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-013` | MUST | Every posting carries `acting_user_id` and `on_behalf_of_entrance_id`. |
 | `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 | `PM-PMC-006` | SHOULD ⚠ | Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note. |
-
-### S-G4-05 · `identity-org` · PMC · 4 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
-| `PM-PMC-018` | SHOULD | Every notice has a delivery record. |
 
-### S-G4-06 · `law` · LAW · 9 rule(s)
+### S-G4-05 · `law` · LAW · 9 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -152,7 +146,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
 | `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
 
-### S-G4-07 · `maintenance` · MNT · 10 rule(s) · ⚠ 3 unconfirmed
+### S-G4-06 · `maintenance` · MNT · 10 rule(s) · ⚠ 3 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -167,7 +161,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-MNT-006` | MUST | Overdue obligations appear on the portfolio risk board. |
 | `PM-MNT-009` | MUST | Asset register with inspection cadence per asset type. |
 
-### S-G4-08 · `maintenance` · MNT · 6 rule(s)
+### S-G4-07 · `maintenance` · MNT · 6 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|

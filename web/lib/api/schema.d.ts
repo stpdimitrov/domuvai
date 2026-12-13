@@ -179,6 +179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The assembly's send history: every notice it posted, each with its delivery record — the posting act (its id, its day in Sofia, the instant where one is recorded, the place where one is named, who posted it) and the electronic sends recorded beside it. Each posting of its notice, oldest first — one the assembly voided by a later change too, marked not in force — then its protocol's posting. None while nothing is posted. Read as an assembly is; anybody else is a 403; an assembly not of this entrance is a 404 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_notice_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting": {
         parameters: {
             query?: never;
@@ -205,7 +222,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record that the assembly's notice was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting act exists: before it, or a send dated before it, is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record the posting act (the one running the assembly), as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here */
+        /** Record that one of the assembly's notices was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Which notice: NOTICE (the default), the notice of the assembly, or PROTOCOL, its protocol's posting — the announcement of its decisions; any other is a 400. Only once that notice's posting act exists: before it, or a send dated before it (for the protocol, before its posting's day in Sofia), is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record that posting act — the notice's by the one running the assembly, the protocol's by whoever runs it as they post it — as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_notice_sends"];
         delete?: never;
         options?: never;
@@ -414,6 +431,40 @@ export interface paths {
         get: operations["get_assembly_entrances_entranceId_paper_decisions_reads"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A paper decision's send history: its protocol's posting act with the electronic sends recorded beside it; none while it is not posted. Read as an assembly is; anybody else is a 403 */
+        get: operations["get_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a paper decision's protocol posting was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting is entered: before it, or a send before its day in Sofia, is a 409. By whoever may enter that posting (the manager, the board or the controller); anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here */
+        post: operations["post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_sends"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3231,6 +3282,20 @@ export interface components {
             code: "NO_RUN" | "NO_ENTRANCE";
             error: string;
         };
+        NoticeDeliveryRecord: {
+            electronicSends: components["schemas"]["NoticeSendView"][];
+            inForce: boolean;
+            notice: string;
+            place?: string;
+            /** Format: date-time */
+            postedAt?: string;
+            /** Format: uuid */
+            postedBy: string;
+            /** Format: date */
+            postedOn: string;
+            /** Format: uuid */
+            postingId: string;
+        };
         NoticeDeliveryView: {
             electronicSends: components["schemas"]["NoticeSendView"][];
             posting: components["schemas"]["NoticePostingView"];
@@ -3686,6 +3751,7 @@ export interface components {
         };
         RecordNoticeSendRequest: {
             channel: string;
+            notice?: string;
             /** Format: int32 */
             recipientCount: number;
             /** Format: date-time */
@@ -5214,6 +5280,73 @@ export interface operations {
             };
         };
     };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_notice_deliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeDeliveryRecord"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting: {
         parameters: {
             query?: never;
@@ -6405,6 +6538,146 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_deliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                paperDecisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeDeliveryRecord"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_sends: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                paperDecisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordNoticeSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSendView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

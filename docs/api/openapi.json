@@ -4247,6 +4247,50 @@
         ],
         "type": "object"
       },
+      "NoticeDeliveryRecord": {
+        "properties": {
+          "electronicSends": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeSendView"
+            },
+            "type": "array"
+          },
+          "inForce": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "postedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "postedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "postingId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "electronicSends",
+          "inForce",
+          "notice",
+          "postedBy",
+          "postedOn",
+          "postingId"
+        ],
+        "type": "object"
+      },
       "NoticeDeliveryView": {
         "properties": {
           "electronicSends": {
@@ -5720,6 +5764,9 @@
       "RecordNoticeSendRequest": {
         "properties": {
           "channel": {
+            "type": "string"
+          },
+          "notice": {
             "type": "string"
           },
           "recipientCount": {
@@ -8850,6 +8897,107 @@
         ]
       }
     },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_notice_deliveries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeDeliveryRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The assembly's send history: every notice it posted, each with its delivery record — the posting act (its id, its day in Sofia, the instant where one is recorded, the place where one is named, who posted it) and the electronic sends recorded beside it. Each posting of its notice, oldest first — one the assembly voided by a later change too, marked not in force — then its protocol's posting. None while nothing is posted. Read as an assembly is; anybody else is a 403; an assembly not of this entrance is a 404",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-PMC-018",
+          "PM-SYS-007",
+          "PM-SEC-001"
+        ]
+      }
+    },
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting": {
       "post": {
         "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting",
@@ -9079,13 +9227,14 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record that the assembly's notice was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting act exists: before it, or a send dated before it, is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record the posting act (the one running the assembly), as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here",
+        "summary": "Record that one of the assembly's notices was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Which notice: NOTICE (the default), the notice of the assembly, or PROTOCOL, its protocol's posting — the announcement of its decisions; any other is a 400. Only once that notice's posting act exists: before it, or a send dated before it (for the protocol, before its posting's day in Sofia), is a 409 and the assembly stays DRAFT; a send never changes the assembly's state. By whoever may record that posting act — the notice's by the one running the assembly, the protocol's by whoever runs it as they post it — as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-008",
           "PM-SYS-007",
+          "PM-PMC-018",
           "PM-SYS-013",
           "PM-SYS-014",
           "PM-SEC-001"
@@ -10672,6 +10821,225 @@
           "PM-SEC-002",
           "PM-SEC-004",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-deliveries": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_deliveries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paperDecisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeDeliveryRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A paper decision's send history: its protocol's posting act with the electronic sends recorded beside it; none while it is not posted. Read as an assembly is; anybody else is a 403",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-PMC-018",
+          "PM-SYS-007",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_notice_sends",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paperDecisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordNoticeSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSendView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record that a paper decision's protocol posting was also sent electronically (EMAIL, PORTAL or SMS): when, and to how many — delivery evidence beside the posting act, never instead of it. Only once the posting is entered: before it, or a send before its day in Sofia, is a 409. By whoever may enter that posting (the manager, the board or the controller); anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the send it first made; the same key for another request is a 409. Nothing is sent from here",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-PMC-018",
+          "PM-SYS-007",
+          "PM-SYS-013",
+          "PM-SYS-014",
+          "PM-SEC-001"
         ]
       }
     },
