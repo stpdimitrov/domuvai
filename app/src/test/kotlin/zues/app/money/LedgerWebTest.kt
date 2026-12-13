@@ -36,7 +36,7 @@ class LedgerWebTest {
         whenever(ledger.journal(eq(entranceId), eq(from), eq(to), isNull())).thenReturn(
             JournalView(
                 entranceId, from, to, null,
-                listOf(JournalEntry(journalId, from, JournalSource.PAYMENT, listOf(JournalLeg("BANK:OPERATING", null, 4_000), JournalLeg("RECEIVABLE", unit, -4_000)))),
+                listOf(JournalEntry(journalId, from, JournalSource.PAYMENT, listOf(JournalLeg("BANK:OPERATING", null, 4_000), JournalLeg("RECEIVABLE", unit, -4_000)), entranceId, "https://id.example", "manager-1")),
             ),
         )
         mvc.perform(get("/api/money/entrances/$entranceId/journal").param("from", "2026-09-01").param("to", "2026-09-30"))

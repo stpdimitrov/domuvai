@@ -19,8 +19,20 @@ data class JournalLeg(val account: String, val unitId: UUID?, val amountMinor: L
 /** What wrote a journal. A journal's id is the id of the record it books, so this is read, never stored. */
 enum class JournalSource { CHARGE_RUN, PAYMENT, FUND_PAYOUT, REMISSION }
 
-/** One journal, whole: every leg it has, on its one date, summing to zero (ADR-006). `source` is absent if nothing in money claims the id. */
-data class JournalEntry(val journalId: UUID, val valueDate: LocalDate, val source: JournalSource?, val legs: List<JournalLeg>)
+/**
+ * One journal, whole: every leg it has, on its one date, summing to zero (ADR-006). `source` is absent if nothing in money claims the id.
+ * Rule: PM-PMC-013 — who made it (the sign-in's issuer and subject) and the entrance it was made for; `actingUser…` are
+ * absent only on a journal stored before the rule was built.
+ */
+data class JournalEntry(
+    val journalId: UUID,
+    val valueDate: LocalDate,
+    val source: JournalSource?,
+    val legs: List<JournalLeg>,
+    val onBehalfOfEntranceId: UUID,
+    val actingUserIssuer: String?,
+    val actingUserId: String?,
+)
 
 /** An entrance's journals dated within a range, oldest first (Rule: PM-PMC-008). `account` is the filter asked for, if any. */
 data class JournalView(val entranceId: UUID, val from: LocalDate, val to: LocalDate, val account: String?, val journals: List<JournalEntry>)
@@ -70,12 +82,17 @@ class LedgerReads(
             check(legs.sumOf { it.amountMinor } == 0L && legs.all { it.valueDate == legs.first().valueDate }) {
                 "journal $id is not whole within entrance $entranceId from $from to $to — its legs are dated apart or do not sum to zero (ADR-006)"
             }
+            val by = legs.first()
+            check(legs.all { it.actingUserIssuer == by.actingUserIssuer && it.actingUserId == by.actingUserId }) {
+                "journal $id names more than one person who made it (PM-PMC-013)"                // every writer stamps one actor on all its legs
+            }
             JournalEntry(
                 id, legs.first().valueDate, source[id],
                 legs.sortedWith(                                                         // debits, then credits; the same order on every read
                     compareBy<PostingRow> { it.amountMinor < 0 }.thenBy { it.account }.thenBy { it.unitId?.toString().orEmpty() }
                         .thenByDescending { kotlin.math.abs(it.amountMinor) }.thenBy { it.id.toString() },
                 ).map { JournalLeg(it.account, it.unitId, it.amountMinor) },
+                onBehalfOfEntranceId = by.entranceId, actingUserIssuer = by.actingUserIssuer, actingUserId = by.actingUserId,
             )
         }.sortedWith(compareBy<JournalEntry> { it.valueDate }.thenBy { it.journalId.toString() })
         return JournalView(entranceId, from, to, account, entries)

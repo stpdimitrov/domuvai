@@ -67,7 +67,7 @@ class RemissionTest {
         owing()
         remitting()
 
-        val view = service.record(entranceId, "k-1", request(20_000), recordedBy = null)
+        val view = service.record(entranceId, "k-1", request(20_000), recordedBy = null, by = aKeeper)
 
         // April's 15 000 still open goes first, then 5 000 of May — the order a payment follows (PM-DEBT-008)
         assertEquals(listOf(AllocatedPart("2026-04-01", 15_000), AllocatedPart("2026-05-01", 5_000)), view.allocation)
@@ -75,6 +75,7 @@ class RemissionTest {
         val journal = Ledger.forRemission(
             RemissionRow(view.remissionId, entranceId, unitId, 20_000, "EUR", remittedOn, "GA-7", JsonbValue("{}"), "h", "1.3", "0", "k-1", null),
             PaymentAllocation.allocate(listOf(PaymentAllocation.OutstandingDebt(april, 15_000), PaymentAllocation.OutstandingDebt(may, 18_000)), 20_000),
+            aKeeper,
         )
         assertEquals(0, journal.sumOf { it.amountMinor })
         assertEquals(20_000, journal.single { it.account == Ledger.REMITTED }.amountMinor)
@@ -86,7 +87,7 @@ class RemissionTest {
     fun `PM-DEBT-010 a write-off requires a protocol reference — no passed decision of the entrance, nothing is written`() {
         owing()
         whenever(decisions.passed(entranceId, "GA-9")).thenReturn(false)
-        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-1", request(1_000, "GA-9"), recordedBy = null) }
+        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-1", request(1_000, "GA-9"), recordedBy = null, by = aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
     }
 
@@ -94,19 +95,19 @@ class RemissionTest {
     fun `PM-DEBT-010 a remission never exceeds the open debt — it is no manual balance edit`() {
         owing()
         remitting()
-        assertThrows<RemissionExceedsDebt> { service.record(entranceId, "k-1", request(33_001), recordedBy = null) }
+        assertThrows<RemissionExceedsDebt> { service.record(entranceId, "k-1", request(33_001), recordedBy = null, by = aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
-        service.record(entranceId, "k-2", request(33_000), recordedBy = null)                      // the whole open debt is allowed
+        service.record(entranceId, "k-2", request(33_000), recordedBy = null, by = aKeeper)                      // the whole open debt is allowed
     }
 
     @Test
     fun `PM-DEBT-010 a passed decision with no remission mark, or one that does not name the unit, remits nothing`() {
         owing()
         whenever(decisions.passed(entranceId, "GA-8")).thenReturn(true)                         // passed, but remits no unit
-        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-1", request(1_000, "GA-8"), recordedBy = null) }
+        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-1", request(1_000, "GA-8"), recordedBy = null, by = aKeeper) }
         whenever(decisions.passed(entranceId, "GA-7")).thenReturn(true)
         whenever(decisions.remission(entranceId, "GA-7")).thenReturn(RemissionMark(listOf(RemittedUnit(UUID.randomUUID())), "GA-7"))   // another unit's
-        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-2", request(1_000), recordedBy = null) }
+        assertThrows<IllegalArgumentException> { service.record(entranceId, "k-2", request(1_000), recordedBy = null, by = aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
     }
 
@@ -118,16 +119,16 @@ class RemissionTest {
             RemissionRow(UUID.randomUUID(), entranceId, unitId, amountMinor, "EUR", april, decisionId, JsonbValue("{}"), "h", "1.3", "0", "e-$decisionId", null)
         // 4 000 under the sitting decision's id, 5 000 under its absentee merge's, and 2 000 under another decision that remits nothing here
         whenever(remissions.findByUnitId(unitId)).thenReturn(listOf(earlier(4_000, "GA-7"), earlier(5_000, "GA-7-merged"), earlier(2_000, "GA-3")))
-        assertThrows<RemissionOverCeiling> { service.record(entranceId, "k-1", request(1_001, "GA-7-merged"), recordedBy = null) }
+        assertThrows<RemissionOverCeiling> { service.record(entranceId, "k-1", request(1_001, "GA-7-merged"), recordedBy = null, by = aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
-        service.record(entranceId, "k-2", request(1_000), recordedBy = null)                     // up to the ceiling is allowed
+        service.record(entranceId, "k-2", request(1_000), recordedBy = null, by = aKeeper)                     // up to the ceiling is allowed
     }
 
     @Test
     fun `PM-DEBT-010 with no ceiling voted only the mark is checked, never a sum`() {
         owing()
         remitting()
-        service.record(entranceId, "k-1", request(33_000), recordedBy = null)
+        service.record(entranceId, "k-1", request(33_000), recordedBy = null, by = aKeeper)
         verify(remissions, never()).findByUnitId(any())
     }
 
@@ -135,8 +136,8 @@ class RemissionTest {
     fun `PM-DEBT-010 a retry with the same key is the same remission, another remission under it is refused`() {
         val prior = RemissionRow(UUID.randomUUID(), entranceId, unitId, 1_000, "EUR", remittedOn, "GA-7", JsonbValue("{}"), "h", "1.3", "0", "k-1", null)
         whenever(remissions.findByEntranceIdAndIdempotencyKey(entranceId, "k-1")).thenReturn(prior)
-        assertEquals(prior.id, service.record(entranceId, "k-1", request(1_000), recordedBy = null).remissionId)
-        assertThrows<IdempotencyKeyReused> { service.record(entranceId, "k-1", request(2_000), recordedBy = null) }
+        assertEquals(prior.id, service.record(entranceId, "k-1", request(1_000), recordedBy = null, by = aKeeper).remissionId)
+        assertThrows<IdempotencyKeyReused> { service.record(entranceId, "k-1", request(2_000), recordedBy = null, by = aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
     }
 

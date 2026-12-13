@@ -3452,6 +3452,12 @@
       },
       "JournalEntry": {
         "properties": {
+          "actingUserId": {
+            "type": "string"
+          },
+          "actingUserIssuer": {
+            "type": "string"
+          },
           "journalId": {
             "format": "uuid",
             "type": "string"
@@ -3461,6 +3467,10 @@
               "$ref": "#/components/schemas/JournalLeg"
             },
             "type": "array"
+          },
+          "onBehalfOfEntranceId": {
+            "format": "uuid",
+            "type": "string"
           },
           "source": {
             "enum": [
@@ -3479,6 +3489,7 @@
         "required": [
           "journalId",
           "legs",
+          "onBehalfOfEntranceId",
           "valueDate"
         ],
         "type": "object"

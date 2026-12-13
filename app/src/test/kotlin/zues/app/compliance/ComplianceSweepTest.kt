@@ -87,7 +87,7 @@ class ComplianceSweepTest {
         whenever(ledger.journal(any(), any(), any(), anyOrNull())).thenAnswer { a ->
             val from = a.arguments[1] as LocalDate
             val to = a.arguments[2] as LocalDate
-            JournalView(a.arguments[0] as UUID, from, to, null, journalsOn.filter { it in from..to }.sorted().map { JournalEntry(UUID.randomUUID(), it, null, emptyList()) })
+            JournalView(a.arguments[0] as UUID, from, to, null, journalsOn.filter { it in from..to }.sorted().map { JournalEntry(UUID.randomUUID(), it, null, emptyList(), a.arguments[0] as UUID, null, null) })
         }
         whenever(reports.postedMonths(any())).thenAnswer { posted.toSet() }
         whenever(contracts.standing(any(), any())).thenAnswer { a ->

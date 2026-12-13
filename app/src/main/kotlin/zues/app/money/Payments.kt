@@ -165,7 +165,7 @@ class PaymentService(
 ) {
     // Rule: PM-DEBT-008
     @Transactional
-    fun record(entranceId: UUID, idempotencyKey: String, request: RecordPaymentRequest): PaymentView {
+    fun record(entranceId: UUID, idempotencyKey: String, request: RecordPaymentRequest, by: PostingActor): PaymentView {
         require(idempotencyKey.isNotBlank()) { "an Idempotency-Key is required" }
         // One payment per unit at a time: two concurrent payments must not both settle one debt.
         jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(?, 0))", Int::class.java, request.unitId.toString())
@@ -216,7 +216,7 @@ class PaymentService(
             idempotencyKey = idempotencyKey,
         )
         aggregates.insert(payment)
-        val journal = Ledger.forPayment(payment, allocation)
+        val journal = Ledger.forPayment(payment, allocation, by)                      // Rule: PM-PMC-013
         journal.forEach { aggregates.insert(it) }
         events.publishEvent(PaymentPosted(entranceId, payment.id, payment.unitId, payment.amountMinor, valueDate, allocation.rule))
         return PaymentView.of(payment, journal)

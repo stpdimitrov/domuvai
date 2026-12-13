@@ -35,6 +35,7 @@ class FundWebTest {
     @BeforeEach
     fun `the sign-in is the chair`() {
         whenever(access.keeper(eq(entranceId), anyOrNull())).thenReturn(chair)
+        whenever(access.actor(anyOrNull())).thenReturn(aKeeper)
     }
 
     private fun postDisbursement(body: String = """{"amountMinor":20000,"purpose":"WORKS","decisionId":"GA-2026-7"}""") =
@@ -92,7 +93,7 @@ class FundWebTest {
         val paid = DisbursementView(
             disbursementId, 20_000, "WORKS", "GA-2026-7", null, null, chair, "PAID", LocalDate.parse("2026-09-01"), paidOn = LocalDate.parse("2026-09-15"),
         )
-        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any())).thenReturn(paid)
+        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any(), any())).thenReturn(paid)
         whenever(fund.cancel(eq(entranceId), eq(disbursementId), any(), any())).thenReturn(
             paid.copy(status = "CANCELLED", paidOn = null, cancelledOn = LocalDate.parse("2026-09-29"), cancelledBy = chair, cancelReason = "revoked"),
         )
@@ -100,7 +101,7 @@ class FundWebTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("PAID"))
             .andExpect(jsonPath("$.paidOn").value("2026-09-15"))
-        verify(fund).pay(entranceId, disbursementId, "k-2", PayDisbursement(LocalDate.parse("2026-09-15"), chair))
+        verify(fund).pay(entranceId, disbursementId, "k-2", PayDisbursement(LocalDate.parse("2026-09-15"), chair), aKeeper)
         mvc.perform(act("cancel", """{"reason":"the GA revoked decision GA-2026-7"}"""))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("CANCELLED"))
@@ -115,9 +116,9 @@ class FundWebTest {
         mvc.perform(postDisbursement("""{"amountMinor":100,"purpose":"WORKS","authorisedBy":"$other","decisionId":"GA-1"}"""))
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-FUND-007"))
         verify(fund).commit(entranceId, "k-1", CommitDisbursement(100, "WORKS", chair, "GA-1"))
-        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(NotTheHolder("only the holder"))
+        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any(), any())).thenThrow(NotTheHolder("only the holder"))
         mvc.perform(act("pay", """{"paidOn":"2026-09-15","paidBy":"$other"}""")).andExpect(status().isForbidden)
-        verify(fund).pay(entranceId, disbursementId, "k-2", PayDisbursement(LocalDate.parse("2026-09-15"), chair))
+        verify(fund).pay(entranceId, disbursementId, "k-2", PayDisbursement(LocalDate.parse("2026-09-15"), chair), aKeeper)
         whenever(fund.cancel(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(NotTheHolder("only the holder"))
         mvc.perform(act("cancel", """{"cancelledBy":"$other","reason":"revoked"}""")).andExpect(status().isForbidden)
         verify(fund).cancel(entranceId, disbursementId, "k-2", CancelDisbursement(chair, "revoked"))
@@ -143,7 +144,7 @@ class FundWebTest {
             DisbursementClosed("already paid") to 409, NoSuchElementException("no such disbursement") to 404,
             IllegalArgumentException("after today") to 400,
         )) {
-            whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(error)
+            whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any(), any())).thenThrow(error)
             mvc.perform(act("pay", """{"paidOn":"2026-09-15"}""")).andExpect(status().`is`(expected))
             whenever(fund.cancel(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(error)
             mvc.perform(act("cancel", """{"reason":"revoked"}""")).andExpect(status().`is`(expected))
@@ -167,7 +168,7 @@ class FundWebTest {
         org.mockito.Mockito.verifyNoInteractions(fund)
         val error = IdempotencyKeyReused("reused")
         whenever(fund.commit(eq(entranceId), any(), any())).thenThrow(error)
-        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(error)
+        whenever(fund.pay(eq(entranceId), eq(disbursementId), any(), any(), any())).thenThrow(error)
         whenever(fund.cancel(eq(entranceId), eq(disbursementId), any(), any())).thenThrow(error)
         for ((path, body) in bodies) {
             mvc.perform(post(path).header("Idempotency-Key", "k-1").contentType(MediaType.APPLICATION_JSON).content(body))

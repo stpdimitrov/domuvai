@@ -27,8 +27,9 @@ class ChargeRunStoreController(private val store: ChargeRunStore, private val ac
         @RequestBody request: StoredChargeRunRequest,
         signedIn: JwtAuthenticationToken?,
     ): ChargeRunIssued {
-        access.keep(entranceId, who.of(signedIn))
-        return store.issue(entranceId, request)
+        val asking = who.of(signedIn)
+        access.keep(entranceId, asking)
+        return store.issue(entranceId, request, access.actor(asking))
     }
 
     /** Unlawful run, unknown key, or PER_PERSON before occupancy exists → 400. */

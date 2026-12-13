@@ -3072,9 +3072,13 @@ export interface components {
             period: string;
         };
         JournalEntry: {
+            actingUserId?: string;
+            actingUserIssuer?: string;
             /** Format: uuid */
             journalId: string;
             legs: components["schemas"]["JournalLeg"][];
+            /** Format: uuid */
+            onBehalfOfEntranceId: string;
             /** @enum {string} */
             source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION";
             /** Format: date */

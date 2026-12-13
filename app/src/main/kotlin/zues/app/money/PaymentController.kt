@@ -34,8 +34,9 @@ class PaymentController(private val payments: PaymentService, private val access
         @RequestBody request: RecordPaymentRequest,
         signedIn: JwtAuthenticationToken?,
     ): PaymentView {
-        access.keep(entranceId, who.of(signedIn))
-        return payments.record(entranceId, idempotencyKey, request)
+        val asking = who.of(signedIn)
+        access.keep(entranceId, asking)
+        return payments.record(entranceId, idempotencyKey, request, access.actor(asking))
     }
 
     @GetMapping("/{paymentId}")

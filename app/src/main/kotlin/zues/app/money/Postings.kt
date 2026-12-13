@@ -3,6 +3,7 @@ package zues.app.money
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
+import zues.app.policy.Login
 import zues.charges.ChargeRun
 import zues.law.CostStream
 import java.time.LocalDate
@@ -12,7 +13,8 @@ import java.util.UUID
  * A double-entry posting (ADR-006): a signed amount against an account, in a journal that
  * must sum to zero. Immutable — a posted line is never rewritten (a `DO INSTEAD NOTHING`
  * rule on the table). `posted_at` is left to the database default. A receivable credit from a
- * payment names the debt it settled in `settlesValueDate`; every other leg leaves it null.
+ * payment names the debt it settled in `settlesValueDate`; every other leg leaves it null. Every posting names who made
+ * it (Rule: PM-PMC-013) — null only on postings stored before that rule was built; the database refuses a new one without.
  */
 @Table("posting")
 data class PostingRow(
@@ -25,7 +27,28 @@ data class PostingRow(
     val currency: String,
     val valueDate: LocalDate,
     val settlesValueDate: LocalDate? = null,
-)
+    val actingUserIssuer: String? = null,
+    val actingUserId: String? = null,
+) {
+    fun by(actor: PostingActor) = copy(actingUserIssuer = actor.issuer, actingUserId = actor.subject)
+}
+
+/**
+ * Rule: PM-PMC-013 — who made a posting: the named individual's sign-in (its issuer and subject, the identity the audit
+ * trail records), never the firm. [SYSTEM] is the platform's own fixed actor, for a posting no person asked for.
+ */
+data class PostingActor(val issuer: String, val subject: String) {
+    init {
+        require(issuer.isNotBlank() && subject.isNotBlank()) { "a posting names who made it (PM-PMC-013)" }
+    }
+
+    companion object {
+        /** Nobody signed in — sign-in switched off, or a job the platform runs. Named, never null. */
+        val SYSTEM = PostingActor("zues", "system")
+
+        fun of(login: Login) = PostingActor(login.issuer, login.subject)
+    }
+}
 
 interface PostingRepository : ListCrudRepository<PostingRow, UUID> {
     fun findByJournalId(journalId: UUID): List<PostingRow>
@@ -84,7 +107,7 @@ object Ledger {
      * (PM-DEBT-001) bands it with its debt; an overpayment is credited to the unit's ADVANCE. The
      * journal id is the payment's id, and the legs balance to zero (ADR-006).
      */
-    fun forPayment(payment: PaymentRow, allocation: PaymentAllocation.Allocation): List<PostingRow> {
+    fun forPayment(payment: PaymentRow, allocation: PaymentAllocation.Allocation, by: PostingActor): List<PostingRow> {
         fun leg(account: String, unitId: UUID?, amountMinor: Long, settles: LocalDate? = null) = PostingRow(
             id = UUID.randomUUID(),
             entranceId = payment.entranceId,
@@ -95,7 +118,7 @@ object Ledger {
             currency = "EUR",
             valueDate = payment.valueDate,
             settlesValueDate = settles,
-        )
+        ).by(by)
         val received = leg(receivedAccount(ReceivedInto.valueOf(payment.receivedInto)), null, payment.amountMinor)
         val settled = allocation.entries.map { leg(RECEIVABLE, payment.unitId, -it.amountMinor, settles = it.debtDate) }
         val advance = allocation.unallocatedMinor.takeIf { it > 0 }
@@ -108,15 +131,15 @@ object Ledger {
      * credited and the fund's spending debited, both on the bank's value date. The journal id is the
      * disbursement's own, so its payout is found by it; the legs balance to zero (ADR-006).
      */
-    fun forPayout(disbursement: FundDisbursementRow, paidOn: LocalDate): List<PostingRow> =
+    fun forPayout(disbursement: FundDisbursementRow, paidOn: LocalDate, by: PostingActor): List<PostingRow> =
         listOf(
             receivedAccount(ReceivedInto.REPAIR_RENEWAL) to -disbursement.amountMinor,
             expenseAccount(CostStream.REPAIR_FUND.name) to disbursement.amountMinor,
         ).map { (account, amountMinor) ->
-            PostingRow(UUID.randomUUID(), disbursement.entranceId, disbursement.id, account, null, amountMinor, disbursement.currency, paidOn)
+            PostingRow(UUID.randomUUID(), disbursement.entranceId, disbursement.id, account, null, amountMinor, disbursement.currency, paidOn).by(by)
         }
 
-    fun forRun(run: ChargeRun, entranceId: UUID, journalId: UUID, valueDate: LocalDate): List<PostingRow> {
+    fun forRun(run: ChargeRun, entranceId: UUID, journalId: UUID, valueDate: LocalDate, by: PostingActor): List<PostingRow> {
         val debits = run.charges.flatMap { charge ->
             charge.lines.map { line ->
                 PostingRow(
@@ -128,7 +151,7 @@ object Ledger {
                     amountMinor = line.amount.amountMinor,
                     currency = "EUR",
                     valueDate = valueDate,
-                )
+                ).by(by)
             }
         }
         val credits = run.charges.flatMap { it.lines }
@@ -143,7 +166,7 @@ object Ledger {
                     amountMinor = -lines.sumOf { it.amount.amountMinor },
                     currency = "EUR",
                     valueDate = valueDate,
-                )
+                ).by(by)
             }
         return debits + credits
     }
@@ -154,11 +177,11 @@ object Ledger {
      * REMITTED, never to a bank account — no money arrived. Every leg is dated on the remission's value date; the journal
      * id is the remission's, and the legs balance to zero (ADR-006).
      */
-    fun forRemission(remission: RemissionRow, allocation: PaymentAllocation.Allocation): List<PostingRow> {
+    fun forRemission(remission: RemissionRow, allocation: PaymentAllocation.Allocation, by: PostingActor): List<PostingRow> {
         check(allocation.unallocatedMinor == 0L) { "a remission never exceeds the debt it remits" }
         fun leg(account: String, amountMinor: Long, settles: LocalDate? = null) = PostingRow(
             UUID.randomUUID(), remission.entranceId, remission.id, account, remission.unitId, amountMinor, "EUR", remission.valueDate, settles,
-        )
+        ).by(by)
         return listOf(leg(REMITTED, remission.amountMinor)) + allocation.entries.map { leg(RECEIVABLE, -it.amountMinor, settles = it.debtDate) }
     }
 }

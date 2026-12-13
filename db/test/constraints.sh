@@ -66,16 +66,26 @@ expect_accept "the update is silently ignored, not applied" "
 
 echo "ADR-006 — a journal must balance to zero"
 expect_reject_by "a one-sided journal is rejected" "does not balance" "BEGIN;
-  INSERT INTO money.posting(id,entrance_id,journal_id,account,amount_minor,value_date,unit_id)
+  INSERT INTO money.posting(id,entrance_id,journal_id,account,amount_minor,value_date,unit_id,acting_user_issuer,acting_user_id)
    VALUES (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','77777777-0000-4000-8000-000000000001','RECEIVABLE',5000,'2026-09-13',
-     '44444444-0000-4000-8000-000000000001');
+     '44444444-0000-4000-8000-000000000001','https://id.example','manager-1');
 COMMIT;"
 expect_accept "both legs together are accepted" "BEGIN;
-  INSERT INTO money.posting(id,entrance_id,journal_id,account,amount_minor,value_date,unit_id) VALUES
+  INSERT INTO money.posting(id,entrance_id,journal_id,account,amount_minor,value_date,unit_id,acting_user_issuer,acting_user_id) VALUES
    (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','88888888-0000-4000-8000-000000000001','RECEIVABLE',5000,'2026-09-13',
-     '44444444-0000-4000-8000-000000000001'),
-   (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','88888888-0000-4000-8000-000000000001','INCOME',-5000,'2026-09-13',NULL);
+     '44444444-0000-4000-8000-000000000001','https://id.example','manager-1'),
+   (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','88888888-0000-4000-8000-000000000001','INCOME',-5000,'2026-09-13',NULL,'https://id.example','manager-1');
 COMMIT;"
+
+echo "PM-PMC-013 — every posting names the individual who made it"
+for actor in "NULL,NULL" "'https://id.example',NULL" "'https://id.example','  '"; do
+  expect_reject_by "a posting naming nobody ($actor) is rejected" posting_names_its_actor "BEGIN;
+  INSERT INTO money.posting(id,entrance_id,journal_id,account,amount_minor,value_date,unit_id,acting_user_issuer,acting_user_id) VALUES
+   (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','99999999-0000-4000-8000-000000000001','RECEIVABLE',5000,'2026-09-13',
+     '44444444-0000-4000-8000-000000000001',$actor),
+   (gen_random_uuid(),'22222222-0000-4000-8000-000000000001','99999999-0000-4000-8000-000000000001','INCOME',-5000,'2026-09-13',NULL,$actor);
+COMMIT;"
+done
 
 echo "PM-GOV-004 — a mandate ends after it starts (its term is the law module's, read where it is recorded: V202610110812)"
 expect_reject_by "a mandate ending on its first day is rejected" management_mandate_check "

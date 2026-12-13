@@ -189,7 +189,7 @@ class FundService(
      * refusal that it is closed (DEVBRIEF §8).
      */
     @Transactional
-    fun pay(entranceId: UUID, disbursementId: UUID, idempotencyKey: String, command: PayDisbursement): DisbursementView {
+    fun pay(entranceId: UUID, disbursementId: UUID, idempotencyKey: String, command: PayDisbursement, by: PostingActor): DisbursementView {
         lock(entranceId)
         keys.prior(entranceId, idempotencyKey, FundOperation.PAY, command.asRequest(disbursementId))?.let { return DisbursementView.of(disbursements.findById(it).orElseThrow()) }
         val row = open(entranceId, disbursementId)
@@ -198,7 +198,7 @@ class FundService(
         require(!command.paidOn.isAfter(today)) { "a payout cannot be dated after today ($today)" }
         require(!command.paidOn.isBefore(row.committedOn)) { "a payout cannot be dated before the sign-off (${row.committedOn})" }
         val paid = aggregates.update(row.copy(status = DisbursementStatus.PAID.name, paidOn = command.paidOn, paidBy = paidBy))
-        Ledger.forPayout(paid, command.paidOn).forEach { aggregates.insert(it) }
+        Ledger.forPayout(paid, command.paidOn, by).forEach { aggregates.insert(it) }   // Rule: PM-PMC-013
         keys.keep(entranceId, idempotencyKey, FundOperation.PAY, command.asRequest(disbursementId), paid.id)
         return DisbursementView.of(paid)
     }

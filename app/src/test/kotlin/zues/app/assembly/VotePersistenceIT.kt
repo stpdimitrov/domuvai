@@ -394,8 +394,8 @@ class VotePersistenceIT {
         val (ana) = m.owners
         val journal = UUID.randomUUID()
         jdbc.update(       // the unit owes 18,000 since May: one balanced journal, unpaid
-            "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date) VALUES " +
-                "(gen_random_uuid(), ?, ?, 'RECEIVABLE', ?, 18000, DATE '2026-05-01'), (gen_random_uuid(), ?, ?, 'INCOME:MANAGEMENT', NULL, -18000, DATE '2026-05-01')",
+            "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date, acting_user_issuer, acting_user_id) VALUES " +
+                "(gen_random_uuid(), ?, ?, 'RECEIVABLE', ?, 18000, DATE '2026-05-01', 'https://id.example.test', 'fixture'), (gen_random_uuid(), ?, ?, 'INCOME:MANAGEMENT', NULL, -18000, DATE '2026-05-01', 'https://id.example.test', 'fixture')",
             m.entranceId, journal, m.unit, m.entranceId, journal,
         )
         assertThat(jdbc.queryForObject("SELECT sum(amount_minor) FROM money.posting WHERE unit_id = ? AND account = 'RECEIVABLE'", Long::class.java, m.unit)).isEqualTo(18_000L)

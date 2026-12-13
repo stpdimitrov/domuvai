@@ -40,7 +40,7 @@ class ChargeRunStore(
 ) {
     // Rule: PM-FEE-012
     @Transactional
-    fun issue(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunIssued {
+    fun issue(entranceId: UUID, request: StoredChargeRunRequest, by: PostingActor): ChargeRunIssued {
         if (chargeRuns.existsByEntranceIdAndPeriod(entranceId, request.period)) {
             throw ChargeRunAlreadyIssued("entrance $entranceId already has a charge run for ${request.period}")
         }
@@ -102,7 +102,7 @@ class ChargeRunStore(
 
         // The double-entry side: one journal per run (its id is the run's), debits and credits
         // balancing to zero — checked here in code and again by the deferred DB trigger.
-        Ledger.forRun(run, entranceId, runId, LocalDate.parse(run.legalDate))
+        Ledger.forRun(run, entranceId, runId, LocalDate.parse(run.legalDate), by)   // Rule: PM-PMC-013
             .forEach { aggregates.insert(it) }
 
         events.publishEvent(ChargeRunPersisted(runId, entranceId, run.period))

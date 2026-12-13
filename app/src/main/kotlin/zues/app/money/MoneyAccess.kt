@@ -98,6 +98,16 @@ class MoneyAccess(
     }
 
     /**
+     * Rule: PM-PMC-013 — who a posting names: the sign-in's own individual, never the firm. Nobody is signed in only with
+     * sign-in switched off, where the posting names the platform's fixed actor; otherwise no sign-in posts nothing.
+     */
+    fun actor(who: Asking): PostingActor {
+        who.login?.let { return PostingActor.of(it) }
+        if (unasked(who)) return PostingActor.SYSTEM
+        throw MoneyWriteForbidden(Action.KEEP_ACCOUNTS.governedBy)
+    }
+
+    /**
      * Rule: PM-FUND-007 — [keep], and who is acting: the sign-in's party, never a body's word (#260). Null only with sign-in
      * switched off, where nobody is asking and the record falls to the fund account's holder.
      */

@@ -75,8 +75,9 @@ class FundController(private val fund: FundService, private val access: MoneyAcc
         @RequestBody request: PayDisbursementRequest,
         signedIn: JwtAuthenticationToken?,
     ): DisbursementView {
-        val signatory = access.keeper(entranceId, who.of(signedIn))
-        return fund.pay(entranceId, disbursementId, idempotencyKey, PayDisbursement(LocalDate.parse(request.paidOn), signatory))
+        val asking = who.of(signedIn)
+        val signatory = access.keeper(entranceId, asking)
+        return fund.pay(entranceId, disbursementId, idempotencyKey, PayDisbursement(LocalDate.parse(request.paidOn), signatory), access.actor(asking))
     }
 
     @PostMapping("/disbursements/{disbursementId}/cancel")

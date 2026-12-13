@@ -1,6 +1,7 @@
 package zues.app.money
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
@@ -27,6 +28,11 @@ class PaymentWebTest {
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
+    @BeforeEach
+    fun `the sign-in names a keeper`() {
+        whenever(access.actor(anyOrNull())).thenReturn(aKeeper)
+    }
+
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
     private val body = RecordPaymentRequest(unitId, 15_000, "2026-05-20", "OPERATING")
@@ -42,7 +48,7 @@ class PaymentWebTest {
 
     @Test
     fun `POST returns 201 with the rule applied and the allocation`() {
-        whenever(payments.record(eq(entranceId), eq("k-1"), any())).thenReturn(view)
+        whenever(payments.record(eq(entranceId), eq("k-1"), any(), eq(aKeeper))).thenReturn(view)
         mvc.perform(postPayment())
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.allocationRule").value("OLDEST_FIRST"))
@@ -65,25 +71,25 @@ class PaymentWebTest {
 
     @Test
     fun `a key reused for a different payment is a 409`() {
-        whenever(payments.record(any(), any(), any())).thenThrow(IdempotencyKeyReused("reused"))
+        whenever(payments.record(any(), any(), any(), any())).thenThrow(IdempotencyKeyReused("reused"))
         mvc.perform(postPayment()).andExpect(status().isConflict)
     }
 
     @Test
     fun `a key lost in a concurrent race is a 409, not a 500`() {
-        whenever(payments.record(any(), any(), any())).thenThrow(org.springframework.dao.DuplicateKeyException("uq"))
+        whenever(payments.record(any(), any(), any(), any())).thenThrow(org.springframework.dao.DuplicateKeyException("uq"))
         mvc.perform(postPayment()).andExpect(status().isConflict)
     }
 
     @Test
     fun `a unit outside the entrance is a 404`() {
-        whenever(payments.record(any(), any(), any())).thenThrow(NoSuchElementException("not in entrance"))
+        whenever(payments.record(any(), any(), any(), any())).thenThrow(NoSuchElementException("not in entrance"))
         mvc.perform(postPayment()).andExpect(status().isNotFound)
     }
 
     @Test
     fun `an unregistered account is a 400`() {
-        whenever(payments.record(any(), any(), any())).thenThrow(IllegalArgumentException("no OPERATING account"))
+        whenever(payments.record(any(), any(), any(), any())).thenThrow(IllegalArgumentException("no OPERATING account"))
         mvc.perform(postPayment()).andExpect(status().isBadRequest)
     }
 
