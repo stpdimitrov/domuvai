@@ -43,6 +43,8 @@ data class MinutesContent(
     val representedPct: BigDecimal?,
     val attendance: List<MinutesAttendance>,
     val agenda: List<MinutesItem>,
+    /** The body whose protocol these minutes are (PM-GOV-014): the assembly's, so one protocol never holds two bodies' decisions. */
+    val decidingBody: String = DecidingBody.GENERAL_ASSEMBLY.name,
 ) {
     /**
      * Which of the six are not there: the attendance without every line's ideal parts and the represented share, the votes
@@ -144,6 +146,7 @@ class MinutesRecord(
             sitting.sessionNo, sitting.weighedOn.toString(), assembly.place, sitting.represented,
             broughtParts(attendance.register(entranceId, assemblyId, sitting.sessionNo), held(TitleRole.OWN), held(TitleRole.USR)),
             agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map { MinutesItem(it, decisions.findByAgendaItemId(it.id)) },
+            assembly.decidingBody,
         )
     }
 
@@ -184,6 +187,8 @@ data class MinutesView(
     val agenda: List<MinutesItemView>,
     val missing: List<MinutesPart>,
     val complete: Boolean,
+    /** The body whose protocol this is, GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
+    val decidingBody: String,
 )
 
 /** What an assembly's minutes must record (PM-GA-021), to the manager, the board and the controller only; anybody else is a 403 naming PM-SEC-002. */
@@ -194,10 +199,11 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     // Rule: PM-GA-021
     // Rule: PM-SEC-001
     // Rule: PM-SEC-002
+    // Rule: PM-GOV-014
     @GetMapping
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): MinutesView =
         minutes.read(who.of(signedIn), entranceId, assemblyId).let { m ->
-            MinutesView(assemblyId, m.sessionNo, m.date, m.place, m.representedPct?.percent(), m.attendance.map(::view), m.agenda.map(::view), m.missing, m.complete)
+            MinutesView(assemblyId, m.sessionNo, m.date, m.place, m.representedPct?.percent(), m.attendance.map(::view), m.agenda.map(::view), m.missing, m.complete, m.decidingBody)
         }
 
     private fun view(line: MinutesAttendance) = line.present.let { p ->

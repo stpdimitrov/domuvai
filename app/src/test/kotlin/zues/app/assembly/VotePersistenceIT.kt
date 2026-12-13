@@ -630,8 +630,8 @@ class VotePersistenceIT {
     /** A decision recorded from a paper protocol of [m]'s entrance, dated [on], stating [term] if given. */
     private fun onPaper(m: Meeting, on: String, term: String? = null): UUID = UUID.randomUUID().also {
         jdbc.update(
-            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, stated_term)
-               VALUES (?, ?, 'Вноска за управление', ?::date, 'Протокол № 3', 'шкаф', 'Иван Иванов', 'basis', ?, 'v', 'e', now(), ?::date)""",
+            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, stated_term, deciding_body)
+               VALUES (?, ?, 'Вноска за управление', ?::date, 'Протокол № 3', 'шкаф', 'Иван Иванов', 'basis', ?, 'v', 'e', now(), ?::date, 'GENERAL_ASSEMBLY')""",
             it, m.entranceId, on, "0".repeat(64), term,
         )
     }

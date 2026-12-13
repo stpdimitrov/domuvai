@@ -7,6 +7,8 @@ import { boardOf, boardRefused, endingOf, endRefused, mandateOf, recordRefused, 
 import { unknownOutcome } from "@/lib/refusal";
 import { refusalOf, refusalRefused } from "@/lib/serviceRefusal";
 import { entryOf, entryRefused } from "@/lib/pmRegistration";
+import { associationOf, associationRefused } from "@/lib/association";
+import { contractOf, contractRefused } from "@/lib/managementContract";
 
 /** What a form here holds after a submission: the API's refusal in its words, the form as typed, and what the API did. */
 export type MandateState<T = never> = { refused?: string; values?: Record<string, string>; done?: T };
@@ -135,4 +137,42 @@ export async function register(_: MandateState<{ entryId: string; registerNo: st
   if (!answer) return { values, refused: unknownOutcome("вписването в регистъра") };
   if (!answer.data) return { values, refused: entryRefused(answer) };
   return { done: { entryId: answer.data.entryId, registerNo: answer.data.registerNo, validUntil: answer.data.validUntil } };
+}
+
+/**
+ * The owners' association's founding agreement (WEB-100). Rule: PM-GOV-013 — its name, seat, purpose, decision-making order
+ * and bodies; Rule: PM-GOV-011 — its founders, whose share against the threshold is the API's (422, said plainly). An
+ * agreement already recorded, or an entrance no association manages, is its 409. Only the administrator may (PM-SEC-001).
+ */
+// Rule: PM-GOV-011, PM-GOV-013, PM-SEC-001
+export async function found(_: MandateState<{ agreementId: string; foundersPct: number }>, form: FormData): Promise<MandateState<{ agreementId: string; foundersPct: number }>> {
+  const values = fields(form, ["entrance", "name", "seat", "purpose", "decisionOrder", "agreedOn", "bodies", "founders"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = associationOf({ name: values.name, seat: values.seat, purpose: values.purpose, decisionOrder: values.decisionOrder, agreedOn: values.agreedOn, bodies: values.bodies, founders: values.founders });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["RecordAssociation"] = typed;
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: values.entrance } }, body }));
+  // no answer: the agreement may be recorded — the API refuses a second, so look before sending again
+  if (!answer) return { values, refused: unknownOutcome("вписването на споразумението") };
+  if (!answer.data) return { values, refused: associationRefused(answer) };
+  return { done: { agreementId: answer.data.agreementId, foundersPct: answer.data.foundersPct } };
+}
+
+/**
+ * A closed complex's management contract (WEB-100). Rule: PM-ORG-006 — the notary deed, its day and the stored document,
+ * superseding the latest record; Rule: PM-ORG-007 — the Registry Agency's entry reference and day. Not a closed complex,
+ * or a stale supersede, is the API's 409, said plainly. Only the administrator may (PM-SEC-001).
+ */
+// Rule: PM-ORG-006, PM-ORG-007, PM-SEC-001
+export async function contract(_: MandateState<{ id: string; registered: boolean }>, form: FormData): Promise<MandateState<{ id: string; registered: boolean }>> {
+  const values = fields(form, ["entrance", "notaryDeed", "deedDate", "entryReference", "entryDate", "document", "supersedes"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = contractOf({ notaryDeed: values.notaryDeed, deedDate: values.deedDate, entryReference: values.entryReference, entryDate: values.entryDate, document: values.document, supersedes: values.supersedes });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["RecordManagementContractRequest"] = typed;
+  const answer = await reach(() => api.POST("/api/registry/entrances/{entranceId}/management-contracts", { params: { path: { entranceId: values.entrance } }, body }));
+  // no answer: the record may be stored — a second would name a stale supersede, so look before sending again
+  if (!answer) return { values, refused: unknownOutcome("вписването на договора") };
+  if (!answer.data) return { values, refused: contractRefused(answer) };
+  return { done: { id: answer.data.id, registered: Boolean(answer.data.entryReference) } };
 }

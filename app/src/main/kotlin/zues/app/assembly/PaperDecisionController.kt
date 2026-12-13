@@ -34,6 +34,7 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     // Rule: PM-VOTE-009
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
+    // Rule: PM-GOV-014
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun record(
@@ -79,6 +80,12 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     @ExceptionHandler(DelegationShort::class)
     @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     fun onShort(e: DelegationShort): Map<String, String> = mapOf("error" to (e.message ?: "majority not met"), "rule" to "PM-GOV-010")
+
+    /** A deciding body the entrance's management form does not have → 409 naming PM-GOV-014. */
+    // Rule: PM-GOV-014
+    @ExceptionHandler(BodyNotOfThisEntrance::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onOtherBody(e: BodyNotOfThisEntrance): Map<String, String> = mapOf("error" to (e.message ?: "conflict"), "rule" to "PM-GOV-014")
 
     @ExceptionHandler(IdempotencyKeyReused::class)
     @ResponseStatus(HttpStatus.CONFLICT)

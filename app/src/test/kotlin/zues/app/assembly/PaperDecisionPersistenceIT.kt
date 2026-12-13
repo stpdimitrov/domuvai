@@ -94,8 +94,8 @@ class PaperDecisionPersistenceIT {
             assertThatThrownBy {
                 jdbc.update(
                     "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, " +
-                        "law_version, engine_version, recorded_at, spending_purpose, spending_ceiling_minor) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
-                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, ?, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                        "law_version, engine_version, recorded_at, deciding_body, spending_purpose, spending_ceiling_minor) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
+                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?, ? FROM assembly.paper_decision WHERE id = ?::uuid",
                     purpose, ceiling, capped,
                 )
             }.describedAs("$purpose $ceiling").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_spending")
@@ -123,8 +123,8 @@ class PaperDecisionPersistenceIT {
             assertThatThrownBy {
                 jdbc.update(
                     "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, " +
-                        "law_version, engine_version, recorded_at, delegation_for_parts, delegation_majority_rule_id) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
-                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, ?::numeric, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                        "law_version, engine_version, recorded_at, deciding_body, delegation_for_parts, delegation_majority_rule_id) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
+                        "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?::numeric, ? FROM assembly.paper_decision WHERE id = ?::uuid",
                     parts, rule, id,
                 )
             }.describedAs("$parts $rule").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_delegation")
@@ -229,8 +229,8 @@ class PaperDecisionPersistenceIT {
     @Test
     fun `PM-DOC-007 the table itself takes no record without its archive location or custodian`() {
         val block = entrance()
-        val insert = "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at) " +
-            "VALUES (gen_random_uuid(), '$block', 'т', DATE '2026-03-14', 'п', %s, %s, 'б', '${"a".repeat(64)}', 'л', 'е', now())"
+        val insert = "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body) " +
+            "VALUES (gen_random_uuid(), '$block', 'т', DATE '2026-03-14', 'п', %s, %s, 'б', '${"a".repeat(64)}', 'л', 'е', now(), 'GENERAL_ASSEMBLY')"
         for ((location, custodian) in listOf("NULL" to "'к'", "' '" to "'к'", "'м'" to "NULL", "'м'" to "' '"))
             assertThatThrownBy { jdbc.update(insert.format(location, custodian)) }.isInstanceOf(DataAccessException::class.java)
         jdbc.update(insert.format("'м'", "'к'"))   // the one the rest differ from: only the refused field refuses it

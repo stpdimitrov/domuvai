@@ -84,6 +84,8 @@ data class AssemblyView(
     val urgencyReason: String?,
     val noticePostedAt: Instant?,
     val agenda: List<AgendaItemView>,
+    /** The body that decides at it, GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
+    val decidingBody: String,
     /** The last day to draw up the minutes (PM-GA-019) — none until a sitting opened, or where the law holds no period for its day. */
     val minutesDueOn: String? = null,
     /** That day has passed and the protocol is not posted — its posting stands for the minutes drawn up. None with no due day. */
@@ -94,8 +96,8 @@ data class AssemblyView(
     val notice: NoticeDeliveryView? = null,
 )
 
-/** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened. */
-data class AssemblySummaryView(val id: UUID, val status: String, val scheduledAt: Instant, val convenedAs: String)
+/** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened, and which body decides at it (PM-GOV-014). */
+data class AssemblySummaryView(val id: UUID, val status: String, val scheduledAt: Instant, val convenedAs: String, val decidingBody: String)
 
 /**
  * Convening a general assembly, its agenda and its notice (PM-GA-002, PM-GA-004 … PM-GA-007, PM-VOTE-004). Who acts is
@@ -116,6 +118,7 @@ class AssemblyController(
 
     // Rule: PM-GA-002
     // Rule: PM-SEC-001
+    // Rule: PM-GOV-014
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun convene(@PathVariable entranceId: UUID, @RequestBody request: ConveneRequest, signedIn: JwtAuthenticationToken?): AssemblyView =
@@ -158,7 +161,7 @@ class AssemblyController(
     @GetMapping
     fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<AssemblySummaryView> {
         reads.require(entranceId, who.of(signedIn))
-        return assemblies.list(entranceId).map { AssemblySummaryView(it.id, it.status, it.scheduledAt, it.convenedAs) }
+        return assemblies.list(entranceId).map { AssemblySummaryView(it.id, it.status, it.scheduledAt, it.convenedAs, it.decidingBody) }
     }
 
     /** The assembly, its agenda, where its minutes stand today, and how its notice was delivered: the posting act first, the electronic sends beside it. */
@@ -179,7 +182,7 @@ class AssemblyController(
     private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, a.urgencyReason, a.noticePostedAt,
         agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, it.necessaryReason) },
-        minutes?.dueOn, minutes?.overdue, minutes?.late,
+        a.decidingBody, minutes?.dueOn, minutes?.overdue, minutes?.late,
     )
 
     private fun view(m: MajorityRule) =

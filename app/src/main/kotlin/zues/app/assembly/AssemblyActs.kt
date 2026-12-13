@@ -18,6 +18,8 @@ data class ConveneRequest(
     val mode: String,
     val urgent: Boolean = false,
     val urgencyReason: String? = null,
+    /** GENERAL_ASSEMBLY or ASSOCIATION — required where the entrance has both (PM-GOV-014), implied where it has one. */
+    val decidingBody: String? = null,
 )
 
 /**
@@ -52,7 +54,7 @@ class AssemblyActs(
             ?: run { acting.actor(who, Action.CONVENE_ASSEMBLY, entranceId); throw IllegalArgumentException("an assembly is convened as MB, BM or CTL (PM-GA-002), not as \"${request.convenedAs}\"") }
         val by = acting.officeHolder(who, entranceId, office)
         return convening.convene(
-            entranceId, Convene(by.party, office.name, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason), by,
+            entranceId, Convene(by.party, office.name, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason, request.decidingBody), by,
         )
     }
 

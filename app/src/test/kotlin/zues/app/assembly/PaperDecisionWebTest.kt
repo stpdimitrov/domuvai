@@ -8,6 +8,8 @@ import com.nimbusds.jwt.SignedJWT
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.hamcrest.Matchers.containsString
+import org.mockito.kotlin.never
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -64,12 +66,16 @@ class PaperDecisionWebTest {
     companion object {
         val issuer: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val parties: Map<Role, UUID> = Role.entries.associateWith { UUID.randomUUID() }
+        /** Entrances of the other management forms (PM-GOV-014); every other entrance is a GA. */
+        val bothBodies: UUID = UUID.randomUUID()
+        val association: UUID = UUID.randomUUID()
     }
 
     @TestConfiguration
     class Fixed {
         @Bean fun keys() = IssuerKeys { NimbusJwtDecoder.withPublicKey(issuer.public as RSAPublicKey).build() }
         @Bean fun clock(): Clock = Clock.systemUTC()
+        @Bean fun forms() = ManagementForms { mapOf(bothBodies to "GA+ASSOCIATION", association to "ASSOCIATION")[it] ?: "GA" }
         @Bean fun roles() = RoleSource { who, entrance, _ -> parties.filterValues { it == who.party }.keys.mapTo(mutableSetOf()) { Held(it, entrance, emptySet()) } }
     }
 
@@ -97,9 +103,9 @@ class PaperDecisionWebTest {
         ).apply { sign(RSASSASigner(issuer.private)) }.serialize()
 
     /** Each record request is sent under an `Idempotency-Key` (PM-SYS-014) unless [key] is null. */
-    private fun send(subject: String?, content: String = body(), key: String? = UUID.randomUUID().toString()) =
+    private fun send(subject: String?, content: String = body(), key: String? = UUID.randomUUID().toString(), to: UUID = entrance) =
         mvc.perform(
-            post(url).contentType(MediaType.APPLICATION_JSON).content(content)
+            post("/api/assembly/entrances/$to/paper-decisions").contentType(MediaType.APPLICATION_JSON).content(content)
                 .apply { if (subject != null) header(HttpHeaders.AUTHORIZATION, "Bearer ${token(subject)}") }.apply { if (key != null) header("Idempotency-Key", key) },
         )
 
@@ -375,5 +381,30 @@ class PaperDecisionWebTest {
         whenever(logins.partyOf(PAPER_REALM, "login-CTL")).thenReturn(parties.getValue(Role.CTL))
         read("login-CTL").andExpect(status().isOk)
         assertThat(argumentCaptor<PaperDecisionRead>().apply { verify(aggregates).insert(capture()) }.firstValue.readOf).isEqualTo("CUSTODIAN")
+    }
+
+    private fun bodied(body: String) = body().dropLast(1) + ""","decidingBody":"$body"}"""
+
+    @Test
+    fun `PM-GOV-014 with an association and a general assembly both, a paper protocol names its deciding body - none is a 400 and nothing is written`() {
+        answering()
+        send("operator", to = bothBodies).andExpect(status().isBadRequest).andExpect(jsonPath("$.error", containsString("PM-GOV-014")))
+        verify(aggregates, never()).insert(any<Any>())
+        send("operator", bodied("ASSOCIATION"), to = bothBodies).andExpect(status().isCreated).andExpect(jsonPath("$.decidingBody").value("ASSOCIATION"))
+        send("operator", bodied("GENERAL_ASSEMBLY"), to = bothBodies).andExpect(status().isCreated).andExpect(jsonPath("$.decidingBody").value("GENERAL_ASSEMBLY"))
+        // two protocols, two bodies: each record is kept as its own body's, never the other's
+        val rows = argumentCaptor<Any>().apply { verify(aggregates, times(4)).insert(capture()) }.allValues.filterIsInstance<PaperDecision>()
+        assertThat(rows.map { it.decidingBody }).containsExactly("ASSOCIATION", "GENERAL_ASSEMBLY")
+        assertThat(rows.map { it.basis.lines().first() }).satisfiesExactly({ assertThat(it).contains("of the ASSOCIATION") }, { assertThat(it).contains("of the GENERAL_ASSEMBLY") })
+    }
+
+    @Test
+    fun `PM-GOV-014 an entrance with one deciding body records that one's decisions, implied - the other body is a 409`() {
+        answering()
+        send("operator").andExpect(status().isCreated).andExpect(jsonPath("$.decidingBody").value("GENERAL_ASSEMBLY"))
+        send("operator", to = association).andExpect(status().isCreated).andExpect(jsonPath("$.decidingBody").value("ASSOCIATION"))
+        send("operator", bodied("ASSOCIATION")).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GOV-014"))
+        send("operator", bodied("GENERAL_ASSEMBLY"), to = association).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GOV-014"))
+        send("operator", bodied("BOARD"), to = bothBodies).andExpect(status().isBadRequest)
     }
 }

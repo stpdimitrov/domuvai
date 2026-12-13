@@ -62,6 +62,8 @@ data class DecisionView(
     val remission: RemissionMark? = null,
     /** The standing authorisation entered as the item was closed (PM-VOTE-009): its cap and, where one was set, its last valid day. */
     val standingAuthorisation: StandingAuthorisation? = null,
+    /** The body that took it, its assembly's: GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
+    val decidingBody: String,
 )
 
 /**
@@ -92,6 +94,7 @@ class DecisionActs(
     private val decisions: DecisionService,
     private val reads: AssemblyReads,
     private val agenda: AgendaItemRepository,
+    private val assemblies: AssemblyRepository,
     private val stored: DecisionRepository,
     private val postings: ProtocolPostingRepository,
     private val merged: MergedDecisionRepository,
@@ -130,6 +133,7 @@ class DecisionActs(
      */
     // Rule: PM-VOTE-013
     // Rule: PM-GA-023
+    // Rule: PM-GOV-014
     fun view(decision: Decision): DecisionView {
         val posted = postings.findByAssemblyId(decision.assemblyId)?.postedOn
         val eligible = agenda.findById(decision.agendaItemId).map { it.absenteeEligible }.orElse(false)
@@ -144,7 +148,7 @@ class DecisionActs(
             merge?.outcome ?: decision.outcome, standing.status, standing.absenteeCloses, posted?.toString(), standing.annulmentCloses, standing.finalOn,
             merge?.basisHash ?: decision.basisHash, decision.decidedAt, decision.closedBy, merge?.let { decision.id }, merge?.mergedAt, merge?.mergedBy,
             markOf(decision.spendingPurpose, decision.spendingCeilingMinor), remissionMarks.ofDecision(decision.id),
-            standingMarks.ofDecision(decision.id),
+            standingMarks.ofDecision(decision.id), assemblies.findById(decision.assemblyId).orElseThrow().decidingBody,
         )
     }
 }
