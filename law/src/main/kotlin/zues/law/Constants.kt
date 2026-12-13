@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.10.0"   // 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.11.0"   // 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -178,7 +178,26 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         FUND_FLOOR_SHARE_PCT, "1", "2009-01-01", "чл. 50 ЗУЕС", false, rule = "PM-FUND-002",
         todoLegal = "Confirm the share and its base — per unit, per owner or per household (RULES.md §7 Q3).",
     ),
+    // PM-REG-001 — the chair of the board or the manager files the condominium's data with the municipal register within
+    // a term of the election: one month, as the catalogue's source states; some administrations state 14 days. Unconfirmed.
+    // TODO(legal): PM-REG-001 — the filing term after an election, and its unit.
+    Constant(
+        MUNICIPAL_FILING_TERM_MONTHS, "1", "2009-01-01", "чл. 46б ЗУЕС", false, rule = "PM-REG-001",
+        todoLegal = "Confirm the term for filing the condominium's data after an election: one month, or the 14 days some administrations state.",
+    ),
+    // PM-REG-002 — a change of the filed data is notified within a term: commonly 14 days, as the catalogue's source states.
+    // TODO(legal): PM-REG-002 — the term for notifying a change of the filed data.
+    Constant(
+        MUNICIPAL_CHANGE_TERM_DAYS, "14", "2009-01-01", "чл. 46б ЗУЕС", false, rule = "PM-REG-002",
+        todoLegal = "Confirm the term for notifying the municipal register of a change of the filed data: the catalogue says commonly 14 days.",
+    ),
 )
+
+/** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
+const val MUNICIPAL_FILING_TERM_MONTHS: String = "MUNICIPAL_FILING_TERM_MONTHS"
+
+/** The calendar days after a change within which the municipal register is notified of it (PM-REG-002). */
+const val MUNICIPAL_CHANGE_TERM_DAYS: String = "MUNICIPAL_CHANGE_TERM_DAYS"
 
 /** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"

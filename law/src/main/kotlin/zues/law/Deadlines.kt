@@ -3,6 +3,8 @@ package zues.law
 import zues.kernel.CivilDate
 import zues.kernel.deadline
 import zues.kernel.isWeekend
+import zues.kernel.rollToWorkingDay
+import java.time.LocalDate
 
 /**
  * The statutory non-working-day calendar. Fixed public holidays (plus weekends,
@@ -65,3 +67,11 @@ fun isStatutoryNonWorkingDay(d: CivilDate, on: LegalDate): Boolean =
  */
 fun statutoryDeadline(from: CivilDate, days: Int, on: LegalDate): CivilDate =
     deadline(from, days) { d -> isStatutoryNonWorkingDay(d, on) }
+
+/**
+ * A statutory term counted in months: the same day [months] months after `from` (the month's last day where that month
+ * is shorter), rolled off any weekend or holiday to the next working day as [statutoryDeadline] rolls a term in days,
+ * under the law in force on `on`. Rule: PM-SYS-004, PM-SYS-005
+ */
+fun statutoryMonthDeadline(from: CivilDate, months: Int, on: LegalDate): CivilDate =
+    rollToWorkingDay(LocalDate.parse(from).plusMonths(months.toLong()).toString()) { d -> isStatutoryNonWorkingDay(d, on) }
