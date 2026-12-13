@@ -9,6 +9,8 @@ import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import PaperDecisionForm from "./PaperDecisionForm";
 import PaperPostingForm from "./PaperPostingForm";
+import NoticeHistory from "../assembly/NoticeHistory";
+import NoticeSendForm from "../assembly/NoticeSendForm";
 import PaperRecord from "./PaperRecord";
 
 export const metadata: Metadata = { title: "Решения от хартиени протоколи — Етаж" };
@@ -22,7 +24,7 @@ const BODY = { margin: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" } as co
  * everyone, and a refusal is shown in the API's words. Each decision shows its protocol's posting as the API reads it, or
  * the form that enters it where the API answers that none is (Rule: PM-GA-020, WEB-92).
  */
-// Rule: PM-GA-022, PM-DOC-007, PM-SEC-001, PM-SEC-002, PM-GA-020
+// Rule: PM-GA-022, PM-DOC-007, PM-SEC-001, PM-SEC-002, PM-GA-020, PM-PMC-018
 export default async function PaperDecisionsPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
@@ -35,6 +37,9 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
     : [null, null];
   const postings = await Promise.all((read?.data ?? []).map((d) =>   // Rule: PM-GA-020 — each decision's posting, as the API reads it
     reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting", { params: { path: { ...path!, paperDecisionId: d.id } } })).then(paperPostingRead),
+  ));
+  const deliveries = await Promise.all((read?.data ?? []).map((d) =>   // Rule: PM-PMC-018 — each decision's delivery record, as the API reads it
+    reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-deliveries", { params: { path: { ...path!, paperDecisionId: d.id } } })),
   ));
   const units = unitsRead?.data?.map((u) => ({ id: u.id, designation: u.designation })) ?? null;
   const unread = units ? undefined : `${unansweredBy(unitsRead, "обектите на входа")} Обектът за опрощаване се посочва с идентификатора му.`;
@@ -64,6 +69,12 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
                   <PaperRecord decision={d} units={units} />
                   {postings[i].failed && <div className="as-refused">{postings[i].failed}</div>}
                   <PaperPostingForm entrance={view.entrance.id} decision={d.id} mintedKey={randomUUID()} read={postings[i].posted} open={postings[i].open} />
+                  {postings[i].posted && (   // Rule: PM-PMC-018, PM-SYS-007 — once posted: its delivery record, and a send recorded beside it
+                    <>
+                      <NoticeHistory records={deliveries[i]?.data} failed={deliveries[i]?.data ? undefined : unansweredBy(deliveries[i], "историята на доставката")} />
+                      <NoticeSendForm entrance={view.entrance.id} decision={d.id} notices={["PAPER_PROTOCOL"]} mintedKey={randomUUID()} />
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
