@@ -121,6 +121,14 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         todoLegal = "Confirm whether the cashier has a term of office at all, and its length — the catalogue gives the " +
             "board and the manager one (PM-GOV-004) and the controller one (PM-GOV-007), and the cashier none.",
     ),
+    // PM-PMC-006 — the firm's management contract term SHOULD be capped at this many months (the catalogue: "2 years",
+    // 2023 amendments). A SHOULD: a longer term is flagged, never refused. Dated from the start of the record, the
+    // strictest reading, since the catalogue names the amendment but not the day it came into force. Unconfirmed.
+    Constant(
+        "PMC_CONTRACT_MAX_TERM_MONTHS", "24", "2009-01-01", "2023 amendments (PM-PMC-006)", false, rule = "PM-PMC-006",
+        todoLegal = "Confirm the cap on a professional manager's contract term, the provision that sets it, the day it came " +
+            "into force, and whether a longer term is void, shortened to the cap, or only discouraged.",
+    ),
     // PM-GA-003 — the share of ideal parts whose owners may demand an assembly, in percent. Unconfirmed.
     Constant(
         "GA_PETITION_MIN_PCT", "20", "2009-01-01", "чл. 12 ЗУЕС", false, rule = "PM-GA-003",

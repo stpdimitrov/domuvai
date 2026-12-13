@@ -2881,6 +2881,48 @@
         ],
         "type": "object"
       },
+      "FirmContractStanding": {
+        "properties": {
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxTermMonths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "renewal": {
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LegalWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "warnings"
+        ],
+        "type": "object"
+      },
       "FormOfManagement": {
         "properties": {
           "executive": {
@@ -3801,6 +3843,21 @@
         ],
         "type": "object"
       },
+      "LegalWarning": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "rule"
+        ],
+        "type": "object"
+      },
       "LoginTied": {
         "properties": {
           "issuer": {
@@ -3941,11 +3998,18 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LegalWarning"
+            },
+            "type": "array"
           }
         },
         "required": [
           "mandateId",
-          "succeeded"
+          "succeeded",
+          "warnings"
         ],
         "type": "object"
       },
@@ -13097,7 +13161,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too",
+        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. The firm's mandate, as every mandate, has a last day — a 400 naming PM-PMC-006 without one — and nothing renews it; a term past the cap in force on its first day is recorded with a warning naming PM-PMC-006, never refused. On the record, refusals too",
         "tags": [
           "identity"
         ],
@@ -13107,6 +13171,7 @@
           "PM-GOV-010",
           "PM-GOV-015",
           "PM-PMC-004",
+          "PM-PMC-006",
           "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004",
@@ -13215,6 +13280,77 @@
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/firm-contract": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_firm_contract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmContractStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The firm's management contract in force in the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate, its first and last day, the cap on its term in force on its first day, a warning naming PM-PMC-006 where it runs past that cap, and the legal note that automatic renewal is not applied. No firm's mandate in force that day, or a self-managed deployment, and none is given. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-006",
+          "PM-PMC-014",
+          "PM-SEC-001"
         ]
       }
     },
