@@ -48,6 +48,12 @@ class PmRegistrationController(private val registrations: PmRegistrations, priva
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onNotTheFirm(e: NotTheFirmsMandate): Map<String, String> = mapOf("error" to (e.message ?: "not the firm's mandate"), "rule" to "PM-PMC-001")
 
+    /** A firm's feature asked of a self-managed deployment → 409 naming the rule; nothing stored (PM-PMC-014). */
+    @ExceptionHandler(NotInThisDeployment::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    // Rule: PM-PMC-014
+    fun onNotInThisDeployment(e: NotInThisDeployment): Map<String, String> = mapOf("error" to (e.message ?: "not in this deployment"), "rule" to "PM-PMC-014")
+
     @ExceptionHandler(MandateAdministrationForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: MandateAdministrationForbidden): Map<String, String> = mapOf("error" to "a register entry is recorded by the deployment's administrator", "rule" to e.ruleId)

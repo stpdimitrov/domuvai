@@ -52,9 +52,9 @@ private fun bearer(by: KeyPair, subject: String, more: JWTClaimsSet.Builder.() -
  */
 @WebMvcTest(
     MandateController::class,
-    properties = ["domuvai.auth.issuer-uri=$MANDATE_REALM", "domuvai.auth.audience=$MANDATE_API", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
+    properties = ["domuvai.auth.issuer-uri=$MANDATE_REALM", "domuvai.auth.audience=$MANDATE_API", "domuvai.auth.mode=", "domuvai.auth.admins=operator", "domuvai.deployment.mode=PROFESSIONAL"],
 )
-@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, Policy::class, Administrators::class, Deployment::class)
 class MandateWebTest {
 
     companion object {
@@ -187,7 +187,7 @@ class MandateWebTest {
 
 /** Sign-in switched off: nobody is asking, so a mandate is recorded, naming nobody. There is still no administrator to end one. */
 @WebMvcTest(MandateController::class)
-@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, Policy::class, Administrators::class, Deployment::class)
 class MandateOpenTest {
 
     @TestConfiguration

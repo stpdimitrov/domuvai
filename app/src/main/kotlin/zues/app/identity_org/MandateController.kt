@@ -92,6 +92,12 @@ class MandateController(private val administration: MandateAdministration, priva
     // Rule: PM-PMC-004
     fun onNotDelegated(e: DelegationNotDecided): Map<String, String> = mapOf("error" to (e.message ?: "no delegation decision"), "rule" to "PM-PMC-004")
 
+    /** A firm's feature asked of a self-managed deployment → 409 naming the rule; nothing stored (PM-PMC-014). */
+    @ExceptionHandler(NotInThisDeployment::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    // Rule: PM-PMC-014
+    fun onNotInThisDeployment(e: NotInThisDeployment): Map<String, String> = mapOf("error" to (e.message ?: "not in this deployment"), "rule" to "PM-PMC-014")
+
     /** Another chair of the board in force on a day the new one would be → 409: one chair at a time (PM-FUND-004). */
     @ExceptionHandler(MandateChairTaken::class)
     @ResponseStatus(HttpStatus.CONFLICT)

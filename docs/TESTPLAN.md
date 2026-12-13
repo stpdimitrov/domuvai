@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **151** (65%) |
-| Remaining | **82** |
+| Proved by a test named after the rule | **152** (65%) |
+| Remaining | **81** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -75,7 +75,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-63 rule(s) remaining across 8 slice(s).
+62 rule(s) remaining across 8 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -115,7 +115,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-REG-008` | MUST | Filing status is `FILED` only with an acknowledgement reference or upload. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 10 rule(s) · ⚠ 3 unconfirmed
+### S-G4-04 · `identity-org` · PMC · 10 rule(s) · ⚠ 4 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -127,14 +127,13 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-009` | MUST | Two ledgers, two document series. |
 | `PM-PMC-010` | MUST | One-click export; the audit trail records what was handed over and when. |
 | `PM-PMC-013` | MUST | Every posting carries `acting_user_id` and `on_behalf_of_entrance_id`. |
-| `PM-PMC-014` | MUST | Feature flags by deployment mode; the volunteer manager never sees invoicing. |
 | `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
+| `PM-PMC-006` | SHOULD ⚠ | Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note. |
 
-### S-G4-05 · `identity-org` · PMC · 5 rule(s) · ⚠ 1 unconfirmed
+### S-G4-05 · `identity-org` · PMC · 4 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-006` | SHOULD ⚠ | Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |

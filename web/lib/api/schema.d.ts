@@ -574,6 +574,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/deployment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The deployment's mode — SELF_MANAGED (an owner-manager, no company) or PROFESSIONAL (a firm) — and the features it switches on beyond the statutory ones, which both have: PROFESSIONAL_MANAGER, the firm's mandate and its register entry. Any signed-in user; nothing personal */
+        get: operations["get_identity_deployment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/association": {
         parameters: {
             query?: never;
@@ -637,7 +654,7 @@ export interface paths {
         /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). For the manager and each board member, the day their election is due by — the mandate's own expiry — and the calendar days left to it from today in Sofia, negative once past. No task is stored or sent */
         get: operations["get_identity_entrances_entranceId_mandates"];
         put?: never;
-        /** Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too */
+        /** Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates"];
         delete?: never;
         options?: never;
@@ -669,7 +686,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
+        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
         get: operations["get_identity_entrances_entranceId_mandates_pm_registration"];
         put?: never;
         post?: never;
@@ -723,7 +740,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
+        /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_registration"];
         delete?: never;
         options?: never;
@@ -2498,6 +2515,11 @@ export interface components {
         DelegationMark: {
             forParts: string;
             readonly majorityRuleId?: string;
+        };
+        DeploymentView: {
+            features: "PROFESSIONAL_MANAGER"[];
+            /** @enum {string} */
+            mode: "SELF_MANAGED" | "PROFESSIONAL";
         };
         DeviationView: {
             act: string;
@@ -6957,6 +6979,26 @@ export interface operations {
             };
         };
     };
+    get_identity_deployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentView"];
+                };
+            };
+        };
+    };
     get_identity_entrances_entranceId_association: {
         parameters: {
             query?: never;
@@ -7584,6 +7626,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_identity_entrances_entranceId_mandates_refusals: {
@@ -7820,6 +7873,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -47,7 +47,7 @@ private const val MANDATE_REALM_IT = "https://id.example.test/realms/domuvai"
  * The requests carry the login a decoded token would give; the decoder itself is the web tests'. Docker-gated.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$MANDATE_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-m"])
+@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$MANDATE_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-m", "domuvai.deployment.mode=PROFESSIONAL"])
 @AutoConfigureMockMvc
 class MandateAdministrationIT {
 

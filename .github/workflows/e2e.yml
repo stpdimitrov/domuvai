@@ -25,7 +25,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env: { NEXT_TELEMETRY_DISABLED: '1', ISSUER: 'http://localhost:8180/realms/domuvai' }
+    env: { NEXT_TELEMETRY_DISABLED: '1', ISSUER: 'http://localhost:8180/realms/domuvai', DOMUVAI_DEPLOYMENT_MODE: PROFESSIONAL }   # PM-PMC-014: the run checks the firm's pages (WEB-95, WEB-96)
     services:
       postgres:
         image: postgres:16
