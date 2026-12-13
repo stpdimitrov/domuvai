@@ -1,5 +1,7 @@
 package zues.app.compliance
 
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -63,10 +65,10 @@ class FilingPacketIT {
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
 
-    private fun mandate(entrance: UUID, body: String, party: UUID) {
+    private fun mandate(entrance: UUID, body: String, party: UUID, protocol: String? = null) {
         jdbc.update(
-            "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?)",
-            UUID.randomUUID(), entrance, body, party, today.minusMonths(1), today.plusMonths(11),
+            "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            UUID.randomUUID(), entrance, body, party, today.minusMonths(1), today.plusMonths(11), protocol,
         )
     }
 
@@ -78,7 +80,8 @@ class FilingPacketIT {
         val (flat) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))
         val owner = ownership.registerParty(RegisterParty(entrance, "Иван Петров")).also { logins.tie(realm, "login-owner", it) }
         ownership.assignTitle(entrance, flat, AssignTitle(owner, "OWN", validFrom = "2020-01-01"))
-        ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }
+        val manager = ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it, "Протокол ОС 1") }
+        jdbc.update("UPDATE registry.party SET contact = '{\"phone\": \"+359 888 000 000\"}'::jsonb WHERE id = ?", manager)
         ownership.registerParty(RegisterParty(entrance, "Петър Колев")).also { mandate(entrance, "CTL", it); logins.tie(realm, "login-controller", it) }
         sweep.run()
         val task = filings.of(entrance, today).single().task.id
@@ -89,17 +92,40 @@ class FilingPacketIT {
             .andExpect(jsonPath("$.legalDate").value(today.minusMonths(1).toString()))
             .andExpect(jsonPath("$.complete").value(false))
             .andExpect(jsonPath("$.items[0].element").value("BUILDING_IDENTIFIER"))
-            .andExpect(jsonPath("$.items[0].present").value(false))               // no published read of the address
+            .andExpect(jsonPath("$.items[0].present").value(true))
+            .andExpect(jsonPath("$.condominium.address").value("ул. Шипка 7"))
             .andExpect(jsonPath("$.form.managementForm").value("GA"))
             .andExpect(jsonPath("$.form.executive").value("MANAGER"))
             .andExpect(jsonPath("$.items[1].present").value(true))
             .andExpect(jsonPath("$.members[0].name").value("Мария Иванова"))
-            .andExpect(jsonPath("$.items[2].present").value(false))               // no published read of contacts
+            .andExpect(jsonPath("$.members[0].phone").value("+359 888 000 000"))
+            .andExpect(jsonPath("$.items[2].present").value(true))
             .andExpect(jsonPath("$.items[3].present").value(false))               // no tariff in force
-            .andExpect(jsonPath("$.items[4].present").value(false))               // no protocol named
+            .andExpect(jsonPath("$.items[4].present").value(false))             // named by the mandates, no copy attached
+            .andExpect(jsonPath("$.protocolSource").value("MANDATES"))
+            .andExpect(jsonPath("$.protocolRefs[0]").value("Протокол ОС 1"))
+            .andExpect(jsonPath("$.items[4].notCheckable").isNotEmpty)
         mvc.perform(get(packet).with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
             .andExpect(status().isForbidden)
+        val entered = "SELECT count(*) FROM compliance.filing_contact_read WHERE task_id = ? AND party_id = ? AND rule_id = 'PM-GOV-008' AND login_subject = 'login-controller'"
+        assertThat(jdbc.queryForObject(entered, Long::class.java, task, manager)).isEqualTo(1)   // the refused owner read none
         mvc.perform(get("/api/compliance/entrances/$entrance/filings/${UUID.randomUUID()}/packet").with(jwt().jwt { it.subject("login-controller").issuer(realm) }))
             .andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `PM-SEC-004 an entry of a member's contacts read cannot be changed, deleted or emptied by any role`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 9", "Б", "GA")).entranceId
+        val member = ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }
+        sweep.run()
+        val task = filings.of(entrance, today).single().task.id
+        jdbc.update(
+            "INSERT INTO compliance.filing_contact_read (id, entrance_id, task_id, party_id, rule_id) VALUES (?, ?, ?, ?, 'OPEN')",
+            UUID.randomUUID(), entrance, task, member,
+        )
+        jdbc.update("UPDATE compliance.filing_contact_read SET rule_id = 'PM-SYS-006' WHERE task_id = ?", task)
+        jdbc.update("DELETE FROM compliance.filing_contact_read WHERE task_id = ?", task)
+        assertThat(jdbc.queryForObject("SELECT rule_id FROM compliance.filing_contact_read WHERE task_id = ?", String::class.java, task)).isEqualTo("OPEN")
+        assertThatThrownBy { jdbc.execute("TRUNCATE compliance.filing_contact_read") }.hasMessageContaining("not emptied")
     }
 }

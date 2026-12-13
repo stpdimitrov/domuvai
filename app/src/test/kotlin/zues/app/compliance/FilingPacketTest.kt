@@ -16,9 +16,9 @@ class FilingPacketTest {
 
     private val entrance = UUID.randomUUID()
     private val task = StatutoryTask(UUID.randomUUID(), entrance, "PM-REG-001", "2026-11-02", LocalDate.parse("2026-12-02"), "b", "h", "1.3", "e", Instant.EPOCH)
-    private val condominium = CondominiumIdentifier(UUID.randomUUID(), "А", "ул. Шипка 7, София")
+    private val condominium = CondominiumIdentifier(UUID.randomUUID(), "А", "ул. Шипка 7, София", cadastralId = "68134.100.7")
     private val form = FormOfManagement("GA", ExecutiveForm.MANAGER)
-    private val manager = BodyMember(UUID.randomUUID(), Role.BM, false, UUID.randomUUID(), "Мария Иванова", "+359 888 000 000")
+    private val manager = BodyMember(UUID.randomUUID(), Role.BM, false, UUID.randomUUID(), "Мария Иванова", "+359 888 000 000", null)
     private val fund = listOf(AdoptedLine("MANAGEMENT", "PER_UNIT", rateMinor = 1500), AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 120000))
     private val protocol = document(DocumentKind.PROTOCOL)
 
@@ -42,6 +42,50 @@ class FilingPacketTest {
         assertThat(packet.members).containsExactly(manager)
         assertThat(packet.repairFund).containsExactly(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 120000))
         assertThat(packet.protocolDocumentId).isEqualTo(protocol.id)
+        assertThat(packet.protocolSource).isEqualTo(ProtocolSource.DOCUMENT)
+        assertThat(packet.items[4].notCheckable).contains("certified")
+    }
+
+    @Test
+    fun `PM-REG-003 an e-mail alone is a contact, and the building carries the identifiers the registry stores`() {
+        val packet = filingPacket(task, condominium, form, listOf(manager.copy(phone = null, email = "m@example.test")), fund, protocol)
+        assertThat(packet.complete).isTrue()
+        assertThat(packet.condominium?.cadastralId).isEqualTo("68134.100.7")
+        assertThat(packet.condominium?.eisCode).isNull()
+    }
+
+    @Test
+    fun `PM-REG-003 with no document named the mandates' electing protocol is named, but the element stays missing until its copy is attached`() {
+        val board = listOf(
+            manager.copy(role = Role.MB, protocolRef = "Протокол ОС 1/2026-11-02"),
+            manager.copy(mandateId = UUID.randomUUID(), role = Role.MB, protocolRef = "Протокол ОС 1/2026-11-02"),
+        )
+        val packet = filingPacket(task, condominium, form, board, fund, null)
+        assertThat(packet.complete).isFalse()
+        assertThat(missing(packet)).containsExactly(PacketElement.CERTIFIED_PROTOCOL)
+        assertThat(packet.items[4].missing).contains("copy is not attached")
+        assertThat(packet.protocolSource).isEqualTo(ProtocolSource.MANDATES)
+        assertThat(packet.protocolRefs).containsExactly("Протокол ОС 1/2026-11-02")
+        assertThat(packet.protocolDocumentId).isNull()
+        assertThat(packet.items[4].notCheckable).contains("not checkable").contains("not attached")
+
+        val oneUnreferenced = filingPacket(task, condominium, form, board + manager.copy(mandateId = UUID.randomUUID()), fund, null)
+        assertThat(oneUnreferenced.protocolSource).isEqualTo(ProtocolSource.NONE)
+        assertThat(missing(oneUnreferenced)).containsExactly(PacketElement.CERTIFIED_PROTOCOL)
+        assertThat(oneUnreferenced.items[4].missing).contains("1 mandate(s)")
+    }
+
+    @Test
+    fun `PM-REG-003 a document named overrides the mandates, and one not stored is missing — never a fall back to the mandates`() {
+        val elected = manager.copy(protocolRef = "Протокол ОС 1/2026-11-02")
+        val overridden = filingPacket(task, condominium, form, listOf(elected), fund, protocol)
+        assertThat(overridden.protocolSource).isEqualTo(ProtocolSource.DOCUMENT)
+        assertThat(overridden.protocolDocumentId).isEqualTo(protocol.id)
+
+        val notStored = filingPacket(task, condominium, form, listOf(elected), fund, null, documentNamed = true)
+        assertThat(notStored.protocolSource).isEqualTo(ProtocolSource.DOCUMENT)
+        assertThat(missing(notStored)).containsExactly(PacketElement.CERTIFIED_PROTOCOL)
+        assertThat(notStored.items[4].missing).contains("not stored")
     }
 
     @Test
@@ -67,7 +111,7 @@ class FilingPacketTest {
             emptyList<BodyMember>() to "no member",
             listOf(manager.copy(name = null)) to "not named",
             listOf(manager.copy(partyId = null)) to "not named",
-            listOf(manager, manager.copy(mandateId = UUID.randomUUID(), contact = " ")) to "no contact",
+            listOf(manager, manager.copy(mandateId = UUID.randomUUID(), phone = " ", email = null)) to "no phone or e-mail",
         )
         cases.forEach { (members, why) ->
             val packet = filingPacket(task, condominium, form, members, fund, protocol)

@@ -130,7 +130,7 @@ object Register {
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
             "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
-            "identity_org.house_rules_act", "compliance.precondition_deviation",
+            "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
         ),
     )
 
