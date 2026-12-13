@@ -59,7 +59,7 @@ sources:
     schedule: "0 9 * * *"
     priority: medium
     auto_apply: true
-    constant: DEFAULT_INTEREST_RATE
+    constant: DEFAULT_INTEREST_RATE_ANNUAL_PCT
     affects: [PM-DEBT-006]
 
 alerting:

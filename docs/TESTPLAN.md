@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **154** (66%) |
-| Remaining | **79** |
+| Proved by a test named after the rule | **156** (67%) |
+| Remaining | **77** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -62,19 +62,18 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 3 — collection beats their portfolio average
 
-3 rule(s) remaining across 1 slice(s).
+2 rule(s) remaining across 1 slice(s).
 
-### S-G3-01 · `money` · DEBT · 3 rule(s) · ⚠ 1 unconfirmed
+### S-G3-01 · `money` · DEBT · 2 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-DEBT-012` | MUST ⚠ | Transfer screen shows pre-transfer and post-transfer balances separately. |
 | `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
-| `PM-DEBT-006` | SHOULD | Interest recalculates on partial payments. |
 
 ## Gate 4 — the risk board is credible
 
-61 rule(s) remaining across 7 slice(s).
+60 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -132,12 +131,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
-### S-G4-05 · `law` · LAW · 9 rule(s)
+### S-G4-05 · `law` · LAW · 8 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-LAW-001` | MUST | The watcher's database role has no write access to `legal_constant`, `majority_rule` or the rule catalogue. |
-| `PM-LAW-003` | MUST | An automatic update inserts `in_force_from` = the official effective date and closes the previous row; no historical figure moves. |
 | `PM-LAW-004` | MUST | You can show, years later, what the law said on the day you computed a charge. |
 | `PM-LAW-005` | MUST | A change to чл. 51 names PM-FEE-002, PM-FEE-005, PM-FEE-010 and the files tagged with those IDs, without a human searching. |
 | `PM-LAW-006` | MUST | The catalogue version cannot be published without an approval row carrying a source reference. |

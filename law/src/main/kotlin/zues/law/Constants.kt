@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.9.0"   // 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.10.0"   // 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -183,6 +183,15 @@ private val CONSTANTS: List<Constant> = listOf(
 /** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
 
+/**
+ * The statutory default interest rate (законна лихва за просрочие), in percent a year, as an exact decimal (PM-DEBT-006).
+ * No value is sourced yet. tools/law-watch/sources.yml watches it under this code (PM-LAW-003).
+ */
+const val DEFAULT_INTEREST_RATE_ANNUAL_PCT: String = "DEFAULT_INTEREST_RATE_ANNUAL_PCT"
+
+/** How many days the annual default interest rate is divided by to give one day's interest (PM-DEBT-006). Not sourced. */
+const val DEFAULT_INTEREST_DAY_BASIS: String = "DEFAULT_INTEREST_DAY_BASIS"
+
 /** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
 const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
 
@@ -195,7 +204,9 @@ const val ASSOCIATION_FOUNDING_PARTS_PCT: String = "ASSOCIATION_FOUNDING_PARTS_P
  */
 // TODO(legal): PM-FUND-002 — the national minimum wage by the day each figure came into force, with its source (the
 // Council of Ministers' decree), in EUR minor units; a pre-2026 BGN figure keeps its original amount (ADR-006).
-private val AWAITING_VALUE: Set<String> = setOf(MINIMUM_WAGE_MINOR)
+// TODO(legal): PM-DEBT-006 — the statutory default interest rate by the day each figure came into force, with its source
+// (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis it is applied on: neither is held here.
+private val AWAITING_VALUE: Set<String> = setOf(MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS)
 
 /**
  * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early, or no
