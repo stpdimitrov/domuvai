@@ -199,6 +199,16 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         MUNICIPAL_CHANGE_TERM_DAYS, "14", "2009-01-01", "чл. 46б ЗУЕС", false, rule = "PM-REG-002",
         todoLegal = "Confirm the term for notifying the municipal register of a change of the filed data: the catalogue says commonly 14 days.",
     ),
+    // PM-PMC-002 (acceptance) — how many days before the firm's registration certificate expires each renewal reminder is
+    // raised, the earliest first: the catalogue's 180/90/30-day reminders. A product number, not one the statute states;
+    // the certificate's own validity is read off its register entry, never recomputed here. Unconfirmed.
+    // TODO(legal): PM-PMC-002 — the renewal reminders before the registration expires.
+    Constant(
+        REGISTRATION_RENEWAL_REMINDER_DAYS, "180,90,30", "2009-01-01", "PM-PMC-002's acceptance — чл. 47а ЗУЕС; a product reminder, not a statutory period", false,
+        rule = "PM-PMC-002",
+        todoLegal = "Confirm the 5-year validity of the manager's registration (чл. 47а ЗУЕС) and whether any term for applying " +
+            "for its renewal before expiry is set; if one is, the earliest reminder must fall before it.",
+    ),
 )
 
 /** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
@@ -206,6 +216,9 @@ const val MUNICIPAL_FILING_TERM_MONTHS: String = "MUNICIPAL_FILING_TERM_MONTHS"
 
 /** The calendar days after a change within which the municipal register is notified of it (PM-REG-002). */
 const val MUNICIPAL_CHANGE_TERM_DAYS: String = "MUNICIPAL_CHANGE_TERM_DAYS"
+
+/** The days before a firm's registration expires on which its renewal is reminded, comma-separated, earliest first (PM-PMC-002). */
+const val REGISTRATION_RENEWAL_REMINDER_DAYS: String = "REGISTRATION_RENEWAL_REMINDER_DAYS"
 
 /** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
