@@ -29,7 +29,7 @@ data class Constant(
     val todoLegal: String? = null,
 )
 
-private val CONSTANTS: List<Constant> = listOf(
+internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — append-only: a new figure is a new dated row, never an edit
     Constant("EUR_BGN_RATE", "1.95583", "2026-01-01", "euro adoption", true),
     Constant("CHILD_AGE_NOT_COUNTED", "6", "2009-01-01", "чл. 51 ал. 2 ЗУЕС", true, rule = "PM-FEE-005"),
     Constant(
@@ -318,7 +318,7 @@ private fun sinceBaseline(
     excludesRespondent = excludesRespondent,
 )
 
-private val MAJORITY_RULES: List<MajorityRule> = listOf(
+internal val MAJORITY_RULES: List<MajorityRule> = listOf(   // Rule: PM-LAW-007 — append-only: a new majority is a new dated row, never an edit
     // PM-VOTE-002 — the default: more than 50% of the ideal parts represented at the meeting.
     MajorityRule("GENERAL", "50", Comparison.MORE_THAN, Denominator.REPRESENTED, "2009-01-01", "чл. 17 ЗУЕС", true, "PM-VOTE-002"),
     // PM-VOTE-003 — superstructure and extension of the building (надстрояване и пристрояване): 100% of the ideal parts.
