@@ -122,6 +122,15 @@ class MandateWebTest {
     }
 
     @Test
+    fun `PM-GOV-002 a third body type on the wire is a 400 naming the rule, and nothing is stored`() {
+        for (third in listOf("GA", "GENERAL_ASSEMBLY", "AUDIT")) {
+            send(bearer(issuer, "operator"), aMandate.replace("\"BM\"", "\"$third\"")).andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("PM-GOV-002")))
+        }
+        verifyNoInteractions(store)
+    }
+
+    @Test
     fun `what cannot be done is said to the administrator — something lacking a 400, a mandate ended already a 409, one the entrance has not a 404`() {
         send(bearer(issuer, "operator"), """{"body":"BM","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10"}""").andExpect(status().isBadRequest)
         send(bearer(issuer, "operator"), """{"body":"XYZ","partyId":"$maria","validFrom":"2026-05-10","validTo":"2028-05-10","protocolRef":"x"}""").andExpect(status().isBadRequest)
