@@ -8,6 +8,9 @@ import { unanswered, unansweredBy } from "@/lib/refusal";
 import { groundWords } from "@/lib/serviceRefusal";
 import { BoardForm, EndForm, RecordForm, RefusalForm, RegisterForm, TieForm, UntieForm } from "./MandateForms";
 import NoEntrance from "@/app/(console)/NoEntrance";
+import { ASSOCIATION_FORMS, associationRead } from "@/lib/association";
+import { CLOSED_COMPLEX, contractLine } from "@/lib/managementContract";
+import { AssociationForm, ContractForm } from "./AssociationForms";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
 
@@ -24,14 +27,24 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * the day, the statutory ground and the protocol — and recorded on their own form, its ground a choice of the two.
  * The professional manager's entry in the register is recorded on the firm's mandate the API names as in force today
  * (WEB-95, Rule: PM-PMC-001); the form is offered with that mandate's id, or empty where the API names none.
+ * The entrance's own form of management (WEB-100): where an association manages it, its founding agreement as stored
+ * (Rule: PM-GOV-013), or the form that records it (Rule: PM-GOV-011); where it is a closed complex, its management contract's
+ * records, first to latest, one not entered in the Registry Agency flagged as such (Rule: PM-ORG-006, PM-ORG-007).
  */
-// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001
+// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const firm = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const form = view.kind === "ok" ? view.entrance.managementForm : undefined;
+  const association = view.kind === "ok" && ASSOCIATION_FORMS.includes(form ?? "")
+    ? associationRead(await reach(() => api.GET("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: view.entrance.id } } })))
+    : null;
+  const contracts = view.kind === "ok" && form === CLOSED_COMPLEX
+    ? await reach(() => api.GET("/api/registry/entrances/{entranceId}/management-contracts", { params: { path: { entranceId: view.entrance.id } } }))
+    : null;
   return (
     <>
       <div className="topbar">
@@ -71,6 +84,33 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
               ))}
             </ul>
           </div>
+          {association && (
+            <div style={BODY}>
+              <div className="acct-title">Сдружение на собствениците</div>
+              {"failed" in association && <div className="as-refused" role="alert">{association.failed}</div>}
+              {"none" in association && <div>Няма вписано споразумение за учредяване.</div>}
+              {"agreement" in association && (
+                <ul data-association>
+                  <li>{association.agreement.name} · седалище {association.agreement.seat} · споразумение от {date(association.agreement.agreedOn)}</li>
+                  <li>Цел: {association.agreement.purpose}</li>
+                  <li>Ред за вземане на решения: {association.agreement.decisionOrder}</li>
+                  {association.agreement.bodies.map((b) => <li key={b.name}>Орган {b.name} · състав: {b.composition} · мандат: {b.mandate}</li>)}
+                  <li>Учредители ({association.agreement.foundersPct}% от идеалните части): {association.agreement.founders.map((f) => <span key={f.partyId}><code>{f.partyId}</code> ({f.idealPartsPct}%) </span>)}</li>
+                </ul>
+              )}
+            </div>
+          )}
+          {association && "none" in association && <AssociationForm entrance={view.entrance.id} />}
+          {form === CLOSED_COMPLEX && (
+            <div style={BODY}>
+              <div className="acct-title">Договор за управление на затворения комплекс</div>
+              {!contracts && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+              {contracts && !contracts.data && <div className="as-refused" role="alert">{unansweredBy(contracts, "договора за управление")}</div>}
+              {contracts?.data?.length === 0 && <div>Няма вписан договор за управление.</div>}
+              <ul>{contracts?.data?.map((c) => <li key={c.id} data-contract={c.id}>{contractLine(c)} · номер на записа <code>{c.id}</code></li>)}</ul>
+            </div>
+          )}
+          {form === CLOSED_COMPLEX && <ContractForm entrance={view.entrance.id} latest={contracts?.data?.at(-1)?.id} />}
           <RecordForm entrance={view.entrance.id} />
           <BoardForm entrance={view.entrance.id} />
           <EndForm entrance={view.entrance.id} />

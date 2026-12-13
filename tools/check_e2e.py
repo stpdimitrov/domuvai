@@ -163,6 +163,7 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("GET", "/api/identity/entrances/{entranceId}/association"): 204,   # WEB-100: the seed founds no association — none recorded
                      ("GET", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion"): 404,              # WEB-99: no decision of this id
                      ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning"): 404,     # WEB-99: nothing recorded
                      ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing"): 404,      # WEB-99: nothing recorded
@@ -202,8 +203,13 @@ REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disburs
 # check asks it only with its own token — the controller's, which the API refuses (403) — and only where it has one.
 # The firm's register entry is recorded by the administrator alone (PM-PMC-001, PM-SEC-001, WEB-95): asked the same way, on a
 # mandate nothing has, the controller is refused in the API's words and nothing is recorded.
+# The association's agreement and a closed complex's management contract are the administrator's alone (PM-GOV-013,
+# PM-ORG-006, PM-SEC-001, WEB-100): asked the same way, the controller is refused in the API's words, nothing recorded.
 NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
-             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration")}
+             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"),
+             ("POST", "/api/identity/entrances/{entranceId}/association"),
+             ("GET", "/api/registry/entrances/{entranceId}/management-contracts"),
+             ("POST", "/api/registry/entrances/{entranceId}/management-contracts")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
 NO_REMISSION_DECISION = "e2e-no-such-decision"
 # The seeded entrance's fund account — tools/seed_demo.py's iban("UNCR70001512998102").
@@ -291,6 +297,11 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates/pm-registration"): lambda e: (f"/api/identity/entrances/{e}/mandates/pm-registration", None),   # WEB-95: the api's own today
     ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"): lambda e: (
         f"/api/identity/entrances/{e}/mandates/{NO_ONE}/pm-registration", {"traderEik": "123456789", "registerNo": "e2e", "validUntil": "2027-01-31"}),   # WEB-95: refused (NEVER_RUN)
+    ("GET", "/api/identity/entrances/{entranceId}/association"): lambda e: (f"/api/identity/entrances/{e}/association", None),   # WEB-100: the seed's GA entrance has none, the API's 204
+    ("POST", "/api/identity/entrances/{entranceId}/association"): lambda e: (f"/api/identity/entrances/{e}/association", {"name": "e2e"}),   # WEB-100: refused (NEVER_RUN)
+    ("GET", "/api/registry/entrances/{entranceId}/management-contracts"): lambda e: (f"/api/registry/entrances/{e}/management-contracts", None),   # WEB-100: refused (NEVER_RUN)
+    ("POST", "/api/registry/entrances/{entranceId}/management-contracts"): lambda e: (
+        f"/api/registry/entrances/{e}/management-contracts", {"notaryDeed": "e2e", "deedDate": "2026-10-01", "documentId": NO_ONE}),   # WEB-100: refused (NEVER_RUN)
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules"): lambda e: (f"/api/identity/entrances/{e}/internal-rules", None),   # WEB-68
     ("GET", "/api/identity/entrances/{entranceId}/internal-rules/standing"): lambda e: (f"/api/identity/entrances/{e}/internal-rules/standing", None),   # WEB-69
     ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions", None),
@@ -3319,7 +3330,7 @@ def main():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
-                    "/api/identity/entrances/{entranceId}/mandates/pm-registration", *BOOK_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association", *BOOK_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
@@ -3339,6 +3350,10 @@ def main():
         wanted = (REFUSED_TO_THE_BOARD if board and (method, path) in REFUSED_TO_THE_BOARD else REFUSED_BY_DESIGN).get((method, path))
         if status not in ((wanted,) if wanted else (200, 201)):
             failures.append(f"{method} {path}: HTTP {status} {raw[:200]}")
+            continue
+        if status == 204:                              # nothing recorded: no body to validate (WEB-100)
+            failures += [] if not raw.strip() else [f"{method} {path}: HTTP 204 with a body {raw[:120]!r}"]
+            print(f"{'ok ' if not raw.strip() else 'BAD'} {method:4} {path}  none recorded (204)")
             continue
         validator = Draft202012Validator(response_schema(method, path, status), format_checker=Draft202012Validator.FORMAT_CHECKER)
         errors = list(validator.iter_errors(json.loads(raw)))
