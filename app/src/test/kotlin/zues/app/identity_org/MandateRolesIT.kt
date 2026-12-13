@@ -150,4 +150,18 @@ class MandateRolesIT {
         assertThat(reads(petar, "2023-06-01").allowed).isFalse()                              // the cashier holds a role, and it reads no book
         assertThat(reads(party(), "2023-06-01").allowed).isFalse()
     }
+
+    @Test
+    fun `PM-REG-003 the published read gives back the protocol each mandate was recorded with, from the table — and none where the row has none`() {
+        val block = entrance()
+        val elected = UUID.randomUUID().also {
+            jdbc.update(
+                "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref) VALUES (?, ?, 'MB', ?, ?, ?, ?)",
+                it, block, party(), day("2025-01-10"), day("2028-01-10"), "Протокол от ОС № 2 / 2025-01-05",
+            )
+        }
+        val bare = mandate(block, "CTL", party(), "2025-01-10", "2028-01-10")
+        assertThat(standing.of(block, day("2025-06-01")).associate { it.mandateId to it.protocolRef })
+            .isEqualTo(mapOf(elected to "Протокол от ОС № 2 / 2025-01-05", bare to null))
+    }
 }

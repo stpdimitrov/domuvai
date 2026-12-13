@@ -27,7 +27,8 @@ data class Remuneration(val amountMinor: Long, val period: RemunerationPeriod, v
 /**
  * A mandate as the table holds it: a body's office in an entrance, a party's unless it is the firm's, with its dates.
  * [chair] marks the board member who chairs the management board (Rule: PM-FUND-004), from the mandate's own protocol;
- * [remuneration] what the GA set for it (Rule: PM-GOV-015), null where none is recorded.
+ * [remuneration] what the GA set for it (Rule: PM-GOV-015), null where none is recorded; [protocolRef] the protocol
+ * that gave the mandate, as it was recorded (Rule: PM-REG-003) — null on a row that carries none.
  */
 data class Mandate(
     val id: UUID,
@@ -39,6 +40,7 @@ data class Mandate(
     val succeededAt: LocalDate?,
     val chair: Boolean = false,
     val remuneration: Remuneration? = null,
+    val protocolRef: String? = null,
 ) {
     /** The role this office is — none for the firm's own mandate (`PMC`): firm staff hold nothing until their module exists. */
     val role: Role? get() = OFFICES[body]
@@ -162,7 +164,9 @@ data class Standing(val kind: StandingKind, val electBy: LocalDate? = null, val 
  * an amount of 0 is the GA's resolution to pay nothing. [electionDueBy] is the day a manager's or a board member's
  * mandate expires — its `validTo`, no later than which the next election is to be scheduled (PM-GOV-005) — and
  * [daysLeft] the calendar days from the legal today to it, negative once it has passed; both absent for the controller
- * and the cashier, whose election the rule does not name.
+ * and the cashier, whose election the rule does not name. [protocolRef] is the protocol that elected the office-holder,
+ * as the mandate was recorded with it — what a municipal filing names as the electing protocol (PM-REG-003); absent
+ * where the mandate carries none. It is the reference only: a certified copy is not this module's to make.
  */
 data class StandingMandate(
     val mandateId: UUID,
@@ -176,6 +180,7 @@ data class StandingMandate(
     val remuneration: Remuneration? = null,
     val electionDueBy: LocalDate? = null,
     val daysLeft: Long? = null,
+    val protocolRef: String? = null,
 )
 
 /** A party holding a role in an entrance on a date, and the mandate that says so. */
@@ -220,12 +225,13 @@ class MandateStanding(private val mandates: MandateStore) {
     }
 
     // Rule: PM-GOV-015
+    // Rule: PM-REG-003
     @Transactional(readOnly = true)
     fun of(entranceId: UUID, on: LocalDate): List<StandingMandate> {
         val all = mandates.ofEntrance(entranceId)
         return all.mapNotNull { m ->
             val role = m.role ?: return@mapNotNull null
-            m.standingOn(on, all, ::reminderDays)?.let { StandingMandate(m.id, m.partyId, role, m.validFrom, m.validTo, it, chair = m.chair, remuneration = m.remuneration) }
+            m.standingOn(on, all, ::reminderDays)?.let { StandingMandate(m.id, m.partyId, role, m.validFrom, m.validTo, it, chair = m.chair, remuneration = m.remuneration, protocolRef = m.protocolRef) }
         }
     }
 
