@@ -65,8 +65,11 @@ data class ElectBoard(
 /** The board's mandates, one per member in the order the protocol names them, and the mandates the board succeeded. */
 data class BoardElected(val mandateIds: List<UUID>, val succeeded: List<UUID>)
 
-/** The mandate recorded, and the mandates it succeeded — each ended on the day this one starts. */
-data class MandateRecorded(val mandateId: UUID, val succeeded: List<UUID>)
+/**
+ * The mandate recorded, and the mandates it succeeded — each ended on the day this one starts. [warnings]: what a rule
+ * that SHOULD holds says of the mandate recorded anyway — the firm's contract past its cap (PM-PMC-006); none otherwise.
+ */
+data class MandateRecorded(val mandateId: UUID, val succeeded: List<UUID>, val warnings: List<LegalWarning> = emptyList())
 
 /** The day a mandate was recorded as ended. */
 data class MandateEnded(val mandateId: UUID, val on: LocalDate)
@@ -253,7 +256,9 @@ class MandateAdministration(
      * The firm's own mandate (`PMC`) is recorded only on a passed decision of the delegation item in this entrance
      * (Rule: PM-GOV-010, PM-PMC-004) — refused before anything is stored otherwise — and succeeds as a board member does.
      * The firm is the party; it sits on no board, so no title is asked of it. A self-managed deployment has no firm
-     * (Rule: PM-PMC-014): there the firm's mandate is refused, before anything is stored.
+     * (Rule: PM-PMC-014): there the firm's mandate is refused, before anything is stored. Its last day is required, as
+     * every mandate's is, and nothing renews it (Rule: PM-PMC-006); a term past the cap in force on its first day is
+     * recorded with a warning naming the rule — a SHOULD, never a refusal.
      */
     // Rule: PM-SEC-001
     // Rule: PM-GOV-004
@@ -263,6 +268,7 @@ class MandateAdministration(
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
     // Rule: PM-PMC-014
+    // Rule: PM-PMC-006
     // Rule: PM-GOV-002
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
@@ -274,9 +280,10 @@ class MandateAdministration(
         require(!chair || body == "MB") { "only a board member's mandate is marked the chair of the board (PM-FUND-004)" }
         val party = requireNotNull(request.partyId) { "the party the mandate is given to is required" }
         val from = requireNotNull(request.validFrom) { "the mandate's first day is required" }
-        val to = requireNotNull(request.validTo) { "the day the mandate runs up to is required" }
+        val to = requireNotNull(request.validTo) { "the day the mandate runs up to is required" + if (body == FIRM) " — the firm's contract has an end date (PM-PMC-006)" else "" }
         require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
         withinTerm(body, from, to)
+        val warnings = if (body == FIRM) FirmContractTerm.warnings(from, to, lawOn) else emptyList()
         val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
         val remuneration = request.remuneration?.let(::remunerationOf)
         seated(entranceId, body, party, from)
@@ -285,7 +292,7 @@ class MandateAdministration(
         val recorded = Mandate(UUID.randomUUID(), entranceId, body, party, from, to, null, chair, remuneration)
         if (chair) oneChair(recorded)
         stored(login, recorded, protocol, delegation)
-        return MandateAnswer.Done(MandateRecorded(recorded.id, succession(login, listOf(recorded))))
+        return MandateAnswer.Done(MandateRecorded(recorded.id, succession(login, listOf(recorded)), warnings))
     }
 
     /**
@@ -367,8 +374,8 @@ class MandateAdministration(
     }
 
     /**
-     * The mandate runs no longer than a mandate of its office may on its first day. The catalogue gives the firm's own
-     * mandate no term (PM-GOV-010, PM-PMC-004 name none): its dates are the delegation's, and no figure is assumed.
+     * The mandate runs no longer than a mandate of its office may on its first day. The firm's own mandate is not refused
+     * for its length: its cap is a SHOULD (PM-PMC-006), said as a warning by [FirmContractTerm], never here.
      */
     // Rule: PM-GOV-004
     // Rule: PM-GOV-007

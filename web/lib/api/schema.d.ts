@@ -722,7 +722,7 @@ export interface paths {
         /** Every mandate in force in an entrance on a date, and how each stands — in term, an election due and by when, or acting past term and since when. Read by the entrance's manager, board and controller and by the administrator (403 otherwise). Each office-holder's id, and beside it the name to the book's readers only — the manager, the board and the controller — entered in the book's access log; the administrator gets the ids. Which board member chairs the board is marked. The remuneration the GA set for each office, with its decision — 0 where it resolved to pay nothing; absent where none is recorded (not set). For the manager and each board member, the day their election is due by — the mandate's own expiry — and the calendar days left to it from today in Sofia, negative once past. No task is stored or sent */
         get: operations["get_identity_entrances_entranceId_mandates"];
         put?: never;
-        /** Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too */
+        /** Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. The firm's mandate, as every mandate, has a last day — a 400 naming PM-PMC-006 without one — and nothing renews it; a term past the cap in force on its first day is recorded with a warning naming PM-PMC-006, never refused. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates"];
         delete?: never;
         options?: never;
@@ -741,6 +741,23 @@ export interface paths {
         put?: never;
         /** Record a management board elected as one act from its protocol — every member's mandate or none; only the deployment's administrator. An even number of members, or fewer than the law's minimum on the board's first day, is a 400 naming PM-GOV-003, and so is nothing stored; a member holding no title as owner or user is a 400 naming PM-GOV-006. One member may be marked the chair, and the remuneration the GA set given for every member. The board ends the mandates it succeeds. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_board"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/firm-contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The firm's management contract in force in the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate, its first and last day, the cap on its term in force on its first day, a warning naming PM-PMC-006 where it runs past that cap, and the legal note that automatic renewal is not applied. No firm's mandate in force that day, or a self-managed deployment, and none is given. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_mandates_firm_contract"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2908,6 +2925,22 @@ export interface components {
             /** Format: uuid */
             taskId: string;
         };
+        FirmContractStanding: {
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: int64 */
+            maxTermMonths?: number;
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            partyId?: string;
+            renewal?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
+            warnings: components["schemas"]["LegalWarning"][];
+        };
         FormOfManagement: {
             /** @enum {string} */
             executive?: "BOARD" | "MANAGER";
@@ -3208,6 +3241,10 @@ export interface components {
             /** Format: int32 */
             unknown: number;
         };
+        LegalWarning: {
+            message: string;
+            rule: string;
+        };
         LoginTied: {
             issuer: string;
             /** Format: uuid */
@@ -3253,6 +3290,7 @@ export interface components {
             /** Format: uuid */
             mandateId: string;
             succeeded: string[];
+            warnings: components["schemas"]["LegalWarning"][];
         };
         ManualEntry: {
             designation: string;
@@ -8057,6 +8095,52 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_mandates_firm_contract: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmContractStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
