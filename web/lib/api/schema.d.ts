@@ -2303,12 +2303,14 @@ export interface components {
         };
         BodyMember: {
             chair: boolean;
-            contact?: string;
+            email?: string;
             /** Format: uuid */
             mandateId: string;
             name?: string;
             /** Format: uuid */
             partyId?: string;
+            phone?: string;
+            protocolRef?: string;
             /** @enum {string} */
             role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
         };
@@ -2569,8 +2571,10 @@ export interface components {
         };
         CondominiumIdentifier: {
             address?: string;
+            cadastralId?: string;
             /** Format: uuid */
             condominiumId: string;
+            eisCode?: string;
             entranceLabel: string;
         };
         ConsumptionLineRequest: {
@@ -2896,6 +2900,9 @@ export interface components {
             members: components["schemas"]["BodyMember"][];
             /** Format: uuid */
             protocolDocumentId?: string;
+            protocolRefs: string[];
+            /** @enum {string} */
+            protocolSource: "DOCUMENT" | "MANDATES" | "NONE";
             repairFund: components["schemas"]["AdoptedLine"][];
             ruleId: string;
             /** Format: uuid */
@@ -3588,6 +3595,7 @@ export interface components {
             /** @enum {string} */
             element: "BUILDING_IDENTIFIER" | "FORM_OF_MANAGEMENT" | "BODY_MEMBERS_AND_CONTACTS" | "REPAIR_FUND_CONTRIBUTION" | "CERTIFIED_PROTOCOL";
             missing?: string;
+            notCheckable?: string;
             present: boolean;
         };
         PacketTally: {

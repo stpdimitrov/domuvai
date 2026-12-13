@@ -913,7 +913,7 @@
           "chair": {
             "type": "boolean"
           },
-          "contact": {
+          "email": {
             "type": "string"
           },
           "mandateId": {
@@ -925,6 +925,12 @@
           },
           "partyId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "protocolRef": {
             "type": "string"
           },
           "role": {
@@ -1801,8 +1807,14 @@
           "address": {
             "type": "string"
           },
+          "cadastralId": {
+            "type": "string"
+          },
           "condominiumId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "eisCode": {
             "type": "string"
           },
           "entranceLabel": {
@@ -2827,6 +2839,20 @@
             "format": "uuid",
             "type": "string"
           },
+          "protocolRefs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protocolSource": {
+            "enum": [
+              "DOCUMENT",
+              "MANDATES",
+              "NONE"
+            ],
+            "type": "string"
+          },
           "repairFund": {
             "items": {
               "$ref": "#/components/schemas/AdoptedLine"
@@ -2847,6 +2873,8 @@
           "items",
           "legalDate",
           "members",
+          "protocolRefs",
+          "protocolSource",
           "repairFund",
           "ruleId",
           "taskId"
@@ -5055,6 +5083,9 @@
             "type": "string"
           },
           "missing": {
+            "type": "string"
+          },
+          "notCheckable": {
             "type": "string"
           },
           "present": {
