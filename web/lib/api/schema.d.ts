@@ -4162,6 +4162,7 @@ export interface components {
             /** Format: uuid */
             partyId?: string;
             partyName?: string;
+            protocolRef?: string;
             remuneration?: components["schemas"]["Remuneration"];
             /** @enum {string} */
             role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";

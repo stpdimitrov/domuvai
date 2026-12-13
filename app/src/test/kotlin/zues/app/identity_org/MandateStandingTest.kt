@@ -213,4 +213,20 @@ class MandateStandingTest {
         assertThat(ended.overlaps(after, all)).isFalse()
         assertThat(after.overlaps(ended, all)).isFalse()
     }
+
+    @Test
+    fun `PM-REG-003 the read names the protocol that elected each office-holder, as it was recorded — and none where none was`() {
+        val store: MandateStore = mock()
+        val board = mandate("MB").copy(protocolRef = "Протокол от ОС № 3 / 2024-02-20")
+        val manager = mandate("BM", at = UUID.randomUUID()).copy(protocolRef = "Протокол № 7")
+        val unrecorded = mandate("CTL", from = day("2025-06-01"), to = day("2027-06-01"))
+        whenever(store.ofEntrance(block)).thenReturn(listOf(board, unrecorded))
+        whenever(store.ofEntrance(manager.entranceId)).thenReturn(listOf(manager))
+        val read = MandateStanding(store)
+        val on = day("2025-10-01")
+        assertThat(read.of(block, on).associate { it.mandateId to it.protocolRef })
+            .isEqualTo(mapOf(board.id to "Протокол от ОС № 3 / 2024-02-20", unrecorded.id to null))
+        // each entrance's mandates carry their own protocol — never another's
+        assertThat(read.of(manager.entranceId, on).map { it.protocolRef }).containsExactly("Протокол № 7")
+    }
 }

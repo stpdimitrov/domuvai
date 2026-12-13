@@ -125,9 +125,10 @@ class MandateStore(private val jdbc: JdbcClient) {
      * which, are [Mandate]'s to say, in one place — no query here repeats either.
      */
     // Rule: PM-GOV-015
+    // Rule: PM-REG-003
     fun ofEntrance(entranceId: UUID): List<Mandate> =
         jdbc.sql(
-            "SELECT id, entrance_id, body, party_id, valid_from, valid_to, succeeded_at, chair, remuneration_minor, remuneration_period, remuneration_decision_ref " +
+            "SELECT id, entrance_id, body, party_id, valid_from, valid_to, succeeded_at, chair, remuneration_minor, remuneration_period, remuneration_decision_ref, protocol_ref " +
                 "FROM identity_org.management_mandate WHERE entrance_id = ? ORDER BY valid_from, id",
         )
             .param(entranceId)
@@ -137,6 +138,7 @@ class MandateStore(private val jdbc: JdbcClient) {
                     rs.getObject("valid_from", LocalDate::class.java), rs.getObject("valid_to", LocalDate::class.java),
                     rs.getObject("succeeded_at", LocalDate::class.java), rs.getBoolean("chair"),
                     rs.getBigDecimal("remuneration_minor")?.let { Remuneration(it.longValueExact(), RemunerationPeriod.valueOf(rs.getString("remuneration_period")), rs.getString("remuneration_decision_ref")) },
+                    rs.getString("protocol_ref"),
                 )
             }.list()
 

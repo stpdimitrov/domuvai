@@ -6906,6 +6906,9 @@
           "partyName": {
             "type": "string"
           },
+          "protocolRef": {
+            "type": "string"
+          },
           "remuneration": {
             "$ref": "#/components/schemas/Remuneration"
           },
