@@ -261,10 +261,11 @@ class MandateAdministration(
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
     // Rule: PM-PMC-014
+    // Rule: PM-GOV-002
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMandate): MandateAnswer<MandateRecorded> {
         val login = if (unasked(by)) null else (allowed(by, entranceId) ?: return refused(by, MandateAct("RECORD_REFUSED", entranceId, null, GOVERNED_BY, body = request.body?.let(::kept), partyId = request.partyId, chair = request.chair)))
-        val body = request.body?.takeIf { it in RECORDED } ?: throw IllegalArgumentException("the office is one of ${RECORDED.joinToString()}")
+        val body = request.body?.takeIf { it in RECORDED } ?: throw IllegalArgumentException("the office is one of ${RECORDED.joinToString()} — an entrance has two bodies, the general assembly and the board or the sole manager, and no third (PM-GOV-002)")
         if (body == FIRM) deployment.require(DeploymentFeature.PROFESSIONAL_MANAGER, "a professional manager's mandate")
         require(request.delegationDecisionId == null || body == FIRM) { "only the firm's own mandate ($FIRM) rests on a delegation decision (PM-PMC-004)" }
         val chair = request.chair == true
