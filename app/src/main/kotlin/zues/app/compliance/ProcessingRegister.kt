@@ -70,6 +70,7 @@ object Register {
             listOf(
                 Purpose("кой заема длъжност в органите на управление към дата", listOf("PM-GOV-002", "PM-GOV-004", "PM-SEC-011")),
                 Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
+                Purpose("договорът за управление на затворения комплекс и вписването му в Агенцията по вписванията", listOf("PM-ORG-006", "PM-ORG-007")),
             ),
         ),
         RegisterEntry(
@@ -109,6 +110,7 @@ object Register {
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "compliance.task",
+            "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder",
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(

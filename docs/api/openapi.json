@@ -3562,6 +3562,47 @@
         ],
         "type": "object"
       },
+      "ManagementContractView": {
+        "properties": {
+          "deedDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entryDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "entryReference": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "notaryDeed": {
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deedDate",
+          "documentHash",
+          "documentId",
+          "id",
+          "notaryDeed"
+        ],
+        "type": "object"
+      },
       "MandateEnded": {
         "properties": {
           "mandateId": {
@@ -5537,6 +5578,31 @@
             "type": "string"
           },
           "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordManagementContractRequest": {
+        "properties": {
+          "deedDate": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entryDate": {
+            "type": "string"
+          },
+          "entryReference": {
+            "type": "string"
+          },
+          "notaryDeed": {
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -18509,6 +18575,192 @@
           "PM-BOOK-006",
           "PM-BOOK-007",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/management-contracts": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_management_contracts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ManagementContractView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "List a closed complex's management contracts, first to latest — read by the deployment's administrator; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-006"
+        ]
+      },
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_management_contracts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordManagementContractRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementContractView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a closed complex's management contract — the notary deed, the stored copy, the Registry Agency entry when it is entered — by the deployment's administrator; a new record supersedes the latest (409 otherwise), any other management form is a 409; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-006",
+          "PM-ORG-007"
         ]
       }
     },
