@@ -377,6 +377,7 @@ CALLS = {
     ("GET", "/api/money/entrances/{entranceId}/arrears"): lambda e: (f"/api/money/entrances/{e}/arrears?asOf=2026-09-30", None),
     ("GET", "/api/money/units/{unitId}/statement"): lambda e: (f"/api/money/units/{a_unit(e)}/statement", None),
     ("GET", "/api/money/units/{unitId}/arrears"): lambda e: (f"/api/money/units/{a_unit(e)}/arrears?asOf=2026-09-30", None),
+    ("GET", "/api/money/units/{unitId}/arrears-by-owner"): lambda e: (f"/api/money/units/{a_unit(e)}/arrears-by-owner", None),   # WEB-103: a unit's arrears per owner period on the units screen
     ("GET", "/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps"): lambda e: (
         f"/api/money/entrances/{e}/units/{a_unit(e)}/dunning-steps", None),   # WEB-89: a unit's dunning history on the debts screen
     ("POST", "/api/money/entrances/{entranceId}/dunning-steps"): lambda e: (
@@ -2643,6 +2644,41 @@ def units_screen(api, web, entrance, signed_in, owner=None):
     return failures
 
 
+def owner_arrears_screen(api, web, entrance):
+    """
+    WEB-103 (PM-DEBT-012) — `/entrance/units?unit=`: a unit's arrears per owner period show what the API serves — one block per
+    period, the pre-transfer and post-transfer ones apart, each with its days, its owners' shares (comma decimals) and its own
+    charged, settled and outstanding — and the note that a debt stays with whoever owned the unit when it accrued. A unit of
+    another entrance is not shown under this one. The read is validated against the contract in CALLS; this checks the page.
+    """
+    unit = a_unit(entrance)
+    path = f"/entrance/units?entrance={entrance}&unit={unit}"
+    status, raw = fetch(api, f"/api/money/units/{unit}/arrears-by-owner")
+    if status != 200:
+        return [f"{path}: the API's read answers HTTP {status}"]
+    split = json.loads(raw)
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    day = lambda iso: ".".join(reversed(iso.split("-")))
+    periods = split["periods"]
+    want = [f"общо {eur(split['totalMinor'])}",
+            "не преминава автоматично към новия собственик",
+            *[f"начислено {eur(p['chargedMinor'])} · погасено {eur(p['settledMinor'])} · остава {eur(p['outstandingMinor'])}" for p in periods]]
+    if len(periods) == 1:
+        want.append("Без вписано прехвърляне")
+    else:
+        want.append(f"Преди прехвърлянето на {day(periods[0]['until'])}")
+        want += [f"След прехвърлянето на {day(p['from'])}" for p in periods[1:]]
+    failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r}, the API's" for w in want if w not in text]
+    shares = [o["share"] for p in periods for o in p["owners"]]
+    failures += [] if all(re.search(rf"· дял {re.escape(sh.replace('.', ','))}(;| |$)", text) for sh in shares) and re.search(r"Задължения по собственици · [^·]+ · общо €[0-9.,]+", text) else [f"{path}: the owners' shares are not shown with comma decimals, or the section has no heading"]
+    s, foreign = fetch(web, f"/entrance/units?entrance={entrance}&unit={NO_ONE}")
+    failures += [] if s == 200 and f"Обектът {NO_ONE} не е от този вход." in visible_text(foreign) and "Задължения по собственици ·" not in visible_text(foreign) else [f"/entrance/units: a unit not of this entrance answered HTTP {s} without the words, or showed a split"]
+    print(f"{'ok ' if not failures else 'BAD'} PM-DEBT-012 a unit's arrears per owner period: {len(periods)} period(s), {eur(split['totalMinor'])} in all, each shown apart as the API serves it")
+    return failures
+
+
 def units_in(web, entrance, administrator, owner, owner_party, party, party_name):
     """
     WEB-50b — units registered through the page in an entrance `registry_screen` has just registered (it holds none). The
@@ -3507,6 +3543,7 @@ def main():
 
     failures += my_statement_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
+    failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
 
     if browser:
