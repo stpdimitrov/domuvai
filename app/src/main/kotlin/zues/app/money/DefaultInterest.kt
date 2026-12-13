@@ -64,6 +64,8 @@ class DefaultInterestService(
     constructor(postings: PostingRepository, clock: Clock) : this(postings, clock, ::paymentTermOn, null)
 
     /** Rule: PM-SYS-004 — no day asked is the legal today: the Europe/Sofia date of the clock's instant, never the UTC one. */
+    // Rule: PM-DEBT-006, PM-DEBT-002, PM-SYS-004
+    // TODO(legal): PM-DEBT-006 — the law holds no rate and no day basis yet: every read is awaiting value until it does.
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, on: LocalDate?): UnitDefaultInterest {
         val day = on ?: LocalDate.parse(toSofiaDate(clock.instant()))

@@ -1376,6 +1376,40 @@
         ],
         "type": "object"
       },
+      "ChargeInterest": {
+        "properties": {
+          "debtDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "interestMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/InterestSegment"
+            },
+            "type": "array"
+          },
+          "unpaidMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "debtDate",
+          "dueOn",
+          "interestMinor",
+          "segments",
+          "unpaidMinor"
+        ],
+        "type": "object"
+      },
       "ChargeLineResponse": {
         "properties": {
           "amountMinor": {
@@ -3337,6 +3371,33 @@
           "committedOn",
           "disbursementId",
           "purpose"
+        ],
+        "type": "object"
+      },
+      "InterestSegment": {
+        "properties": {
+          "baseMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "interestMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "through": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseMinor",
+          "from",
+          "interestMinor",
+          "through"
         ],
         "type": "object"
       },
@@ -6931,6 +6992,51 @@
           "chargeablePersons",
           "designation",
           "lines",
+          "totalMinor",
+          "unitId"
+        ],
+        "type": "object"
+      },
+      "UnitDefaultInterest": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "charges": {
+            "items": {
+              "$ref": "#/components/schemas/ChargeInterest"
+            },
+            "type": "array"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "totalMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "charges",
+          "engineVersion",
+          "lawVersion",
+          "on",
           "totalMinor",
           "unitId"
         ],
@@ -18111,6 +18217,91 @@
           "PM-DEBT-001",
           "PM-DEBT-002",
           "PM-DEBT-009",
+          "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/units/{unitId}/default-interest": {
+      "get": {
+        "operationId": "get_money_units_unitId_default_interest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDefaultInterest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The unit's statutory default interest on its arrears up to a day (no day: the Sofia today), per charge and in total — each charge's unpaid remainder from the day after it fell due, a partial payment lowering the base from its value date — with its basis, basis hash, law and engine version; computed, never posted; a 409 naming PM-DEBT-006 while the law holds no rate, never a zero — read as the unit's arrears are",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-006",
+          "PM-DEBT-002",
+          "PM-SYS-004",
           "PM-SEC-002"
         ]
       }

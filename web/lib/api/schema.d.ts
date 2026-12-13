@@ -1572,6 +1572,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/units/{unitId}/default-interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The unit's statutory default interest on its arrears up to a day (no day: the Sofia today), per charge and in total — each charge's unpaid remainder from the day after it fell due, a partial payment lowering the base from its value date — with its basis, basis hash, law and engine version; computed, never posted; a 409 naming PM-DEBT-006 while the law holds no rate, never a zero — read as the unit's arrears are */
+        get: operations["get_money_units_unitId_default_interest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/units/{unitId}/open-debts": {
         parameters: {
             query?: never;
@@ -2396,6 +2413,17 @@ export interface components {
         CancelDisbursementRequest: {
             reason: string;
         };
+        ChargeInterest: {
+            /** Format: date */
+            debtDate: string;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int64 */
+            interestMinor: number;
+            segments: components["schemas"]["InterestSegment"][];
+            /** Format: int64 */
+            unpaidMinor: number;
+        };
         ChargeLineResponse: {
             /** Format: int64 */
             amountMinor: number;
@@ -3015,6 +3043,16 @@ export interface components {
             emergencyJustification?: string;
             passportMeasure?: string;
             purpose: string;
+        };
+        InterestSegment: {
+            /** Format: int64 */
+            baseMinor: number;
+            /** Format: date */
+            from: string;
+            /** Format: int64 */
+            interestMinor: number;
+            /** Format: date */
+            through: string;
         };
         IssueHandoverRequest: {
             /** Format: int64 */
@@ -4117,6 +4155,19 @@ export interface components {
             lines: components["schemas"]["ChargeLineResponse"][];
             /** Format: int64 */
             totalMinor: number;
+            unitId: string;
+        };
+        UnitDefaultInterest: {
+            basis: string;
+            basisHash: string;
+            charges: components["schemas"]["ChargeInterest"][];
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: date */
+            on: string;
+            /** Format: int64 */
+            totalMinor: number;
+            /** Format: uuid */
             unitId: string;
         };
         UnitDiff: {
@@ -11514,6 +11565,63 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_units_unitId_default_interest: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDefaultInterest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
