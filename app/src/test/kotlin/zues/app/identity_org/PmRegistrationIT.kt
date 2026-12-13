@@ -48,6 +48,7 @@ class PmRegistrationIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var registrations: PmRegistrationEntries
 
     private fun admin() = jwt().jwt { it.subject("operator-pm").issuer(PM_REALM_IT) }
     private fun record(entrance: UUID, mandate: UUID, until: String) = mvc.perform(
@@ -82,5 +83,25 @@ class PmRegistrationIT {
         assertThatThrownBy {
             jdbc.update("INSERT INTO identity_org.pm_registration (id, entrance_id, mandate_id, trader_eik, register_no, valid_until, at) VALUES (?, ?, ?, '12', 'П', current_date, now())", UUID.randomUUID(), managed, firm)
         }.isInstanceOf(DataAccessException::class.java)
+    }
+
+    @Test
+    fun `PM-PMC-002 the sweep's read gives each firm's mandate its latest entry, absence where none, and no other office`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Търговец 2") }
+        val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'Б', 'GA')", it, condominium) }
+        fun firm(from: String, to: String) = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', ?::date, ?::date, 'decision')", it, entrance, from, to)
+        }
+        val earlier = firm("2024-01-01", "2026-01-01")
+        val current = firm("2026-01-01", "2028-01-01")
+        jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to) VALUES (?, ?, 'CTL', '2026-01-01', '2028-01-01')", UUID.randomUUID(), entrance)
+
+        record(entrance, current, "2026-06-30").andExpect(status().isOk)
+        record(entrance, current, "2031-06-30").andExpect(status().isOk)                    // renewed: the later entry stands
+
+        val listed = registrations.standingOf(entrance).associateBy { it.mandateId }
+        assertThat(listed.keys).containsExactlyInAnyOrder(earlier, current)
+        assertThat(listed.getValue(earlier).entry).isNull()
+        assertThat(listed.getValue(current).entry!!.validUntil).isEqualTo(java.time.LocalDate.parse("2031-06-30"))
     }
 }
