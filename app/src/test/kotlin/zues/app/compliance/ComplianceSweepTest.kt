@@ -22,7 +22,10 @@ import zues.app.money.JournalView
 import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
 import zues.app.policy.Role
+import zues.app.registry.ClosedComplexContracts
+import zues.app.registry.ContractStanding
 import zues.app.registry.Entrance
+import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
 import java.time.Clock
 import java.time.Instant
@@ -51,6 +54,12 @@ class ComplianceSweepTest {
     private val reports = mock<MonthlyReports>()
     private val journalsOn = mutableListOf<LocalDate>()           // the entrance's journals, by value date
     private val posted = mutableSetOf<YearMonth>()               // months whose report is posted
+    private val contracts = mock<ClosedComplexContracts>()
+    private val ownership = mock<OwnershipChanges>()
+    private var form = "ASSOCIATION"
+    private val enteredOn = mutableListOf<LocalDate>()            // the closed complex's contract entered on that day
+    private var notarisedOn: LocalDate? = null                    // the closed complex's contract notarised on that day
+    private val changes = mutableListOf<LocalDate>()             // days ownership changed hands
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -75,6 +84,16 @@ class ComplianceSweepTest {
             JournalView(a.arguments[0] as UUID, from, to, null, journalsOn.filter { it in from..to }.sorted().map { JournalEntry(UUID.randomUUID(), it, null, emptyList()) })
         }
         whenever(reports.postedMonths(any())).thenAnswer { posted.toSet() }
+        whenever(contracts.standing(any(), any())).thenAnswer { a ->
+            val on = a.arguments[1] as LocalDate
+            when {
+                form != "CLOSED_COMPLEX" -> ContractStanding.NOT_CLOSED_COMPLEX
+                notarisedOn == null || notarisedOn!! > on -> ContractStanding.NO_CONTRACT
+                enteredOn.any { it <= on } -> ContractStanding.REGISTERED
+                else -> ContractStanding.UNREGISTERED
+            }
+        }
+        whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
                 is StatutoryTask -> stored += row
@@ -91,10 +110,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -278,5 +297,72 @@ class ComplianceSweepTest {
         posted += YearMonth.parse("2026-04")
         sweepAt("2026-05-03T08:00:00Z")
         assertThat(reportTasks().map { it.subject }).containsExactly("2026-03")              // not January or February; April posted
+    }
+
+    private fun entryTasks() = stored.filter { it.ruleId == "PM-ORG-007" }
+
+    @Test
+    fun `PM-ORG-007 an ownership change in a closed complex with its contract unentered raises a flag, met once the entry is recorded`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        form = "CLOSED_COMPLEX"
+        notarisedOn = LocalDate.parse("2026-02-01")
+        sweepAt("2026-03-01T08:00:00Z")                                    // no change yet: nothing to flag
+        assertThat(entryTasks()).isEmpty()
+
+        changes += LocalDate.parse("2026-03-10")
+        sweepAt("2026-03-11T08:00:00Z")
+        sweepAt("2026-03-12T08:00:00Z")
+        val task = entryTasks().single()                                    // raised once
+        assertThat(task.subject).isEqualTo("2026-03-10")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-03-10"))
+        assertThat(task.basis).contains("ownership changed on 2026-03-10", "no Registry Agency entry", "swept on 2026-03-11")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(task.engineVersion).isEqualTo(zues.law.ENGINE_VERSION)
+        assertThat(stateOn("2026-03-12").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+
+        changes += LocalDate.parse("2026-03-20")                           // a second change while the flag is open
+        sweepAt("2026-03-21T08:00:00Z")
+        assertThat(entryTasks()).hasSize(1)
+
+        enteredOn += LocalDate.parse("2026-03-25")
+        val run = sweepAt("2026-03-26T08:00:00Z")
+        assertThat(run.met).isEqualTo(1)
+        assertThat(stateOn("2026-03-26").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
+        sweepAt("2026-03-27T08:00:00Z")
+        assertThat(metRows.filter { it.taskId == task.id }).hasSize(1)
+        assertThat(entryTasks()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-ORG-007 a change with no contract at all is flagged too`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        form = "CLOSED_COMPLEX"
+        changes += LocalDate.parse("2026-04-02")
+        sweepAt("2026-04-03T08:00:00Z")
+        assertThat(entryTasks().single().basis).contains("no management contract on record")
+    }
+
+    @Test
+    fun `PM-ORG-007 no flag when the contract was entered by the day of the change`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        form = "CLOSED_COMPLEX"
+        notarisedOn = LocalDate.parse("2026-02-01")
+        enteredOn += LocalDate.parse("2026-02-15")
+        changes += LocalDate.parse("2026-03-10")
+        val run = sweepAt("2026-03-11T08:00:00Z")
+        assertThat(entryTasks()).isEmpty()
+        assertThat(run.raised).isZero()
+    }
+
+    @Test
+    fun `PM-ORG-007 no flag on an entrance of another management form`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        changes += LocalDate.parse("2026-03-10")
+        sweepAt("2026-03-11T08:00:00Z")
+        assertThat(entryTasks()).isEmpty()
     }
 }
