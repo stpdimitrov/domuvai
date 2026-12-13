@@ -111,6 +111,37 @@ class ArrearsIT {
         ).andExpect(status().isCreated)
     }
 
+    /** A created resource's id, read from [field] of the 201 response. */
+    private fun created(path: String, body: String, field: String): UUID {
+        val response = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated).andReturn().response.contentAsString
+        return UUID.fromString(json.readTree(response).get(field).asText())
+    }
+
+    @Test
+    fun `PM-DEBT-012 a sale splits the unit's arrears - what accrued before it stays with the seller`() {
+        val entranceId = createEntrance()
+        val flat = registerUnits(entranceId)[0]
+        val seller = created("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Иван Петров"}""", "partyId")
+        val buyer = created("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")
+        val titles = "/api/registry/entrances/$entranceId/units/$flat/titles"
+        created(titles, """{"partyId":"$seller","titleRole":"OWN","share":"1","validFrom":"2026-01-01","validTo":"2026-06-15"}""", "titleId")
+        created(titles, """{"partyId":"$buyer","titleRole":"OWN","share":"1","validFrom":"2026-06-15"}""", "titleId")
+        issue(entranceId, "2026-05")   // ап. 1 owes 18_000 from 2026-05-01, the seller's
+        issue(entranceId, "2026-07")   // and 18_000 from 2026-07-01, the buyer's
+
+        mvc.perform(get("/api/money/units/$flat/arrears-by-owner").param("on", "2026-07-31"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.totalMinor").value(36_000))
+            .andExpect(jsonPath("$.periods.length()").value(2))
+            .andExpect(jsonPath("$.periods[0].until").value("2026-06-15"))
+            .andExpect(jsonPath("$.periods[0].owners[0].partyId").value(seller.toString()))
+            .andExpect(jsonPath("$.periods[0].outstandingMinor").value(18_000))
+            .andExpect(jsonPath("$.periods[1].from").value("2026-06-15"))
+            .andExpect(jsonPath("$.periods[1].owners[0].partyId").value(buyer.toString()))
+            .andExpect(jsonPath("$.periods[1].outstandingMinor").value(18_000))
+    }
+
     @Test
     fun `PM-DEBT-001 a unit's outstanding is aged as of a date`() {
         val entranceId = createEntrance()

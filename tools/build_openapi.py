@@ -261,6 +261,10 @@ RUNNING = {
    ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item", ['PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears'):
    ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
+ ('get', '/api/money/units/{unitId}/arrears-by-owner'):
+   ("The unit's arrears split at each change of its owners, one block per owner period with what was charged, settled and is "
+    "still owed for the debts dated in it — a debt stays with whoever owned the unit on its own date, a credit with the debt it "
+    "settled; nothing is posted or moved. No day: the Sofia today. Read as the unit's arrears are", ['PM-DEBT-012', 'PM-SYS-004', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/open-debts'):
    ("The debts a payment valued on the date can settle, the oldest first, each with its date, the day it fell due and "
     "what is outstanding — the dates a payer can designate. Not the arrears of that date: a credit recorded after it has "

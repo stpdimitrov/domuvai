@@ -24,6 +24,7 @@ class ArrearsWebTest {
     @Autowired lateinit var mvc: MockMvc
 
     @MockitoBean lateinit var arrears: ArrearsService
+    @MockitoBean lateinit var byOwner: ArrearsByOwnerService
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
@@ -80,6 +81,20 @@ class ArrearsWebTest {
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.rule").value("PM-SEC-002"))
         verifyNoInteractions(arrears)
+    }
+
+    @Test
+    fun `PM-DEBT-012 a reader refused the unit's charges is told nothing of its arrears by owner, and a malformed day is a 400`() {
+        val asking = Asking(null, null)
+        whenever(whoAsks.of(null)).thenReturn(asking)
+        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitCharges(unitId, asking)
+        mvc.perform(get("/api/money/units/$unitId/arrears-by-owner").param("on", "2026-06-01"))
+            .andExpect(status().isForbidden)
+        verifyNoInteractions(byOwner)
+
+        val other = UUID.randomUUID()
+        mvc.perform(get("/api/money/units/$other/arrears-by-owner").param("on", "nonsense"))
+            .andExpect(status().isBadRequest)
     }
 
     @Test
