@@ -33,6 +33,8 @@ data class Assembly(
     /** The sign-in that convened, as tied to [convenedBy] at that moment (PM-SEC-001). */
     val convenedLoginIssuer: String? = null,
     val convenedLoginSubject: String? = null,
+    /** The body that decides at it, a [DecidingBody] (Rule: PM-GOV-014): its protocol is that body's, never the other's. */
+    val decidingBody: String = DecidingBody.GENERAL_ASSEMBLY.name,
 )
 
 /** Who may convene: the management board, the manager, the control board or controller. Rule: PM-GA-002 */

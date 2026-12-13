@@ -2040,6 +2040,7 @@ export interface components {
         };
         AssemblySummaryView: {
             convenedAs: string;
+            decidingBody: string;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -2051,6 +2052,7 @@ export interface components {
             convenedAs: string;
             /** Format: uuid */
             convenedBy: string;
+            decidingBody: string;
             /** Format: uuid */
             entranceId: string;
             /** Format: uuid */
@@ -2432,6 +2434,7 @@ export interface components {
         };
         ConveneRequest: {
             convenedAs: string;
+            decidingBody?: string;
             mode: string;
             place: string;
             /** Format: date-time */
@@ -2462,6 +2465,7 @@ export interface components {
             comparison: string;
             /** Format: date-time */
             decidedAt: string;
+            decidingBody: string;
             denominator: string;
             finalOn?: string;
             /** Format: uuid */
@@ -3114,6 +3118,7 @@ export interface components {
             attendance: components["schemas"]["MinutesAttendanceView"][];
             complete: boolean;
             date: string;
+            decidingBody: string;
             missing: ("DATE" | "PLACE" | "AGENDA" | "ATTENDANCE" | "VOTES" | "DECISIONS")[];
             place: string;
             representedPct?: string;
@@ -3379,6 +3384,7 @@ export interface components {
             archiveLocation: string;
             basisHash: string;
             custodian?: string;
+            decidingBody: string;
             decisionText: string;
             delegation?: components["schemas"]["DelegationMark"];
             engineVersion: string;
@@ -3678,6 +3684,7 @@ export interface components {
         RecordPaperDecision: {
             archiveLocation?: string;
             custodian?: string;
+            decidingBody?: string;
             decisionText?: string;
             delegation?: components["schemas"]["DelegationMark"];
             /** Format: date */

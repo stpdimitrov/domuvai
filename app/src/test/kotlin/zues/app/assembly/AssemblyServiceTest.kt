@@ -30,7 +30,9 @@ class AssemblyServiceTest {
     private val assemblies: AssemblyRepository = mock()
     private val agenda: AgendaItemRepository = mock()
     private val clock = Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC)
-    private fun service(majorities: Majorities = LawMajorities()) = AssemblyService(aggregates, assemblies, agenda, majorities, clock)
+    private var form = "GA"
+    private val forms = ManagementForms { form }
+    private fun service(majorities: Majorities = LawMajorities()) = AssemblyService(aggregates, assemblies, agenda, majorities, clock, forms)
 
     private val entranceId = UUID.randomUUID()
     private val convenor = UUID.randomUUID()
@@ -237,6 +239,52 @@ class AssemblyServiceTest {
     fun `an assembly of another entrance is not found`() {
         val assembly = draft()
         assertThatThrownBy { service().addAgendaItem(UUID.randomUUID(), assembly.id, "Отчет", "GENERAL") }
+            .isInstanceOf(NoSuchElementException::class.java)
+    }
+
+    @Test
+    fun `PM-GOV-014 with an association and a general assembly both, the deciding body is chosen - none is refused naming the rule`() {
+        form = "GA+ASSOCIATION"
+        assertThatThrownBy { service().convene(entranceId, convening(), by) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GOV-014")
+        verify(aggregates, never()).insert(any<Any>())
+        for (body in DecidingBody.entries) {
+            assertThat(service().convene(entranceId, convening().copy(decidingBody = body.name), by).decidingBody).isEqualTo(body.name)
+        }
+    }
+
+    @Test
+    fun `PM-GOV-014 an entrance with one deciding body convenes that one, implied - a general assembly, or the association`() {
+        for ((f, body) in listOf("GA" to "GENERAL_ASSEMBLY", "CLOSED_COMPLEX" to "GENERAL_ASSEMBLY", "ASSOCIATION" to "ASSOCIATION")) {
+            form = f
+            assertThat(service().convene(entranceId, convening(), by).decidingBody).isEqualTo(body)
+            assertThat(service().convene(entranceId, convening().copy(decidingBody = body), by).decidingBody).isEqualTo(body)
+        }
+    }
+
+    @Test
+    fun `PM-GOV-014 a body the entrance does not have is a conflict, and a body that is none of the two is refused`() {
+        for ((f, other) in listOf("GA" to "ASSOCIATION", "CLOSED_COMPLEX" to "ASSOCIATION", "ASSOCIATION" to "GENERAL_ASSEMBLY")) {
+            form = f
+            assertThatThrownBy { service().convene(entranceId, convening().copy(decidingBody = other), by) }
+                .isInstanceOf(BodyNotOfThisEntrance::class.java).hasMessageContaining("PM-GOV-014")
+        }
+        form = "GA+ASSOCIATION"
+        assertThatThrownBy { service().convene(entranceId, convening().copy(decidingBody = "BOARD"), by) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GOV-014")
+        verify(aggregates, never()).insert(any<Any>())
+    }
+
+    @Test
+    fun `PM-GOV-014 owners convening on a petition where both bodies exist convene the general assembly`() {
+        form = "GA+ASSOCIATION"
+        val owners = service().conveneByOwners(entranceId, convening(), by) { it }
+        assertThat(owners.decidingBody).isEqualTo("GENERAL_ASSEMBLY")
+    }
+
+    @Test
+    fun `PM-GOV-014 an entrance the registry does not know convenes nothing`() {
+        assertThatThrownBy { AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { null }).convene(entranceId, convening(), by) }
             .isInstanceOf(NoSuchElementException::class.java)
     }
 }

@@ -34,6 +34,7 @@ class PaperDecisionSignInOffWebTest {
 
     class Fixed {
         @Bean fun clock(): Clock = Clock.systemUTC()
+        @Bean fun forms() = ManagementForms { "GA" }
     }
 
     @Autowired lateinit var mvc: MockMvc

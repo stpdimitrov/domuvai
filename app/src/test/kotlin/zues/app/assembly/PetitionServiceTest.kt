@@ -74,7 +74,7 @@ class PetitionServiceTest {
     private val assemblies: AssemblyRepository = mock {
         on { findByPetitionId(any()) } doAnswer { call -> convened.firstOrNull { it.petitionId == call.arguments[0] } }
     }
-    private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock)
+    private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock, { "GA" })
     private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock)
 
     private fun owner(parts: String, role: TitleRole = TitleRole.OWN, unit: UUID = UUID.randomUUID(), from: String = "2026-01-01",

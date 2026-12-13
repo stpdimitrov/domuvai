@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.hamcrest.Matchers.containsString
+import org.springframework.dao.DataAccessException
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -67,8 +70,8 @@ class AssemblyPersistenceIT {
         try { return created(path, body) } finally { signedInAs = before }
     }
 
-    private fun entrance() = UUID.fromString(
-        registered("/api/registry/entrances", """{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}""").get("entranceId").asText(),
+    private fun entrance(form: String = "GA") = UUID.fromString(
+        registered("/api/registry/entrances", """{"address":"ул. Раковски 1","label":"А","managementForm":"$form"}""").get("entranceId").asText(),
     )
 
     private val aside by lazy { entrance() }   // BOOK-02e: a party is registered in an entrance; one in no book here is registered aside
@@ -166,6 +169,36 @@ class AssemblyPersistenceIT {
     }
 
     @Test
+    fun `PM-GOV-014 with an association and a general assembly both, each assembly names its body and they are listed apart`() {
+        val entranceId = entrance("GA+ASSOCIATION")
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val convenor = manager(entranceId)
+        fun bodied(body: String, at: Instant) = convening(convenor, at = at).dropLast(1) + ""","decidingBody":"$body"}"""
+        mvc.perform(post(base).contentType(MediaType.APPLICATION_JSON).content(convening(convenor)))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error", containsString("PM-GOV-014")))
+        val association = created(base, bodied("ASSOCIATION", meets)).get("id").asText()
+        val assembly = created(base, bodied("GENERAL_ASSEMBLY", meets.plus(7, ChronoUnit.DAYS))).get("id").asText()
+        assertThat(read(base, association).get("decidingBody").asText()).isEqualTo("ASSOCIATION")
+        assertThat(read(base, assembly).get("decidingBody").asText()).isEqualTo("GENERAL_ASSEMBLY")
+        val listed = json.readTree(mvc.perform(get(base)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertThat(listed.map { it.get("id").asText() to it.get("decidingBody").asText() })
+            .containsExactly(assembly to "GENERAL_ASSEMBLY", association to "ASSOCIATION")
+        // the database holds the two bodies and nothing else
+        assertThatThrownBy { jdbc.update("UPDATE assembly.assembly SET deciding_body = 'BOARD' WHERE id = ?::uuid", assembly) }
+            .isInstanceOf(DataAccessException::class.java)
+    }
+
+    @Test
+    fun `PM-GOV-014 an entrance with one deciding body convenes that one - the other is a 409`() {
+        val entranceId = entrance("GA")
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val convenor = manager(entranceId)
+        assertThat(created(base, convening(convenor)).get("decidingBody").asText()).isEqualTo("GENERAL_ASSEMBLY")
+        mvc.perform(post(base).contentType(MediaType.APPLICATION_JSON).content(convening(convenor).dropLast(1) + ""","decidingBody":"ASSOCIATION"}"""))
+            .andExpect(status().isConflict).andExpect(jsonPath("$.error", containsString("PM-GOV-014")))
+    }
+
+    @Test
     fun `PM-GOV-004 an assembly a controller convened is carried on by the controller elected on or after their term ended - not by one in office beside them`() {
         val entranceId = entrance()
         val base = "/api/assembly/entrances/$entranceId/assemblies"
@@ -197,7 +230,7 @@ class AssemblyPersistenceIT {
         mvc.perform(post(base).contentType(MediaType.APPLICATION_JSON).content(convening(convenor, """"urgent":true"""))).andExpect(status().isBadRequest)
 
         val insert = "INSERT INTO assembly.assembly(id, entrance_id, convened_by, convened_as, place, scheduled_at, mode, status, urgent, urgency_reason, " +
-            "convened_login_issuer, convened_login_subject) VALUES (gen_random_uuid(), ?, ?, ?, 'фоайето', now(), 'IN_PERSON', 'DRAFT', ?, ?, 'issuer', 'subject')"
+            "convened_login_issuer, convened_login_subject, deciding_body) VALUES (gen_random_uuid(), ?, ?, ?, 'фоайето', now(), 'IN_PERSON', 'DRAFT', ?, ?, 'issuer', 'subject', 'GENERAL_ASSEMBLY')"
         assertThat(jdbc.update(insert, entranceId, convenor, "BM", true, "теч")).isEqualTo(1)          // the control: this insert is a good one
         for ((urgent, reason) in listOf(true to null, true to "   ", true to "\t\n", false to "бързаме", false to "")) {
             assertThatThrownBy { jdbc.update(insert, entranceId, convenor, "BM", urgent, reason) }

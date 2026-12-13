@@ -71,7 +71,7 @@ class NoticeSendTest {
         override fun residents(entranceId: UUID, on: LocalDate): List<Resident> = emptyList()
     }
 
-    private val convening = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock)
+    private val convening = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { "GA" })
     private val notices = NoticeService(aggregates, assemblies, agenda, book, clock)
     private val electronic = NoticeSends(mock(), assemblies, postings, sends, aggregates, VoteRequestKeys(keyRows, aggregates, clock), clock)
 

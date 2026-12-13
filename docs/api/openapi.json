@@ -433,6 +433,9 @@
           "convenedAs": {
             "type": "string"
           },
+          "decidingBody": {
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -447,6 +450,7 @@
         },
         "required": [
           "convenedAs",
+          "decidingBody",
           "id",
           "scheduledAt",
           "status"
@@ -466,6 +470,9 @@
           },
           "convenedBy": {
             "format": "uuid",
+            "type": "string"
+          },
+          "decidingBody": {
             "type": "string"
           },
           "entranceId": {
@@ -516,6 +523,7 @@
           "agenda",
           "convenedAs",
           "convenedBy",
+          "decidingBody",
           "entranceId",
           "id",
           "mode",
@@ -1739,6 +1747,9 @@
           "convenedAs": {
             "type": "string"
           },
+          "decidingBody": {
+            "type": "string"
+          },
           "mode": {
             "type": "string"
           },
@@ -1829,6 +1840,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "decidingBody": {
+            "type": "string"
+          },
           "denominator": {
             "type": "string"
           },
@@ -1902,6 +1916,7 @@
           "closedBy",
           "comparison",
           "decidedAt",
+          "decidingBody",
           "denominator",
           "id",
           "majorityRuleId",
@@ -3871,6 +3886,9 @@
           "date": {
             "type": "string"
           },
+          "decidingBody": {
+            "type": "string"
+          },
           "missing": {
             "items": {
               "enum": [
@@ -3902,6 +3920,7 @@
           "attendance",
           "complete",
           "date",
+          "decidingBody",
           "missing",
           "place",
           "sessionNo"
@@ -4756,6 +4775,9 @@
           "custodian": {
             "type": "string"
           },
+          "decidingBody": {
+            "type": "string"
+          },
           "decisionText": {
             "type": "string"
           },
@@ -4800,6 +4822,7 @@
         "required": [
           "archiveLocation",
           "basisHash",
+          "decidingBody",
           "decisionText",
           "engineVersion",
           "id",
@@ -5723,6 +5746,9 @@
             "type": "string"
           },
           "custodian": {
+            "type": "string"
+          },
+          "decidingBody": {
             "type": "string"
           },
           "decisionText": {
