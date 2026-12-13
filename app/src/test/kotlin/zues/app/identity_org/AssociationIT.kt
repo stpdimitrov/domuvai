@@ -1,0 +1,92 @@
+package zues.app.identity_org
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessException
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.utility.DockerImageName
+import java.util.UUID
+
+private const val AS_REALM_IT = "https://id.example.test/realms/domuvai"
+
+/** The association's founding agreement over HTTP on a real Postgres, weighed through the registry's port (PM-GOV-011, PM-GOV-013). Docker-gated. */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$AS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-as"])
+@AutoConfigureMockMvc
+class AssociationIT {
+
+    companion object {
+        @Container
+        @JvmStatic
+        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
+        }
+    }
+
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var jdbc: JdbcTemplate
+
+    private fun admin() = jwt().jwt { it.subject("operator-as").issuer(AS_REALM_IT) }
+    private fun record(entrance: UUID, founders: List<UUID>) = mvc.perform(
+        post("/api/identity/entrances/$entrance/association").contentType(MediaType.APPLICATION_JSON).with(admin()).content(
+            """{"name":"Сдружение Изгрев","seat":"София","purpose":"обновяване","decisionOrder":"с мнозинство","agreedOn":"2026-10-01",
+               "bodies":[{"name":"Управителен съвет","composition":"трима","mandate":"управлява"}],"founders":[${founders.joinToString(",") { "\"$it\"" }}]}""",
+        ),
+    )
+
+    @Test
+    fun `PM-GOV-011 PM-GOV-013 founders short of the threshold store nothing, at it the agreement is stored and read back, and never changed`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Изгрев 5") }
+        val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'ASSOCIATION')", it, condominium) }
+        // the four units in one statement: the entrance's ideal parts sum to 100 at every commit (PM-ORG-002)
+        val parts = listOf("40", "26.99", "0.01", "33")
+        val parties = parts.map { UUID.randomUUID().also { p -> jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Собственик')", p, entrance) } }
+        val units = parts.map { UUID.randomUUID() }
+        jdbc.update(
+            "INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES " + parts.indices.joinToString(", ") { "(?, ?, ?, 'APARTMENT', ${parts[it]})" },
+            *parts.indices.flatMap { listOf(units[it], entrance, "ап. ${it + 1}") }.toTypedArray(),
+        )
+        parts.indices.forEach {
+            jdbc.update("INSERT INTO registry.title (id, entrance_id, unit_id, party_id, title_role, share, valid_from) VALUES (gen_random_uuid(), ?, ?, ?, 'OWN', 1, '2026-01-01')", entrance, units[it], parties[it])
+        }
+        val (a, b, c) = parties
+
+        mvc.perform(get("/api/identity/entrances/$entrance/association").with(admin())).andExpect(status().isNoContent)
+        record(entrance, listOf(a, b)).andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.rule").value("PM-GOV-011"))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.association_agreement", Long::class.java)).isEqualTo(0)
+
+        record(entrance, listOf(a, b, c)).andExpect(status().isOk).andExpect(jsonPath("$.foundersPct").value(67))
+        mvc.perform(get("/api/identity/entrances/$entrance/association").with(admin())).andExpect(status().isOk)
+            .andExpect(jsonPath("$.name").value("Сдружение Изгрев")).andExpect(jsonPath("$.seat").value("София"))
+            .andExpect(jsonPath("$.purpose").value("обновяване")).andExpect(jsonPath("$.decisionOrder").value("с мнозинство"))
+            .andExpect(jsonPath("$.bodies[0].composition").value("трима")).andExpect(jsonPath("$.bodies[0].mandate").value("управлява"))
+            .andExpect(jsonPath("$.founders.length()").value(3)).andExpect(jsonPath("$.lawVersion").exists())
+        record(entrance, listOf(a, b, c)).andExpect(status().isConflict)
+
+        assertThatThrownBy { jdbc.update("UPDATE identity_org.association_agreement SET name = 'друго' WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy { jdbc.update("DELETE FROM identity_org.association_founder") }.isInstanceOf(DataAccessException::class.java)
+    }
+}

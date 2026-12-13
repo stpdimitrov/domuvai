@@ -113,6 +113,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var mandateReading: MandateReading
     @MockitoBean lateinit var refusalToServe: zues.app.identity_org.RefusalToServe
     @MockitoBean lateinit var pmRegistrations: zues.app.identity_org.PmRegistrations
+    @MockitoBean lateinit var associations: zues.app.identity_org.Associations
     @MockitoBean lateinit var whoAsks: WhoAsks
     @MockitoBean lateinit var executionTasks: zues.app.assembly.ExecutionTasks
     @MockitoBean lateinit var courtActs: zues.app.assembly.CourtActs
