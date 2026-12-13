@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **162** (70%) |
-| Remaining | **71** |
+| Proved by a test named after the rule | **163** (70%) |
+| Remaining | **70** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -61,13 +61,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 3 — collection beats their portfolio average
 
-2 rule(s) remaining across 1 slice(s).
+1 rule(s) remaining across 1 slice(s).
 
-### S-G3-01 · `money` · DEBT · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G3-01 · `money` · DEBT · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-DEBT-012` | MUST ⚠ | Transfer screen shows pre-transfer and post-transfer balances separately. |
 | `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
 
 ## Gate 4 — the risk board is credible

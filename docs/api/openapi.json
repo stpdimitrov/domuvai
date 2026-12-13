@@ -428,6 +428,35 @@
         ],
         "type": "object"
       },
+      "ArrearsByOwner": {
+        "properties": {
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerPeriodArrears"
+            },
+            "type": "array"
+          },
+          "totalMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "periods",
+          "totalMinor",
+          "unitId"
+        ],
+        "type": "object"
+      },
       "AssemblySummaryView": {
         "properties": {
           "convenedAs": {
@@ -4627,6 +4656,59 @@
           "partyName",
           "titleRole",
           "unitId"
+        ],
+        "type": "object"
+      },
+      "OwnerOfRecord": {
+        "properties": {
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "share": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "partyId",
+          "share"
+        ],
+        "type": "object"
+      },
+      "OwnerPeriodArrears": {
+        "properties": {
+          "chargedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "outstandingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owners": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerOfRecord"
+            },
+            "type": "array"
+          },
+          "settledMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chargedMinor",
+          "outstandingMinor",
+          "owners",
+          "settledMinor"
         ],
         "type": "object"
       },
@@ -18228,6 +18310,77 @@
           "PM-DEBT-001",
           "PM-DEBT-002",
           "PM-DEBT-009",
+          "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/units/{unitId}/arrears-by-owner": {
+      "get": {
+        "operationId": "get_money_units_unitId_arrears_by_owner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrearsByOwner"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The unit's arrears split at each change of its owners, one block per owner period with what was charged, settled and is still owed for the debts dated in it — a debt stays with whoever owned the unit on its own date, a credit with the debt it settled; nothing is posted or moved. No day: the Sofia today. Read as the unit's arrears are",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-012",
+          "PM-SYS-004",
           "PM-SEC-002"
         ]
       }
