@@ -55,13 +55,15 @@ class FilingPacketTest {
     }
 
     @Test
-    fun `PM-REG-003 with no document named the mandates' electing protocol is the source, and its certification is named not checkable`() {
+    fun `PM-REG-003 with no document named the mandates' electing protocol is named, but the element stays missing until its copy is attached`() {
         val board = listOf(
             manager.copy(role = Role.MB, protocolRef = "Протокол ОС 1/2026-11-02"),
             manager.copy(mandateId = UUID.randomUUID(), role = Role.MB, protocolRef = "Протокол ОС 1/2026-11-02"),
         )
         val packet = filingPacket(task, condominium, form, board, fund, null)
-        assertThat(packet.complete).isTrue()
+        assertThat(packet.complete).isFalse()
+        assertThat(missing(packet)).containsExactly(PacketElement.CERTIFIED_PROTOCOL)
+        assertThat(packet.items[4].missing).contains("copy is not attached")
         assertThat(packet.protocolSource).isEqualTo(ProtocolSource.MANDATES)
         assertThat(packet.protocolRefs).containsExactly("Протокол ОС 1/2026-11-02")
         assertThat(packet.protocolDocumentId).isNull()

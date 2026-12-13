@@ -101,7 +101,7 @@ class FilingPacketIT {
             .andExpect(jsonPath("$.members[0].phone").value("+359 888 000 000"))
             .andExpect(jsonPath("$.items[2].present").value(true))
             .andExpect(jsonPath("$.items[3].present").value(false))               // no tariff in force
-            .andExpect(jsonPath("$.items[4].present").value(true))
+            .andExpect(jsonPath("$.items[4].present").value(false))             // named by the mandates, no copy attached
             .andExpect(jsonPath("$.protocolSource").value("MANDATES"))
             .andExpect(jsonPath("$.protocolRefs[0]").value("Протокол ОС 1"))
             .andExpect(jsonPath("$.items[4].notCheckable").isNotEmpty)

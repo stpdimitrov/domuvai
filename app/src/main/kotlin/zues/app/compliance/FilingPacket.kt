@@ -82,7 +82,8 @@ data class BodyMember(
 
 /**
  * Where the packet's protocol came from: a stored [DOCUMENT] the reader named (it overrides the mandates), the
- * [MANDATES]' own electing protocol, or [NONE] — no document named and a mandate that names no protocol.
+ * [MANDATES]' own electing protocol (named only: the element stays missing until its certified copy is attached),
+ * or [NONE] — no document named and a mandate that names no protocol.
  */
 enum class ProtocolSource { DOCUMENT, MANDATES, NONE }
 
@@ -180,7 +181,7 @@ fun filingPacket(
                 },
                 CERTIFICATION,
             )
-            ProtocolSource.MANDATES -> PacketItem(PacketElement.CERTIFIED_PROTOCOL, true, null, "$CERTIFICATION; the mandates name the protocol, its copy is not attached")
+            ProtocolSource.MANDATES -> PacketItem(PacketElement.CERTIFIED_PROTOCOL, false, "the mandates name the protocol, but its copy is not attached", "$CERTIFICATION; the mandates name the protocol, its copy is not attached")
             ProtocolSource.NONE -> PacketItem(
                 PacketElement.CERTIFIED_PROTOCOL, false,
                 if (members.isEmpty()) "no document is named and no mandate in force on $on names its electing protocol"
