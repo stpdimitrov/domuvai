@@ -16,7 +16,9 @@ import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
+import zues.app.identity_org.FirmRegistration
 import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.PmRegistrationEntries
 import zues.app.money.FundHandovers
 import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
@@ -25,11 +27,14 @@ import zues.app.registry.ContractStanding
 import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
 import zues.app.policy.Role
+import zues.kernel.calendarDaysBetween
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
+import zues.law.Constant
 import zues.law.ENGINE_VERSION
 import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
 import zues.law.MUNICIPAL_FILING_TERM_MONTHS
+import zues.law.REGISTRATION_RENEWAL_REMINDER_DAYS
 import zues.law.constantInForce
 import zues.law.statutoryDeadline
 import zues.law.statutoryMonthDeadline
@@ -85,8 +90,27 @@ interface StatutoryTaskMetRepository : Repository<StatutoryTaskMet, UUID> {
 
 enum class TaskState { UPCOMING, OVERDUE, MET }
 
-/** A task as it stands on a day: MET once a sweep found it met by then, else OVERDUE past its due day, else UPCOMING. */
-data class TaskOnDay(val task: StatutoryTask, val state: TaskState, val metOn: LocalDate?)
+/**
+ * A task as it stands on a day: MET once a sweep found it met by then, else OVERDUE past its due day, else UPCOMING.
+ * [reminderDays] is the reminder stage an open renewal task is in that day (PM-PMC-002) — none for any other task.
+ */
+data class TaskOnDay(val task: StatutoryTask, val state: TaskState, val metOn: LocalDate?, val reminderDays: Int? = null)
+
+/**
+ * The reminder stage on [on] of a renewal due on [dueOn] (Rule: PM-PMC-002): the nearest of [reminders] (days before the
+ * due day) already reached — none before the earliest, the last one from then to the due day and past it.
+ */
+// Rule: PM-PMC-002
+fun reminderStage(dueOn: LocalDate, on: LocalDate, reminders: List<Int>): Int? {
+    val left = calendarDaysBetween(on, dueOn)                  // the one day count (PM-SYS-005)
+    return reminders.filter { left <= it }.minOrNull()
+}
+
+/** The reminder periods in force on [on] (PM-SYS-002), days before the expiry, or none on a day the law holds none for. */
+// Rule: PM-PMC-002
+// TODO(legal): PM-PMC-002 — REGISTRATION_RENEWAL_REMINDER_DAYS is the catalogue's 180/90/30, unconfirmed.
+internal fun renewalReminders(on: LocalDate): Pair<Constant, List<Int>>? =
+    constantInForce(REGISTRATION_RENEWAL_REMINDER_DAYS, on.toString())?.let { c -> c to c.value.split(",").map { it.trim().toInt() } }
 
 // Rule: PM-SYS-011
 fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnDay = when {
@@ -101,7 +125,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * Its sources: the year's general assembly (PM-GA-001), the handover owed when a keeper's mandate ends (PM-GOV-018) and
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
- * after an election of a manager or a board (PM-REG-001, PM-REG-002).
+ * after an election of a manager or a board (PM-REG-001, PM-REG-002), and the renewal of the managing firm's registration
+ * before its certificate expires (PM-PMC-002).
  */
 @Service
 class ComplianceSweep(
@@ -114,6 +139,7 @@ class ComplianceSweep(
     private val contracts: ClosedComplexContracts,
     private val ownership: OwnershipChanges,
     private val standing: MandateStanding,
+    private val registrations: PmRegistrationEntries,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -151,7 +177,9 @@ class ComplianceSweep(
         val (reportRaised, reportMet) = sweepReports(entranceId, today, at)
         val (entryRaised, entryMet) = sweepContractEntry(entranceId, today, at)
         val filingRaised = sweepMunicipalFiling(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised) to (yearMet + handoverMet + reportMet + entryMet)
+        val (renewalRaised, renewalMet) = sweepRenewals(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised) to
+            (yearMet + handoverMet + reportMet + entryMet + renewalMet)
     }
 
     /**
@@ -295,13 +323,53 @@ class ComplianceSweep(
         return raised
     }
 
-    /** The entrance's tasks as they stand on [on], by due day — for compliance reporting. */
+    /**
+     * The managing firm's registration on [today] (Rule: PM-PMC-002): the certificate is time-limited, so each firm's
+     * mandate in force that day whose register entry ([PmRegistrationEntries], identity_org's published read) expires
+     * within the earliest reminder period raises one renewal task, due the entry's valid-until day — once per mandate and
+     * valid-until day. An open task is recorded met by the sweep that finds a later entry of the same mandate valid past
+     * it. A mandate with no entry is PM-PMC-001's, not a renewal; an entrance no firm manages raises none. Returns how many
+     * were raised and how many found met.
+     */
+    // Rule: PM-PMC-002
+    private fun sweepRenewals(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val firms = registrations.standingOf(entranceId)
+        if (firms.isEmpty()) return 0 to 0
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, PMC_RENEWAL)
+        val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
+        val latest = firms.associateBy { it.mandateId.toString() }
+        var found = 0
+        known.filter { it.id !in metIds }.forEach { task ->
+            val entry = latest[task.subject.substringBefore('/')]?.entry ?: return@forEach
+            if (entry.validUntil > task.dueOn) {
+                aggregates.insert(StatutoryTaskMet(task.id, today, "register entry ${entry.entryId} (no. ${entry.registerNo}) valid until ${entry.validUntil}, past ${task.dueOn}, as swept on $today", at))
+                found++
+            }
+        }
+        val (reminders, offsets) = renewalReminders(today) ?: return 0 to found
+        val subjects = known.map { it.subject }.toSet()
+        var raised = 0
+        firms.filter { it.validFrom <= today && (it.endsOn == null || today < it.endsOn) }.forEach { firm ->
+            val entry = firm.entry ?: return@forEach
+            if (renewalSubject(firm.mandateId, entry.validUntil) in subjects) return@forEach
+            if (reminderStage(entry.validUntil, today, offsets) == null) return@forEach
+            aggregates.insert(renewalTask(entranceId, firm, reminders, today, at))
+            raised++
+        }
+        return raised to found
+    }
+
+    /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
     fun of(entranceId: UUID, on: LocalDate): List<TaskOnDay> {
         val all = tasks.findByEntranceIdOrderByDueOnAscSubjectAsc(entranceId)
         val metById = met.findAllById(all.map { it.id }).associateBy { it.taskId }
-        return all.map { stateOn(it, metById[it.id], on) }
+        val reminders by lazy { renewalReminders(on)?.second.orEmpty() }
+        return all.map { task ->
+            val day = stateOn(task, metById[task.id], on)
+            if (task.ruleId != PMC_RENEWAL || day.state == TaskState.MET) day else day.copy(reminderDays = reminderStage(task.dueOn, on, reminders))
+        }
     }
 
     companion object {
@@ -311,6 +379,7 @@ class ComplianceSweep(
         const val ORG_CONTRACT_ENTRY = "PM-ORG-007"
         const val REG_FILING = "PM-REG-001"
         const val REG_CHANGE = "PM-REG-002"
+        const val PMC_RENEWAL = "PM-PMC-002"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
@@ -379,6 +448,23 @@ class ComplianceSweep(
             val basis = "$what to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on; " +
                 "no acknowledgement as swept on $today; due $due"
             return StatutoryTask(UUID.randomUUID(), entranceId, if (change) REG_CHANGE else REG_FILING, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /** A renewal's subject: the firm's mandate and the valid-until day of the entry it renews. */
+        fun renewalSubject(mandateId: UUID, validUntil: LocalDate) = "$mandateId/$validUntil"
+
+        /**
+         * The renewal's task, once per firm's mandate and valid-until day (Rule: PM-PMC-002): due the day the certificate
+         * expires — read off the register entry, never recomputed — with the reminder periods in force on the sweep day.
+         */
+        // Rule: PM-PMC-002
+        // TODO(legal): PM-PMC-002 — REGISTRATION_RENEWAL_REMINDER_DAYS is the catalogue's 180/90/30, unconfirmed.
+        fun renewalTask(entranceId: UUID, firm: FirmRegistration, reminders: Constant, today: LocalDate, at: Instant): StatutoryTask {
+            val entry = requireNotNull(firm.entry) { "a renewal needs the register entry it renews" }
+            val basis = "registration of the managing firm (EIK ${entry.traderEik}, register no. ${entry.registerNo}, entry ${entry.entryId}; " +
+                "mandate ${firm.mandateId}) valid until ${entry.validUntil}; renewal reminded ${reminders.code} ${reminders.value} days before " +
+                "(${reminders.source}${if (reminders.verified) "" else ", unconfirmed"}); no later entry as swept on $today; due ${entry.validUntil}"
+            return StatutoryTask(UUID.randomUUID(), entranceId, PMC_RENEWAL, renewalSubject(firm.mandateId, entry.validUntil), entry.validUntil, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

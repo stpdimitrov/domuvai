@@ -15,7 +15,10 @@ import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
+import zues.app.identity_org.FirmRegistration
 import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.PmRegistrationEntries
+import zues.app.identity_org.PmRegistrationEntry
 import zues.app.identity_org.Standing
 import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
@@ -66,6 +69,8 @@ class ComplianceSweepTest {
     private val changes = mutableListOf<LocalDate>()             // days ownership changed hands
     private val standing = mock<MandateStanding>()
     private val offices = mutableListOf<Triple<Role, LocalDate, LocalDate?>>()   // a mandate: its role, first day, first day out of force
+    private val registrations = mock<PmRegistrationEntries>()
+    private val firms = mutableListOf<FirmRegistration>()              // the firm's mandates, each with its latest register entry
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -104,6 +109,7 @@ class ComplianceSweepTest {
             offices.filter { (_, from, out) -> from <= on && (out == null || on < out) }
                 .map { (role, from, _) -> StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, from, from.plusYears(3), Standing(StandingKind.IN_TERM)) }
         }
+        whenever(registrations.standingOf(any())).thenAnswer { firms.toList() }
         whenever(tasks.findById(any())).thenAnswer { a -> stored.firstOrNull { it.id == a.arguments[0] } }
         whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
@@ -122,10 +128,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -421,5 +427,76 @@ class ComplianceSweepTest {
         val change = filings().single { it.ruleId == "PM-REG-002" }
         assertThat(change.dueOn).isEqualTo(LocalDate.parse("2026-06-15"))               // MUNICIPAL_CHANGE_TERM_DAYS, a Monday
         assertThat(change.basis).contains("change of the filed data", "MUNICIPAL_CHANGE_TERM_DAYS 14", "1 manager or board mandate(s) in force the day before")
+    }
+
+    private val firmMandate = UUID.randomUUID()
+
+    /** The firm's mandate from 2025-01-01, ending on [endsOn] (null: in force), its latest entry valid until [validUntil]. */
+    private fun firm(validUntil: String?, endsOn: String? = null) {
+        firms.removeIf { it.mandateId == firmMandate }
+        val entry = validUntil?.let { PmRegistrationEntry(UUID.randomUUID(), firmMandate, "123456789", "R-7", LocalDate.parse(it), Instant.EPOCH) }
+        firms += FirmRegistration(firmMandate, LocalDate.parse("2025-01-01"), LocalDate.parse("2027-12-31"), endsOn?.let(LocalDate::parse), entry)
+    }
+
+    private fun renewals() = stored.filter { it.ruleId == "PM-PMC-002" }
+
+    @Test
+    fun `PM-PMC-002 the renewal task is raised 180 days before the registration expires, due on its valid-until, not before`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        firm("2027-01-31")
+        sweepAt("2026-08-02T22:15:00Z")                                                  // 3 August: 181 days before
+        assertThat(renewals()).isEmpty()
+        sweepAt("2026-08-03T22:15:00Z")                                                  // 4 August: 180 days before
+        sweepAt("2026-08-04T22:15:00Z")
+        val task = renewals().single()
+        assertThat(task.subject).isEqualTo("$firmMandate/2027-01-31")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2027-01-31"))                  // the entry's own valid-until, not recomputed
+        assertThat(task.basis).contains("register no. R-7", "REGISTRATION_RENEWAL_REMINDER_DAYS 180,90,30", "unconfirmed", "due 2027-01-31")
+        assertThat(task.basisHash).hasSize(64)
+    }
+
+    @Test
+    fun `PM-PMC-002 the task shows its 180, 90 and 30-day reminder stage and reads overdue after expiry`() {
+        entrances(entrance)
+        firm("2027-01-31")
+        sweepAt("2026-08-10T22:15:00Z")                                                  // the year's assembly task too, unheld
+        val stage = { day: String -> stateOn(day).single { it.task.ruleId == "PM-PMC-002" } }
+        assertThat(stage("2026-08-11").reminderDays).isEqualTo(180)
+        assertThat(stage("2026-11-02").reminderDays).isEqualTo(90)                       // 90 days before
+        assertThat(stage("2026-11-01").reminderDays).isEqualTo(180)                      // 91 days before
+        assertThat(stage("2027-01-01").reminderDays).isEqualTo(30)
+        assertThat(stage("2027-01-31").state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stage("2027-02-01").state).isEqualTo(TaskState.OVERDUE)
+        assertThat(stateOn("2027-01-01").single { it.task.ruleId == "PM-GA-001" }.reminderDays).isNull()
+    }
+
+    @Test
+    fun `PM-PMC-002 a later entry valid past the old one meets the task, and the renewed entry gets its own in its turn`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        heldBy[2027] = 1
+        heldBy[2031] = 1
+        firm("2027-01-31")
+        sweepAt("2026-12-01T22:15:00Z")
+        firm("2032-01-31")
+        sweepAt("2026-12-10T22:15:00Z")
+        val old = renewals().single()
+        assertThat(metRows.single { it.taskId == old.id }.basis).contains("valid until 2032-01-31")
+        assertThat(stateOn("2027-03-01").single { it.task.id == old.id }.let { it.state to it.reminderDays }).isEqualTo(TaskState.MET to null)
+        sweepAt("2031-08-10T22:15:00Z")
+        assertThat(renewals().map { it.subject }).containsExactly("$firmMandate/2027-01-31", "$firmMandate/2032-01-31")
+    }
+
+    @Test
+    fun `PM-PMC-002 no renewal for an ended firm's mandate, one with no entry, or an entrance no firm manages`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        sweepAt("2026-12-10T22:15:00Z")                                                  // self-managed: no firm at all
+        firm(null)
+        sweepAt("2026-12-11T22:15:00Z")                                                  // no entry: PM-PMC-001's banner, not a renewal
+        firm("2027-01-31", endsOn = "2026-12-01")
+        sweepAt("2026-12-12T22:15:00Z")                                                  // the mandate ended before the sweep day
+        assertThat(renewals()).isEmpty()
     }
 }
