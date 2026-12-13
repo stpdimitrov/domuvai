@@ -59,7 +59,8 @@ data class AssociationFounder(val partyId: UUID, val idealPartsPct: BigDecimal)
 
 /**
  * The agreement as stored — the data a document generator renders (Rule: PM-GOV-013) — with what its founders held on
- * [agreedOn] against the threshold then in force (Rule: PM-GOV-011), pinned by its basis.
+ * [agreedOn] against the threshold then in force (Rule: PM-GOV-011), pinned by its basis, and the association's BULSTAT
+ * registration that stands, null while none is recorded (Rule: PM-REG-005).
  */
 data class AssociationAgreement(
     val agreementId: UUID,
@@ -77,7 +78,14 @@ data class AssociationAgreement(
     val lawVersion: String,
     val engineVersion: String,
     val recordedAt: Instant,
-)
+    val bulstat: AssociationBulstat? = null,
+) {
+    /** An association with no BULSTAT recorded cannot be used as a grant applicant (Rule: PM-REG-005). */
+    val applicantEligible: Boolean get() = bulstat != null
+
+    /** Why it cannot be, naming the rule; null where it can. */
+    val applicantIneligibleReason: String? get() = if (bulstat == null) "the association's BULSTAT registration is not recorded (PM-REG-005)" else null
+}
 
 /** The founders hold less than the threshold in force on the day of the agreement: nothing is stored. */
 class FoundingThresholdNotReached(message: String) : RuntimeException(message)
@@ -124,8 +132,26 @@ class AssociationStore(private val jdbc: JdbcClient) {
             .param(head.agreementId).query { rs, _ -> AssociationBody(rs.getString("name"), rs.getString("composition"), rs.getString("mandate")) }.list()
         val founders = jdbc.sql("SELECT party_id, ideal_parts_pct FROM identity_org.association_founder WHERE agreement_id = ? ORDER BY party_id")
             .param(head.agreementId).query { rs, _ -> AssociationFounder(rs.getObject("party_id", UUID::class.java), rs.getBigDecimal("ideal_parts_pct")) }.list()
-        return head.copy(bodies = bodies, founders = founders)
+        return head.copy(bodies = bodies, founders = founders, bulstat = latestBulstat(head.agreementId))
     }
+
+    // Rule: PM-REG-005
+    fun addBulstat(entranceId: UUID, b: AssociationBulstat, by: Login?) {
+        jdbc.sql(
+            "INSERT INTO identity_org.association_bulstat (id, entrance_id, agreement_id, code, registered_on, authority_ref, by_issuer, by_subject, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).params(b.entryId, entranceId, b.agreementId, b.code, b.registeredOn, b.authorityRef, by?.issuer, by?.subject, Timestamp.from(b.recordedAt)).update()
+    }
+
+    /** The registration that stands: the one recorded last, or null when none is. */
+    // Rule: PM-REG-005
+    fun latestBulstat(agreementId: UUID): AssociationBulstat? =
+        jdbc.sql("SELECT id, code, registered_on, authority_ref, at FROM identity_org.association_bulstat WHERE agreement_id = ? ORDER BY seq DESC LIMIT 1")
+            .param(agreementId).query { rs, _ ->
+                AssociationBulstat(
+                    rs.getObject("id", UUID::class.java), agreementId, rs.getString("code"), rs.getObject("registered_on", LocalDate::class.java),
+                    rs.getString("authority_ref"), rs.getTimestamp("at").toInstant(),
+                )
+            }.optional().orElse(null)
 }
 
 /**
@@ -200,8 +226,41 @@ class Associations(
         return MandateAnswer.Done(agreement)
     }
 
-    /** The entrance's agreement as stored, or null when none is. */
+    /**
+     * The association's BULSTAT registration (Rule: PM-REG-005), recorded after its agreement, by whoever records the
+     * agreement and on the same policy line. Every field is required and the code must carry its BULSTAT check digit;
+     * registered no earlier than the agreement and no later than today in Sofia. Added, never changed: a correction is a
+     * new entry that supersedes the last.
+     */
+    // Rule: PM-REG-005
+    // Rule: PM-SEC-004
+    @Transactional
+    fun recordBulstat(by: Asking, entranceId: UUID, request: RecordAssociationBulstat): MandateAnswer<AssociationBulstat> {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        if (!(open && by.login == null && by.party == null)) {
+            val decision = policy.decide(by, Action.RECORD_MANDATE, Resource.OfEntrance(entranceId), today)
+            if (!decision.allowed || by.login == null) {
+                by.login?.let { acts.record(MandateAct("RECORD_REFUSED", entranceId, it, GOVERNED_BY)) }
+                return MandateAnswer.Refused(GOVERNED_BY)
+            }
+        }
+        val code = request.code.orEmpty().trim()
+        require(BulstatCode.valid(code)) { "the BULSTAT code is required: 9 or 13 digits with a valid check digit (PM-REG-005)" }
+        val on = requireNotNull(request.registeredOn?.takeIf { it.year in 1900..2999 }) { "the day of the BULSTAT registration is required (PM-REG-005)" }
+        val ref = request.authorityRef.orEmpty().filterNot { it.isISOControl() }.trim()
+        require(ref.isNotEmpty() && ref.length <= AUTHORITY_REF_MAX) { "the registering authority's reference is required, in at most $AUTHORITY_REF_MAX characters (PM-REG-005)" }
+        require(!on.isAfter(today)) { "the day of the BULSTAT registration is not after today" }
+        val agreement = store.of(entranceId)
+            ?: throw AssociationNotRecordable("the entrance has no association agreement recorded; its BULSTAT is recorded after it", "PM-REG-005")
+        require(!on.isBefore(agreement.agreedOn)) { "the association is registered no earlier than its agreement of ${agreement.agreedOn} (PM-REG-005)" }
+        val entry = AssociationBulstat(UUID.randomUUID(), agreement.agreementId, code, on, ref, clock.instant().truncatedTo(ChronoUnit.MICROS))
+        store.addBulstat(entranceId, entry, by.login)
+        return MandateAnswer.Done(entry)
+    }
+
+    /** The entrance's agreement as stored, with its BULSTAT registration and whether it can apply for a grant; null when none is. */
     // Rule: PM-GOV-013
+    // Rule: PM-REG-005
     @Transactional(readOnly = true)
     fun read(by: Asking, entranceId: UUID): MandateAnswer<AssociationAgreement?> {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -223,5 +282,6 @@ class Associations(
         val ASSOCIATION_FORMS = listOf("ASSOCIATION", "GA+ASSOCIATION")
         const val BODIES_MAX = 20
         const val FOUNDERS_MAX = 2000
+        const val AUTHORITY_REF_MAX = 200
     }
 }

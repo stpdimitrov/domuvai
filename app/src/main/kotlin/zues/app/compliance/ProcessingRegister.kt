@@ -112,7 +112,7 @@ object Register {
         DataCategory.MANAGEMENT_BODIES to setOf(
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "compliance.task",
             "registry.management_contract",
-            "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "compliance.filing_acknowledgement",
+            "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",

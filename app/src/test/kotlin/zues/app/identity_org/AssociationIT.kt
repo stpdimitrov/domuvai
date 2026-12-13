@@ -58,7 +58,7 @@ class AssociationIT {
     )
 
     @Test
-    fun `PM-GOV-011 PM-GOV-013 founders short of the threshold store nothing, at it the agreement is stored and read back, and never changed`() {
+    fun `PM-GOV-011 PM-GOV-013 PM-REG-005 founders short of the threshold store nothing, at it the agreement is stored and read back with its BULSTAT, and never changed`() {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Изгрев 5") }
         val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'ASSOCIATION')", it, condominium) }
         // the four units in one statement: the entrance's ideal parts sum to 100 at every commit (PM-ORG-002)
@@ -85,8 +85,27 @@ class AssociationIT {
             .andExpect(jsonPath("$.bodies[0].composition").value("трима")).andExpect(jsonPath("$.bodies[0].mandate").value("управлява"))
             .andExpect(jsonPath("$.founders.length()").value(3)).andExpect(jsonPath("$.lawVersion").exists())
         record(entrance, listOf(a, b, c)).andExpect(status().isConflict)
+        bulstatThenGrantStanding(entrance)
 
         assertThatThrownBy { jdbc.update("UPDATE identity_org.association_agreement SET name = 'друго' WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
         assertThatThrownBy { jdbc.update("DELETE FROM identity_org.association_founder") }.isInstanceOf(DataAccessException::class.java)
+    }
+
+    private fun bulstat(entrance: UUID, code: String, on: String, ref: String) = mvc.perform(
+        post("/api/identity/entrances/$entrance/association/bulstat").contentType(MediaType.APPLICATION_JSON).with(admin())
+            .content("""{"code":"$code","registeredOn":"$on","authorityRef":"$ref"}"""),
+    )
+
+    // Rule: PM-REG-005
+    private fun bulstatThenGrantStanding(entrance: UUID) {
+        mvc.perform(get("/api/identity/entrances/$entrance/association").with(admin()))
+            .andExpect(jsonPath("$.applicantEligible").value(false)).andExpect(jsonPath("$.applicantIneligibleReason").value(org.hamcrest.Matchers.containsString("PM-REG-005")))
+        bulstat(entrance, "176177845", "2026-10-05", "АВ 1").andExpect(status().isBadRequest)
+        bulstat(entrance, "176177844", "2026-10-05", "АВ 1").andExpect(status().isOk)
+        bulstat(entrance, "100000086", "2026-10-06", "АВ 2").andExpect(status().isOk)
+        mvc.perform(get("/api/identity/entrances/$entrance/association").with(admin()))
+            .andExpect(jsonPath("$.bulstat.code").value("100000086")).andExpect(jsonPath("$.bulstat.authorityRef").value("АВ 2"))
+            .andExpect(jsonPath("$.applicantEligible").value(true))
+        assertThatThrownBy { jdbc.update("UPDATE identity_org.association_bulstat SET code = '176177844'") }.isInstanceOf(DataAccessException::class.java)
     }
 }

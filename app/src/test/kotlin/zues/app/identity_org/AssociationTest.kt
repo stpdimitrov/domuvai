@@ -109,4 +109,42 @@ class AssociationTest {
         verify(acts).record(argThat { act == "RECORD_REFUSED" && entranceId == entrance })
         verify(store, never()).add(any(), any(), anyOrNull())
     }
+    @Test
+    fun `PM-REG-005 a BULSTAT code is accepted only with its check digit, nine or thirteen digits`() {
+        // 1·1+7·2+6·3+1·4+7·5+7·6+8·7+4·8 = 202, mod 11 = 4; 1·1+8·8 = 65 → 10, so 1·3+8·10 = 83 → 6
+        listOf("176177844", "100000086", "1234567860001", "1234567864515", "1234567860048").forEach { assertThat(BulstatCode.valid(it)).describedAs(it).isTrue() }
+        listOf("176177845", "100000080", "1234567860002", "1234567850001", "12345678", "1761778440", "17617784x", "", " 176177844").forEach {
+            assertThat(BulstatCode.valid(it)).describedAs(it).isFalse()
+        }
+    }
+
+    @Test
+    fun `PM-REG-005 an association without BULSTAT cannot be used as a grant applicant, and a recorded one supersedes the last`() {
+        val agreement = (service.record(operator, entrance, request(on = "2027-05-01")) as MandateAnswer.Done).value
+        assertThat(agreement.applicantEligible).isFalse()
+        assertThat(agreement.applicantIneligibleReason).contains("PM-REG-005")
+
+        assertThatThrownBy { service.recordBulstat(operator, entrance, RecordAssociationBulstat("176177844", LocalDate.parse("2027-05-10"), "АВ 1")) }
+            .isInstanceOf(AssociationNotRecordable::class.java)                                  // no agreement yet: nothing to keep it with
+        whenever(store.of(entrance)).thenReturn(agreement)
+        listOf(
+            RecordAssociationBulstat("176177845", LocalDate.parse("2027-05-10"), "АВ 1"), RecordAssociationBulstat(null, LocalDate.parse("2027-05-10"), "АВ 1"),
+            RecordAssociationBulstat("176177844", null, "АВ 1"), RecordAssociationBulstat("176177844", LocalDate.parse("2027-05-10"), " "),
+            RecordAssociationBulstat("176177844", LocalDate.parse("2027-04-30"), "АВ 1"), RecordAssociationBulstat("176177844", LocalDate.parse("2027-06-02"), "АВ 1"),
+        ).forEach { wrong -> assertThatThrownBy { service.recordBulstat(operator, entrance, wrong) }.isInstanceOf(IllegalArgumentException::class.java) }
+        assertThat(service.recordBulstat(manager, entrance, RecordAssociationBulstat("176177844", LocalDate.parse("2027-05-10"), "АВ 1"))).isInstanceOf(MandateAnswer.Refused::class.java)
+        verify(store, never()).addBulstat(any(), any(), anyOrNull())
+
+        val first = (service.recordBulstat(operator, entrance, RecordAssociationBulstat(" 176177844 ", LocalDate.parse("2027-05-10"), "АВ 1")) as MandateAnswer.Done).value
+        val fixed = (service.recordBulstat(operator, entrance, RecordAssociationBulstat("100000086", LocalDate.parse("2027-06-01"), "АВ 2")) as MandateAnswer.Done).value
+        assertThat(first.code).isEqualTo("176177844")
+        assertThat(fixed.agreementId).isEqualTo(agreement.agreementId)
+        verify(store).addBulstat(eq(entrance), eq(first), eq(operator.login))
+        verify(store).addBulstat(eq(entrance), eq(fixed), eq(operator.login))
+        whenever(store.of(entrance)).thenReturn(agreement.copy(bulstat = fixed))
+        val read = (service.read(manager, entrance) as MandateAnswer.Done).value!!
+        assertThat(read.bulstat?.code).isEqualTo("100000086")
+        assertThat(read.applicantEligible).isTrue()
+        assertThat(read.applicantIneligibleReason).isNull()
+    }
 }

@@ -599,6 +599,12 @@
             "format": "uuid",
             "type": "string"
           },
+          "applicantEligible": {
+            "type": "boolean"
+          },
+          "applicantIneligibleReason": {
+            "type": "string"
+          },
           "basisHash": {
             "type": "string"
           },
@@ -607,6 +613,9 @@
               "$ref": "#/components/schemas/AssociationBody"
             },
             "type": "array"
+          },
+          "bulstat": {
+            "$ref": "#/components/schemas/AssociationBulstat"
           },
           "decisionOrder": {
             "type": "string"
@@ -650,6 +659,7 @@
         "required": [
           "agreedOn",
           "agreementId",
+          "applicantEligible",
           "basisHash",
           "bodies",
           "decisionOrder",
@@ -697,6 +707,41 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AssociationBulstat": {
+        "properties": {
+          "agreementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "authorityRef": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "registeredOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreementId",
+          "authorityRef",
+          "code",
+          "entryId",
+          "recordedAt",
+          "registeredOn"
+        ],
         "type": "object"
       },
       "AssociationFounder": {
@@ -5959,6 +6004,21 @@
             "type": "string"
           },
           "seat": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordAssociationBulstat": {
+        "properties": {
+          "authorityRef": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "registeredOn": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -12556,12 +12616,13 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "summary": "The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash, the BULSTAT registration that stands (null while none is) and applicantEligible — false, with its reason naming PM-REG-005, while no BULSTAT is recorded; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise)",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-GOV-013",
+          "PM-REG-005",
           "PM-SEC-001"
         ]
       },
@@ -12672,6 +12733,118 @@
         "x-rules": [
           "PM-GOV-011",
           "PM-GOV-013",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/association/bulstat": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_association_bulstat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAssociationBulstat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssociationBulstat"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Record the association's BULSTAT registration — the ЕИК/BULSTAT code (9 or 13 digits with a valid check digit), the day registered (not before the agreement, not after today in Sofia) and the registering authority's reference, each required (400 otherwise); only the deployment's administrator, as the agreement is; 409 naming PM-REG-005 where no agreement is recorded. Added, never changed: a correction is a new entry that supersedes the last. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-REG-005",
           "PM-SEC-001",
           "PM-SEC-004"
         ]
