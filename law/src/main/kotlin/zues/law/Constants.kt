@@ -163,6 +163,14 @@ private val CONSTANTS: List<Constant> = listOf(
         "GA_EXECUTION_DAYS", "14", CATALOGUE_BASELINE, "чл. 38 ал. 1 ЗУЕС", true, rule = "PM-GA-025",
         todoLegal = "Confirm the day this period came into force: the catalogue states the number as of its baseline only.",
     ),
+    // PM-GOV-011 — an owners' association is founded by owners holding at least 67% of the ideal parts (all of them,
+    // not those represented). The number is confirmed, the day it came into force is not, so it is held from the
+    // catalogue's baseline.
+    // TODO(legal): PM-GOV-011 — the day this threshold came into force.
+    Constant(
+        ASSOCIATION_FOUNDING_PARTS_PCT, "67", CATALOGUE_BASELINE, "чл. 25 ЗУЕС", true, rule = "PM-GOV-011",
+        todoLegal = "Confirm the day this threshold came into force: the catalogue states the number as of its baseline only.",
+    ),
     // PM-FUND-002 — the fund's monthly contribution is not less than this share of the national minimum wage, in
     // percent. The rule states the share; its base (per unit, per owner or per household) is open with counsel
     // (RULES.md §7 Q3) and is read per unit meanwhile (owner, 2026-12-05). Unconfirmed.
@@ -177,6 +185,9 @@ const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
 
 /** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
 const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
+
+/** The share of all the ideal parts, in percent, that the owners founding an association must hold at least (PM-GOV-011). */
+const val ASSOCIATION_FOUNDING_PARTS_PCT: String = "ASSOCIATION_FOUNDING_PARTS_PCT"
 
 /**
  * Codes the law names whose value nobody has sourced yet: no dated row, so nothing is in force on any day and the
@@ -221,6 +232,14 @@ fun constantOn(code: String, on: LegalDate): Constant =
         ?: throw NoSuchElementException("no constant $code in force on $on — stop and ask (PM-SYS-001)")
 
 fun numberOn(code: String, on: LegalDate): Double = constantOn(code, on).value.toDouble()
+
+/**
+ * Whether owners holding [heldPct] percent of all the entrance's ideal parts — an exact decimal, never a float
+ * (ADR-006) — reach the founding threshold in force on [on]: at least, so the threshold itself passes.
+ */
+// Rule: PM-GOV-011, PM-SYS-002
+fun associationFoundingReached(heldPct: BigDecimal, on: LegalDate): Boolean =
+    heldPct >= BigDecimal(constantOn(ASSOCIATION_FOUNDING_PARTS_PCT, on).value)
 
 /** Every constant whose number is not yet confirmed against the consolidated statute. */
 fun unverified(): List<Constant> = CONSTANTS.filter { !it.verified }

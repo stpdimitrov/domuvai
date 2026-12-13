@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 
 class LawTest {
 
@@ -201,5 +202,21 @@ class LawTest {
         assertEquals(Denominator.TOTAL, m.denominator)
         assertFalse(meets(m, "50"))
         assertTrue(meets(m, "50.01"))
+    }
+
+    @Test
+    fun `PM-GOV-011 an association is founded by owners holding at least 67 percent of all ideal parts, held from the catalogue's baseline`() {
+        val c = constantOn(ASSOCIATION_FOUNDING_PARTS_PCT, "2026-09-03")
+        assertEquals("67", c.value)
+        assertEquals("PM-GOV-011", c.rule)
+        assertEquals("чл. 25 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertNotNull(c.todoLegal)        // the number is confirmed, the day it came into force is not
+        assertFalse(associationFoundingReached(BigDecimal("66.9999"), on))
+        assertTrue(associationFoundingReached(BigDecimal("67"), on))
+        assertTrue(associationFoundingReached(BigDecimal("67.0000"), on))
+        assertTrue(associationFoundingReached(BigDecimal("100"), on))
+        assertNull(constantInForce(ASSOCIATION_FOUNDING_PARTS_PCT, "2026-09-02"))
+        assertThrows(NoSuchElementException::class.java) { associationFoundingReached(BigDecimal("100"), "2026-09-02") }
     }
 }
