@@ -1,0 +1,100 @@
+package zues.app.registry
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * The building an entrance belongs to, as the registry stores it: its [address], and the identifiers it may carry —
+ * the cadastral identifier and the code in the unified construction register. An identifier not stored is null,
+ * never a default (Rule: PM-REG-003).
+ */
+data class FilingCondominium(
+    val condominiumId: UUID,
+    val address: String,
+    val cadastralId: String?,
+    val eisCode: String?,
+)
+
+/**
+ * The contacts stored for one party, minimised to what a filing names: a phone and an e-mail, each as stored, null when
+ * not stored. Nothing else of the party — no name, no identity number (Rule: PM-REG-003, PM-BOOK-011).
+ */
+data class FilingContacts(val phone: String?, val email: String?)
+
+/**
+ * The registry's published reads for the municipal filing (Rule: PM-REG-003): the building's identifier and address,
+ * and the contacts of a member of the management body. Another module reads them through this port, never through
+ * `registry`'s tables (ADR-003). Who may read them is the caller's decision; this port only reads.
+ */
+interface FilingParticulars {
+    /** The building of [entranceId]; null when the registry knows no such entrance. */
+    fun condominium(entranceId: UUID): FilingCondominium?
+
+    /**
+     * The contacts of [partyId], registered in [entranceId]; null when the registry knows no such party in that
+     * entrance — a party of another entrance is not this one's to read (ADR-005).
+     */
+    fun contacts(entranceId: UUID, partyId: UUID): FilingContacts?
+}
+
+/** The rows [FilingParticularsAdapter] reads, apart so the reading of them is tried without a database. */
+interface FilingRows {
+    fun condominium(entranceId: UUID): FilingCondominium?
+
+    /** The party's `contact` document as stored, or null when no such party is registered in the entrance. */
+    fun contact(entranceId: UUID, partyId: UUID): String?
+}
+
+@Component
+class JdbcFilingRows(private val jdbc: JdbcTemplate) : FilingRows {
+    // Rule: PM-REG-003
+    override fun condominium(entranceId: UUID): FilingCondominium? =
+        jdbc.query(
+            """SELECT c.id, c.address, c.cadastral_id, c.eis_code
+                 FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id
+                WHERE e.id = ?""",
+            { rs, _ ->
+                FilingCondominium(
+                    condominiumId = rs.getObject("id", UUID::class.java),
+                    address = rs.getString("address"),
+                    cadastralId = rs.getString("cadastral_id"),
+                    eisCode = rs.getString("eis_code"),
+                )
+            },
+            entranceId,
+        ).singleOrNull()
+
+    // Rule: PM-REG-003
+    override fun contact(entranceId: UUID, partyId: UUID): String? =
+        jdbc.queryForList(
+            "SELECT contact::text FROM registry.party WHERE id = ? AND entrance_id = ?",
+            String::class.java, partyId, entranceId,
+        ).singleOrNull()
+}
+
+@Component
+class FilingParticularsAdapter(private val rows: FilingRows, private val json: ObjectMapper) : FilingParticulars {
+
+    // Rule: PM-REG-003
+    @Transactional(readOnly = true)
+    override fun condominium(entranceId: UUID): FilingCondominium? =
+        rows.condominium(entranceId)?.let { it.copy(cadastralId = present(it.cadastralId), eisCode = present(it.eisCode)) }
+
+    // Rule: PM-REG-003
+    @Transactional(readOnly = true)
+    override fun contacts(entranceId: UUID, partyId: UUID): FilingContacts? {
+        val stored = rows.contact(entranceId, partyId) ?: return null
+        val document = json.readTree(stored)
+        return FilingContacts(phone = text(document, "phone"), email = text(document, "email"))
+    }
+
+    /** A key's value when it is stored as text with something in it; anything else is absent, never guessed at. */
+    private fun text(document: JsonNode, key: String): String? =
+        document.get(key)?.takeIf { it.isTextual }?.asText()?.let(::present)
+
+    private fun present(value: String?): String? = value?.takeIf { it.isNotBlank() }
+}
