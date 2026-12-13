@@ -1,0 +1,227 @@
+package zues.app.identity_org
+
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Repository
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import zues.app.policy.Action
+import zues.app.policy.Asking
+import zues.app.policy.Login
+import zues.app.policy.Policy
+import zues.app.policy.Resource
+import zues.kernel.toSofiaDate
+import zues.law.ASSOCIATION_FOUNDING_PARTS_PCT
+import zues.law.CATALOGUE_VERSION
+import zues.law.ENGINE_VERSION
+import zues.law.associationFoundingReached
+import zues.law.constantOn
+import java.math.BigDecimal
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+/**
+ * What the founding owners hold in the entrance on a day, as the association's founding weighs it (Rule: PM-GOV-011):
+ * each asked party's ideal parts as an owner (OWN), an exact decimal percent — a party holding no ownership title that
+ * day is absent — and [overHeldUnitIds], those of the parties' units whose shares sum to more than the whole unit
+ * (PM-ORG-005), which cannot be weighed. [managementForm] is the entrance's (PM-GOV-001), null for no such entrance.
+ *
+ * Declared here, answered by the registry, which keeps the titles and the entrance: this module cannot depend on it (ADR-003).
+ */
+data class FoundersHolding(val managementForm: String?, val idealPartsPct: Map<UUID, BigDecimal>, val overHeldUnitIds: List<UUID>)
+
+// Rule: PM-GOV-011
+fun interface AssociationFounders {
+    fun held(entranceId: UUID, partyIds: Set<UUID>, on: LocalDate): FoundersHolding
+}
+
+/** One body of the association, as its agreement composes it and gives it its mandate (Rule: PM-GOV-013). */
+data class AssociationBodyTerms(val name: String? = null, val composition: String? = null, val mandate: String? = null)
+
+/** The founding agreement as the administrator enters it (Rule: PM-GOV-013): every field is required. */
+data class RecordAssociation(
+    val name: String? = null,
+    val seat: String? = null,
+    val purpose: String? = null,
+    val decisionOrder: String? = null,
+    val bodies: List<AssociationBodyTerms>? = null,
+    val founders: List<UUID>? = null,
+    val agreedOn: LocalDate? = null,
+)
+
+data class AssociationBody(val name: String, val composition: String, val mandate: String)
+data class AssociationFounder(val partyId: UUID, val idealPartsPct: BigDecimal)
+
+/**
+ * The agreement as stored — the data a document generator renders (Rule: PM-GOV-013) — with what its founders held on
+ * [agreedOn] against the threshold then in force (Rule: PM-GOV-011), pinned by its basis.
+ */
+data class AssociationAgreement(
+    val agreementId: UUID,
+    val entranceId: UUID,
+    val name: String,
+    val seat: String,
+    val purpose: String,
+    val decisionOrder: String,
+    val bodies: List<AssociationBody>,
+    val founders: List<AssociationFounder>,
+    val agreedOn: LocalDate,
+    val foundersPct: BigDecimal,
+    val thresholdPct: BigDecimal,
+    val basisHash: String,
+    val lawVersion: String,
+    val engineVersion: String,
+    val recordedAt: Instant,
+)
+
+/** The founders hold less than the threshold in force on the day of the agreement: nothing is stored. */
+class FoundingThresholdNotReached(message: String) : RuntimeException(message)
+
+/** The entrance is not one an association manages, or already has its agreement: nothing is stored. */
+class AssociationNotRecordable(message: String, val ruleId: String) : RuntimeException(message)
+
+/** This module's own tables of association agreements, added to and read. [Associations] is their only writer. */
+@Repository
+class AssociationStore(private val jdbc: JdbcClient) {
+
+    // Rule: PM-GOV-013
+    fun add(a: AssociationAgreement, basis: String, by: Login?) {
+        jdbc.sql(
+            "INSERT INTO identity_org.association_agreement (id, entrance_id, name, seat, purpose, decision_order, agreed_on, founders_pct, threshold_pct, basis, basis_hash, law_version, engine_version, by_issuer, by_subject, at) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)",
+        ).params(
+            a.agreementId, a.entranceId, a.name, a.seat, a.purpose, a.decisionOrder, a.agreedOn, a.foundersPct, a.thresholdPct,
+            basis, a.basisHash, a.lawVersion, a.engineVersion, by?.issuer, by?.subject, Timestamp.from(a.recordedAt),
+        ).update()
+        a.bodies.forEachIndexed { i, b ->
+            jdbc.sql("INSERT INTO identity_org.association_body (agreement_id, ordinal, name, composition, mandate) VALUES (?, ?, ?, ?, ?)")
+                .params(a.agreementId, i + 1, b.name, b.composition, b.mandate).update()
+        }
+        a.founders.forEach { f ->
+            jdbc.sql("INSERT INTO identity_org.association_founder (agreement_id, party_id, ideal_parts_pct) VALUES (?, ?, ?)")
+                .params(a.agreementId, f.partyId, f.idealPartsPct).update()
+        }
+    }
+
+    // Rule: PM-GOV-013
+    fun of(entranceId: UUID): AssociationAgreement? {
+        val head = jdbc.sql(
+            "SELECT id, name, seat, purpose, decision_order, agreed_on, founders_pct, threshold_pct, basis_hash, law_version, engine_version, at FROM identity_org.association_agreement WHERE entrance_id = ?",
+        ).param(entranceId).query { rs, _ ->
+            AssociationAgreement(
+                rs.getObject("id", UUID::class.java), entranceId, rs.getString("name"), rs.getString("seat"), rs.getString("purpose"),
+                rs.getString("decision_order"), emptyList(), emptyList(), rs.getObject("agreed_on", LocalDate::class.java),
+                rs.getBigDecimal("founders_pct"), rs.getBigDecimal("threshold_pct"), rs.getString("basis_hash"),
+                rs.getString("law_version"), rs.getString("engine_version"), rs.getTimestamp("at").toInstant(),
+            )
+        }.optional().orElse(null) ?: return null
+        val bodies = jdbc.sql("SELECT name, composition, mandate FROM identity_org.association_body WHERE agreement_id = ? ORDER BY ordinal")
+            .param(head.agreementId).query { rs, _ -> AssociationBody(rs.getString("name"), rs.getString("composition"), rs.getString("mandate")) }.list()
+        val founders = jdbc.sql("SELECT party_id, ideal_parts_pct FROM identity_org.association_founder WHERE agreement_id = ? ORDER BY party_id")
+            .param(head.agreementId).query { rs, _ -> AssociationFounder(rs.getObject("party_id", UUID::class.java), rs.getBigDecimal("ideal_parts_pct")) }.list()
+        return head.copy(bodies = bodies, founders = founders)
+    }
+}
+
+/**
+ * The owners' association's founding agreement (Rules: PM-GOV-011, PM-GOV-013). Recorded by whoever records the
+ * entrance's mandates — the deployment's administrator, by the same policy line — and read by whoever reads them; the
+ * policy decides as at today in Sofia before anything else is looked at, and a signed-in refused attempt is an entry in
+ * the mandates' record (PM-SEC-004). One agreement per entrance, added and never changed.
+ */
+@Service
+class Associations(
+    private val store: AssociationStore,
+    private val founders: AssociationFounders,
+    private val policy: Policy,
+    private val acts: MandateActLog,
+    private val clock: Clock,
+    @Value("\${domuvai.auth.mode:}") mode: String = "",
+) {
+    private val open = mode.trim().equals("off", ignoreCase = true)
+
+    // Rule: PM-GOV-011
+    // Rule: PM-GOV-013
+    // Rule: PM-SEC-004
+    @Transactional
+    fun record(by: Asking, entranceId: UUID, request: RecordAssociation): MandateAnswer<AssociationAgreement> {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        if (!(open && by.login == null && by.party == null)) {
+            val decision = policy.decide(by, Action.RECORD_MANDATE, Resource.OfEntrance(entranceId), today)
+            if (!decision.allowed || by.login == null) {
+                by.login?.let { acts.record(MandateAct("RECORD_REFUSED", entranceId, it, GOVERNED_BY)) }
+                return MandateAnswer.Refused(GOVERNED_BY)
+            }
+        }
+        val name = text(request.name, "name", 200)
+        val seat = text(request.seat, "seat", 300)
+        val purpose = text(request.purpose, "purpose", 4000)
+        val order = text(request.decisionOrder, "decisionOrder", 8000)
+        val bodies = request.bodies.orEmpty()
+        require(bodies.size in 1..BODIES_MAX) { "the agreement composes at least one body, at most $BODIES_MAX (PM-GOV-013)" }
+        val composed = bodies.mapIndexed { i, b ->
+            AssociationBody(text(b.name, "bodies[$i].name", 200), text(b.composition, "bodies[$i].composition", 4000), text(b.mandate, "bodies[$i].mandate", 4000))
+        }
+        val parties = request.founders.orEmpty()
+        require(parties.isNotEmpty() && parties.size <= FOUNDERS_MAX) { "the founding owners are required, at most $FOUNDERS_MAX (PM-GOV-011)" }
+        require(parties.toSet().size == parties.size) { "a founding owner is named once" }
+        val on = requireNotNull(request.agreedOn?.takeIf { it.year in 1900..2999 }) { "the day of the agreement is required" }
+        require(!on.isAfter(today)) { "the day of the agreement is not after today" }
+
+        val held = founders.held(entranceId, parties.toSet(), on)
+        val form = held.managementForm ?: throw NoSuchElementException("no entrance $entranceId")
+        if (form !in ASSOCIATION_FORMS) {
+            throw AssociationNotRecordable("the entrance's management form is $form; an association's agreement is recorded for ${ASSOCIATION_FORMS.joinToString(" or ")}", "PM-GOV-001")
+        }
+        if (store.of(entranceId) != null) throw AssociationNotRecordable("the entrance's association agreement is already recorded", "PM-GOV-013")
+        if (held.overHeldUnitIds.isNotEmpty()) {
+            throw FoundingThresholdNotReached("units ${held.overHeldUnitIds.sorted()} are over-held on $on and cannot be weighed (PM-ORG-005)")
+        }
+        val notOwners = parties.filter { it !in held.idealPartsPct }
+        require(notOwners.isEmpty()) { "parties ${notOwners.sorted()} hold no ownership title in the entrance on $on (PM-GOV-011)" }
+        val pct = parties.fold(BigDecimal.ZERO) { sum, p -> sum + held.idealPartsPct.getValue(p) }
+        val threshold = BigDecimal(constantOn(ASSOCIATION_FOUNDING_PARTS_PCT, on.toString()).value)
+        if (!associationFoundingReached(pct, on.toString())) {
+            throw FoundingThresholdNotReached("the founding owners hold ${pct.toPlainString()}% of the ideal parts on $on, short of ${threshold.toPlainString()}% (PM-GOV-011)")
+        }
+        val listed = parties.sorted().map { AssociationFounder(it, held.idealPartsPct.getValue(it)) }
+        val basis = """{"rule":"PM-GOV-011","on":"$on","thresholdPct":"${threshold.toPlainString()}","foundersPct":"${pct.toPlainString()}","founders":[""" +
+            listed.joinToString(",") { """{"partyId":"${it.partyId}","idealPartsPct":"${it.idealPartsPct.toPlainString()}"}""" } + "]}"
+        val agreement = AssociationAgreement(
+            UUID.randomUUID(), entranceId, name, seat, purpose, order, composed, listed, on, pct, threshold,
+            sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS),
+        )
+        store.add(agreement, basis, by.login)
+        return MandateAnswer.Done(agreement)
+    }
+
+    /** The entrance's agreement as stored, or null when none is. */
+    // Rule: PM-GOV-013
+    @Transactional(readOnly = true)
+    fun read(by: Asking, entranceId: UUID): MandateAnswer<AssociationAgreement?> {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = policy.decide(by, Action.READ_MANDATES, Resource.OfEntrance(entranceId), today)
+        if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
+        return MandateAnswer.Done(store.of(entranceId))
+    }
+
+    private fun text(value: String?, field: String, max: Int): String {
+        val clean = value.orEmpty().filter { !it.isISOControl() || it == '\n' }.trim()
+        require(clean.isNotEmpty() && clean.length <= max) { "$field is required, in at most $max characters (PM-GOV-013)" }
+        return clean
+    }
+
+    private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        val GOVERNED_BY = Action.RECORD_MANDATE.governedBy
+        val ASSOCIATION_FORMS = listOf("ASSOCIATION", "GA+ASSOCIATION")
+        const val BODIES_MAX = 20
+        const val FOUNDERS_MAX = 2000
+    }
+}

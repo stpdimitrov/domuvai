@@ -552,6 +552,132 @@
         ],
         "type": "object"
       },
+      "AssociationAgreement": {
+        "properties": {
+          "agreedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "agreementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "bodies": {
+            "items": {
+              "$ref": "#/components/schemas/AssociationBody"
+            },
+            "type": "array"
+          },
+          "decisionOrder": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "founders": {
+            "items": {
+              "$ref": "#/components/schemas/AssociationFounder"
+            },
+            "type": "array"
+          },
+          "foundersPct": {
+            "type": "number"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seat": {
+            "type": "string"
+          },
+          "thresholdPct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "agreedOn",
+          "agreementId",
+          "basisHash",
+          "bodies",
+          "decisionOrder",
+          "engineVersion",
+          "entranceId",
+          "founders",
+          "foundersPct",
+          "lawVersion",
+          "name",
+          "purpose",
+          "recordedAt",
+          "seat",
+          "thresholdPct"
+        ],
+        "type": "object"
+      },
+      "AssociationBody": {
+        "properties": {
+          "composition": {
+            "type": "string"
+          },
+          "mandate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "composition",
+          "mandate",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AssociationBodyTerms": {
+        "properties": {
+          "composition": {
+            "type": "string"
+          },
+          "mandate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AssociationFounder": {
+        "properties": {
+          "idealPartsPct": {
+            "type": "number"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idealPartsPct",
+          "partyId"
+        ],
+        "type": "object"
+      },
       "AttendanceView": {
         "properties": {
           "attendeePartyId": {
@@ -5255,6 +5381,40 @@
           "liftingId",
           "stayedDays"
         ],
+        "type": "object"
+      },
+      "RecordAssociation": {
+        "properties": {
+          "agreedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "bodies": {
+            "items": {
+              "$ref": "#/components/schemas/AssociationBodyTerms"
+            },
+            "type": "array"
+          },
+          "decisionOrder": {
+            "type": "string"
+          },
+          "founders": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "seat": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordAttendanceRequest": {
@@ -11249,6 +11409,218 @@
         "x-rules": [
           "PM-SEC-005",
           "PM-SYS-006"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/association": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_association",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssociationAgreement"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-013",
+          "PM-SEC-001"
+        ]
+      },
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_association",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAssociation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssociationAgreement"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Record the owners' association's founding agreement — name, seat, purpose, decision-making order, its bodies' composition and mandate, the founding owners and the day agreed, each required (400 otherwise); only the deployment's administrator, as a mandate is. The founders' ideal parts as owners on that day, read from the registry, must reach the founding threshold in force then — short is a 422 naming PM-GOV-011, and nothing is stored. Only for an entrance managed as ASSOCIATION or GA+ASSOCIATION, once (409 otherwise). Added, never changed. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-011",
+          "PM-GOV-013",
+          "PM-SEC-001",
+          "PM-SEC-004"
         ]
       }
     },

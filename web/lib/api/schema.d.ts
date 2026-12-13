@@ -574,6 +574,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/association": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_association"];
+        put?: never;
+        /** Record the owners' association's founding agreement — name, seat, purpose, decision-making order, its bodies' composition and mandate, the founding owners and the day agreed, each required (400 otherwise); only the deployment's administrator, as a mandate is. The founders' ideal parts as owners on that day, read from the registry, must reach the founding threshold in force then — short is a 422 naming PM-GOV-011, and nothing is stored. Only for an entrance managed as ASSOCIATION or GA+ASSOCIATION, once (409 otherwise). Added, never changed. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_association"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/internal-rules": {
         parameters: {
             query?: never;
@@ -2041,6 +2059,42 @@ export interface components {
             validFrom?: string;
             validTo?: string;
         };
+        AssociationAgreement: {
+            /** Format: date */
+            agreedOn: string;
+            /** Format: uuid */
+            agreementId: string;
+            basisHash: string;
+            bodies: components["schemas"]["AssociationBody"][];
+            decisionOrder: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            founders: components["schemas"]["AssociationFounder"][];
+            foundersPct: number;
+            lawVersion: string;
+            name: string;
+            purpose: string;
+            /** Format: date-time */
+            recordedAt: string;
+            seat: string;
+            thresholdPct: number;
+        };
+        AssociationBody: {
+            composition: string;
+            mandate: string;
+            name: string;
+        };
+        AssociationBodyTerms: {
+            composition?: string;
+            mandate?: string;
+            name?: string;
+        };
+        AssociationFounder: {
+            idealPartsPct: number;
+            /** Format: uuid */
+            partyId: string;
+        };
         AttendanceView: {
             /** Format: uuid */
             attendeePartyId: string;
@@ -3485,6 +3539,16 @@ export interface components {
             liftingId: string;
             /** Format: int32 */
             stayedDays: number;
+        };
+        RecordAssociation: {
+            /** Format: date */
+            agreedOn?: string;
+            bodies?: components["schemas"]["AssociationBodyTerms"][];
+            decisionOrder?: string;
+            founders?: string[];
+            name?: string;
+            purpose?: string;
+            seat?: string;
         };
         RecordAttendanceRequest: {
             /** Format: uuid */
@@ -6839,6 +6903,164 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_association: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssociationAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_association: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAssociation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssociationAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
