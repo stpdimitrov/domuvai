@@ -70,7 +70,8 @@ class PmRegistrationStore(private val jdbc: JdbcClient) {
  * register kept in the ЕИСЕС, and the entry's number and validity are stored on the firm's own mandate (`PMC`).
  * Recorded by whoever records the entrance's mandates — the deployment's administrator, by the same policy line — and
  * read by whoever reads them; the policy decides as at today in Sofia, before anything else is looked at, and a
- * signed-in refused attempt is an entry in the mandates' record (PM-SEC-004). Added, never edited: a renewed
+ * signed-in refused attempt is an entry in the mandates' record (PM-SEC-004). Only in a professional deployment
+ * (PM-PMC-014). Added, never edited: a renewed
  * certificate is a new entry that supersedes the last. The register itself is not consulted online.
  */
 @Service
@@ -81,10 +82,13 @@ class PmRegistrations(
     private val acts: MandateActLog,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
+    /** The deployment's mode (Rule: PM-PMC-014): a self-managed one has no firm, so no register entry. */
+    private val deployment: Deployment = Deployment.SELF_MANAGED,
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
     // Rule: PM-PMC-001
+    // Rule: PM-PMC-014
     // Rule: PM-SEC-001
     // Rule: PM-SEC-004
     @Transactional
@@ -97,6 +101,7 @@ class PmRegistrations(
                 return MandateAnswer.Refused(GOVERNED_BY)
             }
         }
+        deployment.require(DeploymentFeature.PROFESSIONAL_MANAGER, "a professional manager's register entry")
         val mandate = mandates.ofEntrance(entranceId).firstOrNull { it.id == mandateId } ?: throw NoSuchElementException("the entrance has no mandate $mandateId")
         if (mandate.body != FIRM) throw NotTheFirmsMandate("only the firm's own mandate ($FIRM) carries an entry in the register of professional managers (PM-PMC-001)")
         val eik = request.traderEik.orEmpty().trim()
@@ -112,9 +117,11 @@ class PmRegistrations(
     /**
      * How the register entry of the firm managing the entrance stands on [on] — today in Sofia if none is given
      * (PM-SYS-004): VALID up to and including its last day, EXPIRED from the day after, MISSING where none is recorded.
-     * No firm's mandate in force that day — the entrance runs itself — and there is no status at all.
+     * No firm's mandate in force that day — the entrance runs itself — and there is no status at all; nor in a
+     * self-managed deployment, which has no firm (PM-PMC-014).
      */
     // Rule: PM-PMC-001
+    // Rule: PM-PMC-014
     // Rule: PM-SEC-001
     @Transactional(readOnly = true)
     fun read(by: Asking, entranceId: UUID, on: LocalDate?): MandateAnswer<PmRegistrationStanding> {
@@ -122,6 +129,7 @@ class PmRegistrations(
         val decision = policy.decide(by, Action.READ_MANDATES, Resource.OfEntrance(entranceId), today)
         if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
         val day = on ?: today
+        if (!deployment.has(DeploymentFeature.PROFESSIONAL_MANAGER)) return MandateAnswer.Done(PmRegistrationStanding(day))
         val all = mandates.ofEntrance(entranceId)
         val firm = all.filter { it.body == FIRM && it.inForceOn(day, all) }.maxByOrNull { it.validFrom } ?: return MandateAnswer.Done(PmRegistrationStanding(day))
         val entry = entries.latest(entranceId, firm.id)

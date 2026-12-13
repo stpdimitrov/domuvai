@@ -1968,6 +1968,31 @@
         ],
         "type": "object"
       },
+      "DeploymentView": {
+        "properties": {
+          "features": {
+            "items": {
+              "enum": [
+                "PROFESSIONAL_MANAGER"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "SELF_MANAGED",
+              "PROFESSIONAL"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "features",
+          "mode"
+        ],
+        "type": "object"
+      },
       "DeviationView": {
         "properties": {
           "act": {
@@ -11504,6 +11529,30 @@
         ]
       }
     },
+    "/api/identity/deployment": {
+      "get": {
+        "operationId": "get_identity_deployment",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "The deployment's mode — SELF_MANAGED (an owner-manager, no company) or PROFESSIONAL (a firm) — and the features it switches on beyond the statutory ones, which both have: PROFESSIONAL_MANAGER, the firm's mandate and its register entry. Any signed-in user; nothing personal",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-014"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/association": {
       "get": {
         "operationId": "get_identity_entrances_entranceId_association",
@@ -12200,7 +12249,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too",
+        "summary": "Record a mandate of an entrance from its protocol — manager, board member, controller, cashier or the firm; only the deployment's administrator, as the sign-in says who is asking. A new manager or board ends the mandates it succeeds. A board member's mandate may be marked the chair of the board, one chair in force at a time (409 otherwise). It may carry the remuneration the GA set — EUR minor units per month or year and the decision; 0 is the GA's resolution to pay nothing. The firm's own mandate (PMC) is recorded only in a professional deployment — 409 naming PM-PMC-014 in a self-managed one — and on a passed decision of the delegation item in that entrance, kept on it — 409 naming PM-PMC-004 and nothing stored otherwise. On the record, refusals too",
         "tags": [
           "identity"
         ],
@@ -12210,6 +12259,7 @@
           "PM-GOV-010",
           "PM-GOV-015",
           "PM-PMC-004",
+          "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004",
           "PM-SEC-011"
@@ -12391,14 +12441,28 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
-        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
+        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-PMC-001",
+          "PM-PMC-014",
           "PM-SEC-001"
         ]
       }
@@ -12756,14 +12820,28 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
-        "summary": "Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too",
+        "summary": "Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-PMC-001",
+          "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004"
         ]

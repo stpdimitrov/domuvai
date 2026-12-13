@@ -41,6 +41,12 @@ domuvai:
     # parties and do nothing else; nobody becomes one through the api. Naming any with no issuer stops the application.
     admins: ${DOMUVAI_AUTH_ADMINS:}
 
+  # The deployment's mode (PM-PMC-014): SELF_MANAGED — an owner-manager running their entrance, no company at all — or
+  # PROFESSIONAL — a firm running a portfolio, with the firm's mandate and its register entry. Any other word stops the
+  # application at start.
+  deployment:
+    mode: ${DOMUVAI_DEPLOYMENT_MODE:SELF_MANAGED}
+
 management:
   endpoints:
     web:
