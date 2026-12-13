@@ -310,6 +310,7 @@ CALLS = {
     ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): lambda e: (   # WEB-92: refused, no place
         f"/api/assembly/entrances/{e}/paper-decisions/{a_paper_decision(e)}/protocol-posting", {"postedOn": "2026-03-13"}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/identity/me"): lambda e: ("/api/identity/me", None),
+    ("GET", "/api/identity/deployment"): lambda e: ("/api/identity/deployment", None),   # WEB-101: the mode the console follows (PM-PMC-014)
     ("GET", "/api/registry/me/units"): lambda e: ("/api/registry/me/units", None),   # WEB-58: the units the person signed in holds
     ("GET", "/api/law/version"): lambda e: ("/api/law/version", None),
     ("GET", "/api/registry/entrances"): lambda e: ("/api/registry/entrances", None),

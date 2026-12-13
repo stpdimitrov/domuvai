@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL } from "@/lib/api/client";
-import { entranceAt, reach } from "@/lib/console";
+import { entranceAt, isProfessional, reach } from "@/lib/console";
+import { officesIn } from "@/lib/deployment";
 import PartyName from "@/app/(console)/PartyName";
 import { chairWords, OFFICE } from "@/lib/mandate";
 import { unanswered, unansweredBy } from "@/lib/refusal";
@@ -30,14 +31,17 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * The entrance's own form of management (WEB-100): where an association manages it, its founding agreement as stored
  * (Rule: PM-GOV-013), or the form that records it (Rule: PM-GOV-011); where it is a closed complex, its management contract's
  * records, first to latest, one not entered in the Registry Agency flagged as such (Rule: PM-ORG-006, PM-ORG-007).
+ * The deployment's mode (WEB-101, Rule: PM-PMC-014): a self-managed one has no company, so the firm's office, its
+ * delegation field and the register-entry form are not offered, and the register is not read; every statutory form stays.
  */
-// Rule: PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
+// Rule: PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
-  const firm = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const pro = await isProfessional();
+  const firm = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const form = view.kind === "ok" ? view.entrance.managementForm : undefined;
   const association = view.kind === "ok" && ASSOCIATION_FORMS.includes(form ?? "")
     ? associationRead(await reach(() => api.GET("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: view.entrance.id } } })))
@@ -111,11 +115,11 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
             </div>
           )}
           {form === CLOSED_COMPLEX && <ContractForm entrance={view.entrance.id} latest={contracts?.data?.at(-1)?.id} />}
-          <RecordForm entrance={view.entrance.id} />
+          <RecordForm entrance={view.entrance.id} offices={officesIn(pro)} />
           <BoardForm entrance={view.entrance.id} />
           <EndForm entrance={view.entrance.id} />
           <RefusalForm entrance={view.entrance.id} />
-          <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />
+          {pro && <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />}
           <TieForm />
           <UntieForm />
         </>

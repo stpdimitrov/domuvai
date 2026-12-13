@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { OFFICE } from "@/lib/mandate";
+import { FIRM } from "@/lib/mandate";
 import { GROUND } from "@/lib/serviceRefusal";
 import { elect, end, record, refuse, register, tie, untie, type MandateState } from "./actions";
 
@@ -14,9 +14,10 @@ const FORM = { margin: "16px 24px" } as const;
  * The professional manager's mandate is offered as an office and rests on the general assembly's delegation decision
  * (Rule: PM-GOV-010, PM-PMC-004): its id is typed — the administrator reads no book, so there is no list of decisions to
  * pick from (PM-SEC-002) — and whether it is a passed decision of this entrance is the API's to say.
+ * The offices are the deployment's (Rule: PM-PMC-014): where they hold no firm's office, neither is its delegation field offered.
  */
-// Rule: PM-GOV-004, PM-FUND-004, PM-GOV-010, PM-PMC-004
-export function RecordForm({ entrance }: { entrance: string }) {
+// Rule: PM-GOV-004, PM-FUND-004, PM-GOV-010, PM-PMC-004, PM-PMC-014
+export function RecordForm({ entrance, offices }: { entrance: string; offices: Record<string, string> }) {
   const [state, act, pending] = useActionState<MandateState<{ mandateId: string; succeeded: string[] }>, FormData>(record, {});
   const v = state.values ?? {};
   return (
@@ -26,15 +27,19 @@ export function RecordForm({ entrance }: { entrance: string }) {
       <div className="wide as-hint">Мандатът се вписва по протокола, с който е даден. Колко дълъг може да бъде и кои мандати наследява, решава системата.</div>
       <label>Длъжност
         <select name="body" defaultValue={v.body || "CTL"}>
-          {Object.entries(OFFICE).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(offices).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <label>Номер на лицето<input type="text" name="party" defaultValue={v.party} maxLength={36} required autoComplete="off" /></label>
       <label className="check wide">
         <input type="checkbox" name="chair" defaultChecked={v.chair === "on"} /> председател на управителния съвет (отбелязва се само при член на управителния съвет)
       </label>
-      <label className="wide">Решение на общото събрание за възлагане (само при професионален управител)<input type="text" name="delegation" defaultValue={v.delegation} maxLength={200} autoComplete="off" /></label>
-      <div className="wide as-hint">Професионалният управител се вписва само по прието на заседание решение на общото събрание на този вход, с което му е възложено управлението. Посочете номера на решението, както го дава системата; решение по протокол на хартия не стига.</div>
+      {FIRM in offices && (
+        <>
+          <label className="wide">Решение на общото събрание за възлагане (само при професионален управител)<input type="text" name="delegation" defaultValue={v.delegation} maxLength={200} autoComplete="off" /></label>
+          <div className="wide as-hint">Професионалният управител се вписва само по прието на заседание решение на общото събрание на този вход, с което му е възложено управлението. Посочете номера на решението, както го дава системата; решение по протокол на хартия не стига.</div>
+        </>
+      )}
       <label>От (първи ден)<input type="date" name="validFrom" defaultValue={v.validFrom} required /></label>
       <label>До (ден)<input type="date" name="validTo" defaultValue={v.validTo} required /></label>
       <label className="wide">Протокол<input type="text" name="protocolRef" defaultValue={v.protocolRef} maxLength={200} required /></label>
