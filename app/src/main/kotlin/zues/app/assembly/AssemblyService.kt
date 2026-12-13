@@ -24,6 +24,8 @@ data class Convene(
     val mode: String,
     val urgent: Boolean = false,
     val urgencyReason: String? = null,
+    /** The body that decides (PM-GOV-014): chosen where the entrance has both, implied where it has one. */
+    val decidingBody: String? = null,
 )
 
 /** The majority `law` has in force for an item type on a legal date. */
@@ -66,9 +68,11 @@ class AssemblyService(
     private val agenda: AgendaItemRepository,
     private val majorities: Majorities,
     private val clock: Clock,
+    private val forms: ManagementForms,
 ) {
     // Rule: PM-GA-002
     // Rule: PM-GA-005
+    // Rule: PM-GOV-014
     @Transactional
     fun convene(entranceId: UUID, request: Convene, by: Actor): Assembly {
         val office = ConvenorOffice.entries.firstOrNull { it.name == request.convenedAs }     // any other capacity may not convene
@@ -85,7 +89,12 @@ class AssemblyService(
     fun conveneByOwners(entranceId: UUID, request: Convene, by: Actor, onPetition: (Assembly) -> Assembly): Assembly =
         draft(entranceId, request.copy(convenedAs = OWNERS), by, onPetition)
 
-    /** The draft is the convenor's: [by] is who convenes, and the sign-in behind them goes on the record with them. */
+    /**
+     * The draft is the convenor's: [by] is who convenes, and the sign-in behind them goes on the record with them. Owners
+     * convening on a petition convene the general assembly (PM-GA-003 is its rule), so where the entrance has both bodies
+     * a petition's assembly is the general assembly's, never the association's.
+     */
+    // Rule: PM-GOV-014
     private fun draft(entranceId: UUID, request: Convene, by: Actor, complete: (Assembly) -> Assembly): Assembly {
         require(by.party == request.convenedBy) { "an assembly is convened by the one who convenes it" }
         val mode = MeetingMode.entries.firstOrNull { it.name == request.mode } ?: throw IllegalArgumentException("unknown mode \"${request.mode}\"")
@@ -94,11 +103,14 @@ class AssemblyService(
         require(!request.urgent || reason != null) { "an urgent assembly needs its justification (PM-GA-005)" }
         require(request.urgent || reason == null) { "a justification of urgency was given for an assembly not marked urgent (PM-GA-005)" }
         requireNoticeStillPossible(request.scheduledAt, request.urgent)
+        val form = forms.of(entranceId) ?: throw NoSuchElementException("no entrance $entranceId")
+        val asked = request.decidingBody ?: DecidingBody.GENERAL_ASSEMBLY.name.takeIf { request.convenedAs == OWNERS && form == BOTH_BODIES }
+        val body = decidingBody(form, asked)
         val assembly = Assembly(
             id = UUID.randomUUID(), entranceId = entranceId, convenedBy = request.convenedBy, convenedAs = request.convenedAs,
             scheduledAt = request.scheduledAt, place = request.place.trim(), mode = mode.name,
             status = AssemblyStatus.DRAFT.name, urgent = request.urgent, urgencyReason = reason, noticeContentChangedAt = clock.instant(),
-            convenedLoginIssuer = by.loginIssuer, convenedLoginSubject = by.loginSubject,
+            convenedLoginIssuer = by.loginIssuer, convenedLoginSubject = by.loginSubject, decidingBody = body.name,
         )
         try {
             return aggregates.insert(complete(assembly))
