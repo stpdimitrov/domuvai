@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **163** (70%) |
-| Remaining | **70** |
+| Proved by a test named after the rule | **164** (70%) |
+| Remaining | **69** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -71,7 +71,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-55 rule(s) remaining across 7 slice(s).
+54 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -97,11 +97,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 | `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
-### S-G4-03 · `compliance` · REG · 6 rule(s) · ⚠ 1 unconfirmed
+### S-G4-03 · `compliance` · REG · 5 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-REG-003` | MUST | Filing packet generator assembles all elements. |
 | `PM-REG-004` | MUST | Each entrance stores its unique EIS identification code once assigned. |
 | `PM-REG-005` | MUST | Association without BULSTAT cannot be used as a grant applicant. |
 | `PM-REG-006` | MUST | Annual task before the municipal deadline; output matches the municipality's template. |
