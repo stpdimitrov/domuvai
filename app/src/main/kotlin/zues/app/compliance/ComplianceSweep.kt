@@ -16,6 +16,7 @@ import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
+import zues.app.identity_org.MandateStanding
 import zues.app.money.FundHandovers
 import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
@@ -23,9 +24,15 @@ import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
 import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
+import zues.app.policy.Role
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
+import zues.law.MUNICIPAL_FILING_TERM_MONTHS
+import zues.law.constantInForce
+import zues.law.statutoryDeadline
+import zues.law.statutoryMonthDeadline
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
@@ -69,6 +76,7 @@ data class SweepRun(
 interface StatutoryTaskRepository : Repository<StatutoryTask, UUID> {
     fun findByEntranceIdOrderByDueOnAscSubjectAsc(entranceId: UUID): List<StatutoryTask>
     fun findByEntranceIdAndRuleId(entranceId: UUID, ruleId: String): List<StatutoryTask>
+    fun findById(id: UUID): StatutoryTask?
 }
 
 interface StatutoryTaskMetRepository : Repository<StatutoryTaskMet, UUID> {
@@ -92,7 +100,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * Each entrance is swept in its own transaction, so one that fails does not hold back the rest; the run is recorded.
  * Its sources: the year's general assembly (PM-GA-001), the handover owed when a keeper's mandate ends (PM-GOV-018) and
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
- * contract that changed hands unentered with the Registry Agency (PM-ORG-007).
+ * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
+ * after an election of a manager or a board (PM-REG-001, PM-REG-002).
  */
 @Service
 class ComplianceSweep(
@@ -104,6 +113,7 @@ class ComplianceSweep(
     private val reports: MonthlyReports,
     private val contracts: ClosedComplexContracts,
     private val ownership: OwnershipChanges,
+    private val standing: MandateStanding,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -140,7 +150,8 @@ class ComplianceSweep(
         val (handoverRaised, handoverMet) = sweepHandovers(entranceId, today, at)
         val (reportRaised, reportMet) = sweepReports(entranceId, today, at)
         val (entryRaised, entryMet) = sweepContractEntry(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised) to (yearMet + handoverMet + reportMet + entryMet)
+        val filingRaised = sweepMunicipalFiling(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised) to (yearMet + handoverMet + reportMet + entryMet)
     }
 
     /**
@@ -259,6 +270,31 @@ class ComplianceSweep(
         return 1 to 0
     }
 
+    /**
+     * The municipal register on [today] (Rule: PM-REG-001, PM-REG-002): every election of a manager or a board whose
+     * mandates are in force — the mandates' first day, one task however many seats it filled ([MandateStanding], read
+     * through identity_org's published answer) — owes a filing. The first on record, with no manager or board in force the
+     * day before, files the condominium's data (PM-REG-001); a later one changes the filed data and is notified
+     * (PM-REG-002), so a change re-opens the filing as a task of its own. Both rules reach a later election; the change's
+     * term, the shorter, is the strictest reading and is the one applied. A task is FILED only by an authority's
+     * acknowledgement ([MunicipalFilings], PM-REG-008): the sweep never finds one met itself. Returns how many it raised.
+     */
+    // Rule: PM-REG-001
+    // Rule: PM-REG-002
+    private fun sweepMunicipalFiling(entranceId: UUID, today: LocalDate, at: Instant): Int {
+        val known = (tasks.findByEntranceIdAndRuleId(entranceId, REG_FILING) + tasks.findByEntranceIdAndRuleId(entranceId, REG_CHANGE)).map { it.subject }.toSet()
+        val elections = standing.of(entranceId, today).filter { it.role in EXECUTIVE }.map { it.validFrom }.distinct().sorted()
+        var raised = 0
+        elections.filter { it.toString() !in known }.forEach { electedOn ->
+            val before = standing.of(entranceId, electedOn.minusDays(1)).count { it.role in EXECUTIVE }
+            filingTask(entranceId, electedOn, before, today, at)?.let {
+                aggregates.insert(it)
+                raised++
+            }
+        }
+        return raised
+    }
+
     /** The entrance's tasks as they stand on [on], by due day — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -273,6 +309,9 @@ class ComplianceSweep(
         const val GOV_HANDOVER = "PM-GOV-018"
         const val REG_MONTHLY_REPORT = "PM-REG-009"
         const val ORG_CONTRACT_ENTRY = "PM-ORG-007"
+        const val REG_FILING = "PM-REG-001"
+        const val REG_CHANGE = "PM-REG-002"
+        private val EXECUTIVE = setOf(Role.BM, Role.MB)
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
         // Rule: PM-GA-001
@@ -316,6 +355,30 @@ class ComplianceSweep(
             val basis = "closed complex: ownership changed on $changedOn with $why, not opposable to the later buyer; " +
                 "no entry reference as swept on $today; due $changedOn"
             return StatutoryTask(UUID.randomUUID(), entranceId, ORG_CONTRACT_ENTRY, changedOn.toString(), changedOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The municipal filing's task, once per election (Rule: PM-REG-001, PM-REG-002): with no manager or board in
+         * force the day before ([inForceBefore] 0), the filing, due within the filing term of the election; otherwise the
+         * change's notice, due within the change term. Each term is the one in force on the election day (PM-SYS-002),
+         * counted through the one deadline utility (PM-SYS-005). None on a day the law holds no term for.
+         */
+        // Rule: PM-REG-001
+        // Rule: PM-REG-002
+        // TODO(legal): PM-REG-001 — MUNICIPAL_FILING_TERM_MONTHS is unconfirmed (one month, or the 14 days some administrations state).
+        // TODO(legal): PM-REG-002 — MUNICIPAL_CHANGE_TERM_DAYS is unconfirmed (the catalogue's "commonly 14 days").
+        fun filingTask(entranceId: UUID, electedOn: LocalDate, inForceBefore: Int, today: LocalDate, at: Instant): StatutoryTask? {
+            val on = electedOn.toString()
+            val change = inForceBefore > 0
+            val term = constantInForce(if (change) MUNICIPAL_CHANGE_TERM_DAYS else MUNICIPAL_FILING_TERM_MONTHS, on) ?: return null
+            val due = LocalDate.parse(
+                if (change) statutoryDeadline(on, term.value.toInt(), on) else statutoryMonthDeadline(on, term.value.toInt(), on),
+            )
+            val what = if (change) "change of the filed data: a manager or board elected on $on, with $inForceBefore manager or board mandate(s) in force the day before, notified"
+            else "the condominium's data filed after the election of its manager or board on $on"
+            val basis = "$what to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on; " +
+                "no acknowledgement as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, if (change) REG_CHANGE else REG_FILING, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

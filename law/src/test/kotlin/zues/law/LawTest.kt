@@ -219,4 +219,22 @@ class LawTest {
         assertNull(constantInForce(ASSOCIATION_FOUNDING_PARTS_PCT, "2026-09-02"))
         assertThrows(NoSuchElementException::class.java) { associationFoundingReached(BigDecimal("100"), "2026-09-02") }
     }
+
+    @Test
+    fun `PM-REG-001 the municipal filing term is one month after the election, unconfirmed`() {
+        val c = constantOn(MUNICIPAL_FILING_TERM_MONTHS, on)
+        assertEquals("1", c.value)
+        assertEquals("PM-REG-001", c.rule)
+        assertFalse(c.verified)
+        assertNotNull(c.todoLegal)
+    }
+
+    @Test
+    fun `PM-REG-002 a change of the filed data is notified within 14 days, unconfirmed`() {
+        val c = constantOn(MUNICIPAL_CHANGE_TERM_DAYS, on)
+        assertEquals("14", c.value)
+        assertEquals("PM-REG-002", c.rule)
+        assertFalse(c.verified)
+        assertNotNull(c.todoLegal)
+    }
 }

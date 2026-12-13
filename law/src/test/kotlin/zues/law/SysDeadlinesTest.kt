@@ -27,6 +27,13 @@ class SysDeadlinesTest {
     }
 
     @Test
+    fun `PM-SYS-005 a term in months ends on the same day of the month, the month's last where shorter, rolled off a non-working day`() {
+        assertEquals("2026-04-15", statutoryMonthDeadline("2026-03-15", 1, on))      // Wed
+        assertEquals("2026-03-02", statutoryMonthDeadline("2026-01-31", 1, on))      // 28 Feb 2026, a Saturday → Monday
+        assertEquals("2026-03-04", statutoryMonthDeadline("2026-02-03", 1, on))      // 3 March, a holiday → Wednesday
+    }
+
+    @Test
     fun `PM-SYS-005 statutoryDeadline is the kernel deadline wired with the statutory calendar`() {
         val from = "2026-01-01" // Нова година, a Thursday
         assertEquals(
