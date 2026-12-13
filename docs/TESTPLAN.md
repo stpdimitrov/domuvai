@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **147** (63%) |
-| Remaining | **86** |
+| Proved by a test named after the rule | **149** (64%) |
+| Remaining | **84** |
 | Proposed slices at ~10 rules each | **14** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-7 rule(s) remaining across 2 slice(s).
+5 rule(s) remaining across 2 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 2 rule(s) · ⚠ 1 unconfirmed
 
@@ -23,12 +23,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-SYS-009` | MUST ⚠ | Fine ranges are configuration; the UI states they must be verified. |
 | `PM-SYS-015` | MUST | Budget is a dated config value; a bundle regression breaks the build, not the pilot. |
 
-### S-G1-02 · `registry` · BOOK · ORG · 5 rule(s)
+### S-G1-02 · `registry` · BOOK · ORG · 3 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-ORG-006` | MUST | Marking an entrance `CLOSED_COMPLEX` swaps GA-driven fee rules for contract-driven ones and requires an uploaded registered contract. |
-| `PM-ORG-007` | MUST | Missing entry reference raises a compliance flag on ownership change. |
 | `PM-BOOK-009` | SHOULD | Declaration submitted online lands as a pending entry for manager approval. |
 | `PM-ORG-008` | SHOULD | Roof, façade, stairwell, lift shaft are seeded per building type. |
 | `PM-ORG-010` | MAY | Shared asset costs allocate across participating entrances before per-unit split. |

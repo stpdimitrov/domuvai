@@ -32,6 +32,10 @@ RUNNING = {
  ('post', '/api/registry/entrances/{entranceId}/units'):
    ('Add units with their ideal parts — declared, or derived from area and marked DERIVED — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403',
     ['PM-ORG-002', 'PM-ORG-003', 'PM-ORG-009', 'PM-BOOK-005']),
+ ('post', '/api/registry/entrances/{entranceId}/management-contracts'):
+   ('Record a closed complex\'s management contract — the notary deed, the stored copy, the Registry Agency entry when it is entered — by the deployment\'s administrator; a new record supersedes the latest (409 otherwise), any other management form is a 409; anybody else is a 403', ['PM-ORG-006', 'PM-ORG-007']),
+ ('get', '/api/registry/entrances/{entranceId}/management-contracts'):
+   ('List a closed complex\'s management contracts, first to latest — read by the deployment\'s administrator; anybody else is a 403', ['PM-ORG-006']),
  ('get', '/api/registry/entrances/{entranceId}/units'):
    ('List the units of an entrance — for anyone holding a role in it: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403', ['PM-ORG-001', 'PM-ORG-002', 'PM-ORG-003', 'PM-SEC-001']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household'):

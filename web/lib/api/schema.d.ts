@@ -1658,6 +1658,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/management-contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a closed complex's management contracts, first to latest — read by the deployment's administrator; anybody else is a 403 */
+        get: operations["get_registry_entrances_entranceId_management_contracts"];
+        put?: never;
+        /** Record a closed complex's management contract — the notary deed, the stored copy, the Registry Agency entry when it is entered — by the deployment's administrator; a new record supersedes the latest (409 otherwise), any other management form is a 409; anybody else is a 403 */
+        post: operations["post_registry_entrances_entranceId_management_contracts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/owners": {
         parameters: {
             query?: never;
@@ -2948,6 +2966,21 @@ export interface components {
             thresholdPct: string;
             verified: boolean;
         };
+        ManagementContractView: {
+            /** Format: date */
+            deedDate: string;
+            documentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            entryDate?: string;
+            entryReference?: string;
+            /** Format: uuid */
+            id: string;
+            notaryDeed: string;
+            /** Format: uuid */
+            supersedes?: string;
+        };
         MandateEnded: {
             /** Format: uuid */
             mandateId: string;
@@ -3526,6 +3559,16 @@ export interface components {
             inForceFrom?: string;
             protocolRef?: string;
             text?: string;
+        };
+        RecordManagementContractRequest: {
+            deedDate?: string;
+            /** Format: uuid */
+            documentId?: string;
+            entryDate?: string;
+            entryReference?: string;
+            notaryDeed?: string;
+            /** Format: uuid */
+            supersedes?: string;
         };
         RecordMandate: {
             body?: string;
@@ -11549,6 +11592,142 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_management_contracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementContractView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_management_contracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordManagementContractRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementContractView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
