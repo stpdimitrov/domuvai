@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **167** (72%) |
-| Remaining | **66** |
+| Proved by a test named after the rule | **168** (72%) |
+| Remaining | **65** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -33,13 +33,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-9 rule(s) remaining across 3 slice(s).
+8 rule(s) remaining across 3 slice(s).
 
-### S-G2-01 · `assembly` · GA · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `assembly` · GA · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-GA-011` | SHOULD ⚠ | Proxy form type drives the validation path. |
 | `PM-GA-026` | SHOULD | Zero re-keying between notice and protocol. |
 
 ### S-G2-02 · `identity-org` · GOV · 1 rule(s) · ⚠ 1 unconfirmed

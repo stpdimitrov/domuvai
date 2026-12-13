@@ -27,6 +27,8 @@ data class ProxyView(
     val registeredAt: Instant,
     val recordedBy: UUID?,
     val authorisationHash: String?,
+    /** The lawyer's bar registration, as stated with a lawyer's authorisation (PM-GA-011); absent with any other form. */
+    val barRegistration: String? = null,
     /** The name of the principal and of the agent, to the manager, the board and the controller only — absent otherwise. */
     val names: Map<UUID, String>? = null,
 )
@@ -45,6 +47,8 @@ data class AppointProxyRequest(
     val principalPartyId: UUID? = null,
     /** The SHA-256 of the written authorisation handed over — required with a principal other than the caller, and only then. */
     val authorisationHash: String? = null,
+    /** The lawyer's bar registration — required with a LAWYER_AUTHORISATION, and only then; recorded as stated (PM-GA-011). */
+    val barRegistration: String? = null,
 )
 
 /**
@@ -61,6 +65,7 @@ data class AppointProxyRequest(
 class ProxyController(private val acts: AssemblyActs, private val proxies: ProxyService, private val reads: AssemblyReads, private val who: WhoAsks, private val names: PartyNames) {
 
     // Rule: PM-GA-009
+    // Rule: PM-GA-011
     // Rule: PM-SEC-001
     // Rule: PM-SYS-014
     @PostMapping
@@ -87,7 +92,7 @@ class ProxyController(private val acts: AssemblyActs, private val proxies: Proxy
     private fun view(p: Proxy, served: Map<UUID, String>? = null) = ProxyView(
         p.id, p.principalPartyId, p.agentPartyId, p.agentKind, p.scope,
         p.scopeItems?.split(",")?.map { it.toInt() } ?: emptyList(), p.form, p.registeredAt, p.recordedBy, p.authorisationHash,
-        served.of(p.principalPartyId, p.agentPartyId),
+        p.barRegistration, served.of(p.principalPartyId, p.agentPartyId),
     )
 
     /** The policy refuses, or nobody a record could name is asking. */

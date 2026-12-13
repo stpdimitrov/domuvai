@@ -35,6 +35,7 @@ class ProxyServiceTest {
         UUID.randomUUID(), entranceId, UUID.randomUUID(), "BM", Instant.parse("2026-11-20T16:00:00Z"), "фоайето", "IN_PERSON", "DRAFT", false, null,
     )
     private var current: Assembly? = assembly
+    private val meets = LocalDate.parse("2026-11-20")                            // the assembly's day in Sofia
     private val registered = mutableListOf<Proxy>()
 
     private val aggregates: JdbcAggregateTemplate = mock {
@@ -56,6 +57,7 @@ class ProxyServiceTest {
     private val living = mutableMapOf<UUID, UUID>()
     private val childrenUnder6 = mutableSetOf<UUID>()
     private val otherRows = mutableListOf<Resident>()                            // a second row of the book for a party already living somewhere
+    private val gone = mutableSetOf<UUID>()                                      // living somewhere today, and no more on the day of the assembly
     private val book = object : Holdings {
         override fun inForce(entranceId: UUID, on: LocalDate, role: TitleRole) = HeldOn(
             (if (role == TitleRole.OWN) owners else holdersOfUse).takeIf { asked(entranceId, on) }.orEmpty()
@@ -63,10 +65,11 @@ class ProxyServiceTest {
             emptyList(),
         )
         override fun residents(entranceId: UUID, on: LocalDate) =
-            living.takeIf { asked(entranceId, on) }.orEmpty().map { (party, unit) -> Resident(party, unit, party in childrenUnder6) } + otherRows
+            living.takeIf { asked(entranceId, on) }.orEmpty().filterKeys { on != meets || it !in gone }
+                .map { (party, unit) -> Resident(party, unit, party in childrenUnder6) } + otherRows
 
-        /** The book answers for this entrance today in Sofia, and for nothing else: the wrong entrance or day finds it empty. */
-        private fun asked(entrance: UUID, on: LocalDate) = entrance == entranceId && on == LocalDate.parse("2026-10-09")
+        /** The book answers for this entrance today in Sofia and on the day of the assembly, and for nothing else: the wrong entrance or day finds it empty. */
+        private fun asked(entrance: UUID, on: LocalDate) = entrance == entranceId && (on == LocalDate.parse("2026-10-09") || on == meets)
     }
     /** Whether the book lets the one registering be told; the entry and the decision are `BookHouseholdsTest`'s. */
     private var told = true
@@ -86,8 +89,8 @@ class ProxyServiceTest {
 
     private fun proxy(
         principal: UUID = owner(), by: UUID = agent, kind: String = "OWNER", scope: String = "WHOLE_AGENDA",
-        items: List<Int> = emptyList(), form: String = "WRITTEN",
-    ) = service.register(entranceId, assembly.id, key(), RegisterProxy(principal, by, kind, scope, items, form), actor(principal), null)
+        items: List<Int> = emptyList(), form: String = "WRITTEN", bar: String? = null,
+    ) = service.register(entranceId, assembly.id, key(), RegisterProxy(principal, by, kind, scope, items, form, bar), actor(principal), null)
 
     @Test
     fun `PM-GA-009 a proxy registration captures principal, agent, scope and form`() {
@@ -325,6 +328,61 @@ class ProxyServiceTest {
         proxy(principal)
         assertThatThrownBy { proxy(principal, by = owner()) }.isInstanceOf(IllegalStateException::class.java)
         assertThat(registered).hasSize(1)
+    }
+
+    @Test
+    fun `PM-GA-011 a lawyer's authorisation is accepted without notarisation, and records the lawyer's bar registration as stated`() {
+        val lawyer = UUID.randomUUID()                                               // nobody of the book: a third party
+        val byLawyer = proxy(by = lawyer, kind = "THIRD_PARTY", form = "LAWYER_AUTHORISATION", bar = "  САК 1234567 ")
+        assertThat(byLawyer.form).isEqualTo("LAWYER_AUTHORISATION")
+        assertThat(byLawyer.barRegistration).isEqualTo("САК 1234567")
+        // recorded from the document by whoever runs the assembly: no notarised form is asked of it either
+        val principal = owner()
+        val recorded = service.register(entranceId, assembly.id, key(), RegisterProxy(principal, UUID.randomUUID(), "THIRD_PARTY", "WHOLE_AGENDA", emptyList(), "LAWYER_AUTHORISATION", "ВАК 42"), actor(UUID.randomUUID()), "5d".repeat(32))
+        assertThat(recorded.barRegistration).isEqualTo("ВАК 42")
+
+        val before = registered.size
+        for (missing in listOf(null, "", "   ")) {
+            assertThatThrownBy { proxy(by = UUID.randomUUID(), kind = "THIRD_PARTY", form = "LAWYER_AUTHORISATION", bar = missing) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("bar registration").hasMessageContaining("PM-GA-011")
+        }
+        assertThatThrownBy { proxy(by = UUID.randomUUID(), kind = "THIRD_PARTY", form = "LAWYER_AUTHORISATION", bar = "1".repeat(65)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        for (other in listOf("WRITTEN", "NOTARISED")) {                              // the other forms state none
+            assertThatThrownBy { proxy(by = UUID.randomUUID(), kind = "THIRD_PARTY", form = other, bar = "САК 1") }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-011")
+        }
+        assertThat(registered).hasSize(before)
+    }
+
+    @Test
+    fun `PM-GA-011 a relative acting as proxy is verified against the book on the day of the assembly too`() {
+        val principal = owner()
+        val staying = UUID.randomUUID().also { living[it] = owners.getValue(principal) }
+        val leaving = UUID.randomUUID().also { living[it] = owners.getValue(principal); gone += it }
+        val before = registered.size
+
+        assertThatThrownBy { proxy(principal, by = leaving, kind = "HOUSEHOLD_MEMBER") }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("on the day of the assembly, 2026-11-20 (PM-GA-011)")
+        assertThat(registered).hasSize(before)
+        val asking = Asking(Login("https://id.example.test/realms/domuvai", "login-$principal"), principal)
+        verify(access).tested(entranceId, asking, principal, meets, BookHouseholdsAdapter.PURPOSE)
+
+        // a recorder the book does not let read hears no word of who lives where, on that day either
+        told = false
+        assertThatThrownBy { service.register(entranceId, assembly.id, key(), RegisterProxy(principal, leaving, "HOUSEHOLD_MEMBER", "WHOLE_AGENDA", emptyList(), "WRITTEN"), actor(UUID.randomUUID()), "5d".repeat(32)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("does not bear that out (PM-GA-011)").hasMessageNotContaining("2026-11-20")
+        told = true
+
+        assertThat(proxy(principal, by = staying, kind = "HOUSEHOLD_MEMBER").agentPartyId).isEqualTo(staying)
+    }
+
+    @Test
+    fun `PM-GA-011 an owner or a third party under a written or notarised form keeps today's checks - the book is not asked about the day of the assembly`() {
+        gone += agent                                                                // would fail a household check on the day: none is made
+        assertThat(proxy(kind = "OWNER", form = "WRITTEN").barRegistration).isNull()
+        assertThat(proxy(by = UUID.randomUUID(), kind = "THIRD_PARTY", form = "NOTARISED").barRegistration).isNull()
+        verify(access, never()).tested(any(), any(), any(), any(), any())
     }
 
     @Test

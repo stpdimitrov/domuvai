@@ -192,7 +192,7 @@ class AssemblyActs(
         check(!attendance.isPresent(assemblyId, principal)) { "this person is on the register of the assembly: they are present, and give no proxy (PM-ORG-005)" }
 
     private fun command(principal: UUID, request: AppointProxyRequest) =
-        RegisterProxy(principal, request.agentPartyId, request.agentKind, request.scope, request.items, request.form)
+        RegisterProxy(principal, request.agentPartyId, request.agentKind, request.scope, request.items, request.form, request.barRegistration)
 
     /**
      * Who is running this assembly, or [ActRefused]. The policy is asked first, about the entrance in the path; only

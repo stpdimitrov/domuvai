@@ -51,6 +51,8 @@ data class Proxy(
     val authorisationHash: String?,
     /** The keyed request that registered it (Rule: PM-SYS-014); none on a proxy registered before proxies took a key. */
     val requestKeyId: UUID? = null,
+    /** The lawyer's bar registration as stated on a [AuthorisationForm.LAWYER_AUTHORISATION], and only on one (Rule: PM-GA-011). */
+    val barRegistration: String? = null,
 )
 
 /** Who may be a proxy: an adult household member, another owner, or a third party. Rule: PM-GA-009 */
@@ -58,7 +60,10 @@ enum class AgentKind { HOUSEHOLD_MEMBER, OWNER, THIRD_PARTY }
 
 enum class ProxyScope { WHOLE_AGENDA, LISTED_ITEMS }
 
-/** The form the authorisation was given in. What each kind of agent needs is PM-GA-011's to judge. */
+/**
+ * The form the authorisation was given in. Rule: PM-GA-011 — a lawyer's authorisation needs no notarisation, and carries
+ * the lawyer's bar registration as stated; no form is required to be notarised (no rule says one is).
+ */
 enum class AuthorisationForm { WRITTEN, NOTARISED, LAWYER_AUTHORISATION }
 
 interface ProxyRepository : ListCrudRepository<Proxy, UUID> {
@@ -78,6 +83,8 @@ data class RegisterProxy(
     val scope: String,
     val items: List<Int> = emptyList(),
     val form: String,
+    /** The lawyer's bar registration, stated with a [AuthorisationForm.LAWYER_AUTHORISATION] and with no other form (PM-GA-011). */
+    val barRegistration: String? = null,
 )
 
 /** The agent already represents as many as one person may: the refusal carries the limit in force. */
@@ -98,6 +105,7 @@ class ProxyService(
 ) {
     // Rule: PM-GA-009
     // Rule: PM-GA-010
+    // Rule: PM-GA-011
     // Rule: PM-SYS-014
     /**
      * Registers [request] under [key] (PM-SYS-014): the same request under the same key — a queue replayed — registers
@@ -118,12 +126,14 @@ class ProxyService(
         val kind = named<AgentKind>(request.agentKind, "kind of representative")
         val scope = named<ProxyScope>(request.scope, "scope")
         val form = named<AuthorisationForm>(request.form, "form of authorisation")
+        val barRegistration = barRegistrationOf(form, request.barRegistration)
         require(request.principalPartyId != request.agentPartyId) { "nobody is their own proxy" }
         // the assembly's row is locked, so two registrations for one agent are counted one after the other
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         require((request.items as List<Int?>).none { it == null }) { "an agenda item is named by its number" }
         val items = request.items.distinct().sorted()
-        val asked = VoteRequestKeys.hash(assemblyId, by.party, request.principalPartyId, request.agentPartyId, kind.name, scope.name, items.joinToString(","), form.name, authorisationHash)
+        val asked = VoteRequestKeys.hash(assemblyId, by.party, request.principalPartyId, request.agentPartyId, kind.name, scope.name, items.joinToString(","), form.name, authorisationHash,
+            *listOfNotNull(barRegistration).toTypedArray())          // only when stated: a key kept before PM-GA-011 hashes as it did
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.REGISTER_PROXY, asked)) {   // decided under the assembly's lock
             is KeyDecision.Replay -> return proxies.findByRequestKeyId(UUID.fromString(decided.resultId)).single()
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -145,7 +155,8 @@ class ProxyService(
         check(registered.none { it.agentPartyId == request.principalPartyId }) { "the principal represents others at this assembly, and cannot be represented (PM-GA-010)" }
         // The book is asked only after what this assembly already holds: somebody who has their one proxy learns
         // nothing more about who owns or lives where by trying again.
-        requireWhoTheRuleNames(entranceId, request, kind, by)
+        val units = requireWhoTheRuleNames(entranceId, request, kind, by)
+        requireHouseholdOnTheDay(entranceId, request, kind, units, by, LocalDate.parse(toSofiaDate(assembly.scheduledAt)))
         // TODO(legal): PM-GA-010 — the number is unconfirmed, and so is what it counts: here, the principals (owners or
         // users alike) one party represents at one assembly, whatever kind of representative it is for each. "One
         // person" is one party of the book: a person registered twice is not recognised as one.
@@ -156,7 +167,7 @@ class ProxyService(
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.REGISTER_PROXY, asked)         // kept with the row, in this transaction
         val proxy = Proxy(
             UUID.randomUUID(), entranceId, assemblyId, request.principalPartyId, request.agentPartyId, kind.name,
-            scope.name, items.joinToString(",").ifEmpty { null }, form.name, clock.instant(), by.loginIssuer, by.loginSubject, by.party, authorisationHash, made,
+            scope.name, items.joinToString(",").ifEmpty { null }, form.name, clock.instant(), by.loginIssuer, by.loginSubject, by.party, authorisationHash, made, barRegistration,
         )
         try {
             return aggregates.insert(proxy)
@@ -179,8 +190,8 @@ class ProxyService(
     // Rule: PM-BOOK-007
     // TODO(legal): PM-GA-009 — whose household: the narrow reading is taken (the principal's own, where they live); whether
     // a landlord may name a member of the household living in their unit is not in the catalogue. Nor is which day
-    // governs — the day of appointing, taken here, or the day of the meeting.
-    private fun requireWhoTheRuleNames(entranceId: UUID, request: RegisterProxy, kind: AgentKind, by: Actor) {
+    // governs: the day of appointing is asked here, and the day of the meeting too (PM-GA-011, [requireHouseholdOnTheDay]).
+    private fun requireWhoTheRuleNames(entranceId: UUID, request: RegisterProxy, kind: AgentKind, by: Actor): Set<UUID> {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))                  // a Sofia calendar day (PM-SYS-004)
         val owned = holdings.inForce(entranceId, today, TitleRole.OWN).holdings
         val principals = (owned + holdings.inForce(entranceId, today, TitleRole.USR).holdings).filter { it.partyId == request.principalPartyId }
@@ -204,6 +215,50 @@ class ProxyService(
             }
             AgentKind.THIRD_PARTY -> Unit                                          // anybody, under a written authorisation: its form is PM-GA-011's
         }
+        return principals.map { it.unitId }.toSet()
+    }
+
+    /**
+     * "A lawyer's authorisation SHOULD be accepted without notarisation": no notarisation is asked of it, and the
+     * lawyer's bar registration is recorded as stated — required, and checked against nothing (no register is reached).
+     * Any other form states none. Returns the registration, trimmed.
+     */
+    // Rule: PM-GA-011
+    private fun barRegistrationOf(form: AuthorisationForm, stated: String?): String? {
+        if (form != AuthorisationForm.LAWYER_AUTHORISATION) {
+            require(stated == null) { "a bar registration is stated only with a lawyer's authorisation (PM-GA-011)" }
+            return null
+        }
+        val registration = stated?.trim()
+        require(!registration.isNullOrEmpty()) { "a lawyer's authorisation states the lawyer's bar registration (PM-GA-011)" }
+        require(registration.length <= BAR_REGISTRATION_MAX_CHARS) { "a bar registration is at most $BAR_REGISTRATION_MAX_CHARS characters" }
+        return registration
+    }
+
+    /**
+     * "Relatives acting as proxies SHOULD be verified against the book": a household member is checked on the day of
+     * appointing (PM-GA-009) and again on the day of the assembly, through the same port and on the same terms —
+     * whoever the book does not let read is told only that it does not bear the appointment out. The same day is not
+     * asked twice. The principal's units are those held on the day of appointing.
+     */
+    // Rule: PM-GA-011
+    // Rule: PM-BOOK-006
+    // Rule: PM-BOOK-007
+    private fun requireHouseholdOnTheDay(entranceId: UUID, request: RegisterProxy, kind: AgentKind, units: Set<UUID>, by: Actor, meets: LocalDate) {
+        if (kind != AgentKind.HOUSEHOLD_MEMBER || meets == LocalDate.parse(toSofiaDate(clock.instant()))) return
+        val asking = Asking(Login(by.loginIssuer, by.loginSubject), by.party)
+        when (households.member(entranceId, asking, request.principalPartyId, request.agentPartyId, units, meets)) {
+            HouseholdAnswer.MEMBER -> Unit
+            HouseholdAnswer.NOT_LIVING_THERE -> throw IllegalArgumentException(
+                "the representative is called a member of the principal's household, and the book does not have the two living in one of the principal's units on the day of the assembly, $meets (PM-GA-011)",
+            )
+            HouseholdAnswer.CHILD_UNDER_6 -> throw IllegalArgumentException(
+                "the representative is a member of the principal's household, and the book has them as a child under six on the day of the assembly, $meets (PM-GA-011)",
+            )
+            HouseholdAnswer.NOT_BORNE_OUT -> throw IllegalArgumentException(
+                "the representative is called a member of the principal's household, and the book does not bear that out (PM-GA-011)",
+            )
+        }
     }
 
     @Transactional(readOnly = true)
@@ -219,5 +274,8 @@ class ProxyService(
 }
 
 private val SHA256 = Regex("^[0-9a-f]{64}$")
+
+/** A bound on stored text, not a legal number. */
+private const val BAR_REGISTRATION_MAX_CHARS = 64
 
 private val PROXIES_OPEN = setOf(AssemblyStatus.DRAFT.name, AssemblyStatus.NOTICED.name)
