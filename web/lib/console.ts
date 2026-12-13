@@ -1,5 +1,7 @@
 import "server-only";
+import { cache } from "react";
 import { api, type Schemas } from "./api/client";
+import { professional } from "./deployment";
 
 /** A call to `api` that may not connect: `null` when the backend is down, logged, never a thrown error. */
 export async function reach<T>(call: () => Promise<T>): Promise<T | null> {
@@ -10,6 +12,13 @@ export async function reach<T>(call: () => Promise<T>): Promise<T | null> {
     return null;
   }
 }
+
+/**
+ * Whether this deployment shows the professional manager (WEB-101, Rule: PM-PMC-014) — the API's mode, read once per
+ * request however many screens ask.
+ */
+// Rule: PM-PMC-014
+export const isProfessional = cache(async () => professional(await reach(() => api.GET("/api/identity/deployment"))));
 
 export type Entrances =
   | { kind: "ok"; entrances: Schemas["EntranceView"][] }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
-import { entranceAt, eur, reach, type EntranceAt } from "@/lib/console";
+import { entranceAt, eur, isProfessional, reach, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { standingNotice, type Notice } from "@/lib/houseRules";
 import NoEntrance from "@/app/(console)/NoEntrance";
@@ -42,7 +42,7 @@ const failed = <T,>(value: T | Failed): value is Failed => value !== null && typ
  * (PM-FUND-009) — whether its internal rules are missing today (PM-GOV-016), and when the board's election falls due
  * (PM-GOV-005 — the mandates read's `electionDueBy` and `daysLeft`, WEB-78), and its legal health (PM-SYS-008 — the
  * compliance module's six checks and "N of 6 met", WEB-88), and whether the firm running it has a valid entry in the register
- * of professional managers (PM-PMC-001 — the API's status, WEB-95). Every date, amount and count is the API's.
+ * of professional managers (PM-PMC-001 — the API's status, WEB-95; read only in a professional deployment, PM-PMC-014, WEB-101). Every date, amount and count is the API's.
  * The declarations, each account and the rules' standing fail alone; without the units there is no entrance to show.
  */
 async function load(entranceId: string | undefined): Promise<Loaded> {
@@ -51,6 +51,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
   const { entrance } = at;
 
   const path = { entranceId: entrance.id };
+  const pro = await isProfessional();                                                                          // Rule: PM-PMC-014
   const [units, overdue, fund, operating, standing, mandates, health, entry] = await Promise.all([
     reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),
     reach(() => api.GET("/api/registry/entrances/{entranceId}/book/declarations/overdue", { params: { path } })),
@@ -59,11 +60,11 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
     reach(() => api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", { params: { path } })),   // Rule: PM-GOV-016
     reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path } })),               // Rule: PM-GOV-005, PM-GOV-004
     reach(() => api.GET("/api/compliance/entrances/{entranceId}/health", { params: { path } })),               // Rule: PM-SYS-008
-    reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path } })),  // Rule: PM-PMC-001
+    pro ? reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path } })) : null,  // Rule: PM-PMC-001
   ]);
   if (!units) return { kind: "down" };
   const rules = standingNotice(standing);
-  const register = registrationBanner(entry);
+  const register = pro ? registrationBanner(entry) : null;   // no company, no register entry (PM-PMC-014)
   if (!units.data) return { kind: "refused", entrance, message: unansweredBy(units, "обектите на входа"), rules, register };
   return {
     kind: "ok",

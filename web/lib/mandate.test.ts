@@ -72,7 +72,7 @@ test("PM-SEC-001 only the administrator records and ends mandates: the API's ref
   assert.match(untieRefused(said(403, "x")), /^Нямате право да развържете вход:/);
   // every form is offered whoever signs in, and the page gates nothing on a role
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
-  assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<RefusalForm [^>]*\/>\s*<RegisterForm [^>]*\/>\s*<TieForm \/>\s*<UntieForm \/>/);
+  assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<RefusalForm [^>]*\/>\s*\{pro && <RegisterForm [^>]*\/>\}\s*<TieForm \/>\s*<UntieForm \/>/);   // the register form only where professional (WEB-101, PM-PMC-014)
   // a write that got no answer is not said to be done or undone
   assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 9);
   // … and each one answers before the data is read, in its own action
@@ -157,7 +157,7 @@ test("PM-GOV-010 the professional manager is offered as an office, its mandate s
   // the field reaches the builder, and the office list is the form's select
   assert.match(forms, /name="delegation" defaultValue=\{v\.delegation\}/);
   assert.match(actions, /delegation: values\.delegation/);
-  assert.match(forms, /Object\.entries\(OFFICE\)\.map/);
+  assert.match(forms, /Object\.entries\(offices\)\.map/);   // the deployment's offices (WEB-101, PM-PMC-014)
   // the majority it needed is the API's: no share of ideal parts in the web's code
   for (const s of [library, actions, forms].map(code)) assert.doesNotMatch(s, /\b50\b|%|0\.5\b/);
 });
