@@ -91,7 +91,7 @@ class RemissionService(
 ) {
     // Rule: PM-DEBT-010
     @Transactional
-    fun record(entranceId: UUID, idempotencyKey: String, request: RecordRemissionRequest, recordedBy: UUID?): RemissionView {
+    fun record(entranceId: UUID, idempotencyKey: String, request: RecordRemissionRequest, recordedBy: UUID?, by: PostingActor): RemissionView {
         require(idempotencyKey.isNotBlank()) { "an Idempotency-Key is required" }
         // The unit's payments take the same lock: a payment and a remission must not both settle one debt.
         jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(?, 0))", Int::class.java, request.unitId.toString())
@@ -143,7 +143,7 @@ class RemissionService(
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION, idempotencyKey, recordedBy,
         )
         aggregates.insert(remission)
-        val journal = Ledger.forRemission(remission, allocation)
+        val journal = Ledger.forRemission(remission, allocation, by)                 // Rule: PM-PMC-013
         journal.forEach { aggregates.insert(it) }
         return RemissionView.of(remission, journal)
     }

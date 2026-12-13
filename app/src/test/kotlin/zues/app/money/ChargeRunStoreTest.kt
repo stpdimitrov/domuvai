@@ -51,7 +51,7 @@ class ChargeRunStoreTest {
         )
         whenever(chargeRuns.existsByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(false)
         whenever(runs.compute(entranceId, request)).thenReturn(ComputedRun(unread, listOf(UnitForCharging(unit, "ап. 1", "100.0000", false)), version()))
-        assertThatThrownBy { store.issue(entranceId, request) }
+        assertThatThrownBy { store.issue(entranceId, request, aKeeper) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no reading for WATER of unit $unit")
         verifyNoInteractions(aggregates, events)                                             // nothing stored, the period stays open
     }
@@ -62,7 +62,7 @@ class ChargeRunStoreTest {
     @Test
     fun `PM-FEE-012 a period with no version in force is refused and nothing is posted`() {
         whenever(runs.compute(entranceId, run)).thenThrow(IllegalArgumentException("no tariff version of this entrance is in force in 2026-05 (PM-FEE-012)"))
-        assertThatThrownBy { store.issue(entranceId, run) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-012")
+        assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-012")
         verifyNoInteractions(aggregates, events)                                             // nothing stored, nothing billed
     }
 
@@ -76,7 +76,7 @@ class ChargeRunStoreTest {
             Tariff(entranceId.toString(), "2026-05", "2026-05-01", listOf(TariffLine(CostStream.MAINTENANCE, AllocationKey.BY_IDEAL_PARTS, "GA-2026-7", totalMinor = 10_000))),
         )
         whenever(runs.compute(entranceId, run)).thenReturn(ComputedRun(computed, listOf(UnitForCharging(unit, "ап. 1", "100.0000", false)), adopted))
-        store.issue(entranceId, run)
+        store.issue(entranceId, run, aKeeper)
         val inserted = argumentCaptor<Any>()
         verify(aggregates, atLeastOnce()).insert(inserted.capture())
         val basis = inserted.allValues.filterIsInstance<ChargeRunRow>().single().basis.json
@@ -86,7 +86,7 @@ class ChargeRunStoreTest {
     @Test
     fun `PM-FEE-012 a period already billed answers as billed`() {
         whenever(chargeRuns.existsByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(true)
-        assertThatThrownBy { store.issue(entranceId, run) }.isInstanceOf(ChargeRunAlreadyIssued::class.java)
+        assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(ChargeRunAlreadyIssued::class.java)
         verify(runs, never()).compute(any(), any())
     }
 }

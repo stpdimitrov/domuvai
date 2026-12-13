@@ -33,8 +33,9 @@ class RemissionController(private val remissions: RemissionService, private val 
         @RequestBody request: RecordRemissionRequest,
         signedIn: JwtAuthenticationToken?,
     ): RemissionView {
-        val keeper = access.keeper(entranceId, who.of(signedIn))
-        return remissions.record(entranceId, idempotencyKey, request, keeper)
+        val asking = who.of(signedIn)
+        val keeper = access.keeper(entranceId, asking)
+        return remissions.record(entranceId, idempotencyKey, request, keeper, access.actor(asking))
     }
 
     /**

@@ -67,7 +67,7 @@ class MonthlyReportIT {
     private fun income(entrance: UUID, amountMinor: Long, on: LocalDate) {
         val journal = UUID.randomUUID()
         jdbc.update(
-            "INSERT INTO money.posting (id, entrance_id, journal_id, account, amount_minor, value_date) VALUES (?, ?, ?, 'BANK:OPERATING', ?, ?), (?, ?, ?, 'INCOME:MAINTENANCE', ?, ?)",
+            "INSERT INTO money.posting (id, entrance_id, journal_id, account, amount_minor, value_date, acting_user_issuer, acting_user_id) VALUES (?, ?, ?, 'BANK:OPERATING', ?, ?, 'https://id.example.test', 'fixture'), (?, ?, ?, 'INCOME:MAINTENANCE', ?, ?, 'https://id.example.test', 'fixture')",
             UUID.randomUUID(), entrance, journal, amountMinor, on, UUID.randomUUID(), entrance, journal, -amountMinor, on,
         )
     }

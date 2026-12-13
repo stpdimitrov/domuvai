@@ -32,7 +32,7 @@ class PaymentLedgerTest {
     fun `PM-DEBT-008 every leg is dated on the payment day, each credit names the debt it settled`() {
         val debts = listOf(PaymentAllocation.OutstandingDebt(april, 10_000), PaymentAllocation.OutstandingDebt(may, 10_000))
         val p = payment(15_000)
-        val journal = Ledger.forPayment(p, PaymentAllocation.allocate(debts, 15_000))
+        val journal = Ledger.forPayment(p, PaymentAllocation.allocate(debts, 15_000), aKeeper)
 
         assertEquals(0, journal.sumOf { it.amountMinor })
         assertEquals(setOf(p.id), journal.map { it.journalId }.toSet())
@@ -45,7 +45,7 @@ class PaymentLedgerTest {
     @Test
     fun `PM-DEBT-008 an overpayment is credited to the unit's advance`() {
         val debts = listOf(PaymentAllocation.OutstandingDebt(april, 4_000))
-        val journal = Ledger.forPayment(payment(6_000, ReceivedInto.CASH), PaymentAllocation.allocate(debts, 6_000))
+        val journal = Ledger.forPayment(payment(6_000, ReceivedInto.CASH), PaymentAllocation.allocate(debts, 6_000), aKeeper)
 
         assertEquals(0, journal.sumOf { it.amountMinor })
         assertEquals("CASH", journal.single { it.amountMinor > 0 }.account)
@@ -73,7 +73,7 @@ class PaymentLedgerTest {
         val debts = listOf(PaymentAllocation.OutstandingDebt(april, 3_000), PaymentAllocation.OutstandingDebt(may, 3_000))
         val allocation = PaymentAllocation.allocate(debts, 4_000, may)
         val p = payment(4_000).copy(allocationRule = allocation.rule, designatedDate = may)
-        val view = PaymentView.of(p, Ledger.forPayment(p, allocation))
+        val view = PaymentView.of(p, Ledger.forPayment(p, allocation, aKeeper))
 
         assertEquals(PaymentAllocation.DESIGNATED, view.allocationRule)
         assertEquals("2026-05-01", view.designatedDebtDate)

@@ -1,9 +1,12 @@
 package zues.app.money
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.mockito.kotlin.any
-import org.mockito.kotlin.whenever
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
@@ -24,6 +27,11 @@ class ChargeRunStoreWebTest {
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
+    @BeforeEach
+    fun `the sign-in names a keeper`() {
+        whenever(access.actor(anyOrNull())).thenReturn(aKeeper)
+    }
+
     private val entranceId = UUID.randomUUID()
     private val body = StoredChargeRunRequest(period = "2026-05", legalDate = "2026-05-01")
 
@@ -33,7 +41,7 @@ class ChargeRunStoreWebTest {
 
     @Test
     fun `POST issues a run and returns 201 with the line count`() {
-        whenever(store.issue(any(), any()))
+        whenever(store.issue(any(), any(), eq(aKeeper)))
             .thenReturn(ChargeRunIssued(UUID.randomUUID(), entranceId, "2026-05", 10_000, 2))
         mvc.perform(postRun())
             .andExpect(status().isCreated)
@@ -43,13 +51,13 @@ class ChargeRunStoreWebTest {
 
     @Test
     fun `a second run for the same period is a 409`() {
-        whenever(store.issue(any(), any())).thenThrow(ChargeRunAlreadyIssued("already issued"))
+        whenever(store.issue(any(), any(), any())).thenThrow(ChargeRunAlreadyIssued("already issued"))
         mvc.perform(postRun()).andExpect(status().isConflict)
     }
 
     @Test
     fun `an entrance with no units is a 404`() {
-        whenever(store.issue(any(), any())).thenThrow(NoSuchElementException("no units"))
+        whenever(store.issue(any(), any(), any())).thenThrow(NoSuchElementException("no units"))
         mvc.perform(postRun()).andExpect(status().isNotFound)
     }
 }

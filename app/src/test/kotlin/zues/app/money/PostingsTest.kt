@@ -41,7 +41,7 @@ class PostingsTest {
         ),
     )
 
-    private fun postings() = Ledger.forRun(run(), entranceId, journalId, LocalDate.parse("2026-05-01"))
+    private fun postings() = Ledger.forRun(run(), entranceId, journalId, LocalDate.parse("2026-05-01"), aKeeper)
 
     @Test
     fun `PM-FEE-001 concierge income posts to the maintenance root, so the ledger keeps three income roots`() {
@@ -49,7 +49,7 @@ class PostingsTest {
             t.copy(lines = t.lines + TariffLine(CostStream.MAINTENANCE, AllocationKey.BY_IDEAL_PARTS, "GA-2026-2", totalMinor = 5_000, item = CostItem.CONCIERGE))
         }
         val run = computeChargeRun(entranceId.toString(), run().basis.units, withConcierge)
-        val income = Ledger.forRun(run, entranceId, journalId, LocalDate.parse("2026-05-01")).filter { it.unitId == null }
+        val income = Ledger.forRun(run, entranceId, journalId, LocalDate.parse("2026-05-01"), aKeeper).filter { it.unitId == null }
         assertThat(income.map { it.account }).containsExactlyInAnyOrder("INCOME:MANAGEMENT", "INCOME:MAINTENANCE")
         assertThat(income.single { it.account == "INCOME:MAINTENANCE" }.amountMinor).isEqualTo(-25_000)   // 20 000 + the concierge's 5 000
     }
@@ -77,7 +77,7 @@ class PostingsTest {
             UUID.randomUUID(), entranceId, UUID.randomUUID(), 12_345, "EUR", "WORKS", "GA-2026-7", null, null,
             UUID.randomUUID(), "PAID", LocalDate.parse("2026-09-01"),
         )
-        val payout = Ledger.forPayout(works, LocalDate.parse("2026-09-15"))
+        val payout = Ledger.forPayout(works, LocalDate.parse("2026-09-15"), aKeeper)
         assertThat(payout.map { it.account to it.amountMinor }).containsExactly("BANK:REPAIR_RENEWAL" to -12_345L, "EXPENSE:REPAIR_FUND" to 12_345L)
         assertThat(payout.sumOf { it.amountMinor }).isZero()
         assertThat(payout).allSatisfy {
@@ -99,7 +99,7 @@ class PostingsTest {
                 consumption = listOf(ConsumptionLine(CostItem.WATER, 150, "GA-2026-9")),
             ),
         )
-        val journal = Ledger.forRun(metered, entranceId, journalId, LocalDate.parse("2026-05-01"))
+        val journal = Ledger.forRun(metered, entranceId, journalId, LocalDate.parse("2026-05-01"), aKeeper)
         assertThat(journal.sumOf { it.amountMinor }).isZero()
         assertThat(journal.filter { it.account == "RECEIVABLE" }.sumOf { it.amountMinor }).isEqualTo(10_300)          // 100.00 + 2 m³ × 1.50
         assertThat(journal.single { it.account == "INCOME:MAINTENANCE" }.amountMinor).isEqualTo(-10_300)

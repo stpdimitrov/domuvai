@@ -73,7 +73,7 @@ class FundServiceTest {
     private fun newKey() = UUID.randomUUID().toString()
 
     private fun pay(row: FundDisbursementRow, on: String = "2026-09-29", by: UUID? = chair, key: String = newKey()) =
-        service.pay(entranceId, row.id, key, PayDisbursement(LocalDate.parse(on), by))
+        service.pay(entranceId, row.id, key, PayDisbursement(LocalDate.parse(on), by), aKeeper)
 
     private fun cancel(row: FundDisbursementRow, reason: String = "the GA revoked decision GA-2026-7", by: UUID? = chair, key: String = newKey()) =
         service.cancel(entranceId, row.id, key, CancelDisbursement(by, reason))

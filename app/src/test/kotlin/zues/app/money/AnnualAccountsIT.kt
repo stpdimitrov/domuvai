@@ -69,7 +69,7 @@ class AnnualAccountsIT {
     private fun income(entrance: UUID, stream: String, amountMinor: Long, on: String) {
         val journal = UUID.randomUUID()
         jdbc.update(
-            "INSERT INTO money.posting (id, entrance_id, journal_id, account, amount_minor, value_date) VALUES (?, ?, ?, 'BANK:OPERATING', ?, ?::date), (?, ?, ?, ?, ?, ?::date)",
+            "INSERT INTO money.posting (id, entrance_id, journal_id, account, amount_minor, value_date, acting_user_issuer, acting_user_id) VALUES (?, ?, ?, 'BANK:OPERATING', ?, ?::date, 'https://id.example.test', 'fixture'), (?, ?, ?, ?, ?, ?::date, 'https://id.example.test', 'fixture')",
             UUID.randomUUID(), entrance, journal, amountMinor, on, UUID.randomUUID(), entrance, journal, "INCOME:$stream", -amountMinor, on,
         )
     }

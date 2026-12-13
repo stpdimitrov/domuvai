@@ -203,8 +203,8 @@ class PaymentPersistenceIT {
         val (entranceId, unitId) = billedUnit()
         val refused = runCatching {
             jdbc.update(
-                "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date, settles_value_date) " +
-                    "VALUES (gen_random_uuid(), ?::uuid, gen_random_uuid(), 'RECEIVABLE', ?::uuid, -100, DATE '2026-05-01', DATE '2026-06-01')",
+                "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date, settles_value_date, acting_user_issuer, acting_user_id) " +
+                    "VALUES (gen_random_uuid(), ?::uuid, gen_random_uuid(), 'RECEIVABLE', ?::uuid, -100, DATE '2026-05-01', DATE '2026-06-01', 'https://id.example.test', 'fixture')",
                 entranceId.toString(), unitId.toString(),
             )
         }.exceptionOrNull()
@@ -293,8 +293,8 @@ class PaymentPersistenceIT {
         listOf("RECEIVABLE", "ADVANCE").forEach { account ->
             val refused = runCatching {
                 jdbc.update(
-                    "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date) " +
-                        "VALUES (gen_random_uuid(), ?::uuid, gen_random_uuid(), ?, NULL, -100, DATE '2026-05-01')",
+                    "INSERT INTO money.posting (id, entrance_id, journal_id, account, unit_id, amount_minor, value_date, acting_user_issuer, acting_user_id) " +
+                        "VALUES (gen_random_uuid(), ?::uuid, gen_random_uuid(), ?, NULL, -100, DATE '2026-05-01', 'https://id.example.test', 'fixture')",
                     entranceId.toString(), account,
                 )
             }.exceptionOrNull()
