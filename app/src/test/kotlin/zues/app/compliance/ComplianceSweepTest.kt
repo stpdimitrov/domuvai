@@ -499,4 +499,49 @@ class ComplianceSweepTest {
         sweepAt("2026-12-12T22:15:00Z")                                                  // the mandate ended before the sweep day
         assertThat(renewals()).isEmpty()
     }
+
+    private fun renewalMet() = renewals().single().let { task -> metRows.filter { it.taskId == task.id } }
+
+    @Test
+    fun `PM-PMC-002 the renewal task is closed by the first sweep after the firm's mandate ends before expiry, once`() {
+        entrances(entrance)
+        firm("2027-01-31")
+        sweepAt("2026-12-01T22:15:00Z")
+        firm("2027-01-31", endsOn = "2026-12-20")                                        // last day in force 19 December
+        sweepAt("2026-12-18T22:15:00Z")                                                  // 19 December: still in force
+        assertThat(renewalMet()).isEmpty()
+        sweepAt("2026-12-19T22:15:00Z")                                                  // 20 December, Sofia: out of force
+        sweepAt("2026-12-20T22:15:00Z")
+        val closed = renewalMet().single()
+        assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-12-20"))
+        assertThat(closed.basis).contains("the firm's mandate ended on 2026-12-19", "valid-until 2027-01-31", "renewal not required (PM-PMC-002)")
+        assertThat(stateOn("2027-03-01").single { it.task.ruleId == "PM-PMC-002" }.state).isEqualTo(TaskState.MET)
+    }
+
+    @Test
+    fun `PM-PMC-002 the renewal task stays open, and overdue after expiry, while the mandate is in force or outran the certificate`() {
+        entrances(entrance)
+        firm("2027-01-31")
+        sweepAt("2026-12-01T22:15:00Z")
+        sweepAt("2027-02-04T22:15:00Z")                                                  // in force past expiry, unrenewed
+        assertThat(renewalMet()).isEmpty()
+        assertThat(stateOn("2027-02-05").single { it.task.ruleId == "PM-PMC-002" }.state).isEqualTo(TaskState.OVERDUE)
+        firm("2027-01-31", endsOn = "2027-03-01")                                        // ended, but after the certificate did
+        sweepAt("2027-03-04T22:15:00Z")
+        assertThat(renewalMet()).isEmpty()
+        assertThat(stateOn("2027-03-05").single { it.task.ruleId == "PM-PMC-002" }.state).isEqualTo(TaskState.OVERDUE)
+    }
+
+    @Test
+    fun `PM-PMC-002 a renewal recorded before the mandate ends closes the task as renewed, not as ended`() {
+        entrances(entrance)
+        firm("2027-01-31")
+        sweepAt("2026-12-01T22:15:00Z")
+        firm("2032-01-31", endsOn = "2026-12-20")
+        sweepAt("2026-12-10T22:15:00Z")
+        sweepAt("2026-12-21T22:15:00Z")
+        val closed = renewals().first { it.subject == "$firmMandate/2027-01-31" }.let { task -> metRows.single { it.taskId == task.id } }
+        assertThat(closed.basis).contains("valid until 2032-01-31").doesNotContain("mandate ended")
+        assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-12-11"))
+    }
 }

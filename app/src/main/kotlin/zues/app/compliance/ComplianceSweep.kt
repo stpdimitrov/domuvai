@@ -328,7 +328,8 @@ class ComplianceSweep(
      * mandate in force that day whose register entry ([PmRegistrationEntries], identity_org's published read) expires
      * within the earliest reminder period raises one renewal task, due the entry's valid-until day — once per mandate and
      * valid-until day. An open task is recorded met by the sweep that finds a later entry of the same mandate valid past
-     * it. A mandate with no entry is PM-PMC-001's, not a renewal; an entrance no firm manages raises none. Returns how many
+     * it, or, the renewal no longer required, by the first sweep on or after the day the mandate ended, where it ended
+     * while the certificate still held. A mandate with no entry is PM-PMC-001's, not a renewal; an entrance no firm manages raises none. Returns how many
      * were raised and how many found met.
      */
     // Rule: PM-PMC-002
@@ -340,11 +341,10 @@ class ComplianceSweep(
         val latest = firms.associateBy { it.mandateId.toString() }
         var found = 0
         known.filter { it.id !in metIds }.forEach { task ->
-            val entry = latest[task.subject.substringBefore('/')]?.entry ?: return@forEach
-            if (entry.validUntil > task.dueOn) {
-                aggregates.insert(StatutoryTaskMet(task.id, today, "register entry ${entry.entryId} (no. ${entry.registerNo}) valid until ${entry.validUntil}, past ${task.dueOn}, as swept on $today", at))
-                found++
-            }
+            val firm = latest[task.subject.substringBefore('/')] ?: return@forEach
+            val basis = renewedBy(firm, task.dueOn, today) ?: endedBy(firm, task.dueOn, today) ?: return@forEach
+            aggregates.insert(StatutoryTaskMet(task.id, today, basis, at))
+            found++
         }
         val (reminders, offsets) = renewalReminders(today) ?: return 0 to found
         val subjects = known.map { it.subject }.toSet()
@@ -357,6 +357,28 @@ class ComplianceSweep(
             raised++
         }
         return raised to found
+    }
+
+    /** The met basis where a later register entry of [firm]'s mandate is valid past [dueOn] — the registration renewed. */
+    // Rule: PM-PMC-002
+    private fun renewedBy(firm: FirmRegistration, dueOn: LocalDate, today: LocalDate): String? {
+        val entry = firm.entry ?: return null
+        if (entry.validUntil <= dueOn) return null
+        return "register entry ${entry.entryId} (no. ${entry.registerNo}) valid until ${entry.validUntil}, past $dueOn, as swept on $today"
+    }
+
+    /**
+     * The met basis where [firm]'s mandate ended by [today] with its last day on or before [dueOn], the certificate's
+     * valid-until (Rule: PM-PMC-002): the firm no longer manages the entrance, so the renewal is not required. Never while
+     * the mandate is in force; a mandate that outran its certificate leaves the task open, overdue.
+     */
+    // Rule: PM-PMC-002
+    private fun endedBy(firm: FirmRegistration, dueOn: LocalDate, today: LocalDate): String? {
+        val out = firm.endsOn ?: return null                                         // the first day out of force
+        val lastDay = out.minusDays(1)
+        if (today < out || lastDay > dueOn) return null
+        return "the firm's mandate ended on $lastDay (mandate ${firm.mandateId}, out of force from $out), on or before the " +
+            "registration's valid-until $dueOn: renewal not required (PM-PMC-002), as swept on $today"
     }
 
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
