@@ -70,6 +70,9 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/health'):
    ("The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-008', 'PM-SYS-011', 'PM-GOV-016', 'PM-GOV-004', 'PM-MNT-005', 'PM-FUND-011', 'PM-GA-001', 'PM-GOV-008']),
+ ('get', '/api/compliance/entrances/{entranceId}/filings/{taskId}/packet'):
+   ("The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task",
+    ['PM-REG-003', 'PM-REG-001', 'PM-REG-002', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/processing-register'):
    ("The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
     ['PM-SEC-005', 'PM-SYS-006']),
@@ -261,6 +264,10 @@ RUNNING = {
    ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item", ['PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears'):
    ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
+ ('get', '/api/money/units/{unitId}/arrears-by-owner'):
+   ("The unit's arrears split at each change of its owners, one block per owner period with what was charged, settled and is "
+    "still owed for the debts dated in it — a debt stays with whoever owned the unit on its own date, a credit with the debt it "
+    "settled; nothing is posted or moved. No day: the Sofia today. Read as the unit's arrears are", ['PM-DEBT-012', 'PM-SYS-004', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/open-debts'):
    ("The debts a payment valued on the date can settle, the oldest first, each with its date, the day it fell due and "
     "what is outstanding — the dates a payer can designate. Not the arrears of that date: a credit recorded after it has "

@@ -591,6 +591,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task */
+        get: operations["get_compliance_entrances_entranceId_filings_taskId_packet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/health": {
         parameters: {
             query?: never;
@@ -1572,6 +1589,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/units/{unitId}/arrears-by-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The unit's arrears split at each change of its owners, one block per owner period with what was charged, settled and is still owed for the debts dated in it — a debt stays with whoever owned the unit on its own date, a credit with the debt it settled; nothing is posted or moved. No day: the Sofia today. Read as the unit's arrears are */
+        get: operations["get_money_units_unitId_arrears_by_owner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/units/{unitId}/default-interest": {
         parameters: {
             query?: never;
@@ -2123,6 +2157,15 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        ArrearsByOwner: {
+            /** Format: date */
+            on: string;
+            periods: components["schemas"]["OwnerPeriodArrears"][];
+            /** Format: int64 */
+            totalMinor: number;
+            /** Format: uuid */
+            unitId: string;
+        };
         AssemblySummaryView: {
             convenedAs: string;
             decidingBody: string;
@@ -2257,6 +2300,17 @@ export interface components {
             recordedAt: string;
             /** Format: uuid */
             refusalId: string;
+        };
+        BodyMember: {
+            chair: boolean;
+            contact?: string;
+            /** Format: uuid */
+            mandateId: string;
+            name?: string;
+            /** Format: uuid */
+            partyId?: string;
+            /** @enum {string} */
+            role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
         };
         BookAccessView: {
             /** Format: uuid */
@@ -2512,6 +2566,12 @@ export interface components {
             /** Format: uuid */
             entranceId: string;
             units: components["schemas"]["BookUnitEntry"][];
+        };
+        CondominiumIdentifier: {
+            address?: string;
+            /** Format: uuid */
+            condominiumId: string;
+            entranceLabel: string;
         };
         ConsumptionLineRequest: {
             decisionId: string;
@@ -2823,6 +2883,28 @@ export interface components {
             partyId?: string;
             /** Format: uuid */
             unitId: string;
+        };
+        FilingPacket: {
+            complete: boolean;
+            condominium?: components["schemas"]["CondominiumIdentifier"];
+            /** Format: uuid */
+            entranceId: string;
+            form?: components["schemas"]["FormOfManagement"];
+            items: components["schemas"]["PacketItem"][];
+            /** Format: date */
+            legalDate: string;
+            members: components["schemas"]["BodyMember"][];
+            /** Format: uuid */
+            protocolDocumentId?: string;
+            repairFund: components["schemas"]["AdoptedLine"][];
+            ruleId: string;
+            /** Format: uuid */
+            taskId: string;
+        };
+        FormOfManagement: {
+            /** @enum {string} */
+            executive?: "BOARD" | "MANAGER";
+            managementForm: string;
         };
         FundAccountRegistered: {
             /** Format: uuid */
@@ -3427,6 +3509,24 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        OwnerOfRecord: {
+            /** Format: uuid */
+            partyId: string;
+            share: string;
+        };
+        OwnerPeriodArrears: {
+            /** Format: int64 */
+            chargedMinor: number;
+            /** Format: date */
+            from?: string;
+            /** Format: int64 */
+            outstandingMinor: number;
+            owners: components["schemas"]["OwnerOfRecord"][];
+            /** Format: int64 */
+            settledMinor: number;
+            /** Format: date */
+            until?: string;
+        };
         OwnerResponse: {
             /** Format: uuid */
             partyId: string;
@@ -3483,6 +3583,12 @@ export interface components {
             protocolRef?: string;
             takenOn: string;
             text: string;
+        };
+        PacketItem: {
+            /** @enum {string} */
+            element: "BUILDING_IDENTIFIER" | "FORM_OF_MANAGEMENT" | "BODY_MEMBERS_AND_CONTACTS" | "REPAIR_FUND_CONTRIBUTION" | "CERTIFIED_PROTOCOL";
+            missing?: string;
+            present: boolean;
         };
         PacketTally: {
             abstainParts: string;
@@ -7237,6 +7343,53 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_filings_taskId_packet: {
+        parameters: {
+            query?: {
+                protocolDocumentId?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingPacket"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11554,6 +11707,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnitArrears"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_units_unitId_arrears_by_owner: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrearsByOwner"];
                 };
             };
             /** @description Bad Request */

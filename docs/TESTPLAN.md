@@ -61,13 +61,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 3 — collection beats their portfolio average
 
-2 rule(s) remaining across 1 slice(s).
+1 rule(s) remaining across 1 slice(s).
 
-### S-G3-01 · `money` · DEBT · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G3-01 · `money` · DEBT · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-DEBT-012` | MUST ⚠ | Transfer screen shows pre-transfer and post-transfer balances separately. |
 | `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
 
 ## Gate 4 — the risk board is credible
