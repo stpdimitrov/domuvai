@@ -191,11 +191,13 @@ class ProxyPersistenceIT {
 
         appoint(proxies, principal, living(entranceId, unit), aHouseholdMember).andExpect(status().isCreated)
         assertThat(proxiesOf(entranceId)).isOne()
-        assertThat(householdChecks(entranceId)).containsExactly(entry, entry, entry)
+        // the one that went in was asked of the day of appointing, and of the day of the assembly too (PM-GA-011)
+        val onTheDay = listOf(principal, BookHouseholdsAdapter.PURPOSE, java.sql.Date.valueOf(toSofiaDate(meets)), "SERVED", "PM-BOOK-006")
+        assertThat(householdChecks(entranceId)).containsExactly(entry, entry, entry, onTheDay)
 
         // a proxy of another kind asks the book nothing about who lives where
         appoint(proxies, owner(entranceId), party(), """"agentKind":"THIRD_PARTY","scope":"WHOLE_AGENDA","form":"NOTARISED"""").andExpect(status().isCreated)
-        assertThat(householdChecks(entranceId)).hasSize(3)
+        assertThat(householdChecks(entranceId)).hasSize(4)
 
         mvc.perform(get("/api/registry/entrances/$entranceId/book/access-log").param("purpose", "проверка на КЗЛД").with(jwt().jwt { it.subject("login-$manager").issuer(realm) }))
             .andExpect(status().isOk)
@@ -203,7 +205,7 @@ class ProxyPersistenceIT {
 
         jdbc.update("UPDATE registry.book_access SET purpose = 'нищо' WHERE entrance_id = ?", entranceId)
         jdbc.update("DELETE FROM registry.book_access WHERE entrance_id = ?", entranceId)
-        assertThat(householdChecks(entranceId)).containsExactly(entry, entry, entry)
+        assertThat(householdChecks(entranceId)).containsExactly(entry, entry, entry, onTheDay)
     }
 
     @Test
@@ -229,8 +231,35 @@ class ProxyPersistenceIT {
         assertThat(child).contains("does not bear that out").doesNotContain("child").isEqualTo(stranger)
         record(living(entranceId, unit)).andExpect(status().isCreated)
         val today = java.sql.Date.valueOf(toSofiaDate(Instant.now()))
-        assertThat(householdChecks(entranceId).toSet()).containsExactly(listOf(recorder, BookHouseholdsAdapter.PURPOSE, today, "REFUSED", "PM-BOOK-006"))
-        assertThat(householdChecks(entranceId)).hasSize(3)
+        val onTheDay = java.sql.Date.valueOf(toSofiaDate(meets))                     // the one that went in was asked of the assembly's day too (PM-GA-011)
+        assertThat(householdChecks(entranceId).toSet()).containsExactlyInAnyOrder(
+            listOf(recorder, BookHouseholdsAdapter.PURPOSE, today, "REFUSED", "PM-BOOK-006"), listOf(recorder, BookHouseholdsAdapter.PURPOSE, onTheDay, "REFUSED", "PM-BOOK-006"),
+        )
+        assertThat(householdChecks(entranceId)).hasSize(4)
+    }
+
+    @Test
+    fun `PM-GA-011 a lawyer's authorisation reads back with its bar registration as stated - and the table holds one to it, and any other form to none`() {
+        val proxies = assembly(entrance())
+        val entranceId = entranceOf(proxies)
+        val principal = owner(entranceId)
+        appoint(proxies, principal, party(), """"agentKind":"THIRD_PARTY","scope":"WHOLE_AGENDA","form":"LAWYER_AUTHORISATION","barRegistration":"САК 1234567"""").andExpect(status().isCreated)
+        val read = json.readTree(mvc.perform(get(proxies)).andExpect(status().isOk).andReturn().response.contentAsString).single()
+        assertThat(read.get("form").asText()).isEqualTo("LAWYER_AUTHORISATION")
+        assertThat(read.get("barRegistration").asText()).isEqualTo("САК 1234567")
+        appoint(proxies, owner(entranceId), party(), """"agentKind":"THIRD_PARTY","scope":"WHOLE_AGENDA","form":"LAWYER_AUTHORISATION"""").andExpect(status().isBadRequest)
+        appoint(proxies, owner(entranceId), party(), """"agentKind":"THIRD_PARTY","scope":"WHOLE_AGENDA","form":"NOTARISED","barRegistration":"САК 1"""").andExpect(status().isBadRequest)
+        assertThat(proxiesOf(entranceId)).isOne()
+
+        // the table's own: a lawyer's authorisation states a registration, another form none, and never a blank one
+        val copy = "INSERT INTO assembly.proxy (id, entrance_id, assembly_id, principal_party_id, agent_party_id, agent_kind, scope, form, registered_at, login_issuer, login_subject, recorded_by, bar_registration) " +
+            "SELECT gen_random_uuid(), entrance_id, assembly_id, p, agent_party_id, agent_kind, scope, %s, registered_at, login_issuer, login_subject, p, %s FROM assembly.proxy, (SELECT '${party()}'::uuid AS p) o WHERE principal_party_id = '$principal'"
+        for ((form, bar) in listOf("form" to "NULL", "'WRITTEN'" to "bar_registration")) {
+            assertThatThrownBy { jdbc.update(copy.format(form, bar)) }
+                .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("proxy_bar_registration_with_a_lawyers_authorisation")
+        }
+        assertThatThrownBy { jdbc.update(copy.format("form", "'  '")) }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("proxy_bar_registration_check")
+        assertThat(jdbc.update(copy.format("form", "bar_registration"))).isEqualTo(1)                    // the control: a well-formed copy goes in
     }
 
     @Test
