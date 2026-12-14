@@ -23,10 +23,16 @@ import java.util.UUID
  * trader's ЕИК, the registration number and the last day it is valid. Each field may be missing: what is missing is
  * said only to whoever may record.
  */
-data class RecordPmRegistration(val traderEik: String? = null, val registerNo: String? = null, val validUntil: LocalDate? = null)
+data class RecordPmRegistration(
+    val traderEik: String? = null,
+    val registerNo: String? = null,
+    val validUntil: LocalDate? = null,
+    /** The day the certificate was received, from which the insurance term runs (PM-PMC-003); optional. */
+    val receivedOn: LocalDate? = null,
+)
 
 /** An entry recorded on the firm's own mandate: added, never changed — a later entry supersedes it. */
-data class PmRegistrationEntry(val entryId: UUID, val mandateId: UUID, val traderEik: String, val registerNo: String, val validUntil: LocalDate, val recordedAt: Instant)
+data class PmRegistrationEntry(val entryId: UUID, val mandateId: UUID, val traderEik: String, val registerNo: String, val validUntil: LocalDate, val recordedAt: Instant, val receivedOn: LocalDate? = null)
 
 /** How the firm's register entry stands on a day: valid through its last day, expired from the day after, or none recorded. */
 enum class PmRegistrationStatus { VALID, EXPIRED, MISSING }
@@ -36,7 +42,14 @@ enum class PmRegistrationStatus { VALID, EXPIRED, MISSING }
  * MISSING where the company profile shows its blocking banner; it, [mandateId] and [entry] are absent where no firm's
  * mandate is in force that day — an entrance its own manager or board runs, which shows none.
  */
-data class PmRegistrationStanding(val on: LocalDate, val pmRegistration: PmRegistrationStatus? = null, val mandateId: UUID? = null, val entry: PmRegistrationEntry? = null)
+data class PmRegistrationStanding(
+    val on: LocalDate,
+    val pmRegistration: PmRegistrationStatus? = null,
+    val mandateId: UUID? = null,
+    val entry: PmRegistrationEntry? = null,
+    /** The firm's liability insurance on [on] (Rule: PM-PMC-003); absent where no firm's mandate is in force. */
+    val insurance: InsuranceStanding? = null,
+)
 
 /** The firm's own mandate this entry was given to is some other office's: only a firm (PMC) is entered in the register. */
 class NotTheFirmsMandate(message: String) : RuntimeException(message)
@@ -48,19 +61,19 @@ class PmRegistrationStore(private val jdbc: JdbcClient) {
     // Rule: PM-PMC-001
     fun add(entranceId: UUID, entry: PmRegistrationEntry, by: Login?) {
         jdbc.sql(
-            "INSERT INTO identity_org.pm_registration (id, entrance_id, mandate_id, trader_eik, register_no, valid_until, by_issuer, by_subject, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ).params(entry.entryId, entranceId, entry.mandateId, entry.traderEik, entry.registerNo, entry.validUntil, by?.issuer, by?.subject, Timestamp.from(entry.recordedAt)).update()
+            "INSERT INTO identity_org.pm_registration (id, entrance_id, mandate_id, trader_eik, register_no, valid_until, by_issuer, by_subject, at, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).params(entry.entryId, entranceId, entry.mandateId, entry.traderEik, entry.registerNo, entry.validUntil, by?.issuer, by?.subject, Timestamp.from(entry.recordedAt), entry.receivedOn).update()
     }
 
     /** The entry that stands for the mandate: the one recorded last, or null when none is. */
     // Rule: PM-PMC-001
     fun latest(entranceId: UUID, mandateId: UUID): PmRegistrationEntry? =
         jdbc.sql(
-            "SELECT id, mandate_id, trader_eik, register_no, valid_until, at FROM identity_org.pm_registration WHERE entrance_id = ? AND mandate_id = ? ORDER BY seq DESC LIMIT 1",
+            "SELECT id, mandate_id, trader_eik, register_no, valid_until, at, received_on FROM identity_org.pm_registration WHERE entrance_id = ? AND mandate_id = ? ORDER BY seq DESC LIMIT 1",
         ).params(entranceId, mandateId).query { rs, _ ->
             PmRegistrationEntry(
                 rs.getObject("id", UUID::class.java), rs.getObject("mandate_id", UUID::class.java), rs.getString("trader_eik"), rs.getString("register_no"),
-                rs.getObject("valid_until", LocalDate::class.java), rs.getTimestamp("at").toInstant(),
+                rs.getObject("valid_until", LocalDate::class.java), rs.getTimestamp("at").toInstant(), rs.getObject("received_on", LocalDate::class.java),
             )
         }.optional().orElse(null)
 }
@@ -84,6 +97,8 @@ class PmRegistrations(
     @Value("\${domuvai.auth.mode:}") mode: String = "",
     /** The deployment's mode (Rule: PM-PMC-014): a self-managed one has no firm, so no register entry. */
     private val deployment: Deployment = Deployment.SELF_MANAGED,
+    /** The firm's liability insurance policies, judged beside the entry (Rule: PM-PMC-003). */
+    private val insurances: PmInsuranceStore,
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
@@ -109,7 +124,8 @@ class PmRegistrations(
         val number = request.registerNo.orEmpty().filterNot { it.isISOControl() }.trim()
         require(number.isNotEmpty() && number.length <= REGISTER_NO_MAX) { "the registration number in the register is required, in at most $REGISTER_NO_MAX characters" }
         val until = requireNotNull(request.validUntil?.takeIf { it.year in 1900..2999 }) { "the last day the registration is valid is required" }
-        val entry = PmRegistrationEntry(UUID.randomUUID(), mandateId, eik, number, until, clock.instant().truncatedTo(ChronoUnit.MICROS))
+        val received = request.receivedOn?.also { require(it.year in 1900..2999 && !it.isAfter(until)) { "the day the certificate was received is not after its last valid day" } }
+        val entry = PmRegistrationEntry(UUID.randomUUID(), mandateId, eik, number, until, clock.instant().truncatedTo(ChronoUnit.MICROS), received)
         entries.add(entranceId, entry, by.login)
         return MandateAnswer.Done(entry)
     }
@@ -121,6 +137,7 @@ class PmRegistrations(
      * self-managed deployment, which has no firm (PM-PMC-014).
      */
     // Rule: PM-PMC-001
+    // Rule: PM-PMC-003
     // Rule: PM-PMC-014
     // Rule: PM-SEC-001
     @Transactional(readOnly = true)
@@ -138,7 +155,8 @@ class PmRegistrations(
             day.isAfter(entry.validUntil) -> PmRegistrationStatus.EXPIRED
             else -> PmRegistrationStatus.VALID
         }
-        return MandateAnswer.Done(PmRegistrationStanding(day, status, firm.id, entry))
+        val insurance = insuranceStandingOn(day, entry?.receivedOn, insurances.ofMandate(entranceId, firm.id))
+        return MandateAnswer.Done(PmRegistrationStanding(day, status, firm.id, entry, insurance))
     }
 
     private companion object {

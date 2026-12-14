@@ -105,20 +105,20 @@ class DeploymentTest {
     @Test
     fun `PM-PMC-014 a self-managed deployment refuses a register entry and reads no status, even beside a firm's mandate on record`() {
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(firms))
-        val selfManaged = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.SELF_MANAGED)
+        val selfManaged = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.SELF_MANAGED, mock())
         assertThatThrownBy { selfManaged.record(operator, entrance, firms.id, RecordPmRegistration("131234567", "ПУ-1", day.plusYears(1))) }
             .isInstanceOf(NotInThisDeployment::class.java).hasMessageContaining("PM-PMC-014")
         assertThat(selfManaged.read(operator, entrance, null)).isEqualTo(MandateAnswer.Done(PmRegistrationStanding(day)))
         verifyNoInteractions(entries)
         // the same entrance in a professional deployment: the firm's mandate has a status
-        val professional = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.PROFESSIONAL)
+        val professional = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.PROFESSIONAL, mock())
         assertThat((professional.read(operator, entrance, null) as MandateAnswer.Done).value.pmRegistration).isEqualTo(PmRegistrationStatus.MISSING)
     }
 }
 
 /** Over HTTP, sign-in switched off and the mode set to SELF_MANAGED in so many words: the firm's paths are a 409 naming PM-PMC-014. */
 @WebMvcTest(DeploymentController::class, MandateController::class, PmRegistrationController::class, properties = ["domuvai.deployment.mode=SELF_MANAGED"])
-@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, PmRegistrations::class, Policy::class, Administrators::class, Deployment::class)
+@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, PmRegistrations::class, PmInsurances::class, Policy::class, Administrators::class, Deployment::class)
 class SelfManagedWebTest {
 
     @TestConfiguration
@@ -130,6 +130,7 @@ class SelfManagedWebTest {
     @MockitoBean lateinit var store: MandateStore
     @MockitoBean lateinit var acts: MandateActLog
     @MockitoBean lateinit var entries: PmRegistrationStore
+    @MockitoBean lateinit var insurances: PmInsuranceStore
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames
     @MockitoBean lateinit var titles: TitleHolders

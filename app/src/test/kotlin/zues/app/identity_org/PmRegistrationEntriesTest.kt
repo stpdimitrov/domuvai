@@ -13,7 +13,7 @@ class PmRegistrationEntriesTest {
 
     private val mandates: MandateStore = mock()
     private val store: PmRegistrationStore = mock()
-    private val read = PmRegistrationEntries(mandates, store)
+    private val read = PmRegistrationEntries(mandates, store, mock())
     private val block = UUID.randomUUID()
     private fun day(iso: String) = LocalDate.parse(iso)
     private fun mandate(body: String, from: String, to: String, ended: String? = null) =

@@ -209,6 +209,18 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         todoLegal = "Confirm the 5-year validity of the manager's registration (чл. 47а ЗУЕС) and whether any term for applying " +
             "for its renewal before expiry is set; if one is, the earliest reminder must fall before it.",
     ),
+    // PM-PMC-003 — the firm's professional liability insurance is concluded within this many days of receiving the
+    // registration certificate, and submitted within this many days after it is concluded: the catalogue's 15 and 7
+    // (Наредба за ЕИСЕС). Counted through the one deadline utility (PM-SYS-005). Unconfirmed.
+    // TODO(legal): PM-PMC-003 — the two insurance terms, their provision, and whether they are calendar days.
+    Constant(
+        PMC_INSURANCE_CONCLUDE_DAYS, "15", "2009-01-01", "Наредба за ЕИСЕС (PM-PMC-003)", false, rule = "PM-PMC-003",
+        todoLegal = "Confirm the term for concluding the professional manager's liability insurance after the registration certificate is received, and its provision.",
+    ),
+    Constant(
+        PMC_INSURANCE_SUBMIT_DAYS, "7", "2009-01-01", "Наредба за ЕИСЕС (PM-PMC-003)", false, rule = "PM-PMC-003",
+        todoLegal = "Confirm the term for submitting the concluded insurance policy, to whom, and its provision.",
+    ),
 )
 
 /** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
@@ -219,6 +231,12 @@ const val MUNICIPAL_CHANGE_TERM_DAYS: String = "MUNICIPAL_CHANGE_TERM_DAYS"
 
 /** The days before a firm's registration expires on which its renewal is reminded, comma-separated, earliest first (PM-PMC-002). */
 const val REGISTRATION_RENEWAL_REMINDER_DAYS: String = "REGISTRATION_RENEWAL_REMINDER_DAYS"
+
+/** The days after the registration certificate is received within which the liability insurance is concluded (PM-PMC-003). */
+const val PMC_INSURANCE_CONCLUDE_DAYS: String = "PMC_INSURANCE_CONCLUDE_DAYS"
+
+/** The days after the liability insurance is concluded within which the policy is submitted (PM-PMC-003). */
+const val PMC_INSURANCE_SUBMIT_DAYS: String = "PMC_INSURANCE_SUBMIT_DAYS"
 
 /** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"

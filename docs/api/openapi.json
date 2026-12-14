@@ -3658,6 +3658,98 @@
         ],
         "type": "object"
       },
+      "InsurancePolicy": {
+        "properties": {
+          "concludedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "coverFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "coverTo": {
+            "format": "date",
+            "type": "string"
+          },
+          "insurer": {
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "policyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "policyNo": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "submittedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concludedOn",
+          "coverFrom",
+          "coverTo",
+          "insurer",
+          "mandateId",
+          "policyId",
+          "policyNo",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "InsuranceStanding": {
+        "properties": {
+          "breaches": {
+            "items": {
+              "enum": [
+                "GAP",
+                "LATE_CONCLUSION",
+                "LATE_SUBMISSION"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/InsurancePolicy"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "COMPLIANT",
+              "NON_COMPLIANT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "breaches",
+          "on",
+          "policies",
+          "status"
+        ],
+        "type": "object"
+      },
       "InterestSegment": {
         "properties": {
           "baseMinor": {
@@ -5550,6 +5642,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "receivedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "recordedAt": {
             "format": "date-time",
             "type": "string"
@@ -5579,6 +5675,9 @@
         "properties": {
           "entry": {
             "$ref": "#/components/schemas/PmRegistrationEntry"
+          },
+          "insurance": {
+            "$ref": "#/components/schemas/InsuranceStanding"
           },
           "mandateId": {
             "format": "uuid",
@@ -6354,8 +6453,43 @@
         ],
         "type": "object"
       },
+      "RecordPmInsurance": {
+        "properties": {
+          "concludedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "coverFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "coverTo": {
+            "format": "date",
+            "type": "string"
+          },
+          "insurer": {
+            "type": "string"
+          },
+          "policyNo": {
+            "type": "string"
+          },
+          "submittedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordPmRegistration": {
         "properties": {
+          "receivedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "registerNo": {
             "type": "string"
           },
@@ -13613,12 +13747,13 @@
             "description": "Conflict"
           }
         },
-        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
+        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-PMC-001",
+          "PM-PMC-003",
           "PM-PMC-014",
           "PM-SEC-001"
         ]
@@ -13895,6 +14030,115 @@
         ]
       }
     },
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_mandateId_pm_insurance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mandateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPmInsurance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsurancePolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a professional liability insurance policy on the firm's own mandate — insurer, policy number, first and last day of cover, the day concluded (not after today in Sofia) and the day submitted, if it was; only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-PMC-003; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a correction names the record it supersedes. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-003",
+          "PM-PMC-014",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration": {
       "post": {
         "operationId": "post_identity_entrances_entranceId_mandates_mandateId_pm_registration",
@@ -13992,7 +14236,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number and the last day it is valid; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too",
+        "summary": "Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number, the last day it is valid and, optionally, the day the certificate was received, from which the insurance term of PM-PMC-003 runs; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too",
         "tags": [
           "identity"
         ],

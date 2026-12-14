@@ -21,7 +21,7 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/api/identity/entrances/{entranceId}/mandates")
-class PmRegistrationController(private val registrations: PmRegistrations, private val who: WhoAsks) {
+class PmRegistrationController(private val registrations: PmRegistrations, private val who: WhoAsks, private val insurances: PmInsurances) {
 
     // Rule: PM-PMC-001
     @PostMapping("/{mandateId}/pm-registration")
@@ -31,7 +31,17 @@ class PmRegistrationController(private val registrations: PmRegistrations, priva
             is MandateAnswer.Refused -> throw MandateAdministrationForbidden(answer.ruleId)
         }
 
+    /** A liability insurance policy on the firm's own mandate, recorded as the register entry is (PM-PMC-003). */
+    // Rule: PM-PMC-003
+    @PostMapping("/{mandateId}/pm-insurance")
+    fun recordInsurance(@PathVariable entranceId: UUID, @PathVariable mandateId: UUID, @RequestBody request: RecordPmInsurance, signedIn: JwtAuthenticationToken?): InsurancePolicy =
+        when (val answer = insurances.record(who.of(signedIn), entranceId, mandateId, request)) {
+            is MandateAnswer.Done -> answer.value
+            is MandateAnswer.Refused -> throw MandateAdministrationForbidden(answer.ruleId)
+        }
+
     // Rule: PM-PMC-001
+    // Rule: PM-PMC-003
     @GetMapping("/pm-registration")
     fun read(@PathVariable entranceId: UUID, @RequestParam(required = false) on: String?, signedIn: JwtAuthenticationToken?): PmRegistrationStanding =
         when (val answer = registrations.read(who.of(signedIn), entranceId, on?.let(::aDay))) {
@@ -46,7 +56,7 @@ class PmRegistrationController(private val registrations: PmRegistrations, priva
     // Rule: PM-PMC-001
     @ExceptionHandler(NotTheFirmsMandate::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun onNotTheFirm(e: NotTheFirmsMandate): Map<String, String> = mapOf("error" to (e.message ?: "not the firm's mandate"), "rule" to "PM-PMC-001")
+    fun onNotTheFirm(e: NotTheFirmsMandate): Map<String, String> = mapOf("error" to (e.message ?: "not the firm's mandate"), "rule" to (Regex("PM-PMC-00[13]").find(e.message.orEmpty())?.value ?: "PM-PMC-001"))
 
     /** A firm's feature asked of a self-managed deployment → 409 naming the rule; nothing stored (PM-PMC-014). */
     @ExceptionHandler(NotInThisDeployment::class)
