@@ -906,6 +906,14 @@
   font: inherit;
   background: #fff;
 }
+/* PM-GA-011 — the bar registration only beside a lawyer's authorisation: by the option checked, so a page with no script shows it too */
+.as-form .as-bar {
+  display: none;
+}
+.as-form .as-bar[data-shown],
+.as-form:has(select[name="form"] option[value="LAWYER_AUTHORISATION"]:checked) .as-bar {
+  display: grid;
+}
 .as-refused {
   grid-column: 1 / -1;
   color: #8e2318;

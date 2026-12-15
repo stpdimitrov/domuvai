@@ -490,11 +490,11 @@ export type ProxyState = { refused?: string; values?: Record<string, string>; ke
 // Rule: PM-SYS-014
 export async function appointProxy(_: ProxyState, form: FormData): Promise<ProxyState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "agentKind", "agentPartyId", "form", "scope", "items", "principalPartyId"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "agentKind", "agentPartyId", "form", "scope", "items", "principalPartyId", "barRegistration"].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly)) return { refused: "Събранието не е посочено.", values, key: UUID.test(key) ? key : randomUUID() };
   if (!UUID.test(key)) return { refused: "Формата е изтекла — опитайте отново.", values, key: randomUUID() };
-  const body = proxyOf({ agentKind: values.agentKind, agent: values.agentPartyId, form: values.form, scope: values.scope, items: values.items, principal: values.principalPartyId });
+  const body = proxyOf({ agentKind: values.agentKind, agent: values.agentPartyId, form: values.form, scope: values.scope, items: values.items, principal: values.principalPartyId, bar: values.barRegistration });
   if ("refused" in body) return { refused: body.refused, values, key };
   const document = form.get("authorisation");
   const authorisationHash = document instanceof File && document.size > 0 ? createHash("sha256").update(Buffer.from(await document.arrayBuffer())).digest("hex") : undefined;
