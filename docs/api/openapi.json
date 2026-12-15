@@ -4918,6 +4918,68 @@
         ],
         "type": "object"
       },
+      "ObligationRisk": {
+        "properties": {
+          "exposure": {
+            "enum": [
+              "NOT_OVERDUE",
+              "UNMAPPED",
+              "AWAITING_VALUE",
+              "RANGE"
+            ],
+            "type": "string"
+          },
+          "maxMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "overdueSubjects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provisions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rangeSources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "exposure",
+          "note",
+          "overdue",
+          "overdueSubjects",
+          "provisions",
+          "rangeSources",
+          "ruleId",
+          "source"
+        ],
+        "type": "object"
+      },
       "OldestDebt": {
         "properties": {
           "dueOn": {
@@ -5530,6 +5592,34 @@
           "unallocatedMinor",
           "unitId",
           "valueDate"
+        ],
+        "type": "object"
+      },
+      "PenaltyRiskRegister": {
+        "properties": {
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "obligations": {
+            "items": {
+              "$ref": "#/components/schemas/ObligationRisk"
+            },
+            "type": "array"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entranceId",
+          "lawVersion",
+          "obligations",
+          "on"
         ],
         "type": "object"
       },
@@ -12589,6 +12679,55 @@
           "PM-MNT-005",
           "PM-FUND-011",
           "PM-GA-001",
+          "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/penalty-risks": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_penalty_risks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenaltyRiskRegister"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's penalty risk register on today in Sofia: one row per statutory obligation the compliance sweep tracks — whether it is overdue, the ЗУЕС penalty provisions RULES §6 maps it to (or none, unmapped), and its exposure: NOT_OVERDUE, UNMAPPED, AWAITING_VALUE while the fine range is unsourced, or RANGE in EUR minor units from the law module — every row noting the ranges must be verified; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-SYS-009",
           "PM-GOV-008"
         ]
       }

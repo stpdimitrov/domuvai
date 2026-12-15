@@ -625,6 +625,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/penalty-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's penalty risk register on today in Sofia: one row per statutory obligation the compliance sweep tracks — whether it is overdue, the ЗУЕС penalty provisions RULES §6 maps it to (or none, unmapped), and its exposure: NOT_OVERDUE, UNMAPPED, AWAITING_VALUE while the fine range is unsourced, or RANGE in EUR minor units from the law module — every row noting the ranges must be verified; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_penalty_risks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/processing-register": {
         parameters: {
             query?: never;
@@ -3595,6 +3612,21 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        ObligationRisk: {
+            /** @enum {string} */
+            exposure: "NOT_OVERDUE" | "UNMAPPED" | "AWAITING_VALUE" | "RANGE";
+            /** Format: int64 */
+            maxMinor?: number;
+            /** Format: int64 */
+            minMinor?: number;
+            note: string;
+            overdue: boolean;
+            overdueSubjects: string[];
+            provisions: string[];
+            rangeSources: string[];
+            ruleId: string;
+            source: string;
+        };
         OldestDebt: {
             /** Format: date */
             dueOn: string;
@@ -3784,6 +3816,14 @@ export interface components {
             /** Format: uuid */
             unitId: string;
             valueDate: string;
+        };
+        PenaltyRiskRegister: {
+            /** Format: uuid */
+            entranceId: string;
+            lawVersion: string;
+            obligations: components["schemas"]["ObligationRisk"][];
+            /** Format: date */
+            on: string;
         };
         PetitionConvened: {
             /** Format: uuid */
@@ -7570,6 +7610,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LegalHealth"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_penalty_risks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PenaltyRiskRegister"];
                 };
             };
             /** @description Forbidden */
