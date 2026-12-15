@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AGENT_KIND, FORM, proxyOf, proxyRefused, SCOPE } from "./proxy.ts";
+import { AGENT_KIND, FORM, LAWYER_AUTHORISATION, proxyOf, proxyRefused, SCOPE } from "./proxy.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/assembly/${f}`, import.meta.url), "utf8");
 const [actions, form, page] = ["actions.ts", "ProxyForm.tsx", "page.tsx"].map(source);
+const css = source("../../console.css");
 const library = readFileSync(new URL("./proxy.ts", import.meta.url), "utf8");
 const proxyKt = readFileSync(new URL("../../app/src/main/kotlin/zues/app/assembly/Proxy.kt", import.meta.url), "utf8");
 const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");          // the rules are quoted in the comments; what is scanned is the code
@@ -52,8 +53,36 @@ test("PM-GA-010 the limit is the API's: no number of the web's own, the one the 
 
 test("PM-GA-011 the form drives the API's validation path: sent as chosen, the web runs none of its own", () => {
   for (const f of ["WRITTEN", "NOTARISED", "LAWYER_AUTHORISATION"]) assert.equal((proxyOf({ ...typed, agentKind: "THIRD_PARTY", form: f }) as { form: string }).form, f);
-  // a relative is not looked up in the book, a lawyer's authorisation is not weighed against a notary's: nothing here ties a form to a kind
+  // a relative is not looked up in the book, a lawyer's authorisation is not weighed against a notary's: nothing here ties a form
+  // to a kind, and the one form compared is the lawyer's — for which field goes with it, nothing more
   assert.doesNotMatch(code(library + actions + form), /form\s*[=!]==?\s*["']|agentKind\s*[=!]==?\s*["']|HOUSEHOLD_MEMBER\s*&&|THIRD_PARTY\s*&&/);
+  assert.deepEqual(code(library + actions + form).match(/===?\s*[A-Z_]+\b/g), ["=== LAWYER_AUTHORISATION", "=== LAWYER_AUTHORISATION"]);
+});
+
+test("PM-GA-011 a lawyer's authorisation carries the bar registration as typed", () => {
+  const lawyer = { ...typed, agentKind: "THIRD_PARTY", form: "LAWYER_AUTHORISATION" };
+  assert.deepEqual(proxyOf({ ...lawyer, bar: "  САК 12345 " }), { agentKind: "THIRD_PARTY", agentPartyId: AGENT, form: "LAWYER_AUTHORISATION", items: [], scope: "WHOLE_AGENDA", barRegistration: "САК 12345" });
+  // left blank: not sent, and the API's 400 says a lawyer's authorisation states one — the web runs no check of its own
+  assert.equal("barRegistration" in proxyOf({ ...lawyer, bar: "  " }), false);
+  assert.equal("barRegistration" in proxyOf(lawyer), false);
+  assert.equal("refused" in proxyOf({ ...lawyer, bar: "" }), false);
+  assert.equal(LAWYER_AUTHORISATION, "LAWYER_AUTHORISATION");
+  assert.ok(Object.hasOwn(FORM, LAWYER_AUTHORISATION));
+  // the console's form: the field is named as the request's, shown and required only while the lawyer's form is chosen
+  assert.match(form, /<input type="text" name="barRegistration"[^>]*required=\{lawyer\}/);
+  assert.match(form, /const lawyer = chosen === LAWYER_AUTHORISATION/);
+  assert.match(form, /onChange=\{\(e\) => choose\(e\.target\.value\)\}/);
+  assert.match(css, /\.as-form \.as-bar \{\s*display: none;/);
+  assert.match(css, /\.as-form:has\(select\[name="form"\] option\[value="LAWYER_AUTHORISATION"\]:checked\) \.as-bar/);   // no script: by the option checked
+  assert.match(actions, /bar: values\.barRegistration/);
+});
+
+test("PM-GA-011 every other form omits the bar registration, even one typed", () => {
+  for (const f of ["WRITTEN", "NOTARISED"]) {
+    const sent = proxyOf({ ...typed, form: f, bar: "САК 12345" });
+    assert.equal("barRegistration" in sent, false, f);
+    assert.deepEqual(sent, { agentKind: "OWNER", agentPartyId: AGENT, form: f, items: [], scope: "WHOLE_AGENDA" });
+  }
 });
 
 test("PM-SEC-001 who may appoint or record is the API's: its refusal in its words, nothing said to be recorded", () => {

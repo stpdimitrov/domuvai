@@ -1331,6 +1331,8 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
     words; a proxy for the whole agenda, appointed through the page for oneself, is registered as the API keeps it — read
     back with the check's own token and validated against the contract, and shown in the register; a second one for the same
     principal is the API's 409. The agent is the fund's holder, a registered party — a third party, which anybody may be.
+    The proxy appointed is a lawyer's authorisation (PM-GA-011, WEB-104): with its bar registration left blank it is the API's
+    400 in its words and nothing is kept; with one typed it is kept and read back carrying the registration as typed.
     No limit is the check's: the 4th proxy for one agent (PM-GA-010) would need three more principals' written
     authorisations, which the seed does not hold, so the limit is the API's and pinned in the unit tests.
     """
@@ -1354,7 +1356,11 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
         s, back, refused = submit_form(web, here, page, 'name="agentPartyId"', {**fields, "agentPartyId": agent, "scope": "LISTED_ITEMS", "items": "999"})
         failures += [] if s == 200 and not back and "Системата не прие това:" in visible_text(refused) and "999" in visible_text(refused) and registered() == [] else [
             f"{here}: PM-GA-009 — a proxy for an agenda item the assembly does not have answered HTTP {s} → {back or 'the page'}, without the API's words, or one was registered"]
-        s, back, _ = submit_form(web, here, page, 'name="agentPartyId"', {**fields, "agentPartyId": agent})
+        lawyer = {**fields, "agentPartyId": agent, "form": "LAWYER_AUTHORISATION", "barRegistration": ""}
+        s, back, refused = submit_form(web, here, page, 'name="barRegistration"', lawyer)
+        failures += [] if s == 200 and not back and "Системата не прие това:" in visible_text(refused) and registered() == [] else [
+            f"{here}: PM-GA-011 — a lawyer's authorisation with no bar registration answered HTTP {s} → {back or 'the page'}, without the API's words, or one was registered"]
+        s, back, _ = submit_form(web, here, page, 'name="barRegistration"', {**lawyer, "barRegistration": "САК 4711"})
         if s != 303 or back.removeprefix(web) != here:
             return failures + [f"{here}: appointing a proxy through the page answers HTTP {s} → {back or 'nowhere'} — expected the assembly's page"]
         status, raw = fetch(api, proxies)
@@ -1362,9 +1368,9 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
         errors = list(Draft202012Validator(response_schema("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies", 200),
                                            format_checker=Draft202012Validator.FORMAT_CHECKER).iter_errors(kept))
         failures += [f"GET …/proxies: {'/'.join(map(str, e.absolute_path)) or '(root)'} — {e.message}" for e in errors]
-        want = {"agentKind": "THIRD_PARTY", "agentPartyId": agent, "form": "WRITTEN", "scope": "WHOLE_AGENDA", "items": []}
+        want = {"agentKind": "THIRD_PARTY", "agentPartyId": agent, "form": "LAWYER_AUTHORISATION", "barRegistration": "САК 4711", "scope": "WHOLE_AGENDA", "items": []}
         if len(kept) != 1 or any(kept[0].get(k) != v for k, v in want.items()) or (owner_party and kept[0].get("principalPartyId") != owner_party) or kept[0].get("authorisationHash"):
-            failures.append(f"{here}: the API holds {kept or status}, not the one proxy the form asked for, in person (no document)")
+            failures.append(f"{here}: the API holds {kept or status}, not the one lawyer's authorisation the form asked for, with its bar registration, in person (no document)")
         # names beside the ids (PM-BOOK-006, PM-BOOK-011): to the controller's own token the principal's and the agent's, a name only.
         # (The register is empty here: its names are the IT's. The owner holds a web session, not an API token: that an owner is given
         # ids alone is the IT's and the WebMvc tests'; the owner's page below is the end-to-end cover, WEB-52.)
@@ -1373,7 +1379,7 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
             served = given
             failures += [] if set(given) == {kept[0]["principalPartyId"], agent} and all(isinstance(n, str) and n and n not in given for n in given.values()) else [
                 f"{here}: PM-BOOK-006 — the controller reads the proxy with names {given}, not the principal's and the agent's"]
-        row = f"{kept[0]['principalPartyId'][:8]} {agent[:8]} писмено целия дневен ред" if kept else ""
+        row = f"{kept[0]['principalPartyId'][:8]} {agent[:8]} адвокатско пълномощно целия дневен ред" if kept else ""
         owned = visible_text(fetch(web, here)[1])
         failures += [] if row in owned else [f"{here}: the register does not show the proxy as {row!r}"]
         # PM-SEC-002 — the owner's page reads with the owner's own login: it shows the proxy (the API let this login in) and no name
@@ -1389,7 +1395,8 @@ def proxies_on(api, web, entrance, here, of, owner=None, owner_party=None):
         shown = visible_text(fetch(web, here)[1])
         failures += [] if all(beside(shown, n, i) for i, n in served.items()) else [f"{here}: PM-BOOK-006 — the board member's page does not show {served} beside the proxy's ids"]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-009 the proxies: a board member's refused in the API's 403, an unknown agenda item in its 400; "
-          "the owner's proxy appointed through the page, read back and shown in the register; a second for the same principal refused")
+          "the owner's proxy appointed through the page as a lawyer's authorisation (PM-GA-011: refused with no bar registration, "
+          "kept with one), read back and shown in the register; a second for the same principal refused")
     return failures
 
 
