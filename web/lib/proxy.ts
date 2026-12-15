@@ -20,18 +20,28 @@ export const FORM: Record<string, string> = { WRITTEN: "писмено", NOTARIS
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The request's `AppointProxyRequest` before the written authorisation's hash is added: `principalPartyId` only when someone is recorded for. */
-export type NewProxy = { agentKind: string; agentPartyId: string; form: string; items: number[]; scope: string; principalPartyId?: string };
+/** The one form that carries a field of its own: the lawyer's bar registration (PM-GA-011, `Proxy.kt`'s `barRegistrationOf`). */
+export const LAWYER_AUTHORISATION = "LAWYER_AUTHORISATION";
+
+/**
+ * The request's `AppointProxyRequest` before the written authorisation's hash is added: `principalPartyId` only when someone is
+ * recorded for, `barRegistration` only with a lawyer's authorisation.
+ */
+export type NewProxy = { agentKind: string; agentPartyId: string; form: string; items: number[]; scope: string; principalPartyId?: string; barRegistration?: string };
 
 /**
  * Rule: PM-GA-009, PM-GA-011 — the proxy as typed: who it is, the agent, the form and the scope. The principal is the signed-in
  * person unless the manager or the board records a written authorisation handed over, naming them. The agenda items are read
  * for LISTED_ITEMS only, as numbers; whether they exist, whether the agent is who the kind says and whether the form suffices
  * are the API's (its 400 and 404, in its words). The web checks that what was typed is an id and a number.
+ * PM-GA-011 — the form decides which fields go with it: the lawyer's bar registration is sent with a lawyer's authorisation, as
+ * typed, and never with another form (the API refuses it there); one left blank is not sent, and the API's 400 says it is needed.
+ * Checked against nothing here: the API records it as stated.
  */
 // Rule: PM-GA-009, PM-GA-011
-export function proxyOf(typed: { agentKind: string; agent: string; form: string; scope: string; items: string; principal: string }): NewProxy | { refused: string } {
+export function proxyOf(typed: { agentKind: string; agent: string; form: string; scope: string; items: string; principal: string; bar?: string }): NewProxy | { refused: string } {
   const [agentKind, agent, form, scope, principal] = [typed.agentKind.trim(), typed.agent.trim(), typed.form.trim(), typed.scope.trim(), typed.principal.trim()];
+  const bar = form === LAWYER_AUTHORISATION ? (typed.bar ?? "").trim() : "";
   if (!Object.hasOwn(AGENT_KIND, agentKind)) return { refused: agentKind ? `„${agentKind}“ не е вид пълномощник.` : "Изберете кой е пълномощникът." };
   if (!UUID.test(agent)) return { refused: "Посочете идентификатора на пълномощника, във вида, в който го дава системата." };
   if (!Object.hasOwn(FORM, form)) return { refused: form ? `„${form}“ не е форма на пълномощното.` : "Изберете във каква форма е пълномощното." };
@@ -39,7 +49,7 @@ export function proxyOf(typed: { agentKind: string; agent: string; form: string;
   if (principal && !UUID.test(principal)) return { refused: "Номерът на упълномощителя не е във вида, в който го дава системата." };
   const named = scope === "LISTED_ITEMS" ? typed.items.split(/[\s,;]+/).filter(Boolean) : [];
   if (named.some((n) => !/^\d{1,4}$/.test(n))) return { refused: "Точките от дневния ред се посочват с номерата им, разделени със запетая." };
-  return { agentKind, agentPartyId: agent, form, items: named.map(Number), scope, ...(principal && { principalPartyId: principal }) };
+  return { agentKind, agentPartyId: agent, form, items: named.map(Number), scope, ...(principal && { principalPartyId: principal }), ...(bar && { barRegistration: bar }) };
 }
 
 type Answer = { error?: unknown; response: { status: number } };

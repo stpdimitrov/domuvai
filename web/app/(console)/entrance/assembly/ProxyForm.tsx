@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { AGENT_KIND, FORM, SCOPE } from "@/lib/proxy";
+import { useActionState, useState } from "react";
+import { AGENT_KIND, FORM, LAWYER_AUTHORISATION, SCOPE } from "@/lib/proxy";
 import { appointProxy, type ProxyState } from "./actions";
 
 /**
@@ -9,6 +9,8 @@ import { appointProxy, type ProxyState } from "./actions";
  * Offered whoever signs in: the principal appoints their own; the manager, the board or the controller names the principal
  * and attaches the document handed over, of which only the SHA-256 is kept. Who may, how many one person may represent and
  * what each kind of agent needs are the API's; its refusal is shown in its words, the fields kept (the file chosen again).
+ * PM-GA-011 — a lawyer's authorisation carries the lawyer's bar registration: its field is shown, and required, only while that
+ * form is chosen (without a script, the stylesheet shows it by the option checked; the API's 400 is then the requirement).
  */
 // Rule: PM-GA-009
 // Rule: PM-GA-010
@@ -17,6 +19,8 @@ import { appointProxy, type ProxyState } from "./actions";
 export default function ProxyForm({ entrance, assembly, parties, mintedKey }: { entrance: string; assembly: string; parties: string; mintedKey: string }) {
   const [state, act, pending] = useActionState<ProxyState, FormData>(appointProxy, {});
   const v = state.values ?? {};
+  const [chosen, choose] = useState(v.form || "WRITTEN");
+  const lawyer = chosen === LAWYER_AUTHORISATION;
   return (
     <form action={act} key={JSON.stringify(v)} className="as-form">
       <input type="hidden" name="entrance" value={entrance} />
@@ -34,9 +38,13 @@ export default function ProxyForm({ entrance, assembly, parties, mintedKey }: { 
       </label>
       <label>
         Форма
-        <select name="form" defaultValue={v.form || "WRITTEN"}>
+        <select name="form" defaultValue={v.form || "WRITTEN"} onChange={(e) => choose(e.target.value)}>
           {Object.entries(FORM).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+      </label>
+      <label className="wide as-bar" data-shown={lawyer || undefined}>
+        Адвокатска регистрация (за адвокатско пълномощно)
+        <input type="text" name="barRegistration" defaultValue={v.barRegistration} required={lawyer} placeholder="адвокатска колегия и номер" maxLength={100} />
       </label>
       <label>
         Обхват
