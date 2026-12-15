@@ -16,6 +16,7 @@ import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
+import zues.app.identity_org.InsurancePolicy
 import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.PmRegistrationEntries
 import zues.app.identity_org.PmRegistrationEntry
@@ -543,5 +544,96 @@ class ComplianceSweepTest {
         val closed = renewals().first { it.subject == "$firmMandate/2027-01-31" }.let { task -> metRows.single { it.taskId == task.id } }
         assertThat(closed.basis).contains("valid until 2032-01-31").doesNotContain("mandate ended")
         assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-12-11"))
+    }
+
+    /** The firm's mandate from 2025-01-01, its certificate received on 2025-01-10, with [policies]; ending on [endsOn] (null: in force). */
+    private fun insuredFirm(vararg policies: InsurancePolicy, endsOn: String? = null) {
+        firms.removeIf { it.mandateId == firmMandate }
+        val entry = PmRegistrationEntry(UUID.randomUUID(), firmMandate, "123456789", "R-7", LocalDate.parse("2030-01-10"), Instant.EPOCH, LocalDate.parse("2025-01-10"))
+        firms += FirmRegistration(firmMandate, LocalDate.parse("2025-01-01"), LocalDate.parse("2027-12-31"), endsOn?.let(LocalDate::parse), entry, policies.toList())
+    }
+
+    /** A policy concluded on 2025-01-20 (within 15 days of receipt), submitted on 2025-01-25 (within 7), covering [from]..[to]. */
+    private fun policy(from: String, to: String, concluded: String = "2025-01-20", submitted: String? = "2025-01-25") = InsurancePolicy(
+        UUID.randomUUID(), firmMandate, "ЗД Пример", "P-$from", LocalDate.parse(from), LocalDate.parse(to),
+        LocalDate.parse(concluded), submitted?.let(LocalDate::parse), null, Instant.EPOCH,
+    )
+
+    private fun insurance() = stored.filter { it.ruleId == "PM-PMC-003" }
+    private fun insuranceMet() = insurance().flatMap { t -> metRows.filter { it.taskId == t.id } }
+
+    @Test
+    fun `PM-PMC-003 a gap in the firm's insurance raises one task, due the day it was found, with its basis, and none while covered`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        val first = policy("2025-01-20", "2026-01-19")
+        insuredFirm(first)
+        sweepAt("2025-12-31T22:15:00Z")                                                  // 1 January 2026: covered
+        assertThat(insurance()).isEmpty()
+        insuredFirm(first, policy("2026-01-25", "2027-01-24", concluded = "2026-01-15", submitted = "2026-01-16"))
+        sweepAt("2026-01-20T22:15:00Z")                                                  // 21 January: the old cover ran out on the 19th
+        sweepAt("2026-01-21T22:15:00Z")                                                  // still a gap: no second task
+        val task = insurance().single()
+        assertThat(task.subject).isEqualTo("$firmMandate/GAP/2026-01-21")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-01-21"))                  // the day found: no term invented
+        assertThat(task.basis).contains("NON_COMPLIANT on 2026-01-21: GAP", "PMC_INSURANCE_CONCLUDE_DAYS 15", "PMC_INSURANCE_SUBMIT_DAYS 7", "unconfirmed", "certificate received 2025-01-10")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(stateOn("2026-01-23").single { it.task.ruleId == "PM-PMC-003" }.state).isEqualTo(TaskState.OVERDUE)
+    }
+
+    @Test
+    fun `PM-PMC-003 the task is met by the sweep that finds the insurance compliant again, and a new gap raises a new task`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        val first = policy("2025-01-20", "2026-01-19")
+        val second = policy("2026-01-25", "2027-01-24", concluded = "2026-01-15", submitted = "2026-01-16")
+        insuredFirm(first, second)
+        sweepAt("2026-01-21T22:15:00Z")                                                  // 22 January: gap
+        sweepAt("2026-01-24T22:15:00Z")                                                  // 25 January: the new cover begins
+        val met = insuranceMet().single()
+        assertThat(met.metOn).isEqualTo(LocalDate.parse("2026-01-25"))
+        assertThat(met.basis).contains("no longer shows GAP", "COMPLIANT")
+        sweepAt("2026-01-25T22:15:00Z")
+        assertThat(insuranceMet()).hasSize(1)
+        assertThat(stateOn("2026-02-01").single { it.task.ruleId == "PM-PMC-003" }.state).isEqualTo(TaskState.MET)
+        sweepAt("2027-01-25T22:15:00Z")                                                  // 26 January 2027: uncovered again
+        assertThat(insurance().map { it.subject }).containsExactly("$firmMandate/GAP/2026-01-22", "$firmMandate/GAP/2027-01-26")
+    }
+
+    @Test
+    fun `PM-PMC-003 a late conclusion or submission raises its own task per breach and stays open while the mandate is in force`() {
+        entrances(entrance)
+        heldBy[2025] = 1
+        insuredFirm(policy("2025-02-01", "2026-01-31", concluded = "2025-02-01", submitted = "2025-02-20"))   // concluded after 25 Jan; submitted after 8 Feb
+        sweepAt("2025-03-01T22:15:00Z")
+        assertThat(insurance().map { it.subject.split('/')[1] }).containsExactlyInAnyOrder("LATE_CONCLUSION", "LATE_SUBMISSION")
+        sweepAt("2025-06-01T22:15:00Z")                                                  // the rule names no cure: still open, none raised again
+        assertThat(insurance()).hasSize(2)
+        assertThat(insuranceMet()).isEmpty()
+    }
+
+    @Test
+    fun `PM-PMC-003 the task is closed as not required by the first sweep after the firm's mandate ends, and an ended mandate raises none`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        insuredFirm(policy("2025-01-20", "2026-01-19"))
+        sweepAt("2026-02-01T22:15:00Z")
+        insuredFirm(policy("2025-01-20", "2026-01-19"), endsOn = "2026-02-10")
+        sweepAt("2026-02-08T22:15:00Z")                                                  // 9 February: still in force
+        assertThat(insuranceMet()).isEmpty()
+        sweepAt("2026-02-09T22:15:00Z")                                                  // 10 February: out of force
+        sweepAt("2026-02-10T22:15:00Z")
+        val closed = insuranceMet().single()
+        assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-02-10"))
+        assertThat(closed.basis).contains("the firm's mandate ended on 2026-02-09", "no longer required (PM-PMC-003)")
+        assertThat(insurance()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-PMC-003 an entrance no firm manages raises no insurance task`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        sweepAt("2026-06-01T22:15:00Z")
+        assertThat(insurance()).isEmpty()
     }
 }

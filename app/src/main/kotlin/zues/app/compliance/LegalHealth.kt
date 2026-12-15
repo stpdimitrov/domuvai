@@ -75,15 +75,37 @@ fun legalHealth(entranceId: UUID, on: LocalDate, inputs: HealthInputs): LegalHea
 private fun swept(inputs: HealthInputs) =
     inputs.lastSweptOn != null && (inputs.heldThisYear.met || inputs.tasks.any { it.task.ruleId == ComplianceSweep.GA_YEARLY })
 
-/** The sweep's statutory tasks overdue on the day — but the year's assembly, which is [gaCadence]'s, so it is not counted twice. */
-// Rule: PM-SYS-008, PM-SYS-011
+/**
+ * The sweep's statutory tasks overdue on the day — but the year's assembly, which is [gaCadence]'s, so it is not counted
+ * twice. An open insurance task (PM-PMC-003) counts from the day it was found, as it is due that day: the firm is
+ * NON_COMPLIANT, and the listing names the breach.
+ */
+// Rule: PM-SYS-008, PM-SYS-011, PM-PMC-003
 fun overdueFilings(lastSweptOn: LocalDate?, tasks: List<TaskOnDay>): CheckResult {
     val rule = "PM-SYS-011"
     if (lastSweptOn == null) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.UNKNOWN, "проверката за съответствие още не е достигнала този вход", rule)
-    val overdue = tasks.filter { it.state == TaskState.OVERDUE && it.task.ruleId != ComplianceSweep.GA_YEARLY }
+    val overdue = tasks.filter {
+        it.task.ruleId != ComplianceSweep.GA_YEARLY &&
+            (it.state == TaskState.OVERDUE || it.task.ruleId == ComplianceSweep.PMC_INSURANCE && it.state != TaskState.MET)
+    }
     if (overdue.isEmpty()) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.MET, "няма просрочено законово задължение към проверката от $lastSweptOn", rule)
-    val listed = overdue.joinToString("; ") { "${it.task.ruleId} със срок ${it.task.dueOn}" }
+    val listed = overdue.joinToString("; ") {
+        if (it.task.ruleId == ComplianceSweep.PMC_INSURANCE) insuranceListed(it.task) else "${it.task.ruleId} със срок ${it.task.dueOn}"
+    }
     return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.NOT_MET, "просрочени законови задължения: ${overdue.size} — $listed", rule)
+}
+
+/** An open insurance task in the console's words: the firm non-compliant, the breach named, since the day it was found. */
+// Rule: PM-PMC-003
+private fun insuranceListed(task: StatutoryTask): String {
+    val (mandate, breach) = task.subject.split('/').let { it[0] to it[1] }
+    val why = when (breach) {
+        "GAP" -> "период без покритие"
+        "LATE_CONCLUSION" -> "застраховката не е сключена в срок след удостоверението"
+        "LATE_SUBMISSION" -> "застраховката не е представена в срок след сключването"
+        else -> breach
+    }
+    return "${task.ruleId} управляващата фирма (мандат $mandate) не отговаря на изискването за застраховка „Професионална отговорност“ — $why ($breach), от ${task.dueOn}"
 }
 
 /** The internal rules in force on the day; their absence is a breach. */

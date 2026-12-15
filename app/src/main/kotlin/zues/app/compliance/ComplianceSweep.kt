@@ -17,6 +17,9 @@ import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
+import zues.app.identity_org.InsuranceBreach
+import zues.app.identity_org.InsuranceStanding
+import zues.app.identity_org.InsuranceStatus
 import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.PmRegistrationEntries
 import zues.app.money.FundHandovers
@@ -34,6 +37,8 @@ import zues.law.Constant
 import zues.law.ENGINE_VERSION
 import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
 import zues.law.MUNICIPAL_FILING_TERM_MONTHS
+import zues.law.PMC_INSURANCE_CONCLUDE_DAYS
+import zues.law.PMC_INSURANCE_SUBMIT_DAYS
 import zues.law.REGISTRATION_RENEWAL_REMINDER_DAYS
 import zues.law.constantInForce
 import zues.law.statutoryDeadline
@@ -126,7 +131,7 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
  * after an election of a manager or a board (PM-REG-001, PM-REG-002), and the renewal of the managing firm's registration
- * before its certificate expires (PM-PMC-002).
+ * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003).
  */
 @Service
 class ComplianceSweep(
@@ -178,8 +183,9 @@ class ComplianceSweep(
         val (entryRaised, entryMet) = sweepContractEntry(entranceId, today, at)
         val filingRaised = sweepMunicipalFiling(entranceId, today, at)
         val (renewalRaised, renewalMet) = sweepRenewals(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised) to
-            (yearMet + handoverMet + reportMet + entryMet + renewalMet)
+        val (insuranceRaised, insuranceMet) = sweepInsurance(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised) to
+            (yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet)
     }
 
     /**
@@ -381,6 +387,63 @@ class ComplianceSweep(
             "registration's valid-until $dueOn: renewal not required (PM-PMC-002), as swept on $today"
     }
 
+    /**
+     * The managing firm's liability insurance on [today] (Rule: PM-PMC-003): each firm's mandate in force that day is read
+     * through identity_org's published [FirmRegistration.insuranceOn]; a NON_COMPLIANT standing raises one task per
+     * mandate and breach (GAP, LATE_CONCLUSION, LATE_SUBMISSION) that has no open task, due the day it was first found —
+     * the rule's terms are already spent in the finding, so no new one is added. An open task is recorded met by the
+     * sweep that finds its breach gone from the standing (none left is COMPLIANT), or, no longer required, by the first
+     * sweep on or after the day the firm's mandate ended. A breach that returns after its task was met raises a new one.
+     * An entrance no firm manages raises none. Returns how many were raised and how many found met.
+     */
+    // Rule: PM-PMC-003
+    private fun sweepInsurance(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val firms = registrations.standingOf(entranceId)
+        if (firms.isEmpty()) return 0 to 0
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, PMC_INSURANCE)
+        val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
+        val byMandate = firms.associateBy { it.mandateId.toString() }
+        val inForce = firms.filter { it.validFrom <= today && (it.endsOn == null || today < it.endsOn) }
+        val standings = inForce.associate { it.mandateId.toString() to it.insuranceOn(today) }
+        var found = 0
+        val open = known.filter { it.id !in metIds }.filterNot { task ->
+            val (mandate, breach) = task.subject.split('/').let { it[0] to InsuranceBreach.valueOf(it[1]) }
+            val firm = byMandate[mandate] ?: return@filterNot false
+            val basis = insuranceEndedBy(firm, today) ?: standings[mandate]?.let { insuranceCured(it, breach, firm) } ?: return@filterNot false
+            aggregates.insert(StatutoryTaskMet(task.id, today, basis, at))
+            found++
+            true
+        }
+        val openSubjects = open.map { it.subject.substringBeforeLast('/') }.toSet()
+        var raised = 0
+        inForce.forEach { firm ->
+            val standing = standings.getValue(firm.mandateId.toString())
+            if (standing.status != InsuranceStatus.NON_COMPLIANT) return@forEach
+            standing.breaches.filter { insuranceKey(firm.mandateId, it) !in openSubjects }.forEach { breach ->
+                aggregates.insert(insuranceTask(entranceId, firm, standing, breach, today, at))
+                raised++
+            }
+        }
+        return raised to found
+    }
+
+    /** The met basis where [standing] no longer holds [breach] — the firm's insurance cured of it (Rule: PM-PMC-003). */
+    // Rule: PM-PMC-003
+    private fun insuranceCured(standing: InsuranceStanding, breach: InsuranceBreach, firm: FirmRegistration): String? {
+        if (breach in standing.breaches) return null
+        return "the firm's liability insurance (mandate ${firm.mandateId}) no longer shows $breach: ${standing.status} with " +
+            "${standing.policies.size} policy record(s) as swept on ${standing.on}"
+    }
+
+    /** The met basis where [firm]'s mandate is out of force by [today]: the firm no longer manages the entrance (Rule: PM-PMC-003). */
+    // Rule: PM-PMC-003
+    private fun insuranceEndedBy(firm: FirmRegistration, today: LocalDate): String? {
+        val out = firm.endsOn ?: return null
+        if (today < out) return null
+        return "the firm's mandate ended on ${out.minusDays(1)} (mandate ${firm.mandateId}, out of force from $out): " +
+            "its liability insurance is no longer required (PM-PMC-003), as swept on $today"
+    }
+
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -402,6 +465,7 @@ class ComplianceSweep(
         const val REG_FILING = "PM-REG-001"
         const val REG_CHANGE = "PM-REG-002"
         const val PMC_RENEWAL = "PM-PMC-002"
+        const val PMC_INSURANCE = "PM-PMC-003"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
@@ -487,6 +551,26 @@ class ComplianceSweep(
                 "mandate ${firm.mandateId}) valid until ${entry.validUntil}; renewal reminded ${reminders.code} ${reminders.value} days before " +
                 "(${reminders.source}${if (reminders.verified) "" else ", unconfirmed"}); no later entry as swept on $today; due ${entry.validUntil}"
             return StatutoryTask(UUID.randomUUID(), entranceId, PMC_RENEWAL, renewalSubject(firm.mandateId, entry.validUntil), entry.validUntil, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /** One open insurance task per firm's mandate and breach: the subject without the day it was found. */
+        fun insuranceKey(mandateId: UUID, breach: InsuranceBreach) = "$mandateId/$breach"
+
+        /**
+         * The insurance task, once per firm's mandate and breach while open (Rule: PM-PMC-003): subject the mandate, the
+         * breach and the day it was found; due that day — the rule's terms are spent in the finding, none is added — with
+         * the terms in force on the day, read from the law module, and the policies that stood.
+         */
+        // Rule: PM-PMC-003
+        // TODO(legal): PM-PMC-003 — PMC_INSURANCE_CONCLUDE_DAYS and PMC_INSURANCE_SUBMIT_DAYS are the catalogue's 15 and 7, unconfirmed.
+        fun insuranceTask(entranceId: UUID, firm: FirmRegistration, standing: InsuranceStanding, breach: InsuranceBreach, today: LocalDate, at: Instant): StatutoryTask {
+            val terms = listOf(PMC_INSURANCE_CONCLUDE_DAYS, PMC_INSURANCE_SUBMIT_DAYS).mapNotNull { constantInForce(it, today.toString()) }
+                .joinToString(", ") { "${it.code} ${it.value} (${it.source}${if (it.verified) "" else ", unconfirmed"})" }
+            val policies = standing.policies.joinToString("; ") { "${it.insurer} ${it.policyNo} cover ${it.coverFrom}..${it.coverTo}, concluded ${it.concludedOn}, submitted ${it.submittedOn ?: "never"}" }
+            val basis = "professional liability insurance of the managing firm (mandate ${firm.mandateId}; certificate received " +
+                "${firm.entry?.receivedOn ?: "not recorded"}) ${standing.status} on ${standing.on}: $breach; terms $terms; " +
+                "policies: ${policies.ifEmpty { "none" }}; as swept on $today; due $today"
+            return StatutoryTask(UUID.randomUUID(), entranceId, PMC_INSURANCE, "${insuranceKey(firm.mandateId, breach)}/$today", today, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

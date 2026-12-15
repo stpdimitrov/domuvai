@@ -183,4 +183,19 @@ class LegalHealthTest {
         assertThat(gaCadence(null, emptyList(), held(0)).reason).isEqualTo("проверката за съответствие още не е изпълнявана")
         assertThat(gaCadence(on, emptyList(), held(0)).reason).isEqualTo("проверката още няма задача за 2026")
     }
+
+    @Test
+    fun `PM-PMC-003 an open insurance task shows the firm non-compliant from the day it was found, naming the breach, until met`() {
+        val mandateId = UUID.randomUUID()
+        val gap = task(ComplianceSweep.PMC_INSURANCE, "$mandateId/GAP/2026-12-07", "2026-12-07")       // due the sweep day: upcoming today
+        val withGap = healthy().let { it.copy(tasks = it.tasks + onDay(gap)) }
+        val check = stateOf(legalHealth(entrance, today, withGap), HealthCheck.OVERDUE_FILINGS)
+        assertThat(check.state).isEqualTo(CheckState.NOT_MET)
+        assertThat(check.reason).contains("PM-PMC-003", "мандат $mandateId", "период без покритие", "(GAP)", "от 2026-12-07")
+        val late = task(ComplianceSweep.PMC_INSURANCE, "$mandateId/LATE_SUBMISSION/2026-12-01", "2026-12-01")
+        assertThat(stateOf(legalHealth(entrance, today, healthy().let { it.copy(tasks = it.tasks + onDay(late)) }), HealthCheck.OVERDUE_FILINGS).reason)
+            .contains("не е представена в срок", "(LATE_SUBMISSION)")
+        val cured = healthy().let { it.copy(tasks = it.tasks + onDay(gap, met = LocalDate.parse("2026-12-07"))) }
+        assertThat(stateOf(legalHealth(entrance, today, cured), HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.MET)
+    }
 }

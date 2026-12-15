@@ -16,6 +16,7 @@ import org.testcontainers.utility.DockerImageName
 import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegistryService
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * The sweep against real PostgreSQL (PM-SYS-011): an entrance with no assembly gets its year's task once, with its
@@ -70,5 +71,21 @@ class ComplianceSweepIT {
         }
 
         assertThat(context.getBeanNamesForType(NightlySweep::class.java)).isEmpty()
+    }
+
+    @Test
+    fun `PM-PMC-003 a firm's mandate with no liability insurance on record raises one gap task, due the day found, kept once`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 7", "Б", "GA")).entranceId
+        val firm = UUID.randomUUID().also {
+            // the firm's own mandate, written here as it rests on its delegation decision (as PmRegistrationIT does)
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', current_date - 30, current_date + 300, 'decision')", it, entrance)
+        }
+        val first = sweep.run()
+        sweep.run()
+        val insurance = sweep.of(entrance, first.sweptOn).filter { it.task.ruleId == ComplianceSweep.PMC_INSURANCE }
+        assertThat(insurance).hasSize(1)
+        assertThat(insurance.single().task.subject).isEqualTo("$firm/GAP/${first.sweptOn}")
+        assertThat(insurance.single().task.dueOn).isEqualTo(first.sweptOn)
+        assertThat(insurance.single().task.basis).contains("NON_COMPLIANT", "GAP", "PMC_INSURANCE_CONCLUDE_DAYS")
     }
 }
