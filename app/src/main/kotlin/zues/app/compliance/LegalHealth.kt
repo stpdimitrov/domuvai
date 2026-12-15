@@ -84,10 +84,7 @@ private fun swept(inputs: HealthInputs) =
 fun overdueFilings(lastSweptOn: LocalDate?, tasks: List<TaskOnDay>): CheckResult {
     val rule = "PM-SYS-011"
     if (lastSweptOn == null) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.UNKNOWN, "проверката за съответствие още не е достигнала този вход", rule)
-    val overdue = tasks.filter {
-        it.task.ruleId != ComplianceSweep.GA_YEARLY &&
-            (it.state == TaskState.OVERDUE || it.task.ruleId == ComplianceSweep.PMC_INSURANCE && it.state != TaskState.MET)
-    }
+    val overdue = tasks.filter { it.task.ruleId != ComplianceSweep.GA_YEARLY && breached(it) }
     if (overdue.isEmpty()) return CheckResult(HealthCheck.OVERDUE_FILINGS, CheckState.MET, "няма просрочено законово задължение към проверката от $lastSweptOn", rule)
     val listed = overdue.joinToString("; ") {
         if (it.task.ruleId == ComplianceSweep.PMC_INSURANCE) insuranceListed(it.task) else "${it.task.ruleId} със срок ${it.task.dueOn}"
