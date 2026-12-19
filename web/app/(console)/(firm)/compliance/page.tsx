@@ -177,6 +177,7 @@ function Declarations({ rows, late, unread }: { rows: Row[]; late: number; unrea
           <div key={r.entrance.id}>
             <div className={`dt-group${i > 0 ? " mid" : ""}`}>
               <Link href={`/entrance?entrance=${r.entrance.id}`}>{r.entrance.label}</Link>
+              <Link href={`/compliance/entrance?entrance=${r.entrance.id}`} className="gnote">отклонения · риск · регистър →</Link>
               <span className="gnote">{r.overdue.kind === "ok" ? count(r.overdue.data.length, "просрочена декларация", "просрочени декларации") : "—"}</span>
             </div>
             {r.overdue.kind !== "ok" && r.overdue.kind !== "none" && (
