@@ -2929,6 +2929,52 @@
         ],
         "type": "object"
       },
+      "FilingTaskEntry": {
+        "properties": {
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "electedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FIRST_FILING",
+              "CHANGE_NOTICE"
+            ],
+            "type": "string"
+          },
+          "packetComplete": {
+            "type": "boolean"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DUE",
+              "OVERDUE",
+              "FILED"
+            ],
+            "type": "string"
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dueOn",
+          "electedOn",
+          "kind",
+          "ruleId",
+          "status",
+          "taskId"
+        ],
+        "type": "object"
+      },
       "FirmContractStanding": {
         "properties": {
           "mandateId": {
@@ -12542,6 +12588,61 @@
         ],
         "x-rules": [
           "PM-SYS-006",
+          "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/filings": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_filings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FilingTaskEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-REG-001",
+          "PM-REG-002",
+          "PM-REG-003",
+          "PM-REG-008",
           "PM-GOV-008"
         ]
       }

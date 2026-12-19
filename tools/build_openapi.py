@@ -73,6 +73,9 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/penalty-risks'):
    ("The entrance's penalty risk register on today in Sofia: one row per statutory obligation the compliance sweep tracks — whether it is overdue, the ЗУЕС penalty provisions RULES §6 maps it to (or none, unmapped), and its exposure: NOT_OVERDUE, UNMAPPED, AWAITING_VALUE while the fine range is unsourced, or RANGE in EUR minor units from the law module — every row noting the ranges must be verified; for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-009', 'PM-GOV-008']),
+ ('get', '/api/compliance/entrances/{entranceId}/filings'):
+   ("The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-REG-001', 'PM-REG-002', 'PM-REG-003', 'PM-REG-008', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/filings/{taskId}/packet'):
    ("The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task",
     ['PM-REG-003', 'PM-REG-001', 'PM-REG-002', 'PM-GOV-008']),
