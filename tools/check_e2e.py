@@ -3093,6 +3093,13 @@ def my_building_screen(web, owner):
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
     failures += [f"{link.group(1)}: names a party ({f!r})" for f in ("partyId", "respondentPartyId", "convenedBy", "payee") if f in page]
+    # WEB-112 (PM-GA-003, PM-GA-009): the petition forms on the entrance's page; the proxy form on an assembly's, when one is listed
+    failures += [f"{link.group(1)}: no petition form to open or find one (PM-GA-003)" for _ in [0] if 'name="subject"' not in page or "Петиция за свикване на общо събрание" not in text]
+    sitting = re.search(r'href="(/my/building/[0-9a-f-]{36}/assembly/[0-9a-f-]{36})"', page)
+    if sitting:
+        st, one = fetch(web, sitting.group(1), headers=owner)
+        if st != 200 or 'name="agentKind"' not in one or "Пълномощно" not in visible_text(one):
+            failures.append(f"{sitting.group(1)}: HTTP {st}, or no form to appoint one's own proxy (PM-GA-009)")
     print(f"{'ok ' if not failures else 'BAD'} /my/building  the owner's entrance: assemblies, decisions, the fund apart, house rules")
     return failures
 
