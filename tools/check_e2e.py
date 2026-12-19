@@ -155,7 +155,9 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/registry/entrances/{entranceId}/book/declarations"),
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/absences"),
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"),   # WEB-77: entered from the book screen
-                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights")}   # WEB-79: entered from the book screen
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"),   # WEB-79: entered from the book screen
+                     ("PUT", "/api/registry/entrances/{entranceId}/identifiers"),                      # WEB-109: entered from the book screen (PM-REG-003)
+                     ("PUT", "/api/registry/entrances/{entranceId}/parties/{partyId}/contact")}        # WEB-109: entered from the book screen (PM-REG-003)
 # A firm's own layout (WEB-35, ADR-012): Bulgarian headers the API places, one it cannot ("м2"), one nobody maps.
 INTAKE_SHEET = "Ап.,Идеални части,Живущи,Такса,м2,Бележка\n1,50.000,2,1250,61.40,\n2,50.000,3,1480,58.10,ремонт\n"
 # The tariff it is dry-run with (WEB-36): €2,50 a person for management — the sheet's own fees are not that, so bills differ.
@@ -206,7 +208,9 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/registry/entrances/{entranceId}/book/declarations"): 404,                          # no unit of this id: the seeded book is not written (WEB-47; declarations_screen files through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/absences"): 404,                   # no unit of this id (WEB-46)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"): 404,   # no unit of this id: the seeded book is not written (WEB-77)
-                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"): 404}   # no unit of this id: the seeded book is not written (WEB-79)
+                     ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"): 404,   # no unit of this id: the seeded book is not written (WEB-79)
+                     ("PUT", "/api/registry/entrances/{entranceId}/identifiers"): 400,                   # WEB-109: an identifier longer than the API keeps — refused, the seeded building's identifiers not written
+                     ("PUT", "/api/registry/entrances/{entranceId}/parties/{partyId}/contact"): 404}     # WEB-109: no party of this id — nobody's contacts written
 # The same call signed in: the board's member keeps the accounts but does not hold the fund's, and the signatory is the sign-in (G-5, PM-FUND-007).
 REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 403}
 # Never run against the seeded demo: the retention run anonymises for good (PM-BOOK-010; the owner, 2026-10-29, WEB-47). The
@@ -408,6 +412,10 @@ CALLS = {
     ("POST", "/api/registry/entrances/{entranceId}/book/disclosures"): lambda e: (   # WEB-108: refused (NEVER_RUN)
         f"/api/registry/entrances/{e}/book/disclosures", {"requestingBody": "e2e", "officerName": "e2e", "officerPosition": "e2e", "legalBasis": "e2e", "requestReference": "e2e", "requestDate": "2026-09-01", "allUnits": True}),
     ("GET", "/api/money/units/{unitId}/default-interest"): lambda e: (f"/api/money/units/{a_unit(e)}/default-interest?on=2026-09-30", None),   # WEB-107
+    ("PUT", "/api/registry/entrances/{entranceId}/identifiers"): lambda e: (   # WEB-109: refused (REFUSED_BY_DESIGN)
+        f"/api/registry/entrances/{e}/identifiers", {"cadastralId": "e2e" * 100}),
+    ("PUT", "/api/registry/entrances/{entranceId}/parties/{partyId}/contact"): lambda e: (   # WEB-109: no such party (REFUSED_BY_DESIGN)
+        f"/api/registry/entrances/{e}/parties/{NO_ONE}/contact", {"phone": "e2e"}),
     ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): lambda e: (
         f"/api/money/entrances/{e}/fund/handover-statements",
         {"handoverOn": "2026-10-01", "outgoingPartyId": fund_holder(e), "incomingPartyId": fund_holder(e), "bankBalanceMinor": 0},
@@ -2948,11 +2956,32 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
     return failures
 
 
+SIDES = {"OUTGOING": "предаваща страна", "INCOMING": "приемаща страна"}
+
+
+def signing_line(api, entrance, statement):
+    """WEB-109 (PM-FUND-010): the line the web's signingLine makes of a statement's signatures, from the API's own read; None when unread."""
+    status, raw = fetch(api, f"/api/money/entrances/{entrance}/fund/handover-statements/{statement}/signatures")
+    if status != 200:
+        return None
+    signing = json.loads(raw)
+    off = " Подпис върху друг хеш — НЕ е на отчета." if any(x["signedHash"] != signing["basisHash"] for x in signing["signatures"]) else ""
+    if signing["status"] == "SIGNED":
+        return f"Подписан от двете страни (записани подписи).{off}"
+    signed = [side for side in SIDES if any(x["side"] == side for x in signing["signatures"])]
+    waiting = [side for side in SIDES if side not in signed]
+    if not signed:
+        return f"Не е подписан от страните — няма записан подпис.{off}"
+    if not waiting:
+        return f"Записани са подписи на страните, но системата не води отчета за подписан — отворете го.{off}"
+    return f"Подписан само от едната страна ({', '.join(SIDES[x] for x in signed)}) — чака подписа на {', '.join(SIDES[x] for x in waiting)}.{off}"
+
+
 def handover_screen(api, web, entrance, signed_in):
     """
     WEB-43 (PM-FUND-010, PM-SEC-001) — `/entrance/fund/handover`: every statement the API lists is on the page with its
-    "not signed" line; opened (`?statement=`), the seeded one shows its hash, its basis text verbatim and the web's own
-    "съвпада" check. Signed in, the issue form posted with the seeded manager on both sides is refused in the API's
+    signing as the API's signatures read says it (WEB-109: no fixed "not signed" line); opened (`?statement=`), the seeded
+    one shows its hash, its basis text verbatim, the web's own "съвпада" check and its signing line once more. Signed in, the issue form posted with the seeded manager on both sides is refused in the API's
     words naming PM-FUND-010, the form kept, nothing issued.
     """
     path = f"/entrance/fund/handover?entrance={entrance}"
@@ -2962,18 +2991,22 @@ def handover_screen(api, web, entrance, signed_in):
     listed = json.loads(raw)
     status, page = fetch(web, path)
     text = visible_text(page)
-    not_signed = "Не е подписан от страните — подписването чака избора на доставчик на квалифициран електронен подпис (#57)."
+    lines = {v["id"]: signing_line(api, entrance, v["id"]) for v in listed}
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
     failures += [f"{path}: the statement {v['id']} is not listed" for v in listed if f"statement={v['id']}" not in page.replace("&amp;", "&")]
-    failures += [f"{path}: {len(listed)} statements listed, the line 'not signed' shown {text.count(not_signed)} times"] if text.count(not_signed) != len(listed) else []
+    failures += [f"{path}: the statement {i}'s signing is not read: {line}" for i, line in lines.items() if line is None]
+    shown = {line: list(lines.values()).count(line) for line in lines.values() if line}
+    failures += [f"{path}: {line!r} shown {text.count(line)} times for {n} statement(s)" for line, n in shown.items() if text.count(line) != n]
     o_status, o_page = fetch(web, f"{path}&statement={listed[0]['id']}")
     o_text = visible_text(o_page)
     first = listed[0]
     want = [first["basisHash"], " ".join(first["basis"].split()), "Хешът съвпада с показания текст на основата", f"закон {first['lawVersion']} · двигател {first['engineVersion']}"]
     failures += [f"{path}&statement=…: HTTP {o_status}"] if o_status != 200 else []
     failures += [f"{path}&statement=…: does not show {w[:60]!r}" for w in want if w not in o_text]
-    failures += [f"{path}&statement=…: {o_text.count(not_signed)} 'not signed' lines for {len(listed)} statements and the one opened"] if o_text.count(not_signed) != len(listed) + 1 else []
-    failures += [f"{path}: {word!r} on a statement that is not signed"] if re.search(r"подписан|съгласуван|приет|окончателен", text.replace(not_signed, ""), re.I) else []
+    opened_line = lines.get(first["id"])
+    failures += [f"{path}&statement=…: {opened_line!r} shown {o_text.count(opened_line)} times, not in the list and on the one opened"] if opened_line and o_text.count(opened_line) != shown[opened_line] + 1 else []
+    both = "Подписан от двете страни"
+    failures += [f"{path}: {both!r} on a page where the API records no statement SIGNED"] if both in text and not any(line and line.startswith(both) for line in lines.values()) else []
     if signed_in:
         holder = fund_holder(entrance)
         fields = {"handoverOn": "2026-10-01", "from": "", "outgoing": holder, "incoming": holder, "bankBalance": "1,23"}
@@ -2989,7 +3022,7 @@ def handover_screen(api, web, entrance, signed_in):
         mandated = {m["partyId"] for m in json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates?on={day}")[1])}
         failures += [] if s_status == 200 and not back and mandated and set(picks(picked, "parties-handover")) == mandated else [
             f"{path}: the handover's picker answers HTTP {s_status} → {back or 'the page'} and offers {picks(picked, 'parties-handover')}, not the mandates in force on {day}: {mandated}"]
-    print(f"{'ok ' if not failures else 'BAD'} PM-FUND-010 the handover statements: {len(listed)} listed, each not signed; the first opened with its hash checked; "
+    print(f"{'ok ' if not failures else 'BAD'} PM-FUND-010 the handover statements: {len(listed)} listed, each with its signing as the API reads it; the first opened with its hash checked; "
           f"{'a handover with one party on both sides refused' if signed_in else 'the form NOT checked: no sign-in'}")
     return failures
 
@@ -3493,10 +3526,11 @@ def main():
             print(f"{'ok ' if not bad else 'BAD'} {method:4} {path}  refused for the controller, never run")
             continue
         board = as_board() if (method, path) in KEPT_BY_THE_BOARD else None
+        verb = method if method not in ("GET", "POST") else None   # a PUT is sent as one (WEB-109); GET and POST follow the body, as before
         if board:                                       # the check's own token is the controller's: refused (G-3, PM-SEC-001)
-            refused, _ = fetch(api, url, body, headers=sent)
+            refused, _ = fetch(api, url, body, method=verb, headers=sent)
             failures += [] if refused == 403 else [f"{method} {path}: the controller kept the accounts (HTTP {refused}), not refused (PM-SEC-001)"]
-        status, raw = fetch(api, url, body, headers={**sent, **(board or {})})
+        status, raw = fetch(api, url, body, method=verb, headers={**sent, **(board or {})})
         wanted = (REFUSED_TO_THE_BOARD if board and (method, path) in REFUSED_TO_THE_BOARD else REFUSED_BY_DESIGN).get((method, path))
         if status not in ((wanted,) if wanted else (200, 201)):
             failures.append(f"{method} {path}: HTTP {status} {raw[:200]}")

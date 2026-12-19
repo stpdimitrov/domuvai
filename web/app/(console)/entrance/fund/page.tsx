@@ -5,7 +5,7 @@ import { entranceAt, eur, isPeriod, monthDays, monthName, reach, shiftPeriod, th
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { ACCOUNT } from "@/lib/accounts";
 import { PURPOSE } from "@/lib/disbursement";
-import { NOT_SIGNED } from "@/lib/handover";
+import { signings } from "./signings";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Каса и фонд — Етаж" };
@@ -22,6 +22,7 @@ type Loaded =
       fund: Schemas["FundView"];
       operating: Schemas["OperatingAccountView"] | null | { failed: string };   // null: none registered
       handovers: Handover[] | { failed: string };
+      signed: Record<string, string>;   // each statement's signing line, by id (WEB-109)
       journal: Journal | { failed: string };
     }
   | Exclude<EntranceAt, { kind: "ok" }>
@@ -56,10 +57,12 @@ async function load(entranceId: string | undefined, period: string, account: str
     const message = refusal(fund);
     return fund.response.status === 404 && message.includes("PM-FUND-001") ? { kind: "nofund", entrance } : { kind: "refused", entrance, message: unansweredBy(fund, "фонда") };
   }
+  const signed = handovers?.data ? await signings(entrance.id, handovers.data.map((h) => h.id)) : {};
   return {
     kind: "ok",
     entrance,
     fund: fund.data,
+    signed,
     // The API's 404 says so when the entrance has no operating account; any other refusal is shown as it came.
     operating: operating?.data
       ?? (operating?.response.status === 404 && refusal(operating).includes("no operating account") ? null
@@ -172,7 +175,7 @@ export default async function FundPage({ searchParams }: { searchParams: Promise
 }
 
 function Fund({ view, status, period, account: shownAccount }: { view: Extract<Loaded, { kind: "ok" }>; status: string; period: string; account: string }) {
-  const { fund, entrance, operating, handovers, journal } = view;
+  const { fund, entrance, operating, handovers, signed, journal } = view;
   const account = operating && !("failed" in operating) ? operating : null;
   const committed = fund.disbursements.filter((d) => d.status === "COMMITTED");
   const shown = fund.disbursements.filter((d) => !status || d.status === status.toUpperCase());
@@ -273,7 +276,7 @@ function Fund({ view, status, period, account: shownAccount }: { view: Extract<L
         </div>
       </div>
 
-      <Handovers handovers={handovers} entrance={entrance.id} />
+      <Handovers handovers={handovers} signed={signed} entrance={entrance.id} />
 
       <JournalSection journal={journal} period={period} account={shownAccount} link={link} />
     </div>
@@ -351,10 +354,10 @@ function JournalSection({ journal, period, account, link }: {
 
 /**
  * The fund's handover statements as issued, newest first (PM-FUND-010) — the API checks each against its hash.
- * Each carries the one line saying the parties have not signed it yet (#57); `/entrance/fund/handover` issues and opens them (WEB-43).
+ * Each carries its signing as the API records it (WEB-109); `/entrance/fund/handover` issues, opens and signs them (WEB-43, WEB-107).
  */
 // Rule: PM-FUND-010
-function Handovers({ handovers, entrance }: { handovers: Handover[] | { failed: string }; entrance: string }) {
+function Handovers({ handovers, signed, entrance }: { handovers: Handover[] | { failed: string }; signed: Record<string, string>; entrance: string }) {
   return (
     <>
       <div style={{ margin: "20px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -388,7 +391,7 @@ function Handovers({ handovers, entrance }: { handovers: Handover[] | { failed: 
                   <div>разполагаемо след поетите {eur(s.availableMinor)} · издаден {date(s.issuedOn)} · закон {lawVersion} · двигател {engineVersion} · хеш на основата <span className="mono">{basisHash}</span></div>
                 </div>
                 <div className="ho-grid ho-note">
-                  <div>{NOT_SIGNED} · <Link href={`/entrance/fund/handover?entrance=${entrance}&statement=${id}`}>отвори</Link></div>
+                  <div>{signed[id]} · <Link href={`/entrance/fund/handover?entrance=${entrance}&statement=${id}`}>отвори</Link></div>
                 </div>
                 {s.inherited.map((d) => (
                   <div key={d.disbursementId} className="ho-grid ho-note">

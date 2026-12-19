@@ -4,6 +4,7 @@ import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { isNoRun, monthShown, type MonthShown } from "@/lib/complianceMonth";
 import { entrances, inTurn, isPeriod, monthName, reach, thisPeriod } from "@/lib/console";
 import { unanswered } from "@/lib/refusal";
+import { runSuperseded } from "@/lib/bookRecords";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Съответствие — Етаж" };
@@ -210,7 +211,7 @@ function Declarations({ rows, late, unread }: { rows: Row[]; late: number; unrea
   );
 }
 
-/** Rule: PM-BOOK-012 — the month's exception report: the units whose billed persons are not the persons the book declares. */
+/** Rule: PM-BOOK-012 — the month's exception report: the units whose billed persons are not the persons the book declares. Rule: PM-FEE-012 — a run whose decision was corrected says so (WEB-109). */
 function HeadcountChecks({ rows, month, differing, unread }: { rows: Row[]; month: MonthShown; differing: number; unread: number }) {
   const issued = rows.filter((r) => r.headcount.kind === "ok").length;
   const none = rows.filter((r) => r.headcount.kind === "none").length;
@@ -249,6 +250,9 @@ function HeadcountChecks({ rows, month, differing, unread }: { rows: Row[]; mont
                   {h.kind !== "ok" && h.kind !== "none" && "—"}
                 </span>
               </div>
+              {r.issued.kind === "ok" && runSuperseded(r.issued.data, period) && (   // Rule: PM-FEE-012 — the run's decision was corrected (FEE-14)
+                <div className="cp-hc pf-row"><div style={{ gridColumn: "1 / -1" }}><span className="badge warn">{runSuperseded(r.issued.data, period)}</span></div></div>
+              )}
               {r.issued.kind !== "ok" && r.issued.kind !== "none" && (
                 <div className="cp-hc pf-row"><div style={{ ...FAILED, gridColumn: "1 / -1" }}>{unanswered(r.issued.kind === "down" ? null : r.issued, "издадените месеци на входа")}</div></div>
               )}

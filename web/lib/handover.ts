@@ -1,15 +1,12 @@
 /**
  * A fund handover statement as the person typed it, made the API's body (WEB-43), and a statement read back checked
  * against its own hash. Pure: no import but `minorOf`, `refusal` and Node's own hash, so it is tested on Node's own
- * runner. The statement is issued, not signed: the parties' signatures wait on #57 and the signature provider (owner,
- * 2026-10-28), and nothing here calls a statement signed, agreed, accepted or final.
+ * runner. Issuing signs nothing: each side's signature is recorded apart (WEB-107), and the lists say what the API
+ * records (`signingLine`, WEB-109) — nothing here calls a statement signed, agreed, accepted or final.
  */
 import { createHash } from "node:crypto";
 import { minorOf } from "./money.ts";
 import { refused, undone } from "./refusal.ts";
-
-/** The one line every statement carries, in the list and opened, on both screens (PM-FUND-010: the acceptance's "signed by both parties" is not met yet). */
-export const NOT_SIGNED = "Не е подписан от страните — подписването чака избора на доставчик на квалифициран електронен подпис (#57).";
 
 export type HandoverInput = { handoverOn: string; from: string; outgoing: string; incoming: string; bankBalance: string };
 export type HandoverBody = { handoverOn: string; from?: string; outgoingPartyId: string; incomingPartyId: string; bankBalanceMinor: number };

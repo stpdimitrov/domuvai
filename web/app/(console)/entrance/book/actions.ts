@@ -7,6 +7,7 @@ import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { disclosureOf } from "@/lib/bookRecords";
 import { occupantOf, occupantRefused, type OccupantInput } from "@/lib/temporaryOccupants";
 import { rightsOf, rightsRefused, type RightsInput } from "@/lib/ownerUserRights";
+import { contactEntered, contactOf, identifiersEntered, identifiersOf, particularsRefused } from "@/lib/filingParticulars";
 
 /** What the form holds after a read: the form as typed, and the book, the log, or why neither is shown. */
 export type BookState = {
@@ -121,4 +122,43 @@ export async function disclose(_: DisclosureState, form: FormData): Promise<Disc
   if (!answer) return { refused: unknownOutcome("предоставянето на данните"), values };
   if (!answer.data) return { refused: undoneBy(answer, "предоставите данни от книгата"), values };
   return { done: answer.data };
+}
+
+/** What a filing-particulars form holds after a submission: the form as typed on a refusal, what the API now keeps on success. */
+export type ParticularsState = { refused?: string; values?: Record<string, string>; done?: string };
+
+/**
+ * The building's identifiers entered for the municipal filing (WEB-109). Rule: PM-REG-003 — the cadastral identifier
+ * and the construction register's code; the PUT is the whole entry, kept by the API as a new row of its history.
+ * Rule: PM-SEC-001 — who may (the manager or the board, as the book is entered) is the API's, its refusal in its words.
+ */
+// Rule: PM-REG-003, PM-SEC-001
+export async function enterIdentifiers(_: ParticularsState, form: FormData): Promise<ParticularsState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const [entranceId, values] = [text("entrance"), { cadastralId: text("cadastralId"), eisCode: text("eisCode") }];
+  if (!UUID.test(entranceId)) return { values, refused: "Входът не е посочен." };
+  const entry = identifiersOf(values);
+  if ("refused" in entry) return { values, refused: entry.refused };
+  const answer = await reach(() => api.PUT("/api/registry/entrances/{entranceId}/identifiers", { params: { path: { entranceId } }, body: entry.body }));
+  if (!answer) return { values, refused: unknownOutcome("вписването на идентификаторите") };
+  return answer.data ? { done: identifiersEntered(answer.data) } : { values, refused: particularsRefused(answer) };
+}
+
+/**
+ * A party's contacts entered for the municipal filing (WEB-109). Rule: PM-REG-003 — the phone and e-mail of a member
+ * of the management body, the party chosen from the book just read. Rule: PM-BOOK-011 — the contacts are sent and not
+ * kept: they are left out of what the form holds after any answer, and the page names neither. Rule: PM-SEC-001 — the API's call.
+ */
+// Rule: PM-REG-003, PM-BOOK-011, PM-SEC-001
+export async function enterContact(_: ParticularsState, form: FormData): Promise<ParticularsState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const [entranceId, party] = [text("entrance"), text("party")];
+  const values = { party };                                                // Rule: PM-BOOK-011 — the phone and e-mail are not held back
+  if (!UUID.test(entranceId)) return { values, refused: "Входът не е посочен." };
+  const entry = contactOf({ party, phone: text("phone"), email: text("email") });
+  if ("refused" in entry) return { values, refused: entry.refused };
+  const answer = await reach(() =>
+    api.PUT("/api/registry/entrances/{entranceId}/parties/{partyId}/contact", { params: { path: { entranceId, partyId: entry.party } }, body: entry.body }));
+  if (!answer) return { values, refused: unknownOutcome("вписването на контактите") };
+  return answer.data ? { done: contactEntered(answer.data) } : { values, refused: particularsRefused(answer) };
 }

@@ -37,6 +37,11 @@ export function correctionLine(d: { supersededBy?: string; supersedes?: string; 
 export const supersededBasis = (v: { basisSupersededBy?: string }): string | null =>
   v.basisSupersededBy ? `Решението, на което се основава, е поправено — заменено с ${v.basisSupersededBy.slice(0, 8)}. Сумите остават, както са начислени.` : null;
 
+/** Rule: PM-FEE-012 — the charge run issued for [period], as the API lists the issued runs, said corrected where its decision was (FEE-14); null when none was issued or none corrected. */
+// Rule: PM-FEE-012
+export const runSuperseded = (issued: { period: string; basisSupersededBy?: string }[], period: string): string | null =>
+  supersededBasis(issued.find((run) => run.period === period) ?? {});
+
 /** Rule: PM-SEC-004 — one read of a paper decision's custodian, from the API's log: when, by whom, the outcome. */
 // Rule: PM-SEC-004
 export const readLine = (r: Read): string =>

@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, reach } from "@/lib/console";
 import { PURPOSE } from "@/lib/disbursement";
-import { matches, NOT_SIGNED } from "@/lib/handover";
+import { matches } from "@/lib/handover";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { bothSides } from "@/lib/handoverSigning";
+import { signings } from "../signings";
 import HandoverForm from "./HandoverForm";
 import Signatures from "./Signatures";
 import PartyPicker from "../../PartyPicker";
@@ -25,8 +25,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * A fund handover statement issued, listed and opened (WEB-43). One screen, one server-side aggregation (ADR-011): the
  * statements as the API issued them, newest first, and — with `?statement=<id>` — one read back through its own
  * endpoint, where the API has checked its basis against its hash. Every figure is the API's. The web repeats the hash
- * check on the text it shows, so a mismatch here means the bytes changed on the way. Every statement carries the one
- * line saying it is not signed by the parties yet (#57). Rule: PM-FUND-010. Reading is the API's call (READ_FUND), its 403
+ * check on the text it shows, so a mismatch here means the bytes changed on the way. Every statement carries its
+ * signing as the API records it (WEB-109). Rule: PM-FUND-010. Reading is the API's call (READ_FUND), its 403
  * shown in its words (PM-SEC-001); the form is shown to everyone signed in and issuing is the API's call too.
  */
 // Rule: PM-FUND-010, PM-SEC-001
@@ -46,7 +46,8 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
     ]))
     : null;
   const [list, opened, sides] = loaded ?? [null, null, null];
-  const complete = Boolean(sides?.data && bothSides(sides.data));   // both sides recorded, as the API's status says (WEB-107)
+  // Rule: PM-FUND-010 — each statement's signing as the API records it, the same line as the fund overview's (WEB-109)
+  const signing = view.kind === "ok" && list?.data ? await signings(view.entrance.id, list.data.map((h) => h.id)) : {};
   const link = (id: string) => `/entrance/fund/handover?entrance=${view.kind === "ok" ? view.entrance.id : ""}&statement=${id}`;
   return (
     <>
@@ -64,7 +65,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
           {!loaded && <div className="as-refused" role="alert" style={BODY}>Бекендът не отговаря на <code>{API_URL}</code>.</div>}
           {asked.statement && !statementId && <div className="as-refused" role="alert" style={BODY}>„{asked.statement}“ не е идентификатор на отчет.</div>}
           {opened && !opened.data && <div className="as-refused" role="alert" style={BODY}>{unansweredBy(opened, "отчета")}</div>}
-          {opened?.data && <Opened view={opened.data} complete={complete} />}
+          {opened?.data && <Opened view={opened.data} line={signing[opened.data.id]} />}
           {opened?.data && statementId && <Signatures answer={sides} entrance={view.entrance.id} statement={statementId} />}
           <PartyPicker id="parties-handover" entrance={view.entrance.id} source="mandates" dayField="handoverOn" margin="16px 24px 0" />
           <HandoverForm entrance={view.entrance.id} today={sofiaToday()} mintedKey={randomUUID()} parties="parties-handover" />
@@ -83,7 +84,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
                   {" · "}<span className={`badge ${s.reconciled ? "green" : "crit"}`}>{s.reconciled ? "Съвпада с банката" : "Разлика с банката"}</span>
                   {" · "}<Link href={link(id)}>отвори</Link>
                 </div>
-                <div className="as-hint">{NOT_SIGNED}</div>
+                <div className="as-hint">{signing[id]}</div>
               </div>
             ))}
           </div>
@@ -107,12 +108,12 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
  * no text to check, and no check is shown.
  */
 // Rule: PM-FUND-010
-function Opened({ view: { id, statement: s, basis, basisHash, lawVersion, engineVersion }, complete }: { view: View; complete: boolean }) {
+function Opened({ view: { id, statement: s, basis, basisHash, lawVersion, engineVersion }, line }: { view: View; line?: string }) {
   const ok = basis != null && matches(basis, basisHash);
   return (
     <div style={BODY} data-statement={id}>
       <div className="acct-title">Отчет от {date(s.issuedOn)} · предаване на {date(s.handoverOn)}</div>
-      {!complete && <div className="as-hint">{NOT_SIGNED}</div>}
+      {line && <div className="as-hint">{line}</div>}
       {s.outgoingPartyId && <div>Предаваща страна <code>{s.outgoingPartyId}</code> · приемаща страна <code>{s.incomingPartyId}</code></div>}
       <div>Сметка на фонда {s.iban} · {s.holderName}</div>
       <div>
