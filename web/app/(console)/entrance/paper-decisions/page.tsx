@@ -5,6 +5,7 @@ import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
 import { paperAnchor } from "@/lib/execution";
 import { PAPER_DECISIONS, paperPostingRead } from "@/lib/paperDecision";
+import { readLine } from "@/lib/bookRecords";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import PaperDecisionForm from "./PaperDecisionForm";
@@ -12,6 +13,7 @@ import PaperPostingForm from "./PaperPostingForm";
 import NoticeHistory from "../assembly/NoticeHistory";
 import NoticeSendForm from "../assembly/NoticeSendForm";
 import PaperRecord from "./PaperRecord";
+import CorrectionForm from "./CorrectionForm";
 
 export const metadata: Metadata = { title: "Решения от хартиени протоколи — Етаж" };
 
@@ -29,12 +31,13 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
   const path = view.kind === "ok" ? { entranceId: view.entrance.id } : null;
-  const [read, unitsRead] = path
+  const [read, unitsRead, reads] = path
     ? await Promise.all([
-        reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions", { params: { path } })),
+        reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions", { params: { path, query: { withSuperseded: true } } })),   // Rule: PM-SEC-004 — the corrected ones too, marked
         reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } })),   // Rule: PM-DEBT-010 — the remission mark's units, from the book
+        reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions/reads", { params: { path } })),   // Rule: PM-SEC-004 — who read a custodian
       ])
-    : [null, null];
+    : [null, null, null];
   const postings = await Promise.all((read?.data ?? []).map((d) =>   // Rule: PM-GA-020 — each decision's posting, as the API reads it
     reach(() => api.GET("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting", { params: { path: { ...path!, paperDecisionId: d.id } } })).then(paperPostingRead),
   ));
@@ -68,7 +71,7 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
                 <li key={d.id} id={paperAnchor(d.id)}>
                   <PaperRecord decision={d} units={units} />
                   {postings[i].failed && <div className="as-refused">{postings[i].failed}</div>}
-                  <PaperPostingForm entrance={view.entrance.id} decision={d.id} mintedKey={randomUUID()} read={postings[i].posted} open={postings[i].open} />
+                  {(!d.supersededBy || postings[i].posted) && <PaperPostingForm entrance={view.entrance.id} decision={d.id} mintedKey={randomUUID()} read={postings[i].posted} open={postings[i].open} />}
                   {postings[i].posted && (   // Rule: PM-PMC-018, PM-SYS-007 — once posted: its delivery record, and a send recorded beside it
                     <>
                       <NoticeHistory records={deliveries[i]?.data} failed={deliveries[i]?.data ? undefined : unansweredBy(deliveries[i], "историята на доставката")} />
@@ -80,6 +83,13 @@ export default async function PaperDecisionsPage({ searchParams }: { searchParam
             </ul>
           </div>
           <PaperDecisionForm entrance={view.entrance.id} mintedKey={randomUUID()} units={units} unread={unread} />
+          <CorrectionForm entrance={view.entrance.id} mintedKey={randomUUID()} decisions={(read?.data ?? []).filter((d) => !d.supersededBy).map((d) => d.id)} />
+          {reads?.data && (   // Rule: PM-SEC-004 — the API's log of who read a paper decision's custodian; a role it refuses is shown nothing
+            <div style={BODY}>
+              <div className="acct-title">Кой е чел кой пази оригиналите</div>
+              {reads.data.length === 0 ? <div>Няма записано четене.</div> : <ul>{reads.data.map((r) => <li key={r.id}>{readLine(r)}</li>)}</ul>}
+            </div>
+          )}
         </>
       ) : (
         <div style={BODY}>
