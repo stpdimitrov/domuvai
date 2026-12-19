@@ -3,7 +3,8 @@
 import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { bookRefused, purposeOf } from "@/lib/book";
-import { unknownOutcome } from "@/lib/refusal";
+import { undoneBy, unknownOutcome } from "@/lib/refusal";
+import { disclosureOf } from "@/lib/bookRecords";
 import { occupantOf, occupantRefused, type OccupantInput } from "@/lib/temporaryOccupants";
 import { rightsOf, rightsRefused, type RightsInput } from "@/lib/ownerUserRights";
 
@@ -96,4 +97,28 @@ export async function agree(_: RightsState, form: FormData): Promise<RightsState
   if (!answer) return { input, refused: unknownOutcome("вписването на правата") };
   // entered: the form is emptied, so the same entry is not sent twice by a second press
   return answer.data ? { entered: answer.data.entryId } : { input, refused: rightsRefused(answer) };
+}
+
+export type DisclosureState = { refused?: string; values?: Record<string, string>; done?: Schemas["BookDisclosed"] };
+
+/**
+ * The book disclosed to the Ministry of Interior on its lawful request (WEB-108). Rule: PM-SEC-003 — only through this
+ * logged workflow: the API records the legal basis and the requesting officer and answers with the extract, which it
+ * produces nowhere else. Who may (the manager and the board) is the API's, its refusal shown in its words, the form kept.
+ * A disclosure is recorded for good: a lost answer is said to be unknown, never sent again unasked.
+ */
+// Rule: PM-SEC-003, PM-SEC-004
+export async function disclose(_: DisclosureState, form: FormData): Promise<DisclosureState> {
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
+  const names = ["entrance", "requestingBody", "officerName", "officerPosition", "legalBasis", "requestReference", "requestDate", "unitIds"] as const;
+  const values = Object.fromEntries(names.map((n) => [n, text(n)])) as Record<(typeof names)[number], string>;
+  if (!UUID.test(values.entrance)) return { refused: "Входът не е посочен.", values };
+  const request = disclosureOf({ ...values, allUnits: form.get("allUnits") === "on" });
+  if ("refused" in request) return { refused: request.refused, values };
+  const answer = await reach(() =>
+    api.POST("/api/registry/entrances/{entranceId}/book/disclosures", { params: { path: { entranceId: values.entrance } }, body: request.body }),
+  );
+  if (!answer) return { refused: unknownOutcome("предоставянето на данните"), values };
+  if (!answer.data) return { refused: undoneBy(answer, "предоставите данни от книгата"), values };
+  return { done: answer.data };
 }

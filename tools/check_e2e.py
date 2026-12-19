@@ -118,6 +118,8 @@ ON_AN_ASSEMBLY = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-sends"),         # WEB-102: notice_sends_on
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries"),     # WEB-102
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots"),   # WEB-108: a tagged item's ballots, once closed
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes"),               # WEB-108: the minutes page of an OPEN assembly
 }
 # The calls that keep an entrance's accounts or enter its book — for the manager and the board only (G-3, G-1, PM-SEC-001).
 KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"),   # WEB-60: the version in force the charges screen shows
@@ -192,6 +194,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"): 409,    # the seeded paid one: paid once
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/cancel"): 409,  # the seeded cancelled one: cancelled once
+                     ("POST", "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts"): 404,   # WEB-108 (PM-GA-024): no task of this id — nothing entered
                      ("POST", "/api/money/entrances/{entranceId}/fund/measures"): 400,   # WEB-107: a cost of nothing — refused, nothing planned; the seeded fund's plan stays as seeded
                      ("GET", "/api/money/units/{unitId}/default-interest"): 409,          # WEB-107 (PM-DEBT-006): the law holds no confirmed rate — a 409 naming the rule, never a zero; statement_screen reads the page
                      ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): 400,                    # the seeded manager on both sides: the demo stays as seeded (PM-FUND-010)
@@ -218,6 +221,8 @@ NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
              ("POST", "/api/identity/entrances/{entranceId}/association/bulstat"),   # WEB-106 (PM-REG-005): the administrator's alone
              ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance"),
              ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures"),   # WEB-107 (PM-FUND-010): a signature is recorded for good, by the party named only   # WEB-106 (PM-PMC-003): the administrator's alone
+             ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections"),   # WEB-108 (PM-SEC-004): a correction stands for good — the administrator's alone
+             ("POST", "/api/registry/entrances/{entranceId}/book/disclosures"),   # WEB-108 (PM-SEC-003): a disclosure is recorded for good — the manager's and the board's alone
              ("GET", "/api/registry/entrances/{entranceId}/management-contracts"),
              ("POST", "/api/registry/entrances/{entranceId}/management-contracts")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
@@ -394,6 +399,14 @@ CALLS = {
     ("GET", "/api/money/entrances/{entranceId}/fund/adequacy"): lambda e: (f"/api/money/entrances/{e}/fund/adequacy", None),   # WEB-107
     ("POST", "/api/money/entrances/{entranceId}/fund/measures"): lambda e: (   # WEB-107: refused (REFUSED_BY_DESIGN)
         f"/api/money/entrances/{e}/fund/measures", {"code": "e2e", "title": "e2e", "plannedYear": 2030, "costMinor": 0, "passportReference": "e2e"}),
+    ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/reads"): lambda e: (f"/api/assembly/entrances/{e}/paper-decisions/reads", None),   # WEB-108
+    ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections"): lambda e: (   # WEB-108: refused (NEVER_RUN)
+        f"/api/assembly/entrances/{e}/paper-decisions/{NO_ONE}/corrections", {"reason": "e2e", "decision": {}}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts"): lambda e: (   # WEB-108: no such task (REFUSED_BY_DESIGN)
+        f"/api/assembly/entrances/{e}/execution-tasks/{NO_ONE}/court-acts", {"kind": "CHALLENGE", "actedOn": "2026-09-01", "court": "e2e", "caseNumber": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("GET", "/api/registry/entrances/{entranceId}/book/disclosures"): lambda e: (f"/api/registry/entrances/{e}/book/disclosures", None),   # WEB-108
+    ("POST", "/api/registry/entrances/{entranceId}/book/disclosures"): lambda e: (   # WEB-108: refused (NEVER_RUN)
+        f"/api/registry/entrances/{e}/book/disclosures", {"requestingBody": "e2e", "officerName": "e2e", "officerPosition": "e2e", "legalBasis": "e2e", "requestReference": "e2e", "requestDate": "2026-09-01", "allUnits": True}),
     ("GET", "/api/money/units/{unitId}/default-interest"): lambda e: (f"/api/money/units/{a_unit(e)}/default-interest?on=2026-09-30", None),   # WEB-107
     ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): lambda e: (
         f"/api/money/entrances/{e}/fund/handover-statements",

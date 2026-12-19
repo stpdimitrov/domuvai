@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { supersededBasis } from "@/lib/bookRecords";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthName, reach, shiftPeriod as shift, thisPeriod, type EntranceAt } from "@/lib/console";
@@ -192,6 +193,7 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
             <div style={{ font: "400 11.5px/1.5 'IBM Plex Mono', monospace", color: "#6B6F6C", marginTop: 4 }}>
               По решение на общото събрание <code>{version.decisionId}</code> (PM-FEE-012). Сумите са на API и не се въвеждат тук.
             </div>
+            {supersededBasis(version) && <div className="badge warn" style={{ marginTop: 4 }}>{supersededBasis(version)}</div>}   {/* Rule: PM-FEE-012 — the decision was corrected (FEE-14) */}
             <div style={{ font: "400 12.5px/1.6 'IBM Plex Sans'", color: "#3D413E", marginTop: 8 }}>
               {multiple.value != null
                 ? <>Подадена кратност: <span style={{ fontWeight: 500 }}>×{multiple.value}</span> — посочена ръчно, не е част от тарифата. Прилага се само за обект със стопанска или професионална дейност, достъпен през общите части.</>

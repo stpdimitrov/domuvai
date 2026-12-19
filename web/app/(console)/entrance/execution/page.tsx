@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
+import { staysOf } from "@/lib/assemblyRecords";
 import { actWords, day, dueOf, sourceOf, statusOf } from "@/lib/execution";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
+import CourtActForm from "./CourtActForm";
 
 export const metadata: Metadata = { title: "Изпълнение на решенията — Етаж" };
 
@@ -31,6 +34,8 @@ function Task({ task, entrance }: { task: Schemas["ExecutionTaskView"]; entrance
         </div>
       )}
       <div><Link href={source.href}>{source.text}</Link></div>
+      <CourtActForm entrance={entrance} task={task.id} mintedKey={randomUUID()}
+        stays={staysOf(task.courtActs).map((a) => ({ id: a.id, label: actWords(a) }))} />
     </article>
   );
 }

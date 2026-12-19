@@ -11,6 +11,7 @@ import { sofiaLocal, sofiaTime } from "@/lib/sofia";
 import { remissionMarkLine } from "@/lib/remission";
 import { spendingLine } from "@/lib/spending";
 import { stepsOf } from "@/lib/expulsion";
+import { ballotLine } from "@/lib/assemblyRecords";
 import AgendaForm from "./AgendaForm";
 import BallotForm from "./BallotForm";
 import MergeForm from "./MergeForm";
@@ -55,6 +56,8 @@ type Shown = {
   units: Part<Schemas["UnitView"][]>;
   /** A passed expulsion's execution, by item id — read for an EXPULSION item whose decision passed only (PM-DEBT-005). */
   expulsions: Record<string, Part<Schemas["ExpulsionView"]>>;
+  /** The ballots received after the sitting, by item id — read for a tagged item once it is closed (PM-GA-017). */
+  ballots: Record<string, Part<Schemas["AbsenteeBallotView"][]>>;
   /** Every notice the assembly posted, with its delivery record (PM-PMC-018) — read in every state. */
   deliveries: Part<Schemas["NoticeDeliveryRecord"][]>;
 };
@@ -105,7 +108,11 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
     });
     const expulsions = await Promise.all(expelled.map(({ decisionId }) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion", { params: { path: { ...path, decisionId } } }))));
+    const tagged = items.filter((i, n) => i.absenteeEligible && decisions[n]?.data);   // Rule: PM-GA-017 — ballots come after the item is closed
+    const ballots = await Promise.all(tagged.map((i) =>
+      reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots", ofItem(i.id)))));
     return {
+      ballots: Object.fromEntries(tagged.map((i, n) => [i.id, part(ballots[n])])),
       expulsions: Object.fromEntries(expelled.map(({ item }, n) => [item, part(expulsions[n])])),
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
@@ -291,6 +298,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         <span style={HEADING}>Общо събрание</span>
         <span className={`badge ${status.kind}`}>{status.text}</span>
         <Link href={`/entrance/assembly/papers?entrance=${entrance}&assembly=${a.id}`}>документи за печат</Link>   {/* Rule: PM-GA-026 */}
+        {a.status === "OPEN" && <Link href={`/entrance/assembly/minutes?entrance=${entrance}&assembly=${a.id}`}>протокол</Link>}   {/* Rule: PM-GA-021 */}
       </div>
       <div className="co-card as-facts" style={{ marginTop: 12 }}>
         <div><span className="k">Кога</span>{sofiaTime(a.scheduledAt)}</div>
@@ -374,7 +382,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         </div>
       )}
       {a.status === "OPEN" && [...a.agenda].sort((x, y) => x.ordinal - y.ordinal).map((i) => (
-        <Votes key={i.id} item={i} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} units={shown.units} expulsion={expulsions[i.id]} />
+        <Votes key={i.id} item={i} ballots={shown.ballots[i.id]} votes={votes[i.id]} decision={decisions[i.id]} entrance={entrance} assembly={a.id} myself={myself} units={shown.units} expulsion={expulsions[i.id]} />
       ))}
       {a.status === "OPEN" && (   // the posting as the api reads it, or the form while it answers 404. On which day, by whom and who may read it are the api's (PM-GA-023, PM-SEC-001)
         <>
@@ -487,8 +495,8 @@ function Register({ attendance, proxies, entrance, assembly }: { attendance: Sho
 // Rule: PM-SEC-001
 // Rule: PM-SEC-002
 // Rule: PM-GA-017
-function Votes({ item, votes, decision, entrance, assembly, myself, units, expulsion }: {
-  item: Schemas["AgendaItemView"]; votes: Part<Schemas["VoteView"][]> | undefined; decision: Part<Schemas["DecisionView"]> | undefined; entrance: string; assembly: string; myself?: string;
+function Votes({ item, ballots, votes, decision, entrance, assembly, myself, units, expulsion }: {
+  item: Schemas["AgendaItemView"]; ballots?: Part<Schemas["AbsenteeBallotView"][]>; votes: Part<Schemas["VoteView"][]> | undefined; decision: Part<Schemas["DecisionView"]> | undefined; entrance: string; assembly: string; myself?: string;
   units: Shown["units"]; expulsion?: Part<Schemas["ExpulsionView"]>;
 }) {
   const book = units.ok ? units.data.map((u) => ({ id: u.id, designation: u.designation })) : null;   // Rule: PM-DEBT-010 — the mark's units
@@ -521,6 +529,14 @@ function Votes({ item, votes, decision, entrance, assembly, myself, units, expul
       )}
       {decision && !open && <Decided decision={decision} designation={(id) => book?.find((u) => u.id === id)?.designation} />}
       {expulsion && decision?.ok && <Expulsion expulsion={expulsion} entrance={entrance} assembly={assembly} decision={decision.data.id} />}
+      {ballots && (   // Rule: PM-GA-017 — the ballots received after the sitting, as the API keeps them
+        <div className="co-card" style={{ marginTop: 12 }}>
+          <div style={HEADING}>Неприсъствени бюлетини — точка {item.ordinal}</div>
+          {!ballots.ok && <div style={FAILED}>{unanswered(ballots.by, "неприсъствените бюлетини")}</div>}
+          {ballots.ok && ballots.data.length === 0 && <div style={DIM}>Няма получени неприсъствени бюлетини.</div>}
+          {ballots.ok && <ul>{ballots.data.map((b) => <li key={b.id}><Party id={b.ownerPartyId} /> · {ballotLine(b)}</li>)}</ul>}
+        </div>
+      )}
       {item.absenteeEligible && decision?.ok && !decision.data.supersedes && (   // closed, tagged, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />

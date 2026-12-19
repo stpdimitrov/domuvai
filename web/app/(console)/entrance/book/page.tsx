@@ -31,7 +31,10 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
         </div>
       </div>
       {view.kind === "ok" ? (
-        <BookForm entrance={view.entrance.id} today={sofiaToday()} />
+        <>
+          <BookForm entrance={view.entrance.id} today={sofiaToday()} />
+          <div style={BODY}><Link href={`/entrance/book/disclosures?entrance=${view.entrance.id}`}>Предоставяне на данни на МВР</Link> — само по писмено искане (PM-SEC-003)</div>
+        </>
       ) : (
         <div style={BODY}>
           {view.kind === "down" && <>Бекендът не отговаря на <code>{API_URL}</code>. Стартирайте го (<code>app/</code>) и опреснете страницата.</>}

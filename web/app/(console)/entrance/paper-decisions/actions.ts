@@ -6,7 +6,8 @@ import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { FIELDS, paperPostingRefused, recordOf, recordRefused, type PaperDecisionInput } from "@/lib/paperDecision";
 import { postingOf } from "@/lib/protocol";
-import { unknownOutcome } from "@/lib/refusal";
+import { undoneBy, unknownOutcome } from "@/lib/refusal";
+import { correctionOf } from "@/lib/bookRecords";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
 import { spendingOf } from "@/lib/spending";
 
@@ -81,4 +82,34 @@ export async function postPaper(_: PaperPostingState, form: FormData): Promise<P
   if (!answer.data) return { refused: paperPostingRefused(answer), values, key: answer.response.status < 500 ? randomUUID() : key };
   revalidatePath("/entrance/paper-decisions");
   return { posted: answer.data };
+}
+
+export type CorrectionState = { refused?: string; values?: Record<string, string>; key?: string; done?: Schemas["PaperDecisionView"] };
+
+/**
+ * A mis-recorded paper decision corrected (WEB-108). Rule: PM-SEC-004 — never edited: the API records the decision as it
+ * should have read, superseding the old one, which it keeps and marks; the reason is required. Rule: PM-FEE-012 — a
+ * tariff or run citing the corrected decision then says so. Rule: PM-SEC-001 — who may correct is the API's, its refusal
+ * shown in its words, the form kept. The marks of the record are not carried by this form: the correction is the five fields.
+ * Rule: PM-SYS-014 — one key per form, as for a record.
+ */
+// Rule: PM-SEC-004, PM-FEE-012, PM-SEC-001, PM-SYS-014
+export async function correct(_: CorrectionState, form: FormData): Promise<CorrectionState> {
+  const typed = Object.fromEntries(FIELDS.map((name) => [name, text(form, name)])) as PaperDecisionInput;
+  const values: Record<string, string> = { ...typed, entrance: text(form, "entrance"), decision: text(form, "decision"), reason: text(form, "reason") };
+  const key = text(form, "key");
+  if (!UUID.test(values.entrance) || !UUID.test(key)) return { refused: "Формата е изтекла — опитайте отново.", values, key: randomUUID() };
+  if (!UUID.test(values.decision)) return { refused: "Посочете номера на решението, което се поправя.", values, key };
+  const correction = correctionOf(values.reason, typed);
+  if ("refused" in correction) return { refused: correction.refused, values, key };
+  const answer = await reach(() =>
+    api.POST("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections", {
+      params: { path: { entranceId: values.entrance, paperDecisionId: values.decision }, header: { "Idempotency-Key": key } },
+      body: correction.body,
+    }),
+  );
+  if (!answer) return { refused: unknownOutcome("поправката на решението"), values, key };
+  if (!answer.data) return { refused: undoneBy(answer, "поправите решението"), values, key: answer.response.status < 500 ? randomUUID() : key };
+  revalidatePath("/entrance/paper-decisions");
+  return { done: answer.data, key: randomUUID() };
 }
