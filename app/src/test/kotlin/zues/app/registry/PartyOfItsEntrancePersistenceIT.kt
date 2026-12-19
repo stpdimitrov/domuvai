@@ -75,7 +75,7 @@ class PartyOfItsEntrancePersistenceIT {
     private fun rows(table: String, unit: UUID) = jdbc.queryForObject("SELECT count(*) FROM registry.$table WHERE unit_id = ?", Int::class.java, unit)!!
 
     @Test
-    fun `PM-BOOK-011 entrance A cannot enter B's party as a title holder or a member — the answer of an unknown id, nothing stored, and A's book never names them`() {
+    fun `PM-ORG-001 entrance A cannot enter B's party as a title holder or a member — the answer of an unknown id, nothing stored, and A's book never names them`() {
         val (a, flatA) = entrance()
         val (b, _) = entrance()
         val ofB = party(b, "Борис Борисов")
@@ -84,9 +84,9 @@ class PartyOfItsEntrancePersistenceIT {
 
         for (named in listOf(ofB, unknown)) {
             post("/api/registry/entrances/$a/units/$flatA/titles", """{"partyId":"$named","titleRole":"OWN","share":"1"}""")
-                .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-BOOK-011: no party $named"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-ORG-001: no party $named"))
             post("/api/registry/entrances/$a/units/$flatA/household", """{"members":[{"partyId":"$named"}]}""")
-                .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-BOOK-011: no party $named"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-ORG-001: no party $named"))
         }
         assertThat(rows("title", flatA) to rows("household_member", flatA)).isEqualTo(0 to 0)
 
@@ -99,7 +99,7 @@ class PartyOfItsEntrancePersistenceIT {
     }
 
     @Test
-    fun `PM-BOOK-011 the database refuses a title or a member naming a party of another entrance, and a party registered in none`() {
+    fun `PM-ORG-001 the database refuses a title or a member naming a party of another entrance, and a party registered in none`() {
         val (a, flatA) = entrance()
         val (b, _) = entrance()
         val ofB = party(b, "Борис Борисов")
@@ -132,7 +132,7 @@ class PartyOfItsEntrancePersistenceIT {
     }
 
     @Test
-    fun `PM-BOOK-011 the migration ties a party to the one book naming it, and refuses one already named in two, naming it`() {
+    fun `PM-ORG-001 the migration ties a party to the one book naming it, and refuses one already named in two, naming it`() {
         val (a, flatA) = entrance()
         val (b, flatB) = entrance()
         val (spread, single) = UUID.randomUUID() to UUID.randomUUID()

@@ -127,7 +127,7 @@ class RegistrationsIT {
             .andReturn().response.contentAsString.let { json.readTree(it)["partyId"].asText() }
         val ofB = registered("p-board", b)
         send("/api/registry/entrances/$a/units/$flatA/titles", "p-manager", """{"partyId":"$ofB","titleRole":"OWN","share":"1"}""")
-            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-BOOK-011: no party $ofB"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-ORG-001: no party $ofB"))
         val ofA = registered("p-manager", a)
         send("/api/registry/entrances/$a/units/$flatA/titles", "p-manager", """{"partyId":"$ofA","titleRole":"OWN","share":"1"}""").andExpect(status().isCreated)
     }

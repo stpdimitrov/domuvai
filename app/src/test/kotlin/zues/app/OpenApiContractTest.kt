@@ -91,6 +91,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var paperDecisions: zues.app.assembly.PaperDecisions
     @MockitoBean lateinit var expulsions: zues.app.assembly.Expulsions
     @MockitoBean lateinit var managementContracts: zues.app.registry.ManagementContracts
+    @MockitoBean lateinit var filingParticularsEntries: zues.app.registry.FilingParticularsEntries
     @MockitoBean lateinit var absenteeMerges: zues.app.assembly.AbsenteeMergeService
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var attendance: AttendanceService

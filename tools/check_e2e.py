@@ -2853,7 +2853,7 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
             failures += [] if sees(administrator, entrance) else [f"/entrance/mandates?entrance={entrance}: the administrator's screen does not show the entrance registered"]
             failures += [] if not sees(board, entrance) else [f"/entrance/mandates?entrance={entrance}: the board member sees an entrance they hold no role in"]
         if registered and owner and owner_party:
-            # a title names a party of its own entrance only (PM-BOOK-011, BOOK-02e): the administrator registers one in the new entrance
+            # a title names a party of its own entrance only (PM-ORG-001, ADR-005, BOOK-02e): the administrator registers one in the new entrance
             CARRIED[web] = administrator                    # opened from the new entrance's screen: the entrance chosen is that one (WEB-82)
             try:
                 new_page = fetch(web, f"{path}?entrance={registered[0]}")[1]

@@ -113,6 +113,7 @@ object Register {
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "compliance.task",
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
+            "registry.party_contact_entry",
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
@@ -131,6 +132,7 @@ object Register {
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
             "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
+            "registry.condominium_identifier_entry",
         ),
     )
 
