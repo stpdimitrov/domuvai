@@ -5,7 +5,7 @@
  * the address — a link someone sends cannot make the page say a declaration was filed, or refused. The 15-day term,
  * the filing date and the template are the API's (PM-BOOK-003, PM-BOOK-004): the web types no date and no number.
  */
-import { declarationOf, KIND, type NewDeclaration } from "./declaration.ts";
+import { declarationOf, KIND, stateText, type DeclarationRow, type NewDeclaration } from "./declaration.ts";
 
 export { KIND };
 
@@ -33,7 +33,7 @@ export const declarationHref = (titleRole: string, unitId: string): string | nul
 export const ownDeclaration = (unit: string, kind: string): NewDeclaration | { refused: string } => declarationOf({ unit, kind, declarant: "" });
 
 /** The API's answer, as the page shows it: the declaration as filed, or why not. */
-export type Answer = { unit: string; filed?: { id: string; filedOn: string; templateVersion: string }; refused?: string };
+export type Answer = { unit: string; filed?: { id: string; filedOn: string; templateVersion: string; state: string }; refused?: string };
 
 /** The answer as the cookie carries it. */
 export const encodeAnswer = (a: Answer): string => encodeURIComponent(JSON.stringify(a));
@@ -48,8 +48,8 @@ export function decodeAnswer(raw: string | undefined, unit: string): Answer | nu
   try { a = JSON.parse(decodeURIComponent(raw)); } catch { return null; }
   if (typeof a !== "object" || a === null || (a as Answer).unit !== unit) return null;
   const { filed, refused } = a as Answer;
-  if (filed && typeof filed === "object" && UUID.test(String(filed.id)) && DATE.test(String(filed.filedOn)) && typeof filed.templateVersion === "string") {
-    return { unit, filed: { id: filed.id, filedOn: filed.filedOn, templateVersion: filed.templateVersion } };
+  if (filed && typeof filed === "object" && UUID.test(String(filed.id)) && DATE.test(String(filed.filedOn)) && typeof filed.templateVersion === "string" && typeof filed.state === "string") {
+    return { unit, filed: { id: filed.id, filedOn: filed.filedOn, templateVersion: filed.templateVersion, state: filed.state } };
   }
   return typeof refused === "string" && refused.trim() ? { unit, refused: refused.trim() } : null;
 }
@@ -59,13 +59,21 @@ const bg = (iso: string) => iso.split("-").reverse().join(".");
 
 /**
  * Rule: PM-BOOK-009, PM-BOOK-004 — a filed declaration, in the API's figures: the day the system dated it, the
- * template it is on, its number. Rule: PM-BOOK-009 — it is not yet the book: the manager enters it, and the page says
- * so rather than calling it entered.
+ * template it is on, its number, and where it stands as the API answered — waiting for the manager's approval when a
+ * resident files it, never called entered before it is.
  */
 // Rule: PM-BOOK-009, PM-BOOK-004
 export const filedText = (f: NonNullable<Answer["filed"]>): string =>
-  `Декларацията е подадена на ${bg(f.filedOn)} по образец ${f.templateVersion}. Номер: ${f.id}.`;
-export const PENDING = "Тя чака управителят да я впише в книгата на етажната собственост.";
+  `Декларацията е подадена на ${bg(f.filedOn)} по образец ${f.templateVersion}. Номер: ${f.id}. Състояние: ${stateText(f)}.`;
+
+/**
+ * Rule: PM-BOOK-009 — the unit's declarations as the API lists them, each with where it stands: "чака одобрение",
+ * "вписана", or "отказана" with the manager's reason. Newest first; the state and the reason are the API's words.
+ */
+// Rule: PM-BOOK-009
+export const standingLines = (rows: DeclarationRow[]): string[] =>
+  [...rows].sort((a, b) => b.filedOn.localeCompare(a.filedOn) || a.id.localeCompare(b.id))
+    .map((d) => `${bg(d.filedOn)} · ${KIND[d.kind] ?? d.kind} · ${stateText(d)}${d.decidedOn ? ` (${bg(d.decidedOn)})` : ""}`);
 
 /** Rule: PM-BOOK-003 — what the page says the declaration is for, and when it is due — the law's words, no number of days typed. */
 export const WHY = "Собствениците и ползвателите подават декларация за вписване в книгата при придобиване на собственост или ползване и при всяка промяна на декларираните данни (чл. 7, ал. 3 ЗУЕС). Датата на подаване и образецът са на системата.";

@@ -205,6 +205,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/titles"): 404,                     # no unit of this id: the seeded titles are not written (WEB-51; units_in records one through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/animals"): 404,                    # no unit of this id: the seeded book is not written (WEB-46; animals_screen writes through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/animals/{animalId}/end"): 404,     # no animal of this id either (WEB-46)
+                     ("POST", "/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision"): 403,   # WEB-113 (PM-BOOK-009): the manager's and the board's alone — the controller (or no one) is refused, nothing answered
                      ("POST", "/api/registry/entrances/{entranceId}/book/declarations"): 404,                          # no unit of this id: the seeded book is not written (WEB-47; declarations_screen files through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/absences"): 404,                   # no unit of this id (WEB-46)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"): 404,   # no unit of this id: the seeded book is not written (WEB-77)
@@ -372,6 +373,10 @@ CALLS = {
     ("POST", "/api/registry/entrances/{entranceId}/book/retention"): lambda e: (f"/api/registry/entrances/{e}/book/retention", None),
     ("GET", "/api/registry/entrances/{entranceId}/book/declarations/overdue"): lambda e: (
         f"/api/registry/entrances/{e}/book/declarations/overdue", None),
+    ("GET", "/api/registry/entrances/{entranceId}/book/declarations"): lambda e: (   # WEB-113 (PM-BOOK-009): each with where it stands
+        f"/api/registry/entrances/{e}/book/declarations", None),
+    ("POST", "/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision"): lambda e: (   # WEB-113: no declaration of this id
+        f"/api/registry/entrances/{e}/book/declarations/{NO_ONE}/decision", {"outcome": "APPROVED", "reason": "e2e"}),
     ("GET", "/api/registry/entrances/{entranceId}/owners"): lambda e: (f"/api/registry/entrances/{e}/owners?on=2026-09-01", None),
     ("GET", "/api/money/entrances/{entranceId}/tariff-versions"): lambda e: (f"/api/money/entrances/{e}/tariff-versions?period=2026-09", None),
     ("POST", "/api/money/entrances/{entranceId}/tariff-versions"): lambda e: (   # a decision nothing passed: refused, nothing recorded
@@ -3065,7 +3070,7 @@ def my_declaration_screen(web, owner):
         return [f"/my: HTTP {status}, or no link to the seeded owner's declaration"]
     status, page = fetch(web, link.group(1), headers=owner)
     text = visible_text(page)
-    want = ["Декларация за книгата", "За какво е декларацията", "Подай декларацията"]
+    want = ["Декларация за книгата", "За какво е декларацията", "Подай декларацията", "Подадени декларации"]   # WEB-113: where the unit's declarations stand, or the API's refusal
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
     failures += [f"{link.group(1)}: the form has a {f!r} field" for f in ("declarant", "partyId", "filedOn") if f'name="{f}"' in page]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { declarationOf, filingRefused, KIND, retentionRefused } from "./declaration.ts";
+import { awaitsAnswer, decisionOf, decisionRefused, declarationOf, filingRefused, KIND, OUTCOME, retentionRefused, STATE, stateText } from "./declaration.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/declarations/${f}`, import.meta.url), "utf8");
 const [actions, form, page] = ["actions.ts", "DeclarationForm.tsx", "page.tsx"].map(source);
@@ -50,6 +50,7 @@ test("PM-BOOK-005 a declarant is named only when typed — a party id, which the
   assert.deepEqual(actions.match(/api\.(GET|POST)\(\s*"[^"]+"/g)?.map((c) => c.replace(/\s+/g, " ")), [
     'api.POST("/api/registry/entrances/{entranceId}/book/declarations"',
     'api.POST("/api/registry/entrances/{entranceId}/book/retention"',
+    'api.POST("/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision"',
   ]);
   assert.doesNotMatch(code(page + form), /api\.(GET|POST)\(\s*"[^"]*\/(titles|parties|owners)/);
 });
@@ -58,7 +59,7 @@ test("PM-BOOK-010 the retention run is one call behind a confirmation, with no w
   // the run is not asked for without the confirmation — in the form and, with no script, in the action
   assert.match(form, /<input type="checkbox" name="confirm" value="yes" required/);
   assert.match(actions, /text\(form, "confirm"\) !== "yes"\) return \{ refused/);
-  const run = actions.split("export async function applyRetention")[1];
+  const run = actions.split("export async function applyRetention")[1].split("export async function decide")[0];
   assert.ok(run.indexOf('"confirm"') < run.indexOf("api.POST"));
   // no body, no date, no number of years: what is shown is what the API answered
   assert.doesNotMatch(run, /body|new Date|Date\./);
@@ -68,9 +69,10 @@ test("PM-BOOK-010 the retention run is one call behind a confirmation, with no w
   assert.ok(run.indexOf("unknownOutcome(") > 0 && run.indexOf("unknownOutcome(") < run.indexOf("answer.data"));
 });
 
-// PM-BOOK-006's acceptance (owner A reading owner B gets a 403 and an audit entry) is the API's and WEB-44's; here the page reads no book of its own.
+// PM-BOOK-006's acceptance (owner A reading owner B gets a 403 and an audit entry) is the API's and WEB-44's; here the page reads
+// no book of its own but the declarations list (WEB-113), which the API serves to the manager, the board and the controller and logs.
 test("PM-BOOK-006 the page reads no book of its own: what was filed is read through WEB-44's read", () => {
-  assert.doesNotMatch(code(page + form + actions), /api\.GET\(\s*"[^"]*\/book/);
+  assert.deepEqual(code(page + form + actions).match(/api\.GET\(\s*"[^"]*\/book[^"]*"/g), ['api.GET("/api/registry/entrances/{entranceId}/book/declarations"']);
   assert.match(page, /\/entrance\/book\?entrance=/);
 });
 
@@ -87,4 +89,42 @@ test("PM-SEC-001 who may file, record or run the retention is the API's: its 403
   assert.match(filingRefused({ response: { status: 409 } }), /HTTP 409/);
   assert.doesNotMatch(page + form, /role ===|isManager|isBoard|canFile|canRun|disabled=\{!/);
   assert.match(page, /<DeclarationForm[^>]*\/>\s*<RetentionForm/);
+});
+
+const entrancePage = readFileSync(new URL("../app/(console)/entrance/page.tsx", import.meta.url), "utf8");
+const kt = (f: string) => readFileSync(new URL(`../../app/src/main/kotlin/zues/app/registry/${f}`, import.meta.url), "utf8");
+const enumOf = (src: string, name: string) => src.match(new RegExp(`enum class ${name}\\s*\\{([^}]*)\\}`))?.[1].split(",").map((k) => k.trim()).filter(Boolean);
+
+test("PM-BOOK-009 a declaration filed online is answered by the manager: approve or reject, a reason either way, the state the API's", () => {
+  // the states and the answers are the API's enums (BookDeclaration.kt), the spec giving bare strings (ADR-013)
+  assert.deepEqual(Object.keys(STATE), enumOf(kt("BookDeclaration.kt"), "DeclarationState"));
+  assert.deepEqual(Object.keys(OUTCOME), enumOf(kt("BookDeclaration.kt"), "DeclarationOutcome"));
+  assert.deepEqual(decisionOf({ outcome: "APPROVED", reason: " Документите са наред " }), { outcome: "APPROVED", reason: "Документите са наред" });
+  assert.ok("refused" in decisionOf({ outcome: "REJECTED", reason: "  " }));                 // a reason either way
+  assert.ok("refused" in decisionOf({ outcome: "ENTERED", reason: "x" }));                   // not an answer
+  assert.equal(stateText({ state: "PENDING" }), "чака одобрение");
+  assert.equal(stateText({ state: "REJECTED", reason: "Липсва акт" }), "отказана: Липсва акт");
+  assert.equal(stateText({ state: "APPROVED", reason: "наред" }), "вписана");
+  assert.equal(stateText({ state: "NEW_ONE" }), "NEW_ONE");
+  assert.match(decisionRefused(said(403, "not the manager")), /not the manager/);            // the API's words
+  assert.match(actions, /book\/declarations\/\{declarationId\}\/decision/);
+  assert.match(actions, /decided: \{ state: answer\.data\.state, decidedOn: answer\.data\.decidedOn, reason: answer\.data\.reason \}/);
+  assert.match(page, /api\.GET\("\/api\/registry\/entrances\/\{entranceId\}\/book\/declarations"/);
+  assert.match(page, /waiting\.map[^]*<DecisionForm/);                                         // a form for each one waiting
+  assert.match(page, /unansweredBy\(filed, /);                                               // a refused read in its words
+});
+
+test("PM-BOOK-003 a holder whose declaration waits for approval stays overdue and is shown as pending, on the API's flag", () => {
+  assert.match(entrancePage, /\{d\.pending && <> · <span className="badge calm">\{STATE\.PENDING\}<\/span><\/>\}/);
+  assert.equal(STATE.PENDING, "чака одобрение");
+  assert.doesNotMatch(code(entrancePage), /d\.pending\s*\?\s*null|filter\(\(d\) => !d\.pending\)/); // never dropped off the overdue list by the web
+});
+
+test("PM-SEC-004 an answer is recorded once and shown, never offered again or edited", () => {
+  assert.equal(awaitsAnswer({ state: "PENDING" }), true);
+  for (const state of ["APPROVED", "REJECTED", "ENTERED"]) assert.equal(awaitsAnswer({ state }), false, state);
+  assert.match(form, /if \(state\.decided\) \{[^]*?return \(\s*<div role="status">/);       // once recorded, the form is gone
+  assert.match(page, /answered\.map/);
+  assert.doesNotMatch(page.slice(page.indexOf("answered.map")), /<DecisionForm|<form/);      // the answered are read-only
+  assert.doesNotMatch(code(actions + form + page), /api\.(PUT|PATCH|DELETE)\(/);           // nothing changes or deletes an answer
 });

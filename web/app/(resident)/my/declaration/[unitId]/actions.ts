@@ -41,6 +41,6 @@ async function say(unit: string, form: FormData): Promise<Answer> {
   // no answer: the declaration may be filed — sent again it would be filed twice
   if (!r) return { unit, refused: unknownOutcome("подаването на декларацията") };
   return r.data
-    ? { unit, filed: { id: r.data.id, filedOn: r.data.filedOn, templateVersion: r.data.templateVersion } }
+    ? { unit, filed: { id: r.data.id, filedOn: r.data.filedOn, templateVersion: r.data.templateVersion, state: r.data.state } }
     : { unit, refused: filingRefused(r) };
 }
