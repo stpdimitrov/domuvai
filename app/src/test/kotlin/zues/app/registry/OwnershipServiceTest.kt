@@ -96,7 +96,7 @@ class OwnershipServiceTest {
     }
 
     @Test
-    fun `PM-BOOK-011 a party is registered only in an entrance there is`() {
+    fun `PM-ORG-001 a party is registered only in an entrance there is`() {
         assertThatThrownBy { service.registerParty(RegisterParty(entranceId, "Иван Петров")) }
             .isInstanceOf(NoSuchElementException::class.java).hasMessage("no entrance $entranceId")
     }
@@ -117,7 +117,7 @@ class OwnershipServiceTest {
     }
 
     @Test
-    fun `PM-BOOK-011 a title naming a party of another entrance is refused as one naming an unknown party`() {
+    fun `PM-ORG-001 a title naming a party of another entrance is refused as one naming an unknown party`() {
         whenever(units.findById(unitId)).thenReturn(
             Optional.of(PropertyUnit(unitId, entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)),
         )
@@ -126,8 +126,8 @@ class OwnershipServiceTest {
         whenever(parties.findById(stranger)).thenReturn(Optional.empty())
         val elsewhere = runCatching { service.assignTitle(entranceId, unitId, AssignTitle(partyId, "OWN")) }.exceptionOrNull()
         val unknown = runCatching { service.assignTitle(entranceId, unitId, AssignTitle(stranger, "OWN")) }.exceptionOrNull()
-        assertThat(elsewhere).isInstanceOf(IllegalArgumentException::class.java).hasMessage("PM-BOOK-011: no party $partyId")
-        assertThat(unknown).isInstanceOf(IllegalArgumentException::class.java).hasMessage("PM-BOOK-011: no party $stranger")
+        assertThat(elsewhere).isInstanceOf(IllegalArgumentException::class.java).hasMessage("PM-ORG-001: no party $partyId")
+        assertThat(unknown).isInstanceOf(IllegalArgumentException::class.java).hasMessage("PM-ORG-001: no party $stranger")
         org.mockito.kotlin.verify(aggregates, org.mockito.kotlin.never()).insert(any<Title>())
     }
 

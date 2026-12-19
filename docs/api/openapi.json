@@ -2514,6 +2514,17 @@
         ],
         "type": "object"
       },
+      "EnterContacts": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EnterCourtAct": {
         "properties": {
           "actedOn": {
@@ -2543,6 +2554,17 @@
           "actedOn",
           "kind"
         ],
+        "type": "object"
+      },
+      "EnterIdentifiers": {
+        "properties": {
+          "cadastralId": {
+            "type": "string"
+          },
+          "eisCode": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "EntranceArrears": {
@@ -20385,6 +20407,92 @@
         ]
       }
     },
+    "/api/registry/entrances/{entranceId}/identifiers": {
+      "put": {
+        "operationId": "put_registry_entrances_entranceId_identifiers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterIdentifiers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnterIdentifiers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-003",
+          "PM-BOOK-005",
+          "PM-SEC-004"
+        ]
+      }
+    },
     "/api/registry/entrances/{entranceId}/management-contracts": {
       "get": {
         "operationId": "get_registry_entrances_entranceId_management_contracts",
@@ -20669,6 +20777,102 @@
           "PM-BOOK-011",
           "PM-BOOK-006",
           "PM-BOOK-007"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/parties/{partyId}/contact": {
+      "put": {
+        "operationId": "put_registry_entrances_entranceId_parties_partyId_contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterContacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnterContacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Enter a party's phone and e-mail, each a trimmed text or left out, as the municipal filing names a member of the management body's contacts; a party of another entrance is the same 404 as an unknown one. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; contacts are never in a list other residents read",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-003",
+          "PM-BOOK-005",
+          "PM-BOOK-011",
+          "PM-SEC-004"
         ]
       }
     },
