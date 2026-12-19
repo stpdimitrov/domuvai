@@ -3376,6 +3376,7 @@ export interface components {
             outgoingPartyId: string;
         };
         IssuedPeriod: {
+            basisSupersededBy?: string;
             /** Format: uuid */
             chargeRunId: string;
             /** Format: date */
@@ -4510,6 +4511,7 @@ export interface components {
             totalMinor?: number;
         };
         TariffVersionView: {
+            basisSupersededBy?: string;
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             /** Format: uuid */

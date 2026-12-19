@@ -84,6 +84,21 @@ class ChargeRunStoreTest {
     }
 
     @Test
+    fun `PM-FEE-012 a run on a version whose decision was corrected is refused naming the correction, and nothing is posted`() {
+        val unit = UUID.randomUUID()
+        val computed = computeChargeRun(
+            entranceId.toString(),
+            listOf(PropertyUnit(unit.toString(), "ап. 1", IdealParts.of("100.0000"), occupants = 0)),
+            Tariff(entranceId.toString(), "2026-05", "2026-05-01", listOf(TariffLine(CostStream.MAINTENANCE, AllocationKey.BY_IDEAL_PARTS, "GA-wrong", totalMinor = 10_000))),
+        )
+        val corrected = version("GA-wrong").copy(basisSupersededBy = "GA-right")
+        whenever(runs.compute(entranceId, run)).thenReturn(ComputedRun(computed, listOf(UnitForCharging(unit, "ап. 1", "100.0000", false)), corrected))
+        assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("GA-wrong").hasMessageContaining("superseded by its correction GA-right").hasMessageContaining("PM-FEE-012")
+        verifyNoInteractions(aggregates, events)                                             // nothing stored, nothing billed
+    }
+
+    @Test
     fun `PM-FEE-012 a period already billed answers as billed`() {
         whenever(chargeRuns.existsByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(true)
         assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(ChargeRunAlreadyIssued::class.java)

@@ -70,4 +70,8 @@ interface ChargeRunHeaders : Repository<ChargeRunHeader, UUID> {
 interface ChargeLineRepository : ListCrudRepository<ChargeLineRow, UUID> {
     fun findByChargeRunId(chargeRunId: UUID): List<ChargeLineRow>
     fun findByUnitId(unitId: UUID): List<ChargeLineRow>
+
+    /** The GA decisions a stored run's lines cite (PM-FEE-012), each once; none for lines stored before they were kept. */
+    @Query("SELECT DISTINCT decision_id FROM charge_line WHERE charge_run_id = :chargeRunId AND decision_id IS NOT NULL ORDER BY decision_id")
+    fun decisionsOf(chargeRunId: UUID): List<String>
 }
