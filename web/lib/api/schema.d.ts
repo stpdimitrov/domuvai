@@ -1835,9 +1835,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and logged whether served or refused (403) */
+        get: operations["get_registry_entrances_entranceId_book_declarations"];
         put?: never;
-        /** File a declaration for entry in the book — by its declarant, or recorded in their name by the manager; dated by the system, on the template in force */
+        /** File a declaration for entry in the book — by its declarant, pending the manager's approval, or recorded in their name by the manager, entered as filed; dated by the system, on the template in force */
         post: operations["post_registry_entrances_entranceId_book_declarations"];
         delete?: never;
         options?: never;
@@ -1856,6 +1857,23 @@ export interface paths {
         get: operations["get_registry_entrances_entranceId_book_declarations_overdue"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or reject, with a reason, a declaration a resident filed online — by the entrance's manager or board only (403 to anyone else); a decision of its own, the filing untouched; one already answered or entered as filed is a 409 */
+        post: operations["post_registry_entrances_entranceId_book_declarations_declarationId_decision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2770,6 +2788,10 @@ export interface components {
             /** Format: uuid */
             lifts?: string;
         };
+        DecideDeclarationRequest: {
+            outcome: string;
+            reason: string;
+        };
         DecisionView: {
             absenteeCloses: string;
             /** Format: uuid */
@@ -2813,7 +2835,28 @@ export interface components {
             filedOn: string;
             /** Format: uuid */
             id: string;
+            state: string;
             templateVersion: string;
+        };
+        DeclarationView: {
+            /** Format: uuid */
+            decidedBy?: string;
+            /** Format: date */
+            decidedOn?: string;
+            /** Format: uuid */
+            filedBy?: string;
+            /** Format: date */
+            filedOn: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: uuid */
+            partyId: string;
+            reason?: string;
+            state: string;
+            templateVersion: string;
+            /** Format: uuid */
+            unitId: string;
         };
         DelegationMark: {
             forParts: string;
@@ -3755,6 +3798,7 @@ export interface components {
             /** Format: date */
             dueOn: string;
             partyName: string;
+            pending: boolean;
             titleRole: string;
             /** Format: uuid */
             unitId: string;
@@ -12837,6 +12881,74 @@ export interface operations {
             };
         };
     };
+    get_registry_entrances_entranceId_book_declarations: {
+        parameters: {
+            query?: {
+                unitId?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_registry_entrances_entranceId_book_declarations: {
         parameters: {
             query?: never;
@@ -12894,6 +13006,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_registry_entrances_entranceId_book_declarations_overdue: {
@@ -12942,6 +13065,88 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_book_declarations_declarationId_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                declarationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideDeclarationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

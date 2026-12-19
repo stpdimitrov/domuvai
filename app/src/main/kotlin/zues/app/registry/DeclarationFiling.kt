@@ -52,7 +52,25 @@ class DeclarationFiling(
         if (action == Action.RECORD_DECLARATION && unit != null && !holds(declarant, entranceId, unitId, today)) {
             throw NoSuchElementException("no owner or user $declarant of unit $unitId")
         }
-        return declarations.file(entranceId, unitId, declarant, kind, filedBy = self)
+        // Rule: PM-BOOK-009 — a resident's own filing awaits the manager's approval; the manager's or the board's is entered.
+        val awaits = action == Action.FILE_DECLARATION && !policy.decide(who, Action.ENTER_BOOK, Resource.OfEntrance(entranceId), today).allowed
+        return declarations.file(entranceId, unitId, declarant, kind, filedBy = self, awaitsApproval = awaits)
+    }
+
+    /**
+     * The manager or the board answer a declaration awaiting approval — entering the book from it, as they enter it from
+     * any declaration (PM-BOOK-005), so under the same allowance. Decided by the policy as at today in Sofia before
+     * anything is said of the declaration. An answer needs somebody on the record: with nobody signed in it is refused.
+     */
+    // Rule: PM-BOOK-009
+    // Rule: PM-SEC-004
+    @Transactional
+    fun decide(entranceId: UUID, declarationId: UUID, outcome: String, reason: String, who: Asking): DeclarationView {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = policy.decide(who, Action.ENTER_BOOK, Resource.OfEntrance(entranceId), today)
+        val self = who.party
+        if (!decision.allowed || self == null) throw BookReadForbidden(decision.ruleId)
+        return declarations.decide(entranceId, declarationId, outcome, reason, self)
     }
 
     private fun holds(party: UUID, entranceId: UUID, unitId: UUID, on: LocalDate) = titles.findByEntranceId(entranceId).any {

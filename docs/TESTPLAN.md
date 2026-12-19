@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **170** (73%) |
-| Remaining | **63** |
+| Proved by a test named after the rule | **171** (73%) |
+| Remaining | **62** |
 | Proposed slices at ~10 rules each | **13** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-4 rule(s) remaining across 2 slice(s).
+3 rule(s) remaining across 2 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 1 rule(s)
 
@@ -22,11 +22,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-SYS-015` | MUST | Budget is a dated config value; a bundle regression breaks the build, not the pilot. |
 
-### S-G1-02 · `registry` · BOOK · ORG · 3 rule(s)
+### S-G1-02 · `registry` · ORG · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-BOOK-009` | SHOULD | Declaration submitted online lands as a pending entry for manager approval. |
 | `PM-ORG-008` | SHOULD | Roof, façade, stairwell, lift shaft are seeded per building type. |
 | `PM-ORG-010` | MAY | Shared asset costs allocate across participating entrances before per-unit split. |
 

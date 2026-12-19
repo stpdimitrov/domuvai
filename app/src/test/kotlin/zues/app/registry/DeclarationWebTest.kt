@@ -60,6 +60,27 @@ class DeclarationWebTest {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.filedOn").value("2026-06-10"))
             .andExpect(jsonPath("$.templateVersion").value("ministry-template-1"))
+            .andExpect(jsonPath("$.state").value("ENTERED"))
+    }
+
+    @Test
+    fun `PM-BOOK-009 GET the declarations names each one's state, and POST a decision answers a pending one or is a 409`() {
+        val id = UUID.randomUUID()
+        val pending = DeclarationView(id, unitId, partyId, "ACQUISITION", LocalDate.parse("2026-06-01"), "ministry-template-1", partyId, "PENDING")
+        whenever(lists.declarations(entranceId, unitId, LocalDate.parse("2026-06-10"), Asking(null, null))).thenReturn(BookAnswer.Served(listOf(pending)))
+        mvc.perform(get("/api/registry/entrances/$entranceId/book/declarations").param("unitId", unitId.toString()))
+            .andExpect(status().isOk).andExpect(jsonPath("$[0].state").value("PENDING"))
+
+        whenever(filing.decide(entranceId, id, "APPROVED", "сверена", Asking(null, null))).thenReturn(
+            pending.copy(state = "APPROVED", decidedOn = LocalDate.parse("2026-06-10"), decidedBy = UUID.randomUUID(), reason = "сверена"),
+        )
+        val decide = { outcome: String ->
+            post("/api/registry/entrances/$entranceId/book/declarations/$id/decision").contentType(MediaType.APPLICATION_JSON)
+                .content("""{"outcome":"$outcome","reason":"сверена"}""")
+        }
+        mvc.perform(decide("APPROVED")).andExpect(status().isCreated).andExpect(jsonPath("$.state").value("APPROVED"))
+        whenever(filing.decide(entranceId, id, "REJECTED", "сверена", Asking(null, null))).thenThrow(IllegalStateException("already answered"))
+        mvc.perform(decide("REJECTED")).andExpect(status().isConflict)
     }
 
     @Test
