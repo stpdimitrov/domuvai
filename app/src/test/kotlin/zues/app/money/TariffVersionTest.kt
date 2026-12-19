@@ -107,6 +107,24 @@ class TariffVersionTest {
     }
 
     @Test
+    fun `PM-FEE-012 a version on a decision a correction superseded is refused naming the correction, and nothing is stored`() {
+        whenever(decisions.supersededBy(entrance, "GA-wrong")).thenReturn("GA-right")
+        assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-wrong", "2027-01", lines = maintenance)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("superseded by its correction GA-right").hasMessageContaining("PM-FEE-012")
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FEE-012 a recorded version whose decision was corrected is read as recorded, naming the correction`() {
+        val recorded = versionRow(entrance, "2026-01", decisionId = "GA-wrong", lines = maintenance)
+        whenever(versions.findByEntranceId(entrance)).thenReturn(listOf(recorded, versionRow(entrance, "2026-06", lines = maintenance)))
+        whenever(decisions.supersededBy(entrance, "GA-wrong")).thenReturn("GA-right")
+        val read = tariffs.list(entrance, null)
+        assertThat(read.single { it.id == recorded.id }).extracting({ it.decisionId }, { it.basisSupersededBy }).containsExactly("GA-wrong", "GA-right")
+        assertThat(read.single { it.id != recorded.id }.basisSupersededBy).isNull()         // its decision stands
+    }
+
+    @Test
     fun `PM-FEE-012 two versions of an entrance beginning in the same month are refused`() {
         whenever(versions.findByEntranceId(entrance)).thenReturn(listOf(row("2027-01")))
         assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-2", "2027-01", lines = maintenance)) }

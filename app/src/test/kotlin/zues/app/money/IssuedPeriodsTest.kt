@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import zues.app.assembly.GaDecisions
 import zues.app.policy.Asking
 import zues.app.registry.Units
 import java.time.LocalDate
@@ -24,9 +25,11 @@ import java.util.UUID
 class IssuedPeriodsTest {
 
     private val runs: ChargeRunHeaders = mock()
+    private val lines: ChargeLineRepository = mock()
+    private val decisions: GaDecisions = mock()
     private val units: Units = mock()
     private val access: MoneyAccess = mock()
-    private val service = IssuedPeriodsService(runs, units, access)
+    private val service = IssuedPeriodsService(runs, lines, decisions, units, access)
     private val asking = Asking(null, UUID.randomUUID())
     private val entranceId = UUID.randomUUID()
 
@@ -45,6 +48,20 @@ class IssuedPeriodsTest {
     }
 
     @Test
+    fun `PM-FEE-012 a run whose decision a correction superseded is read as issued, naming the correction`() {
+        val may = ChargeRunHeader(UUID.randomUUID(), "2026-05", LocalDate.parse("2026-05-01"))
+        val june = ChargeRunHeader(UUID.randomUUID(), "2026-06", LocalDate.parse("2026-06-01"))
+        stored(june, may)
+        whenever(lines.decisionsOf(may.id)).thenReturn(listOf("GA-wrong"))
+        whenever(lines.decisionsOf(june.id)).thenReturn(listOf("GA-right"))
+        whenever(decisions.supersededBy(entranceId, "GA-wrong")).thenReturn("GA-right")
+        assertThat(service.of(entranceId, asking)).containsExactly(
+            IssuedPeriod("2026-06", june.legalDate, june.id),                                     // its decision stands
+            IssuedPeriod("2026-05", may.legalDate, may.id, basisSupersededBy = "GA-right"),
+        )
+    }
+
+    @Test
     fun `PM-BOOK-012 an entrance with no run has an empty list, and one that does not exist is not found`() {
         stored()
         whenever(units.entranceExists(entranceId)).thenReturn(true)
@@ -59,7 +76,7 @@ class IssuedPeriodsTest {
     fun `PM-SEC-002 a reader refused the entrance's arrears is refused before anything is read`() {
         doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).entranceArrears(entranceId, asking)
         assertThatThrownBy { service.of(entranceId, asking) }.isInstanceOf(MoneyReadForbidden::class.java)
-        verifyNoInteractions(runs, units)
+        verifyNoInteractions(runs, lines, decisions, units)
     }
 }
 
