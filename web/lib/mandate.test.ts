@@ -74,9 +74,9 @@ test("PM-SEC-001 only the administrator records and ends mandates: the API's ref
   for (const s of [actions, forms, page].map(code)) assert.doesNotMatch(s, /\b(SYS_ADMIN|isAdmin|administers|admin)\b|\.roles\b|\brole\s*(===|!==|\.includes)/);
   assert.match(page, /<RecordForm [^>]*\/>\s*<BoardForm [^>]*\/>\s*<EndForm [^>]*\/>\s*<RefusalForm [^>]*\/>\s*\{pro && <RegisterForm [^>]*\/>\}\s*<TieForm \/>\s*<UntieForm \/>/);   // the register form only where professional (WEB-101, PM-PMC-014)
   // a write that got no answer is not said to be done or undone
-  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 9);
+  assert.equal((actions.match(/unknownOutcome\(/g) ?? []).length, 11);
   // … and each one answers before the data is read, in its own action
-  for (const name of ["record", "elect", "end", "refuse", "tie", "untie", "register", "found", "contract"]) {
+  for (const name of ["record", "elect", "end", "refuse", "tie", "untie", "register", "found", "contract", "bulstat", "insure"]) {
     const body = new RegExp(`export async function ${name}\\(([^]*?)\\n}\\n`).exec(actions)?.[1] ?? "";
     assert.match(body, /if \(!answer\) return \{ values, refused: unknownOutcome\([^]*?if \(!answer\.data\)/, name);
   }

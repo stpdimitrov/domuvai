@@ -61,7 +61,8 @@ export function associationRefused(answer: Answer): string {
 }
 
 type Read = { data?: unknown; error?: unknown; response: { status: number } };
-export type Agreement = { name: string; seat: string; purpose: string; decisionOrder: string; agreedOn: string; bodies: Body[]; founders: { partyId: string; idealPartsPct: number }[]; foundersPct: number; thresholdPct: number };
+export type Agreement = { name: string; seat: string; purpose: string; decisionOrder: string; agreedOn: string; bodies: Body[]; founders: { partyId: string; idealPartsPct: number }[]; foundersPct: number; thresholdPct: number;
+  bulstat?: { code: string; registeredOn: string; authorityRef: string }; applicantEligible: boolean; applicantIneligibleReason?: string };   // PM-REG-005 (WEB-106)
 
 /** What the page shows: the agreement as stored, none recorded (the API's 204), or that it was not read. */
 // Rule: PM-GOV-013

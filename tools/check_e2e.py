@@ -212,6 +212,8 @@ REFUSED_TO_THE_BOARD = {("POST", "/api/money/entrances/{entranceId}/fund/disburs
 NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
              ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"),
              ("POST", "/api/identity/entrances/{entranceId}/association"),
+             ("POST", "/api/identity/entrances/{entranceId}/association/bulstat"),   # WEB-106 (PM-REG-005): the administrator's alone
+             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance"),   # WEB-106 (PM-PMC-003): the administrator's alone
              ("GET", "/api/registry/entrances/{entranceId}/management-contracts"),
              ("POST", "/api/registry/entrances/{entranceId}/management-contracts")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
@@ -301,12 +303,18 @@ CALLS = {
     ("GET", "/api/compliance/entrances/{entranceId}/deviations"): lambda e: (f"/api/compliance/entrances/{e}/deviations", None),   # WEB-105 (PM-SYS-006)
     ("GET", "/api/compliance/entrances/{entranceId}/penalty-risks"): lambda e: (f"/api/compliance/entrances/{e}/penalty-risks", None),   # WEB-105 (PM-SYS-009)
     ("GET", "/api/compliance/entrances/{entranceId}/processing-register"): lambda e: (f"/api/compliance/entrances/{e}/processing-register", None),   # WEB-105 (PM-SEC-005)
+    ("GET", "/api/compliance/entrances/{entranceId}/filings"): lambda e: (f"/api/compliance/entrances/{e}/filings", None),   # WEB-106 (PM-REG-001): the entrance's filing tasks
     ("GET", "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet"): lambda e: (f"/api/compliance/entrances/{e}/filings/{NO_ONE}/packet", None),   # WEB-105 (PM-REG-003): no task of this id
     ("GET", "/api/identity/entrances/{entranceId}/mandates/pm-registration"): lambda e: (f"/api/identity/entrances/{e}/mandates/pm-registration", None),   # WEB-95: the api's own today
     ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"): lambda e: (
         f"/api/identity/entrances/{e}/mandates/{NO_ONE}/pm-registration", {"traderEik": "123456789", "registerNo": "e2e", "validUntil": "2027-01-31"}),   # WEB-95: refused (NEVER_RUN)
     ("GET", "/api/identity/entrances/{entranceId}/association"): lambda e: (f"/api/identity/entrances/{e}/association", None),   # WEB-100: the seed's GA entrance has none, the API's 204
     ("POST", "/api/identity/entrances/{entranceId}/association"): lambda e: (f"/api/identity/entrances/{e}/association", {"name": "e2e"}),   # WEB-100: refused (NEVER_RUN)
+    ("POST", "/api/identity/entrances/{entranceId}/association/bulstat"): lambda e: (
+        f"/api/identity/entrances/{e}/association/bulstat", {"code": "e2e", "registeredOn": "2026-12-01", "authorityRef": "e2e"}),   # WEB-106: refused (NEVER_RUN)
+    ("GET", "/api/identity/entrances/{entranceId}/mandates/firm-contract"): lambda e: (f"/api/identity/entrances/{e}/mandates/firm-contract", None),   # WEB-106 (PM-PMC-006): the api's own today
+    ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance"): lambda e: (
+        f"/api/identity/entrances/{e}/mandates/{NO_ONE}/pm-insurance", {"insurer": "e2e", "policyNo": "e2e", "coverFrom": "2026-01-01", "coverTo": "2026-12-31", "concludedOn": "2025-12-20"}),   # WEB-106: refused (NEVER_RUN)
     ("GET", "/api/registry/entrances/{entranceId}/management-contracts"): lambda e: (f"/api/registry/entrances/{e}/management-contracts", None),   # WEB-100: refused (NEVER_RUN)
     ("POST", "/api/registry/entrances/{entranceId}/management-contracts"): lambda e: (
         f"/api/registry/entrances/{e}/management-contracts", {"notaryDeed": "e2e", "deedDate": "2026-10-01", "documentId": NO_ONE}),   # WEB-100: refused (NEVER_RUN)
@@ -3413,7 +3421,8 @@ def main():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
-                    "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association", *BOOK_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
+                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
