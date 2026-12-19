@@ -4,6 +4,7 @@ import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { packetRows } from "@/lib/complianceReads";
+import { filingRow } from "@/lib/filingTasks";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Пакет за общината — Етаж" };
@@ -15,15 +16,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The packet of one open municipal filing task (WEB-105, чл. 46б ЗУЕС), as of its election day: each of the five elements
- * present, or missing with the API's reason. The task is named by its id (`?task=`) — the API lists no filing tasks yet,
- * so the page asks for it — and a stored protocol by `?protocol=`. A 404 (no open filing task) or 403 is the API's words.
+ * present, or missing with the API's reason. The entrance's filing tasks are listed as the API serves them (WEB-106, Rule:
+ * PM-REG-001: each election's task with its hard due day and its packet, the evidence slot), each linking to its packet
+ * (`?task=`); a stored protocol is named by `?protocol=`. A 404 (no open filing task) or 403 is the API's words.
  */
-// Rule: PM-REG-003
+// Rule: PM-REG-003, PM-REG-001
 export default async function FilingPacketPage({ searchParams }: { searchParams: Promise<{ entrance?: string; task?: string; protocol?: string }> }) {
   const query = await searchParams;
   const view = await entranceAt(query.entrance);
   const task = UUID.test(query.task ?? "") ? query.task! : undefined;
   const protocol = UUID.test(query.protocol ?? "") ? query.protocol : undefined;
+  const tasks = view.kind === "ok" ? await reach(() => api.GET("/api/compliance/entrances/{entranceId}/filings", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const answer = view.kind === "ok" && task
     ? await reach(() => api.GET("/api/compliance/entrances/{entranceId}/filings/{taskId}/packet", {
         params: { path: { entranceId: view.entrance.id, taskId: task }, query: protocol ? { protocolDocumentId: protocol } : {} },
@@ -49,13 +52,28 @@ export default async function FilingPacketPage({ searchParams }: { searchParams:
         </div>
       ) : (
         <>
-          <form method="get" action="/compliance/filing" style={{ ...BODY, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-            <input type="hidden" name="entrance" value={view.entrance.id} />
-            <label>Задача за подаване<br /><input name="task" defaultValue={task ?? ""} required pattern={UUID.source.slice(1, -1)} size={38} /></label>
-            <label>Протокол (документ, по избор)<br /><input name="protocol" defaultValue={protocol ?? ""} pattern={UUID.source.slice(1, -1)} size={38} /></label>
-            <button type="submit" className="chip">Покажи пакета</button>
-          </form>
-          {!task && <div style={{ ...BODY, ...DIM }}>Посочете задачата за подаване — системата още не изброява задачите за подаване.</div>}
+          <div style={BODY}>
+            <div className="acct-title">Задачи за подаване в общината</div>
+            {!tasks && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+            {tasks && !tasks.data && <div className="as-refused" role="alert">{unansweredBy(tasks, "задачите за подаване")}</div>}
+            {tasks?.data?.length === 0 && <div>Няма задача за подаване.</div>}
+            <ul>
+              {tasks?.data?.map((t) => filingRow(t, view.entrance.id)).map((r) => (
+                <li key={r.key} data-filing={r.key}>
+                  <Link href={r.href}>{r.what}</Link> · <span style={r.overdue ? { color: "#8E2318" } : undefined}>{r.due}</span>{r.packet && <> · {r.packet}</>} · {r.rule}{r.key === task && <> · показана</>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {task && (
+            <form method="get" action="/compliance/filing" style={{ ...BODY, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+              <input type="hidden" name="entrance" value={view.entrance.id} />
+              <input type="hidden" name="task" value={task} />
+              <label>Протокол (документ, по избор)<br /><input name="protocol" defaultValue={protocol ?? ""} pattern={UUID.source.slice(1, -1)} size={38} /></label>
+              <button type="submit" className="chip">Покажи пакета</button>
+            </form>
+          )}
+          {!task && <div style={{ ...BODY, ...DIM }}>Изберете задача, за да видите пакета ѝ.</div>}
           {task && !answer?.data && <div className="as-refused" role="alert" style={BODY}>{unansweredBy(answer, "пакета на задачата")}</div>}
           {packet && answer?.data && (
             <div style={{ margin: "0 24px", background: "#FFFFFF", border: "1px solid #DEDDD9" }}>

@@ -11,7 +11,8 @@ import { BoardForm, EndForm, RecordForm, RefusalForm, RegisterForm, TieForm, Unt
 import NoEntrance from "@/app/(console)/NoEntrance";
 import { ASSOCIATION_FORMS, associationRead } from "@/lib/association";
 import { CLOSED_COMPLEX, contractLine } from "@/lib/managementContract";
-import { AssociationForm, ContractForm } from "./AssociationForms";
+import { AssociationForm, BulstatForm, ContractForm, InsuranceForm } from "./AssociationForms";
+import { bulstatLine, contractShown, insuranceShown } from "@/lib/firmRecords";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
 
@@ -33,8 +34,12 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * records, first to latest, one not entered in the Registry Agency flagged as such (Rule: PM-ORG-006, PM-ORG-007).
  * The deployment's mode (WEB-101, Rule: PM-PMC-014): a self-managed one has no company, so the firm's office, its
  * delegation field and the register-entry form are not offered, and the register is not read; every statutory form stays.
+ * WEB-106: the association's BULSTAT and whether it can apply for a grant, as stored, and the form that records it (Rule:
+ * PM-REG-005); in a professional deployment, the firm's contract — its term, the cap and any warning as the API gives them,
+ * and no automatic renewal (Rule: PM-PMC-006) — and the manager's liability insurance, its standing as the API judges it,
+ * and the form that records a policy (Rule: PM-PMC-003).
  */
-// Rule: PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
+// Rule: PM-REG-005, PM-PMC-006, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
@@ -42,6 +47,9 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const pro = await isProfessional();
   const firm = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const term = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/firm-contract", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const contractNow = term?.data ? contractShown(term.data) : null;
+  const insurance = firm?.data?.insurance ? insuranceShown(firm.data.insurance) : null;
   const form = view.kind === "ok" ? view.entrance.managementForm : undefined;
   const association = view.kind === "ok" && ASSOCIATION_FORMS.includes(form ?? "")
     ? associationRead(await reach(() => api.GET("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: view.entrance.id } } })))
@@ -100,11 +108,13 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
                   <li>Ред за вземане на решения: {association.agreement.decisionOrder}</li>
                   {association.agreement.bodies.map((b) => <li key={b.name}>Орган {b.name} · състав: {b.composition} · мандат: {b.mandate}</li>)}
                   <li>Учредители ({association.agreement.foundersPct}% от идеалните части): {association.agreement.founders.map((f) => <span key={f.partyId}><code>{f.partyId}</code> ({f.idealPartsPct}%) </span>)}</li>
+                  <li data-bulstat>{bulstatLine(association.agreement)}</li>
                 </ul>
               )}
             </div>
           )}
           {association && "none" in association && <AssociationForm entrance={view.entrance.id} />}
+          {association && "agreement" in association && <BulstatForm entrance={view.entrance.id} />}
           {form === CLOSED_COMPLEX && (
             <div style={BODY}>
               <div className="acct-title">Договор за управление на затворения комплекс</div>
@@ -122,6 +132,29 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
           {pro && <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />}
           <TieForm />
           <UntieForm />
+          {pro && (
+            <div style={BODY}>
+              <div className="acct-title">Договор с фирмата и застраховка на управителя</div>
+              {!term && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+              {term && !term.data && <div className="as-refused" role="alert">{unansweredBy(term, "договора с фирмата")}</div>}
+              {contractNow && "none" in contractNow && <div>{contractNow.none}</div>}
+              {contractNow && "term" in contractNow && (
+                <ul data-firm-contract>
+                  <li>{contractNow.term}</li>
+                  {contractNow.cap && <li>{contractNow.cap}</li>}
+                  {contractNow.warnings.map((w) => <li key={w} className="as-refused" role="alert">{w}</li>)}
+                  <li>{contractNow.renewal}</li>
+                </ul>
+              )}
+              {insurance && (
+                <ul data-insurance>
+                  <li style={insurance.compliant ? undefined : { color: "#8E2318" }}>{insurance.status}</li>
+                  {insurance.policies.map((p) => <li key={p}>{p}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
+          {pro && <InsuranceForm entrance={view.entrance.id} mandate={term?.data?.mandateId ?? firm?.data?.mandateId} />}
         </>
       ) : (
         <div style={BODY}>
