@@ -17,6 +17,7 @@ export const KIND: Record<string, string> = {
   LOG_EXPORT: "четене на този дневник",
   OWNERS_LIST: "списък на собствениците",
   OVERDUE_LIST: "списък на просрочените декларации",
+  DECLARATIONS_LIST: "списък на декларациите по обект",
   RETENTION: "заличаване след срока на съхранение",
   PARTY_NAMES: "имената на лица в друга справка",
   HEADCOUNT_READ: "четене на декларирания брой живущи по обекти",

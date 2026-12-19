@@ -2,10 +2,12 @@ package zues.app.registry
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessException
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
@@ -13,6 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -119,5 +122,62 @@ class DeclarationFilingIT {
         file(entrance, flat1, "r-manager", named = person("Петя Колева", "r-nobody-here")).andExpect(status().isNotFound)   // holds no title on it
         file(entrance, flat1, "r-manager", named = UUID.randomUUID()).andExpect(status().isNotFound)           // the same answer for no such party
         file(entrance, flat1, "r-manager").andExpect(status().isForbidden)                                     // no office is a declarant of its own
+    }
+
+    private fun decide(entrance: UUID, declaration: String, by: String, outcome: String = "APPROVED"): ResultActions = mvc.perform(
+        post("/api/registry/entrances/$entrance/book/declarations/$declaration/decision").with(jwt().jwt { it.subject(by).issuer(realm) })
+            .contentType(MediaType.APPLICATION_JSON).content("""{"outcome":"$outcome","reason":"сверена с нотариалния акт"}"""),
+    )
+
+    private fun overdue(entrance: UUID, on: LocalDate, by: String): ResultActions = mvc.perform(
+        get("/api/registry/entrances/$entrance/book/declarations/overdue").param("on", on.toString()).with(jwt().jwt { it.subject(by).issuer(realm) }),
+    )
+
+    private fun approvalEntrance(tag: String): Triple<UUID, UUID, UUID> {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Витоша $tag", "А", "GA")).entranceId
+        val (flat1) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))
+        val owner = person("Иван Петров", "$tag-owner", entrance)
+        ownership.assignTitle(entrance, flat1, AssignTitle(owner, "OWN", validFrom = today.minusMonths(2).toString()))  // long past due
+        person("Мария Иванова", "$tag-manager").also { mandate(entrance, "BM", it) }
+        person("Елена Колева", "$tag-controller").also { mandate(entrance, "CTL", it) }
+        return Triple(entrance, flat1, owner)
+    }
+
+    @Test
+    fun `PM-BOOK-009 a declaration a resident files online lands pending, and counts once the manager approves it`() {
+        val (entrance, flat1, owner) = approvalEntrance("9a")
+        val filedByOwner = file(entrance, flat1, "9a-owner").andExpect(status().isCreated).andExpect(jsonPath("$.state").value("PENDING"))
+        val id = json.readTree(filedByOwner.andReturn().response.contentAsString).get("id").asText()
+        overdue(entrance, today, "9a-manager").andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].partyName").value("Иван Петров")).andExpect(jsonPath("$[0].pending").value(true))   // filed, not entered
+
+        decide(entrance, id, "9a-owner").andExpect(status().isForbidden)            // not their own to approve
+        decide(entrance, id, "9a-controller").andExpect(status().isForbidden)       // the controller writes nothing
+        decide(entrance, id, "9a-manager").andExpect(status().isCreated)
+            .andExpect(jsonPath("$.state").value("APPROVED")).andExpect(jsonPath("$.reason").value("сверена с нотариалния акт"))
+        decide(entrance, id, "9a-manager", "REJECTED").andExpect(status().isConflict)   // answered once
+
+        overdue(entrance, today, "9a-manager").andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
+        mvc.perform(get("/api/registry/entrances/$entrance/book/declarations").param("unitId", flat1.toString()).with(jwt().jwt { it.subject("9a-controller").issuer(realm) }))
+            .andExpect(status().isOk).andExpect(jsonPath("$[0].state").value("APPROVED")).andExpect(jsonPath("$[0].partyId").value(owner.toString()))
+
+        val recorded = id(file(entrance, flat1, "9a-manager", named = owner))      // recorded by the manager: entered as filed
+        decide(entrance, recorded, "9a-manager").andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `PM-SEC-004 the answer to a declaration is a row of its own that cannot be changed or deleted, and the filed declaration is unchanged`() {
+        val (entrance, flat1, _) = approvalEntrance("9b")
+        val id = json.readTree(file(entrance, flat1, "9b-owner").andReturn().response.contentAsString).get("id").asText()
+        val before = jdbc.queryForMap("SELECT * FROM registry.book_declaration WHERE id = ?::uuid", id)
+        decide(entrance, id, "9b-manager", "REJECTED").andExpect(status().isCreated).andExpect(jsonPath("$.state").value("REJECTED"))
+
+        assertThat(jdbc.queryForMap("SELECT * FROM registry.book_declaration WHERE id = ?::uuid", id)).isEqualTo(before)
+        jdbc.update("UPDATE registry.book_declaration_decision SET outcome = 'APPROVED' WHERE declaration_id = ?::uuid", id)
+        jdbc.update("DELETE FROM registry.book_declaration_decision WHERE declaration_id = ?::uuid", id)
+        assertThat(jdbc.queryForList("SELECT outcome FROM registry.book_declaration_decision WHERE declaration_id = ?::uuid", String::class.java, id))
+            .containsExactly("REJECTED")
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_declaration_decision") }.isInstanceOf(DataAccessException::class.java)
+        overdue(entrance, today, "9b-manager").andExpect(jsonPath("$[0].pending").value(false))   // rejected: still owed
     }
 }

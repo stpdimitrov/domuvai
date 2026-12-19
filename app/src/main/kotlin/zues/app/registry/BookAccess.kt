@@ -65,6 +65,8 @@ enum class BookAccessKind {
     HOUSEHOLD_CHECK,
     /** the book's extract was disclosed to the Ministry of Interior, on a recorded lawful request (Rule: PM-SEC-003) */
     DISCLOSURE,
+    /** the declarations filed for the book, and where each stands, were listed (Rule: PM-BOOK-009) */
+    DECLARATIONS_LIST,
 }
 
 /** Reads only: an entry is written once, through the aggregate template, and never saved over or deleted. */
@@ -270,6 +272,6 @@ class BookAccessService(
         val LISTS = setOf(BookAccessKind.OWNERS_LIST, BookAccessKind.OVERDUE_LIST, BookAccessKind.HEADCOUNT_READ)
 
         /** What is done under a standing purpose — never the book itself, nor its log. */
-        val STANDING = LISTS + BookAccessKind.RETENTION
+        val STANDING = LISTS + BookAccessKind.RETENTION + BookAccessKind.DECLARATIONS_LIST
     }
 }

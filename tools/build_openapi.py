@@ -90,8 +90,12 @@ RUNNING = {
    ("Anonymise residents' links to named persons and animals' passport numbers past their retention window — today in Sofia, irreversible; run by the entrance's manager and board only, and logged whether run or refused (403)",
     ['PM-BOOK-010', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-GOV-008']),
  ('post', '/api/registry/entrances/{entranceId}/book/declarations'):
-   ('File a declaration for entry in the book — by its declarant, or recorded in their name by the manager; dated by the system, on the template in force',
-    ['PM-BOOK-003', 'PM-BOOK-004', 'PM-BOOK-005']),
+   ('File a declaration for entry in the book — by its declarant, pending the manager\'s approval, or recorded in their name by the manager, entered as filed; dated by the system, on the template in force',
+    ['PM-BOOK-003', 'PM-BOOK-004', 'PM-BOOK-005', 'PM-BOOK-009']),
+ ('get', '/api/registry/entrances/{entranceId}/book/declarations'):
+   ("The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and logged whether served or refused (403)", ['PM-BOOK-009', 'PM-BOOK-006', 'PM-BOOK-007']),
+ ('post', '/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision'):
+   ("Approve or reject, with a reason, a declaration a resident filed online — by the entrance's manager or board only (403 to anyone else); a decision of its own, the filing untouched; one already answered or entered as filed is a 409", ['PM-BOOK-009', 'PM-BOOK-005', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/book/declarations/overdue'):
    ("Owners and users past their declaration deadline on a date — names only; read by the entrance's manager, board and controller, as the sign-in says who is asking, and logged whether served or refused (403)", ['PM-BOOK-003', 'PM-BOOK-011', 'PM-BOOK-006', 'PM-BOOK-007']),
  ('post', '/api/registry/parties'):

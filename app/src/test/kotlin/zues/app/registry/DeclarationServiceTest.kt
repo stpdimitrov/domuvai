@@ -5,6 +5,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.law.constantOn
@@ -26,11 +28,12 @@ class DeclarationServiceTest {
 
     private val aggregates: JdbcAggregateTemplate = mock()
     private val declarations: BookDeclarationRepository = mock()
+    private val decisions: BookDeclarationDecisionRepository = mock()
     private val units: PropertyUnitRepository = mock()
     private val titles: TitleRepository = mock()
     private val parties: PartyRepository = mock()
     private val clock = Clock.fixed(Instant.parse("2026-06-10T09:00:00Z"), ZoneOffset.UTC)
-    private val service = DeclarationService(aggregates, declarations, units, titles, parties, clock)
+    private val service = DeclarationService(aggregates, declarations, decisions, units, titles, parties, clock)
 
     private val entranceId = UUID.randomUUID()
     private val unit = PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)
@@ -41,6 +44,12 @@ class DeclarationServiceTest {
 
     private fun filed(on: String) =
         BookDeclaration(UUID.randomUUID(), entranceId, unit.id, owner.id, "ACQUISITION", LocalDate.parse(on), "ministry-template-1")
+
+    private fun pendingFiled(on: String) = filed(on).copy(awaitsApproval = true)
+
+    private fun answered(declaration: BookDeclaration, outcome: String, on: String) = BookDeclarationDecision(
+        UUID.randomUUID(), entranceId, declaration.id, outcome, "проверена", LocalDate.parse(on), Instant.parse("${on}T09:00:00Z"), UUID.randomUUID(),
+    )
 
     private fun holding(title: Title, vararg filings: BookDeclaration) {
         whenever(titles.findByEntranceId(entranceId)).thenReturn(listOf(title))
@@ -94,7 +103,7 @@ class DeclarationServiceTest {
     @Test
     fun `PM-SYS-004 a filing just after midnight in Sofia is dated the Sofia day, not the UTC one`() {
         val lateNight = DeclarationService(
-            aggregates, declarations, units, titles, parties, Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC),
+            aggregates, declarations, decisions, units, titles, parties, Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC),
         )                                                       // 00:30 on 17 June in Sofia (UTC+3 in summer)
         whenever(units.findById(unit.id)).thenReturn(Optional.of(unit))
         whenever(parties.existsById(owner.id)).thenReturn(true)
@@ -111,5 +120,49 @@ class DeclarationServiceTest {
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { service.file(UUID.randomUUID(), unit.id, owner.id, "ACQUISITION") }
             .isInstanceOf(NoSuchElementException::class.java)
+    }
+
+    @Test
+    fun `PM-BOOK-009 a declaration awaiting approval does not clear the deadline — the holder is listed as pending until it is approved`() {
+        val pending = pendingFiled("2026-06-05")
+        holding(owns("2026-06-01"), pending)
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(emptyList())
+        assertThat(overdueOn("2026-06-17").single().pending).isTrue()                 // day 16: filed in time, not yet entered
+
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(listOf(answered(pending, "APPROVED", "2026-06-18")))
+        assertThat(overdueOn("2026-06-17").single().pending).isTrue()                 // the approval after the 17th does not rewrite it
+        assertThat(overdueOn("2026-06-18")).isEmpty()                                 // approved: it counts, on its filing date
+
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(listOf(answered(pending, "REJECTED", "2026-06-18")))
+        assertThat(overdueOn("2026-06-18").single().pending).isFalse()                // rejected: owed, and nothing pending
+    }
+
+    @Test
+    fun `PM-BOOK-009 the manager's answer is a decision of its own, with a reason, given once and only to a pending declaration`() {
+        val pending = pendingFiled("2026-06-05")
+        val manager = UUID.randomUUID()
+        whenever(declarations.findById(pending.id)).thenReturn(Optional.of(pending))
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(emptyList())
+        whenever(aggregates.insert(any<BookDeclarationDecision>())).thenAnswer { it.arguments[0] }
+
+        val view = service.decide(entranceId, pending.id, "APPROVED", "  данните съвпадат с нотариалния акт ", manager)
+
+        assertThat(view.state).isEqualTo("APPROVED")
+        assertThat(view.decidedBy).isEqualTo(manager)
+        assertThat(view.decidedOn).isEqualTo(LocalDate.parse("2026-06-10"))
+        assertThat(view.reason).isEqualTo("данните съвпадат с нотариалния акт")
+        verify(aggregates).insert(any<BookDeclarationDecision>())
+        verify(aggregates, never()).update(any<BookDeclaration>())                    // the filed declaration is not touched
+
+        assertThatThrownBy { service.decide(entranceId, pending.id, "APPROVED", "  ", manager) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { service.decide(entranceId, pending.id, "MAYBE", "защо", manager) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { service.decide(UUID.randomUUID(), pending.id, "APPROVED", "защо", manager) }.isInstanceOf(NoSuchElementException::class.java)
+
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(listOf(answered(pending, "APPROVED", "2026-06-10")))
+        assertThatThrownBy { service.decide(entranceId, pending.id, "REJECTED", "защо", manager) }.isInstanceOf(IllegalStateException::class.java)
+
+        val entered = filed("2026-06-05")                                              // filed by the manager: nothing to approve
+        whenever(declarations.findById(entered.id)).thenReturn(Optional.of(entered))
+        assertThatThrownBy { service.decide(entranceId, entered.id, "APPROVED", "защо", manager) }.isInstanceOf(IllegalStateException::class.java)
     }
 }
