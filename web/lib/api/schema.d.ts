@@ -1897,6 +1897,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/identifiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
+        put: operations["put_registry_entrances_entranceId_identifiers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/management-contracts": {
         parameters: {
             query?: never;
@@ -1925,6 +1942,23 @@ export interface paths {
         /** The owners and users of an entrance's units as of a date — each party's id beside the name, never an identity number; read by the entrance's manager, board and controller, as the sign-in says who is asking, and logged whether served or refused (403) */
         get: operations["get_registry_entrances_entranceId_owners"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/parties/{partyId}/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enter a party's phone and e-mail, each a trimmed text or left out, as the municipal filing names a member of the management body's contacts; a party of another entrance is the same 404 as an unknown one. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; contacts are never in a list other residents read */
+        put: operations["put_registry_entrances_entranceId_parties_partyId_contact"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2904,6 +2938,10 @@ export interface components {
             /** Format: uuid */
             packetId: string;
         };
+        EnterContacts: {
+            email?: string;
+            phone?: string;
+        };
         EnterCourtAct: {
             /** Format: date */
             actedOn: string;
@@ -2913,6 +2951,10 @@ export interface components {
             kind: "CHALLENGE" | "STAY" | "LIFTING";
             /** Format: uuid */
             lifts?: string;
+        };
+        EnterIdentifiers: {
+            cadastralId?: string;
+            eisCode?: string;
         };
         EntranceArrears: {
             /** Format: int64 */
@@ -13078,6 +13120,65 @@ export interface operations {
             };
         };
     };
+    put_registry_entrances_entranceId_identifiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterIdentifiers"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterIdentifiers"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_registry_entrances_entranceId_management_contracts: {
         parameters: {
             query?: never;
@@ -13271,6 +13372,66 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    put_registry_entrances_entranceId_parties_partyId_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                partyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterContacts"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterContacts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

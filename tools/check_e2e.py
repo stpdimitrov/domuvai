@@ -165,6 +165,7 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("GET", "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet"): 404,   # WEB-105: no filing task of this id — the packet of an id nothing has
                      ("GET", "/api/identity/entrances/{entranceId}/association"): 204,   # WEB-100: the seed founds no association — none recorded
                      ("GET", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion"): 404,              # WEB-99: no decision of this id
                      ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning"): 404,     # WEB-99: nothing recorded
@@ -297,6 +298,10 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
+    ("GET", "/api/compliance/entrances/{entranceId}/deviations"): lambda e: (f"/api/compliance/entrances/{e}/deviations", None),   # WEB-105 (PM-SYS-006)
+    ("GET", "/api/compliance/entrances/{entranceId}/penalty-risks"): lambda e: (f"/api/compliance/entrances/{e}/penalty-risks", None),   # WEB-105 (PM-SYS-009)
+    ("GET", "/api/compliance/entrances/{entranceId}/processing-register"): lambda e: (f"/api/compliance/entrances/{e}/processing-register", None),   # WEB-105 (PM-SEC-005)
+    ("GET", "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet"): lambda e: (f"/api/compliance/entrances/{e}/filings/{NO_ONE}/packet", None),   # WEB-105 (PM-REG-003): no task of this id
     ("GET", "/api/identity/entrances/{entranceId}/mandates/pm-registration"): lambda e: (f"/api/identity/entrances/{e}/mandates/pm-registration", None),   # WEB-95: the api's own today
     ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"): lambda e: (
         f"/api/identity/entrances/{e}/mandates/{NO_ONE}/pm-registration", {"traderEik": "123456789", "registerNo": "e2e", "validUntil": "2027-01-31"}),   # WEB-95: refused (NEVER_RUN)
@@ -2848,7 +2853,7 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
             failures += [] if sees(administrator, entrance) else [f"/entrance/mandates?entrance={entrance}: the administrator's screen does not show the entrance registered"]
             failures += [] if not sees(board, entrance) else [f"/entrance/mandates?entrance={entrance}: the board member sees an entrance they hold no role in"]
         if registered and owner and owner_party:
-            # a title names a party of its own entrance only (PM-BOOK-011, BOOK-02e): the administrator registers one in the new entrance
+            # a title names a party of its own entrance only (PM-ORG-001, ADR-005, BOOK-02e): the administrator registers one in the new entrance
             CARRIED[web] = administrator                    # opened from the new entrance's screen: the entrance chosen is that one (WEB-82)
             try:
                 new_page = fetch(web, f"{path}?entrance={registered[0]}")[1]

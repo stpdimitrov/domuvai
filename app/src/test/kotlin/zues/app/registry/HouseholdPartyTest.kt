@@ -72,21 +72,21 @@ class HouseholdPartyTest {
             registry.registerHousehold(entranceId, unit.id, listOf(RegisterMember(partyId = maria.id), RegisterMember(partyId = stranger)))
         }
             .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("PM-BOOK-011")
+            .hasMessageContaining("PM-ORG-001")
             .hasMessageContaining(stranger.toString())
             .hasMessageNotContaining(maria.id.toString())
         verify(aggregates, never()).insert(any<Any>())
     }
 
     @Test
-    fun `PM-BOOK-011 a party of another entrance is refused as an unknown one, naming no more, and nothing is stored`() {
+    fun `PM-ORG-001 a party of another entrance is refused as an unknown one, naming no more, and nothing is stored`() {
         val stranger = UUID.randomUUID()
         val answers = listOf(ofAnother.id, stranger).map { named ->
             runCatching { registry.registerHousehold(entranceId, unit.id, listOf(RegisterMember(partyId = maria.id), RegisterMember(partyId = named))) }
                 .exceptionOrNull()
         }
         assertThat(answers).allSatisfy { assertThat(it).isInstanceOf(IllegalArgumentException::class.java) }
-        assertThat(answers.map { it!!.message }).containsExactly("PM-BOOK-011: no party ${ofAnother.id}", "PM-BOOK-011: no party $stranger")
+        assertThat(answers.map { it!!.message }).containsExactly("PM-ORG-001: no party ${ofAnother.id}", "PM-ORG-001: no party $stranger")
         verify(aggregates, never()).insert(any<Any>())
     }
 

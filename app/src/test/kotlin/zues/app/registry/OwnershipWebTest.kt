@@ -65,12 +65,12 @@ class OwnershipWebTest {
     }
 
     @Test
-    fun `PM-BOOK-011 a title for a party unknown to the entrance is a 400`() {
-        whenever(ownership.assignTitle(any(), any(), any())).thenThrow(IllegalArgumentException("PM-BOOK-011: no party $partyId"))
+    fun `PM-ORG-001 a title for a party unknown to the entrance is a 400`() {
+        whenever(ownership.assignTitle(any(), any(), any())).thenThrow(IllegalArgumentException("PM-ORG-001: no party $partyId"))
         mvc.perform(
             post("/api/registry/entrances/$entranceId/units/$unitId/titles").contentType(MediaType.APPLICATION_JSON)
                 .content("""{"partyId":"$partyId","titleRole":"OWN","share":"1"}"""),
-        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-BOOK-011: no party $partyId"))
+        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("PM-ORG-001: no party $partyId"))
     }
 
     @Test

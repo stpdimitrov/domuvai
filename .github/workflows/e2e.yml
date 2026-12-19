@@ -195,7 +195,7 @@ jobs:
           for office, subject, party in offices:
               call("POST", "/api/identity/logins", {"subject": subject, "partyId": party})
               mandate(os.environ["ENTRANCE"], office, party)
-          # A party holds titles only in the entrance it is registered in (PM-BOOK-011), so in every other entrance none of
+          # A party holds titles only in the entrance it is registered in (PM-ORG-001, ADR-005), so in every other entrance none of
           # them may sit on a board or control it: the person signing in is its manager, an office PM-GOV-006 does not limit.
           for entrance in call("GET", "/api/registry/entrances"):
               if entrance["id"] != os.environ["ENTRANCE"]:

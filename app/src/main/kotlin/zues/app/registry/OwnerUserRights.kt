@@ -80,10 +80,10 @@ class OwnerUserRightsEntries(
         require(terms.isNotEmpty() && terms.length <= OWNER_USER_RIGHTS_TEXT_MAX) { "PM-BOOK-002: the agreed terms are a text of 1 to $OWNER_USER_RIGHTS_TEXT_MAX characters" }
         val documentRef = entry.documentRef?.trim()?.ifEmpty { null }
         require(documentRef == null || documentRef.length <= OWNER_USER_RIGHTS_TEXT_MAX) { "PM-BOOK-002: a document reference is at most $OWNER_USER_RIGHTS_TEXT_MAX characters" }
-        // Rule: PM-BOOK-011 — a party of another entrance is answered as one unknown, so an id from elsewhere tells nothing
+        // Rule: PM-ORG-001 — a party of another entrance (ADR-005) is answered as one unknown, so an id from elsewhere tells nothing
         val named = listOf(owner, user)
         val known = parties.findAllById(named).filter { it.entranceId == entranceId }.map { it.id }.toSet()
-        require(known.containsAll(named)) { "PM-BOOK-011: no party ${(named - known).joinToString()}" }
+        require(known.containsAll(named)) { "PM-ORG-001: no party ${(named - known).joinToString()}" }
         entry.corrects?.let { earlier ->
             val ofUnit = rights.findByUnitId(unitId)
             require(ofUnit.any { it.id == earlier && it.entranceId == entranceId }) { "PM-BOOK-002: no entry $earlier of unit $unitId to correct" }

@@ -9,7 +9,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 
-/** Register a party the book of [entranceId] will record (Rule: PM-BOOK-002) — and only that book (PM-BOOK-011). Identity is optional. */
+/** Register a party the book of [entranceId] will record (Rule: PM-BOOK-002) — and only that book (PM-ORG-001, ADR-005). Identity is optional. */
 data class RegisterParty(
     val entranceId: UUID,
     val fullName: String,
@@ -55,7 +55,7 @@ class OwnershipService(
     private val units: PropertyUnitRepository,
     private val clock: Clock,
 ) {
-    // Rule: PM-BOOK-011 — a party is registered in one entrance, and only that entrance's book may name it
+    // Rule: PM-ORG-001 — a party is registered in one entrance, and only that entrance's book may name it (ADR-005)
     @Transactional
     fun registerParty(command: RegisterParty): UUID {
         require(command.fullName.isNotBlank()) { "fullName must not be blank" }
@@ -66,14 +66,15 @@ class OwnershipService(
         ).id
     }
 
-    // Rule: PM-BOOK-011
+    // Rule: PM-ORG-001
     @Transactional
     fun assignTitle(entranceId: UUID, unitId: UUID, command: AssignTitle): UUID {
         // one answer whether the unit is missing or in another entrance: a manager here learns nothing of other entrances
         units.findById(unitId).orElse(null)?.takeIf { it.entranceId == entranceId }
             ?: throw NoSuchElementException("no unit $unitId in entrance $entranceId")
-        // Rule: PM-BOOK-011 — a party of another entrance is answered as one unknown: an id from elsewhere tells nothing
-        require(parties.findById(command.partyId).orElse(null)?.entranceId == entranceId) { "PM-BOOK-011: no party ${command.partyId}" }
+        // Rule: PM-ORG-001 — a party holds titles only in its own entrance (ADR-005); one of another entrance is answered as
+        // one unknown: an id from elsewhere tells nothing
+        require(parties.findById(command.partyId).orElse(null)?.entranceId == entranceId) { "PM-ORG-001: no party ${command.partyId}" }
         val role = enumValueOf<TitleRole>(command.titleRole)                  // unknown role -> 400
         val share = BigDecimal(command.share)
         require(share > BigDecimal.ZERO && share <= BigDecimal.ONE) {         // Rule: PM-ORG-005
