@@ -31,6 +31,11 @@ class BookLists(
     fun overdue(entranceId: UUID, on: LocalDate, who: Asking): BookAnswer<List<OverdueDeclaration>> =
         access.standing(entranceId, who, BookAccessKind.OVERDUE_LIST, Action.READ_BOOK, on, OVERDUE_PURPOSE) { declarations.overdue(entranceId, on) }
 
+    // Rule: PM-BOOK-006
+    // Rule: PM-BOOK-009
+    fun declarations(entranceId: UUID, unitId: UUID?, on: LocalDate, who: Asking): BookAnswer<List<DeclarationView>> =
+        access.standing(entranceId, who, BookAccessKind.DECLARATIONS_LIST, Action.READ_BOOK, on, DECLARATIONS_PURPOSE) { declarations.declarations(entranceId, unitId) }
+
     // Rule: PM-BOOK-010
     fun anonymiseDue(entranceId: UUID, on: LocalDate, who: Asking): BookAnswer<RetentionApplied> =
         access.standing(entranceId, who, BookAccessKind.RETENTION, Action.ANONYMISE_BOOK, on, RETENTION_PURPOSE) { retention.anonymiseDue(entranceId, on) }
@@ -38,6 +43,7 @@ class BookLists(
     companion object {
         const val OWNERS_PURPOSE = "the console's list of owners and users"
         const val OVERDUE_PURPOSE = "the console's list of overdue declarations"
+        const val DECLARATIONS_PURPOSE = "the console's list of declarations for the book"
         const val RETENTION_PURPOSE = "the retention pass"
     }
 }

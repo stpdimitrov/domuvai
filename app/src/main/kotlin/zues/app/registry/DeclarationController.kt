@@ -24,7 +24,11 @@ import java.util.UUID
  */
 data class FileDeclarationRequest(val unitId: UUID, val partyId: UUID? = null, val kind: String = DeclarationKind.ACQUISITION.name)
 
-data class DeclarationFiled(val id: UUID, val filedOn: LocalDate, val templateVersion: String)
+/** A declaration filed; [state] PENDING when it awaits the manager's approval, ENTERED when entered as filed (PM-BOOK-009). */
+data class DeclarationFiled(val id: UUID, val filedOn: LocalDate, val templateVersion: String, val state: String)
+
+/** The manager's or the board's answer to a pending declaration: APPROVED or REJECTED, and why (PM-BOOK-009). */
+data class DecideDeclarationRequest(val outcome: String, val reason: String)
 
 /**
  * Declarations for entry in the book (PM-BOOK-003, PM-BOOK-004) and who owes one as of a date —
@@ -43,7 +47,26 @@ class DeclarationController(
     @ResponseStatus(HttpStatus.CREATED)
     fun file(@PathVariable entranceId: UUID, @RequestBody request: FileDeclarationRequest, signedIn: JwtAuthenticationToken?): DeclarationFiled =
         filing.file(entranceId, request.unitId, request.partyId, request.kind, who.of(signedIn))
-            .let { DeclarationFiled(it.id, it.filedOn, it.templateVersion) }
+            .let { DeclarationFiled(it.id, it.filedOn, it.templateVersion, (if (it.awaitsApproval) DeclarationState.PENDING else DeclarationState.ENTERED).name) }
+
+    /**
+     * The entrance's declarations — or one unit's — each with where it stands (PM-BOOK-009); read by the manager, the
+     * board and the controller of the entrance, anybody else is a 403 (PM-BOOK-006), and every answer is entered in the
+     * book's access log (PM-BOOK-007).
+     */
+    @GetMapping
+    fun declarations(@PathVariable entranceId: UUID, @RequestParam(required = false) unitId: UUID?, signedIn: JwtAuthenticationToken?): List<DeclarationView> =
+        lists.declarations(entranceId, unitId, LocalDate.parse(toSofiaDate(clock.instant())), who.of(signedIn)).orForbidden()
+
+    /**
+     * The manager or the board approve or reject a declaration awaiting approval, with a reason (PM-BOOK-009) — a
+     * decision of its own, the filed declaration untouched (PM-SEC-004). Anybody else is a 403; one already answered, or
+     * entered as filed, a 409.
+     */
+    @PostMapping("/{declarationId}/decision")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun decide(@PathVariable entranceId: UUID, @PathVariable declarationId: UUID, @RequestBody request: DecideDeclarationRequest, signedIn: JwtAuthenticationToken?): DeclarationView =
+        filing.decide(entranceId, declarationId, request.outcome, request.reason, who.of(signedIn))
 
     /**
      * Who is past the deadline to declare for the book, by name — read by the manager, the board and the controller of
@@ -59,7 +82,12 @@ class DeclarationController(
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "invalid request"))
 
-    /** No such unit, party or entrance. */
+    /** A declaration already answered, or entered as filed and so with nothing to answer. */
+    @ExceptionHandler(IllegalStateException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onConflict(e: IllegalStateException): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
+
+    /** No such unit, party, declaration or entrance. */
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
