@@ -74,3 +74,7 @@
 .period li { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
 .period li small { display: block; color: var(--r-muted); font-size: 15px; }
 .period li b { font-variant-numeric: tabular-nums; font-weight: 500; }
+.resident fieldset { border: 0; margin: 0 0 16px; padding: 0; }
+.resident fieldset label { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.resident fieldset input { width: 24px; height: 24px; }
+.resident .said { color: var(--r-ink); }

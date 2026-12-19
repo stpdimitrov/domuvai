@@ -3050,6 +3050,29 @@ def my_statement_screen(web, owner):
     return failures
 
 
+def my_declaration_screen(web, owner):
+    """
+    WEB-110 (PM-BOOK-009, PM-BOOK-003) — `/my/declaration/{unitId}`: the seeded owner, signed in, follows Начало's link
+    to the declaration of the unit they hold and is offered the form: what it is for, and no date, no template and no
+    declarant. Nothing is filed: the seeded book is not written (the POST is validated in CALLS).
+    """
+    if not owner:
+        print("—   /my/declaration  NOT checked: no seeded owner signed in")
+        return []
+    status, home = fetch(web, "/my", headers=owner)
+    link = re.search(r'href="(/my/declaration/[0-9a-f-]{36})"', home)
+    if status != 200 or not link:
+        return [f"/my: HTTP {status}, or no link to the seeded owner's declaration"]
+    status, page = fetch(web, link.group(1), headers=owner)
+    text = visible_text(page)
+    want = ["Декларация за книгата", "За какво е декларацията", "Подай декларацията"]
+    failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
+    failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
+    failures += [f"{link.group(1)}: the form has a {f!r} field" for f in ("declarant", "partyId", "filedOn") if f'name="{f}"' in page]
+    print(f"{'ok ' if not failures else 'BAD'} /my/declaration  the owner's declaration form, for themself, undated")
+    return failures
+
+
 def remission_screen(web, entrance):
     """
     WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
@@ -3657,6 +3680,7 @@ def main():
     print(f"{'ok ' if shown else 'BAD'} /entrance/fund  the fund's payout in the journal of its month")
 
     failures += my_statement_screen(web, owner)
+    failures += my_declaration_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance

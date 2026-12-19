@@ -6,10 +6,11 @@ import { blocks, owes } from "@/lib/mine";
 
 /**
  * Rule: PM-SEC-002, PM-SYS-015 — Начало: the units the api says this person holds, nothing more. An OWN block shows
- * the balance of its statement and links to it; a USR block shows no figure. The api decides every read. Server-rendered,
+ * the balance of its statement and links to it; a USR block shows no figure. Rule: PM-BOOK-003 — an OWN or a USR
+ * block links to its declaration for the book (WEB-110). The api decides every read. Server-rendered,
  * no client script, so the route stays under the payload budget.
  */
-// Rule: PM-SEC-002, PM-SYS-015
+// Rule: PM-SEC-002, PM-SYS-015, PM-BOOK-003
 export default async function ResidentHome() {
   await connection();                          // per request: who is signed in is the request's, not the build's
   const session = await currentSession();
@@ -32,6 +33,7 @@ export default async function ResidentHome() {
             <p>{b.roleLabel}{b.share ? ` · вашият дял: ${b.share}` : ""}</p>
             {b.statementHref && <p className="amount">{balances[i] ?? "Сметката още не е налична"}</p>}
             {b.statementHref && <a className="primary" href={b.statementHref}>Моята сметка</a>}
+            {b.declarationHref && <p><a href={b.declarationHref}>Декларация за книгата</a></p>}
           </section>
         ))}
       {session && (

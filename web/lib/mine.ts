@@ -6,9 +6,10 @@
 import { COMPONENT, KEY, type StatementLine } from "./statement.ts";
 import { eur } from "./money.ts";
 import { remissionText, type RemissionLine } from "./remission.ts";
+import { declarationHref } from "./myDeclaration.ts";
 
 export type MyUnitRow = { unitId: string; entranceLabel: string; designation: string; unitType: string; titleRole: string; share: string };
-export type Block = { unitId: string; where: string; roleLabel: string; share: string | null; statementHref: string | null };
+export type Block = { unitId: string; where: string; roleLabel: string; share: string | null; statementHref: string | null; declarationHref: string | null };
 
 const gcd = (a: bigint, b: bigint): bigint => (b === BigInt(0) ? a : gcd(b, a % b));
 
@@ -28,9 +29,9 @@ export function shareOf(decimal: string): string | null {
 /**
  * Rule: PM-SEC-002 — Начало lists exactly the rows the api returned. Only an OWN row links to Моята сметка (the api
  * lets the owner read the unit's charges); a USR row is labelled "ползвател" and links nowhere. A title the web does
- * not know is shown by its code and links nowhere.
+ * not know is shown by its code and links nowhere. Rule: PM-BOOK-003 — an OWN or a USR block links to its declaration.
  */
-// Rule: PM-SEC-002
+// Rule: PM-SEC-002, PM-BOOK-003
 export function blocks(rows: MyUnitRow[]): Block[] {
   return rows.map((r) => ({
     unitId: r.unitId,
@@ -38,6 +39,7 @@ export function blocks(rows: MyUnitRow[]): Block[] {
     roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole,
     share: shareOf(r.share),
     statementHref: r.titleRole === "OWN" ? `/my/statement/${encodeURIComponent(r.unitId)}` : null,
+    declarationHref: declarationHref(r.titleRole, r.unitId),
   }));
 }
 
