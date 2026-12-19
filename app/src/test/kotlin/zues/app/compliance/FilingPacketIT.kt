@@ -114,6 +114,29 @@ class FilingPacketIT {
     }
 
     @Test
+    fun `PM-REG-001 the controller lists the entrance's filing tasks with their stored due day, and an owner is refused`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 11", "В", "GA")).entranceId
+        val (flat) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))
+        val owner = ownership.registerParty(RegisterParty(entrance, "Иван Петров")).also { logins.tie(realm, "login-owner-l", it) }
+        ownership.assignTitle(entrance, flat, AssignTitle(owner, "OWN", validFrom = "2020-01-01"))
+        ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }
+        ownership.registerParty(RegisterParty(entrance, "Петър Колев")).also { mandate(entrance, "CTL", it); logins.tie(realm, "login-controller-l", it) }
+        sweep.run()
+        val task = filings.of(entrance, today).single().task
+        val list = "/api/compliance/entrances/$entrance/filings"
+
+        mvc.perform(get(list).with(jwt().jwt { it.subject("login-controller-l").issuer(realm) }))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].taskId").value(task.id.toString()))
+            .andExpect(jsonPath("$[0].kind").value("FIRST_FILING"))
+            .andExpect(jsonPath("$[0].dueOn").value(task.dueOn.toString()))
+            .andExpect(jsonPath("$[0].packetComplete").value(false))
+        mvc.perform(get(list).with(jwt().jwt { it.subject("login-owner-l").issuer(realm) }))
+            .andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `PM-SEC-004 an entry of a member's contacts read cannot be changed, deleted or emptied by any role`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 9", "Б", "GA")).entranceId
         val member = ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }

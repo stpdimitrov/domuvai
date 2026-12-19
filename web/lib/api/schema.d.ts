@@ -591,6 +591,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_filings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet": {
         parameters: {
             query?: never;
@@ -2989,6 +3006,20 @@ export interface components {
             protocolSource: "DOCUMENT" | "MANDATES" | "NONE";
             repairFund: components["schemas"]["AdoptedLine"][];
             ruleId: string;
+            /** Format: uuid */
+            taskId: string;
+        };
+        FilingTaskEntry: {
+            /** Format: date */
+            dueOn: string;
+            /** Format: date */
+            electedOn: string;
+            /** @enum {string} */
+            kind: "FIRST_FILING" | "CHANGE_NOTICE";
+            packetComplete?: boolean;
+            ruleId: string;
+            /** @enum {string} */
+            status: "DUE" | "OVERDUE" | "FILED";
             /** Format: uuid */
             taskId: string;
         };
@@ -7530,6 +7561,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviationView"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_filings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingTaskEntry"][];
                 };
             };
             /** @description Forbidden */
