@@ -5,6 +5,7 @@ import { entranceAt, eur, reach } from "@/lib/console";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { remissionText } from "@/lib/remission";
+import { AWAITING, chargeLines, interestOf } from "@/lib/defaultInterest";
 import { ageing, byPeriod, COMPONENT, KEY, oldest, type StatementLine } from "@/lib/statement";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -29,6 +30,32 @@ function Arrears({ arrears }: { arrears: Schemas["UnitArrears"] }) {
       </ul>
       <div>{oldest(arrears.oldestDebt)}</div>
       <div className="as-hint">Падежът е датата на начислението плюс срока за плащане, изчислен от системата.</div>
+    </div>
+  );
+}
+
+/**
+ * The unit's statutory default interest up to the date asked (WEB-107): per charge from the day after it fell due, each
+ * base a partial payment left, as the API cut it; or, while the law holds no confirmed rate, that it awaits counsel and
+ * no figure. The rate and its source are the API's; the web holds no legal number.
+ */
+// Rule: PM-DEBT-006
+function Interest({ answer }: { answer: Parameters<typeof interestOf>[0] }) {
+  const read = interestOf(answer);
+  return (
+    <div style={BOX} role="region" aria-label="Лихва за забава">
+      <div className="acct-title">Законна лихва за забава</div>
+      {read.kind === "awaiting" && <div role="status">{AWAITING}</div>}
+      {read.kind === "refused" && <div className="as-refused" role="alert">{read.message}</div>}
+      {read.kind === "figures" && <>
+        <div>Лихва към {read.interest.on}: {eur(read.interest.totalMinor)} · изчислена, не е начислена</div>
+        {read.interest.charges.map((c) => (
+          <ul key={c.debtDate + c.dueOn} style={{ margin: "4px 0", paddingLeft: 18 }}>
+            {chargeLines(c).map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        ))}
+        <div className="as-hint">закон {read.interest.lawVersion} · двигател {read.interest.engineVersion} · хеш на основата <code>{read.interest.basisHash}</code></div>
+      </>}
     </div>
   );
 }
@@ -87,7 +114,7 @@ function Statement({ statement }: { statement: Schemas["UnitStatement"] }) {
  * (the registry's), and for the unit asked, its statement and its arrears as of `?asOf=` (today in Sofia unless given).
  * Who may read them is the API's (PM-SEC-002); a refusal is shown in its words.
  */
-// Rule: PM-FEE-018, PM-DEBT-001
+// Rule: PM-FEE-018, PM-DEBT-001, PM-DEBT-006
 export default async function StatementPage({ searchParams }: { searchParams: Promise<{ entrance?: string; unit?: string; asOf?: string }> }) {
   const asked = await searchParams;
   const view = await entranceAt(asked.entrance);
@@ -98,9 +125,10 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
       api.GET("/api/registry/entrances/{entranceId}/units", { params: { path: { entranceId: view.entrance.id } } }),
       unit ? api.GET("/api/money/units/{unitId}/statement", { params: { path: { unitId: unit } } }) : null,
       unit ? api.GET("/api/money/units/{unitId}/arrears", { params: { path: { unitId: unit }, query: { asOf } } }) : null,
+      unit ? api.GET("/api/money/units/{unitId}/default-interest", { params: { path: { unitId: unit }, query: { on: asOf } } }) : null,
     ]))
     : null;
-  const [units, statement, arrears] = loaded ?? [null, null, null];
+  const [units, statement, arrears, interest] = loaded ?? [null, null, null, null];
   const designation = new Map((units?.data ?? []).map((u) => [u.id, u.designation]));
   const foreign = Boolean(unit && units?.data && !designation.has(unit));   // a unit of another entrance is not shown under this one
   return (
@@ -135,6 +163,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
           {!foreign && <>
             {arrears?.data && <Arrears arrears={arrears.data} />}
             {arrears && !arrears.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(arrears, "задълженията на обекта")}</div>}
+            {interest !== null && interest !== undefined && <Interest answer={interest} />}
             {statement?.data && <Statement statement={statement.data} />}
             {statement && !statement.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(statement, "извлечението на обекта")}</div>}
           </>}

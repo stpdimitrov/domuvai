@@ -137,6 +137,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"),       # WEB-91: a чл. 410 packet issued from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/fund/measures"),      # WEB-107: a passport measure recorded from the fund's plan
                      ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}"),           # WEB-94: a month's report issued from the reports screen
                      ("POST", "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting"),   # WEB-94: its posting recorded there
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"),
@@ -191,6 +192,8 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/pay"): 409,    # the seeded paid one: paid once
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/cancel"): 409,  # the seeded cancelled one: cancelled once
+                     ("POST", "/api/money/entrances/{entranceId}/fund/measures"): 400,   # WEB-107: a cost of nothing — refused, nothing planned; the seeded fund's plan stays as seeded
+                     ("GET", "/api/money/units/{unitId}/default-interest"): 409,          # WEB-107 (PM-DEBT-006): the law holds no confirmed rate — a 409 naming the rule, never a zero; statement_screen reads the page
                      ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): 400,                    # the seeded manager on both sides: the demo stays as seeded (PM-FUND-010)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household"): 404,                  # no unit of this id: the seeded book is not written (WEB-45; household_screen writes through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end"): 404,   # no resident of this id either (WEB-45)
@@ -213,7 +216,8 @@ NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
              ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration"),
              ("POST", "/api/identity/entrances/{entranceId}/association"),
              ("POST", "/api/identity/entrances/{entranceId}/association/bulstat"),   # WEB-106 (PM-REG-005): the administrator's alone
-             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance"),   # WEB-106 (PM-PMC-003): the administrator's alone
+             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance"),
+             ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures"),   # WEB-107 (PM-FUND-010): a signature is recorded for good, by the party named only   # WEB-106 (PM-PMC-003): the administrator's alone
              ("GET", "/api/registry/entrances/{entranceId}/management-contracts"),
              ("POST", "/api/registry/entrances/{entranceId}/management-contracts")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
@@ -383,6 +387,14 @@ CALLS = {
         f"/api/money/entrances/{e}/fund/handover-statements", None),
     ("GET", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}"): lambda e: (
         f"/api/money/entrances/{e}/fund/handover-statements/{seeded_handover(e)}", None),
+    ("GET", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures"): lambda e: (   # WEB-107
+        f"/api/money/entrances/{e}/fund/handover-statements/{seeded_handover(e)}/signatures", None),
+    ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures"): lambda e: (   # WEB-107: refused (NEVER_RUN)
+        f"/api/money/entrances/{e}/fund/handover-statements/{seeded_handover(e)}/signatures", {"side": "OUTGOING"}),
+    ("GET", "/api/money/entrances/{entranceId}/fund/adequacy"): lambda e: (f"/api/money/entrances/{e}/fund/adequacy", None),   # WEB-107
+    ("POST", "/api/money/entrances/{entranceId}/fund/measures"): lambda e: (   # WEB-107: refused (REFUSED_BY_DESIGN)
+        f"/api/money/entrances/{e}/fund/measures", {"code": "e2e", "title": "e2e", "plannedYear": 2030, "costMinor": 0, "passportReference": "e2e"}),
+    ("GET", "/api/money/units/{unitId}/default-interest"): lambda e: (f"/api/money/units/{a_unit(e)}/default-interest?on=2026-09-30", None),   # WEB-107
     ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): lambda e: (
         f"/api/money/entrances/{e}/fund/handover-statements",
         {"handoverOn": "2026-10-01", "outgoingPartyId": fund_holder(e), "incomingPartyId": fund_holder(e), "bankBalanceMinor": 0},
@@ -2019,10 +2031,43 @@ def statement_screen(api, web, entrance):
         want.append("По потребление — отделно от законовите ключове")   # PM-FEE-017: consumption lines apart
     if arrears.get("oldestDebt"):
         want.append(".".join(reversed(arrears["oldestDebt"]["dueOn"].split("-"))))
+    # WEB-107 (PM-DEBT-006): while the API answers 409 for the rate, the page says it awaits counsel and shows no interest figure
+    i_status, i_raw = fetch(api, f"/api/money/units/{unit}/default-interest?on={as_of}")
+    if i_status == 409 and "PM-DEBT-006" in i_raw:
+        want.append("Законната лихва за забава не се изчислява")
+    elif i_status == 200:
+        want.append(f"Лихва към {as_of}: {eur(json.loads(i_raw)['totalMinor'])}")
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: the default interest reads HTTP {i_status} {i_raw[:120]!r}"] if i_status not in (200, 409) else []
+    failures += [f"{path}: an interest figure shown while the rate awaits counsel"] if i_status == 409 and "Лихва към" in text else []
     failures += [f"{path}: does not show {w!r}, the API's" for w in want if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} PM-FEE-018 the unit's statement: {len(statement['lines'])} line(s), "
           f"balance {eur(statement['balanceMinor'])}; arrears {eur(arrears['netMinor'])} net as of {as_of}")
+    return failures
+
+
+def adequacy_screen(api, web, entrance):
+    """
+    WEB-107 (PM-FUND-011, PM-FUND-009) — `/entrance/fund/adequacy`: the fund's balance, committed and available, each
+    shown, and the API's plan year by year with its funding gap indicator, every figure the API's. The reads are
+    validated against the contract in CALLS; this checks the page.
+    """
+    path = f"/entrance/fund/adequacy?entrance={entrance}"
+    f_status, f_raw = fetch(api, f"/api/money/entrances/{entrance}/fund")
+    a_status, a_raw = fetch(api, f"/api/money/entrances/{entrance}/fund/adequacy")
+    if f_status != 200 or a_status != 200:
+        return [f"{path}: the API's reads answer HTTP {f_status} (fund), {a_status} (adequacy)"]
+    fund, plan = json.loads(f_raw), json.loads(a_raw)
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    want = [f"Салдо {eur(fund['balanceMinor'])} · Поети, неплатени {eur(fund['committedMinor'])} · Разполагаемо {eur(fund['availableMinor'])}",
+            f"Недостиг от {plan['firstUnderfundedYear']}: най-големият е {eur(plan['largestGapMinor'])}" if plan.get("firstUnderfundedYear")
+            else f"Недостиг няма: фондът покрива плануваните мерки до {plan['years'][-1]['year']}"]
+    want += [f"{y['year']}: {eur(y['openingMinor'])} + {eur(y['inflowMinor'])} − {eur(y['measuresMinor'])} = {eur(y['closingMinor'])}" for y in plan["years"]]
+    failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r}, the API's" for w in want if w not in text]
+    print(f"{'ok ' if not failures else 'BAD'} PM-FUND-011 the fund's plan: {len(plan['years'])} year(s), {len(plan['measures'])} measure(s), "
+          f"first underfunded {plan.get('firstUnderfundedYear') or 'none'}")
     return failures
 
 
@@ -3477,6 +3522,7 @@ def main():
     failures += binding_decisions_screen(api, web, entrance)
     failures += budget_screen(api, web, entrance)
     failures += fund_accounts_screen(api, web, entrance)
+    failures += adequacy_screen(api, web, entrance)
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
@@ -3504,6 +3550,7 @@ def main():
              f"/entrance/fund?entrance={entrance}", f"/entrance/payments?entrance={entrance}",
              f"/entrance/statement?entrance={entrance}", f"/entrance/fund/accounts?entrance={entrance}",
              f"/entrance/fund/disbursements?entrance={entrance}", f"/entrance/fund/handover?entrance={entrance}",
+             f"/entrance/fund/adequacy?entrance={entrance}",
              f"/entrance/household?entrance={entrance}", f"/entrance/animals?entrance={entrance}",
              f"/entrance/declarations?entrance={entrance}", f"/entrance/internal-rules?entrance={entrance}"]
     # once, inside the page's <footer> — the sidebar may be streamed after it, so its place in the text says nothing
