@@ -10,7 +10,10 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
@@ -46,6 +49,7 @@ class ChargeRunDecisionIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var chargeRuns: ChargeRunRepository
+    @Autowired lateinit var jdbc: JdbcTemplate
 
     /** Each write under a fresh `Idempotency-Key`, which the keyed ones (a paper decision among them) require (PM-SYS-014); the others ignore it. */
     private fun send(path: String, body: String) = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -116,5 +120,39 @@ class ChargeRunDecisionIT {
         issue(entrance, "2026-03").andExpect(status().isBadRequest)                            // ended, and nothing falls back to it
         assertThat(chargeRuns.existsByEntranceIdAndPeriod(entrance, "2026-03")).isFalse()
         assertThat(billed(entrance, "2026-04")).isEqualTo(12_000)
+    }
+
+    @Test
+    fun `PM-SEC-004 a correction leaves the issued run's rows as issued, the reads name it, and nothing new is billed on the superseded decision`() {
+        val entrance = entrance()
+        val wrong = paperDecision(entrance)
+        adopt(entrance, wrong, "2026-05", 10_000)
+        val run = json.readTree(issue(entrance, "2026-05").andExpect(status().isCreated).andReturn().response.contentAsString).get("chargeRunId").asText()
+        val header = jdbc.queryForMap("SELECT * FROM money.charge_run WHERE id = ?::uuid", run)
+        val lines = jdbc.queryForList("SELECT * FROM money.charge_line WHERE charge_run_id = ?::uuid ORDER BY id", run)
+        val right = json.readTree(
+            send(
+                "/api/assembly/entrances/$entrance/paper-decisions/$wrong/corrections",
+                """{"reason":"сумата е 120 евро","decision":{"decisionText":"Вноска за поддръжка 120","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}}""",
+            ).andExpect(status().isCreated).andReturn().response.contentAsString,
+        ).get("id").asText()
+
+        assertThat(jdbc.queryForMap("SELECT * FROM money.charge_run WHERE id = ?::uuid", run)).isEqualTo(header)                        // not reissued, not voided
+        assertThat(jdbc.queryForList("SELECT * FROM money.charge_line WHERE charge_run_id = ?::uuid ORDER BY id", run)).isEqualTo(lines)
+        mvc.perform(get("/api/money/entrances/$entrance/charge-runs")).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].chargeRunId").value(run)).andExpect(jsonPath("$[0].basisSupersededBy").value(right))
+        mvc.perform(get("/api/money/entrances/$entrance/tariff-versions")).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].decisionId").value(wrong)).andExpect(jsonPath("$[0].basisSupersededBy").value(right))
+
+        val refused = issue(entrance, "2026-06").andExpect(status().isBadRequest).andReturn().response.contentAsString     // the old version is still in force
+        assertThat(refused).contains(wrong).contains(right).contains("PM-FEE-012")
+        assertThat(chargeRuns.existsByEntranceIdAndPeriod(entrance, "2026-06")).isFalse()
+        val again = send(
+            "/api/money/entrances/$entrance/tariff-versions",
+            json.writeValueAsString(RecordTariffVersion(wrong, "2026-06", lines = listOf(AdoptedLine("MAINTENANCE", "BY_IDEAL_PARTS", totalMinor = 12_000)))),
+        ).andExpect(status().isBadRequest).andReturn().response.contentAsString
+        assertThat(again).contains(right).contains("PM-FEE-012")
+        adopt(entrance, right, "2026-06", 12_000)
+        assertThat(billed(entrance, "2026-06")).isEqualTo(12_000)                                                                    // billed on the correction
     }
 }

@@ -45,6 +45,12 @@ class ChargeRunStore(
             throw ChargeRunAlreadyIssued("entrance $entranceId already has a charge run for ${request.period}")
         }
         val computed = runs.compute(entranceId, request)
+        computed.version.basisSupersededBy?.let { correction ->                         // Rule: PM-FEE-012 — billed on the decision in force (DEC-02)
+            throw IllegalArgumentException(
+                "the tariff version in force in ${request.period} rests on decision ${computed.version.decisionId}, superseded by its correction " +
+                    "$correction: record a version under $correction before issuing; nothing issued is changed (PM-FEE-012)",
+            )
+        }
         val run = computed.run
         if (run.missingReadings.isNotEmpty()) {                                         // Rule: PM-FEE-017
             // An issued period is final (PM-FEE-015): a unit left unread would stay unbilled for good. The preview

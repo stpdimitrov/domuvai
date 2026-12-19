@@ -59,6 +59,8 @@ data class TariffVersionView(
     val validTo: String?,
     val lines: List<AdoptedLine>,
     val consumption: List<MeteredPrice>,
+    /** The correction that stands in place of [decisionId] where one supersedes it (DEC-02), else none: the version stays as recorded (PM-SEC-004). */
+    val basisSupersededBy: String? = null,
 )
 
 /** The adopted tariff as stored in the row's `lines` column. */
@@ -119,6 +121,9 @@ class TariffVersions(
         require(decisions.passed(entranceId, request.decisionId)) {
             "no passed GA decision of this entrance is ${request.decisionId}: no tariff is recorded without one (PM-FEE-012)"
         }
+        decisions.supersededBy(entranceId, request.decisionId)?.let { correction ->          // a tariff rests on the decision in force (DEC-02)
+            throw IllegalArgumentException("decision ${request.decisionId} is superseded by its correction $correction: record the version under $correction (PM-FEE-012)")
+        }
         if (versions.findByEntranceId(entranceId).any { it.validFrom == from }) {
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
@@ -142,7 +147,7 @@ class TariffVersions(
         return row.view()
     }
 
-    /** The entrance's versions, the latest begun first — or, for a [period], only the one in force then. */
+    /** The entrance's versions, the latest begun first — or, for a [period], only the one in force then; each says whether its decision was corrected. */
     // Rule: PM-FEE-012
     fun list(entranceId: UUID, period: String?): List<TariffVersionView> {
         val all = versions.findByEntranceId(entranceId)
@@ -152,7 +157,10 @@ class TariffVersions(
 
     private fun TariffVersionRow.view(): TariffVersionView {
         val tariff = json.readValue<AdoptedTariff>(lines.json)
-        return TariffVersionView(id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption)
+        return TariffVersionView(
+            id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption,
+            decisions.supersededBy(entranceId, decisionId),                                  // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
+        )
     }
 
     private fun month(text: String): YearMonth =
@@ -193,7 +201,7 @@ class TariffVersionController(private val tariffs: TariffVersions, private val a
         return tariffs.list(entranceId, period)
     }
 
-    /** No passed decision of the entrance, a malformed month, or a malformed line → 400. */
+    /** No passed decision of the entrance, a decision a correction superseded, a malformed month, or a malformed line → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: IllegalArgumentException): Map<String, Any?> = mapOf("error" to (e.message ?: "invalid tariff version"))   // one 400 shape with the floor's
