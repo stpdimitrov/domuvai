@@ -178,6 +178,45 @@ class PaperDecisionPersistenceIT {
         assertThat(jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", id)).isEqualTo(kept)
     }
 
+    private fun correct(entrance: UUID, id: String, reason: String = "грешно преписан текст", key: String = UUID.randomUUID().toString()) = mvc.perform(
+        post("/api/assembly/entrances/$entrance/paper-decisions/$id/corrections").contentType(MediaType.APPLICATION_JSON)
+            .content("""{"reason":"$reason","decision":${content.replace("Вноска за управление", "Вноска за поддръжка")}}""")
+            .header("Idempotency-Key", key).with(jwt().jwt { it.subject("operator-p").issuer(PAPER_REALM_IT) }),
+    )
+
+    @Test
+    fun `PM-SEC-004 a correction supersedes a record without changing it, kept with who and why - and a record is superseded once`() {
+        val at = entrance()
+        val wrong = recorded(at)
+        val kept = jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", wrong)
+        val key = UUID.randomUUID().toString()
+        val right = correct(at, wrong, key = key).andExpect(status().isCreated).andExpect(jsonPath("$.supersedes").value(wrong))
+            .andExpect(jsonPath("$.correctionReason").value("грешно преписан текст")).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        correct(at, wrong, key = key).andExpect(status().isCreated).andExpect(jsonPath("$.id").value(right))   // the same request again: the same record
+        assertThat(jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", wrong)).isEqualTo(kept)
+        val correction = jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", right)
+        assertThat(correction["supersedes"].toString()).isEqualTo(wrong)
+        assertThat(correction["correction_reason"]).isEqualTo("грешно преписан текст")
+        assertThat(correction["login_subject"]).isEqualTo("operator-p")
+        assertThat(correction["recorded_at"]).isNotNull()
+
+        correct(at, wrong).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-SEC-004"))   // superseded once: a chain, not a fork
+        correct(at, right, reason = " ").andExpect(status().isBadRequest)                                      // a reason is required
+        correct(entrance(), right).andExpect(status().isNotFound)                                              // another entrance's record
+        correct(at, right).andExpect(status().isCreated)                                                       // the correction is corrected in turn
+        assertThat(records(at)).hasSize(3)
+        assertThatThrownBy {
+            jdbc.update(
+                "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, " +
+                    "law_version, engine_version, recorded_at, deciding_body, supersedes, correction_reason) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
+                    "protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, id, 'again' FROM assembly.paper_decision WHERE id = ?::uuid",
+                wrong,
+            )
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_superseded_once")
+        for (attempt in listOf("UPDATE assembly.paper_decision SET supersedes = NULL, correction_reason = NULL WHERE id = '$right'", "DELETE FROM assembly.paper_decision WHERE id = '$wrong'"))
+            assertThatThrownBy { jdbc.execute(attempt) }.describedAs(attempt).isInstanceOf(DataAccessException::class.java)
+    }
+
     @Test
     fun `PM-SEC-004 the log of who read a custodian is not changed, removed or emptied by anyone`() {
         val block = entrance()

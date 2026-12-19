@@ -409,7 +409,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403 */
+        /** List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403. A record a correction supersedes is left out, its correction standing in its place (supersedes and correctionReason name what it corrects and why); withSuperseded=true lists it too, as it was recorded, with supersededBy naming its correction */
         get: operations["get_assembly_entrances_entranceId_paper_decisions"];
         put?: never;
         /** Record a decision the general assembly took on paper, from its protocol: the decision's text, the protocol's date (not in the future) and reference, where the paper original is kept and who keeps it, all required. Claims no sitting, tally or majority; it is never changed. Only the deployment's administrator, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the record it first made; the same key for another request is a 409. The decision may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted. It may carry a standing authorisation (standingAuthorisation): a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the protocol's date — a 400 otherwise. It may state its term (statedTerm), the calendar date it is to be executed by. It may carry a delegation mark (delegation): the ideal parts in favour of delegating the executive powers to a professional manager, in percent of all of them, as a plain decimal string read exactly (a JSON number or a malformed string is a 400), more than nothing and at most 100 — checked against the law's delegation majority in force on the protocol's date; a mark that falls short, or a protocol dated before any such majority is in force, is a 422 naming PM-GOV-010 and nothing is recorded. A marked decision is answered as taken under the delegation item, so the firm's mandate can rest on it */
@@ -431,6 +431,23 @@ export interface paths {
         get: operations["get_assembly_entrances_entranceId_paper_decisions_reads"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct a mis-recorded paper decision: a new record (decision, as for recording one) that supersedes it, with a reason, required — a 400 without one. The corrected record is never changed: it stays, read as superseded, and the published reads (whether it stands behind a charge, its marks, its announcement, the entrance's history) answer the correction in its place, saying the record was superseded. What was issued on it — a tariff version, a charge run — stays as issued; nothing is reissued or voided. A record is superseded once: a second correction of it is a 409 naming PM-SEC-004 (its correction is corrected in turn). Another entrance's or an unknown record is a 404. Only the deployment's administrator, as for recording one; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the correction it first made; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_corrections"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2737,6 +2754,10 @@ export interface components {
             urgencyReason?: string;
             urgent: boolean;
         };
+        CorrectPaperDecision: {
+            decision?: components["schemas"]["RecordPaperDecision"];
+            reason?: string;
+        };
         CourtActView: {
             /** Format: date */
             actedOn: string;
@@ -3847,6 +3868,7 @@ export interface components {
         PaperDecisionView: {
             archiveLocation: string;
             basisHash: string;
+            correctionReason?: string;
             custodian?: string;
             decidingBody: string;
             decisionText: string;
@@ -3865,6 +3887,10 @@ export interface components {
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
             /** Format: date */
             statedTerm?: string;
+            /** Format: uuid */
+            supersededBy?: string;
+            /** Format: uuid */
+            supersedes?: string;
         };
         PartyRegisteredResponse: {
             /** Format: uuid */
@@ -6739,7 +6765,9 @@ export interface operations {
     };
     get_assembly_entrances_entranceId_paper_decisions: {
         parameters: {
-            query?: never;
+            query?: {
+                withSuperseded?: boolean;
+            };
             header?: never;
             path: {
                 entranceId: string;
@@ -6915,6 +6943,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaperDecisionReadView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_corrections: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                paperDecisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPaperDecision"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperDecisionView"];
                 };
             };
             /** @description Bad Request */
