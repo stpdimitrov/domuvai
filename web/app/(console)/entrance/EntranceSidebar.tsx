@@ -24,6 +24,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Банкови сметки", href: "/entrance/fund/accounts" },
   { label: "Разходване на фонда", href: "/entrance/fund/disbursements" },
   { label: "Предаване на фонда", href: "/entrance/fund/handover" },
+  { label: "План на фонда", href: "/entrance/fund/adequacy" },
   { label: "Бюджет и годишен отчет", href: "/entrance/budget" },
   { label: "Месечни отчети", href: "/entrance/reports" },
   { label: "Плащания", href: "/entrance/payments" },

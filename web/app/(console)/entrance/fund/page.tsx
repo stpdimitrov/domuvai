@@ -148,6 +148,7 @@ export default async function FundPage({ searchParams }: { searchParams: Promise
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button type="button" className="chip" disabled title="Още няма API за банкови извлечения." style={{ opacity: 0.5, cursor: "not-allowed" }}>Банково извлечение</button>
+          {entrance && <Link href={`/entrance/fund/adequacy?entrance=${entrance.id}`} className="chip">План по техническия паспорт</Link>}
           {entrance && <Link href={`/entrance/fund/disbursements?entrance=${entrance.id}`} className="chip active">Нов документ</Link>}
         </div>
       </div>

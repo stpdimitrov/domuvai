@@ -7,7 +7,9 @@ import { PURPOSE } from "@/lib/disbursement";
 import { matches, NOT_SIGNED } from "@/lib/handover";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
+import { bothSides } from "@/lib/handoverSigning";
 import HandoverForm from "./HandoverForm";
+import Signatures from "./Signatures";
 import PartyPicker from "../../PartyPicker";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -38,9 +40,13 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
       statementId
         ? api.GET("/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}", { params: { path: { entranceId: view.entrance.id, statementId } } })
         : Promise.resolve(null),
+      statementId
+        ? api.GET("/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures", { params: { path: { entranceId: view.entrance.id, statementId } } })
+        : Promise.resolve(null),
     ]))
     : null;
-  const [list, opened] = loaded ?? [null, null];
+  const [list, opened, sides] = loaded ?? [null, null, null];
+  const complete = Boolean(sides?.data && bothSides(sides.data));   // both sides recorded, as the API's status says (WEB-107)
   const link = (id: string) => `/entrance/fund/handover?entrance=${view.kind === "ok" ? view.entrance.id : ""}&statement=${id}`;
   return (
     <>
@@ -58,7 +64,8 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
           {!loaded && <div className="as-refused" role="alert" style={BODY}>Бекендът не отговаря на <code>{API_URL}</code>.</div>}
           {asked.statement && !statementId && <div className="as-refused" role="alert" style={BODY}>„{asked.statement}“ не е идентификатор на отчет.</div>}
           {opened && !opened.data && <div className="as-refused" role="alert" style={BODY}>{unansweredBy(opened, "отчета")}</div>}
-          {opened?.data && <Opened view={opened.data} />}
+          {opened?.data && <Opened view={opened.data} complete={complete} />}
+          {opened?.data && statementId && <Signatures answer={sides} entrance={view.entrance.id} statement={statementId} />}
           <PartyPicker id="parties-handover" entrance={view.entrance.id} source="mandates" dayField="handoverOn" margin="16px 24px 0" />
           <HandoverForm entrance={view.entrance.id} today={sofiaToday()} mintedKey={randomUUID()} parties="parties-handover" />
           <div style={BODY}>
@@ -100,12 +107,12 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
  * no text to check, and no check is shown.
  */
 // Rule: PM-FUND-010
-function Opened({ view: { id, statement: s, basis, basisHash, lawVersion, engineVersion } }: { view: View }) {
+function Opened({ view: { id, statement: s, basis, basisHash, lawVersion, engineVersion }, complete }: { view: View; complete: boolean }) {
   const ok = basis != null && matches(basis, basisHash);
   return (
     <div style={BODY} data-statement={id}>
       <div className="acct-title">Отчет от {date(s.issuedOn)} · предаване на {date(s.handoverOn)}</div>
-      <div className="as-hint">{NOT_SIGNED}</div>
+      {!complete && <div className="as-hint">{NOT_SIGNED}</div>}
       {s.outgoingPartyId && <div>Предаваща страна <code>{s.outgoingPartyId}</code> · приемаща страна <code>{s.incomingPartyId}</code></div>}
       <div>Сметка на фонда {s.iban} · {s.holderName}</div>
       <div>
