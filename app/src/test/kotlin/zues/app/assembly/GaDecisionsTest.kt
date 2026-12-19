@@ -503,4 +503,45 @@ class GaDecisionsTest {
         assertThat(adapter.delegates(entrance, recorded(delegation = "50.5").id.toString())).isTrue()
         assertThat(adapter.delegates(entrance, recorded().id.toString())).isFalse()
     }
+
+    /** A correction of [old] recorded on [on], superseding it (DEC-02): the old row is left as it was. */
+    private fun corrects(old: PaperDecision, mark: SpendingMark? = null, on: LocalDate = old.protocolDate, text: String = "corrected"): PaperDecision {
+        val row = recorded(old.entranceId, mark, on).copy(decisionText = text, supersedes = old.id, correctionReason = "transcribed wrong")
+        whenever(paper.findById(row.id)).thenReturn(Optional.of(row))
+        whenever(paper.findBySupersedes(old.id)).thenReturn(row)
+        return row
+    }
+
+    @Test
+    fun `PM-FEE-012 the tariff basis read follows the correction - under either id the correction answers, and the old id says it was superseded`() {
+        val wrong = recorded(mark = SpendingMark(SpendingPurpose.WORKS, 100))
+        val right = corrects(wrong, SpendingMark(SpendingPurpose.GA_PURPOSE, 250))
+        assertThat(passed(wrong.id)).isTrue()                                         // what was issued on it is not voided
+        assertThat(passed(right.id)).isTrue()
+        for (asked in listOf(wrong.id, right.id)) {
+            assertThat(port.spending(entrance, asked.toString())).isEqualTo(SpendingMark(SpendingPurpose.GA_PURPOSE, 250, right.id.toString()))
+            assertThat(announced(asked)?.decisionId).isEqualTo(right.id.toString())
+            assertThat(announced(asked)?.text).isEqualTo("corrected")
+        }
+        assertThat(port.supersededBy(entrance, wrong.id.toString())).isEqualTo(right.id.toString())
+        assertThat(port.supersededBy(entrance, right.id.toString())).isNull()         // the correction stands
+        assertThat(port.supersededBy(UUID.randomUUID(), wrong.id.toString())).isNull() // another entrance learns nothing
+        assertThat(port.supersededBy(entrance, "not an id")).isNull()
+        val again = corrects(right, SpendingMark(SpendingPurpose.WORKS, 300))          // a chain: the last correction answers
+        assertThat(port.supersededBy(entrance, wrong.id.toString())).isEqualTo(again.id.toString())
+        assertThat(port.spending(entrance, wrong.id.toString())?.decisionId).isEqualTo(again.id.toString())
+    }
+
+    @Test
+    fun `PM-FEE-012 an entrance's history lists a correction in place of the record it supersedes`() {
+        val agenda: AgendaItemRepository = mock()
+        val wrong = recorded()
+        val right = corrects(wrong)
+        val untouched = recorded()
+        whenever(decisions.findByEntranceId(entrance)).thenReturn(emptyList())
+        whenever(merged.findByEntranceId(entrance)).thenReturn(emptyList())
+        whenever(agenda.findAllById(any())).thenReturn(emptyList())
+        whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(right, wrong, untouched))
+        assertThat(BindingDecisionsAdapter(decisions, merged, agenda, paper, port).of(entrance).map { it.id }).containsExactly(right.id, untouched.id)
+    }
 }

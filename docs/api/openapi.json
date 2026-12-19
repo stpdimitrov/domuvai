@@ -1960,6 +1960,17 @@
         ],
         "type": "object"
       },
+      "CorrectPaperDecision": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/RecordPaperDecision"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CourtActView": {
         "properties": {
           "actedOn": {
@@ -5503,6 +5514,9 @@
           "basisHash": {
             "type": "string"
           },
+          "correctionReason": {
+            "type": "string"
+          },
           "custodian": {
             "type": "string"
           },
@@ -5547,6 +5561,14 @@
           },
           "statedTerm": {
             "format": "date",
+            "type": "string"
+          },
+          "supersededBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -11296,6 +11318,15 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "withSuperseded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -11378,7 +11409,7 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403",
+        "summary": "List the decisions recorded from paper protocols, the latest protocol first — read as an assembly is; who keeps the paper original is named only to those who read the entrance's mandates; anybody else is a 403. A record a correction supersedes is left out, its correction standing in its place (supersedes and correctionReason name what it corrects and why); withSuperseded=true lists it too, as it was recorded, with supersededBy naming its correction",
         "tags": [
           "assembly"
         ],
@@ -11386,7 +11417,8 @@
           "PM-GA-022",
           "PM-DOC-007",
           "PM-SEC-001",
-          "PM-SEC-002"
+          "PM-SEC-002",
+          "PM-SEC-004"
         ]
       },
       "post": {
@@ -11620,6 +11652,136 @@
           "PM-SEC-002",
           "PM-SEC-004",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_paper_decisions_paperDecisionId_corrections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paperDecisionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectPaperDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDecisionView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Correct a mis-recorded paper decision: a new record (decision, as for recording one) that supersedes it, with a reason, required — a 400 without one. The corrected record is never changed: it stays, read as superseded, and the published reads (whether it stands behind a charge, its marks, its announcement, the entrance's history) answer the correction in its place, saying the record was superseded. What was issued on it — a tariff version, a charge run — stays as issued; nothing is reissued or voided. A record is superseded once: a second correction of it is a 409 naming PM-SEC-004 (its correction is corrected in turn). Another entrance's or an unknown record is a 404. Only the deployment's administrator, as for recording one; anybody else is a 403 naming PM-SEC-001. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the correction it first made; the same key for another request is a 409",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-SEC-004",
+          "PM-FEE-012",
+          "PM-SEC-001",
+          "PM-SYS-014"
         ]
       }
     },

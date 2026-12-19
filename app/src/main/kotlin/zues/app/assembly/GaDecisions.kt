@@ -72,6 +72,14 @@ interface GaDecisions {
      * delegation majority as it was recorded (PM-PMC-004), and none otherwise — as anything [passed] answers false for.
      */
     fun itemType(entranceId: UUID, decisionId: String): String?
+
+    /**
+     * The correction that stands in place of [decisionId] (DEC-02, #398): where it names a paper decision of [entranceId]
+     * that a correction supersedes, the id of the last correction of that chain — every answer above is that record's,
+     * under its id; none for any other id. What was issued on the superseded record (a tariff version, a charge run)
+     * stays as issued: this says its basis was superseded, so a manager can act.
+     */
+    fun supersededBy(entranceId: UUID, decisionId: String): String?
 }
 
 /** What fund monies may be spent on (Rule: PM-FUND-006) — the same three as a fund disbursement's purpose. */
@@ -150,9 +158,9 @@ class GaDecisionsAdapter(
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
-        val (purpose, ceiling) = taken?.let { it.spendingPurpose to it.spendingCeilingMinor }
-            ?: paper.findById(id).map { it.spendingPurpose to it.spendingCeilingMinor }.orElseThrow()
-        return markOf(purpose, ceiling)?.copy(decisionId = (taken?.id ?: id).toString())
+        if (taken != null) return markOf(taken.spendingPurpose, taken.spendingCeilingMinor)?.copy(decisionId = taken.id.toString())
+        val recorded = paper.latest(paper.findById(id).orElseThrow())   // a correction in its place (DEC-02)
+        return markOf(recorded.spendingPurpose, recorded.spendingCeilingMinor)?.copy(decisionId = recorded.id.toString())
     }
 
     // Rule: PM-DEBT-010
@@ -161,8 +169,9 @@ class GaDecisionsAdapter(
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
-        val mark = if (taken != null) remissions.ofDecision(taken.id) else remissions.ofPaper(id)
-        return mark?.copy(decisionId = (taken?.id ?: id).toString())
+        val canonical = taken?.id ?: paper.latest(paper.findById(id).orElseThrow()).id   // a correction in its place (DEC-02)
+        val mark = if (taken != null) remissions.ofDecision(canonical) else remissions.ofPaper(canonical)
+        return mark?.copy(decisionId = canonical.toString())
     }
 
     // Rule: PM-VOTE-009
@@ -183,8 +192,8 @@ class GaDecisionsAdapter(
             if (finalOn == null || onDate.isBefore(finalOn)) return null   // PROVISIONAL on that day
             return mark.copy(decisionId = taken.id.toString(), takenOn = LocalDate.parse(toSofiaDate(taken.decidedAt)))
         }
-        val recorded = paper.findById(id).orElseThrow()   // a paper decision stands final as it is recorded
-        return standing.ofPaper(id)?.copy(decisionId = id.toString(), takenOn = recorded.protocolDate)
+        val recorded = paper.latest(paper.findById(id).orElseThrow())   // stands final as it is recorded; a correction in its place (DEC-02)
+        return standing.ofPaper(recorded.id)?.copy(decisionId = recorded.id.toString(), takenOn = recorded.protocolDate)
     }
 
     /**
@@ -206,7 +215,8 @@ class GaDecisionsAdapter(
     // Rule: PM-VOTE-013
     override fun standingAuthorisations(entranceId: UUID, onDate: LocalDate): List<StandingAuthorisation> {
         // a merge keeps its decision's id for the mark: asked by the sitting decision's id, each decision is answered once
-        val marked = standing.marked(decisions.findByEntranceId(entranceId).map { it.id }, paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map { it.id })
+        // a corrected paper decision is answered by its correction, once (DEC-02)
+        val marked = standing.marked(decisions.findByEntranceId(entranceId).map { it.id }, uncorrected(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)).map { it.id })
         return marked.mapNotNull { standingAuthorisation(entranceId, it.toString(), onDate) }.filter { it.inForceOn(onDate) }
             .sortedWith(compareBy({ it.takenOn }, { it.decisionId }))
     }
@@ -221,10 +231,10 @@ class GaDecisionsAdapter(
         val merge = merged.findById(id).orElse(null)
         val taken = decisions.findById(merge?.supersedes ?: id).orElse(null)
         if (taken == null) {
-            val recorded = paper.findById(id).orElseThrow()
-            val posted = paperPostings.findByPaperDecisionId(id)?.takeIf { it.entranceId == entranceId }
+            val recorded = paper.latest(paper.findById(id).orElseThrow())   // a correction in its place, with its own posting (DEC-02)
+            val posted = paperPostings.findByPaperDecisionId(recorded.id)?.takeIf { it.entranceId == entranceId }
                 ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }   // the recorded act, never a message (PM-SYS-013)
-            return DecisionAnnouncement(id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted)
+            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted)
         }
         val counted = merge ?: merged.findBySupersedes(taken.id)
         val tally = RecordedTally(
@@ -245,8 +255,15 @@ class GaDecisionsAdapter(
         if (!passed(entranceId, decisionId)) return null
         val id = uuidOf(decisionId) ?: return null
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
-            ?: return paper.findById(id).orElseThrow().delegationMajorityRuleId?.let { DELEGATION_ITEM }   // a paper decision: its mark, or none
+            ?: return paper.latest(paper.findById(id).orElseThrow()).delegationMajorityRuleId?.let { DELEGATION_ITEM }   // a paper decision: its mark, or none — a correction's in its place
         return agenda.findById(taken.agendaItemId).map { it.itemType }.orElse(null)
+    }
+
+    // Rule: PM-SEC-004
+    // Rule: PM-FEE-012
+    override fun supersededBy(entranceId: UUID, decisionId: String): String? {
+        val recorded = uuidOf(decisionId)?.let { paper.findById(it).orElse(null) }?.takeIf { it.entranceId == entranceId } ?: return null
+        return paper.latest(recorded).takeIf { it.id != recorded.id }?.id?.toString()
     }
 
     /** The id as a line keeps it: [UUID.fromString] also takes a shortened or upper-case spelling of a stored one. */
@@ -283,7 +300,7 @@ class BindingDecisionsAdapter(
                 it.id, LocalDate.parse(toSofiaDate(it.decidedAt)), texts.getValue(it.agendaItemId), DecisionSource.SITTING,
                 adopted = (mergedOutcome[it.id] ?: it.outcome) == "PASSED", inForce = standing.passed(entranceId, it.id.toString()),
             )
-        } + paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId).map {
+        } + uncorrected(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)).map {   // a correction in place of what it supersedes (DEC-02)
             BindingDecision(it.id, it.protocolDate, it.decisionText, DecisionSource.PAPER, adopted = true, inForce = standing.passed(entranceId, it.id.toString()))
         }
     }

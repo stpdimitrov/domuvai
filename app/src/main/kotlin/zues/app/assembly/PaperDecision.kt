@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
@@ -27,6 +28,9 @@ internal const val TERM = "term"
 /** Marks the named deciding body in a paper record's request hash (PM-GOV-014), so a record naming none hashes as before. */
 internal const val BODY = "body"
 
+/** Marks the record a correction supersedes in its request hash (DEC-02), so a record correcting none hashes as before. */
+internal const val SUPERSEDES = "supersedes"
+
 /** A decision to record, as its protocol gives it. Each field may be missing: what is missing is said only to the administrator. */
 data class RecordPaperDecision(
     val decisionText: String? = null,
@@ -47,6 +51,18 @@ data class RecordPaperDecision(
     /** The body whose decision it is, GENERAL_ASSEMBLY or ASSOCIATION (Rule: PM-GOV-014): required where the entrance has both. */
     val decidingBody: String? = null,
 )
+
+/**
+ * A correction of a mis-recorded paper decision (#398): the decision as its protocol gives it, recorded afresh, and why
+ * the record it supersedes was wrong. The reason is required.
+ */
+data class CorrectPaperDecision(
+    val reason: String? = null,
+    val decision: RecordPaperDecision? = null,
+)
+
+/** The record named is superseded already: a record is corrected once, and its correction is corrected in turn (PM-SEC-004). */
+class AlreadySuperseded(message: String) : IllegalStateException(message)
 
 /**
  * A decision the general assembly took on paper, transcribed from its protocol (the owner's decision on #396,
@@ -83,6 +99,10 @@ data class PaperDecision(
     val delegationMajorityRuleId: String? = null,
     /** The body whose decision it is, a [DecidingBody] (Rule: PM-GOV-014); its protocol is that body's. */
     val decidingBody: String = DecidingBody.GENERAL_ASSEMBLY.name,
+    /** The record this one corrects (DEC-02); none on a record that corrects nothing. The corrected record is never edited. */
+    val supersedes: UUID? = null,
+    /** Why the record it supersedes was wrong; with [supersedes], never without. Who and when are this record's own. */
+    val correctionReason: String? = null,
 )
 
 /**
@@ -119,7 +139,16 @@ enum class PaperDecisionReadOutcome {
 interface PaperDecisionRepository : ListCrudRepository<PaperDecision, UUID> {
     fun findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId: UUID): List<PaperDecision>
     fun findByRequestKeyId(requestKeyId: UUID): PaperDecision?
+    fun findBySupersedes(supersedes: UUID): PaperDecision?
 }
+
+/** The record that stands for [row]: itself, or the last correction of the chain that supersedes it (DEC-02). */
+// Rule: PM-SEC-004
+// Rule: PM-FEE-012
+internal fun PaperDecisionRepository.latest(row: PaperDecision): PaperDecision = generateSequence(row) { findBySupersedes(it.id) }.last()
+
+/** Of [rows], those no correction among them supersedes, in their order (DEC-02). */
+internal fun uncorrected(rows: List<PaperDecision>): List<PaperDecision> = rows.mapNotNull { it.supersedes }.toSet().let { gone -> rows.filterNot { it.id in gone } }
 
 interface PaperDecisionReadRepository : ListCrudRepository<PaperDecisionRead, UUID> {
     fun findByEntranceIdOrderByAtAscIdAsc(entranceId: UUID): List<PaperDecisionRead>
@@ -160,10 +189,28 @@ class PaperDecisions(
     // Rule: PM-PMC-004
     // Rule: PM-GOV-014
     @Transactional
-    fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision {
+    fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision = record(by, entranceId, key, request, null, null)
+
+    /**
+     * A mis-recorded paper decision corrected by a record that supersedes it (#398), as the administrator records one, under
+     * the same policy action and the same `Idempotency-Key` rules. The corrected record is never edited: it stays, read as
+     * superseded, and every read that consumers use answers the correction in its place. A record is superseded once — a
+     * second correction of it is an [AlreadySuperseded]; its correction is corrected in turn. What was issued on the
+     * corrected record stays as issued: nothing is reissued or voided here.
+     */
+    // Rule: PM-SEC-004
+    // Rule: PM-FEE-012
+    // Rule: PM-SYS-014
+    @Transactional
+    fun correct(by: Asking, entranceId: UUID, supersededId: UUID, key: String, request: CorrectPaperDecision): PaperDecision =
+        record(by, entranceId, key, request.decision ?: RecordPaperDecision(), supersededId, request.reason)
+
+    private fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision, supersededId: UUID?, reasonGiven: String?): PaperDecision {
         val decision = reads.decided(entranceId, by, Action.RECORD_PAPER_DECISION)
         if (decision != null && !(decision.allowed && by.login != null)) throw ActRefused(decision.ruleId)
         val idempotencyKey = IdempotencyKey(key)   // a blank key is a 400, said once the policy has been asked
+        val reason = supersededId?.let { textOf(reasonGiven, "the reason for the correction") }
+        val replaced = supersededId?.let { id -> stored.findById(id).orElse(null)?.takeIf { it.entranceId == entranceId } ?: throw NoSuchElementException("no paper decision $id in entrance $entranceId") }
         val text = textOf(request.decisionText)
         val date = requireNotNull(request.protocolDate) { "the protocol's date is required" }
         require(!date.isAfter(LocalDate.parse(toSofiaDate(clock.instant())))) { "the protocol's date is not in the future" }
@@ -186,11 +233,13 @@ class PaperDecisions(
         }.let { if (request.statedTerm == null) it else VoteRequestKeys.hash(it, TERM, request.statedTerm) }   // likewise a record that states no term
             .let { if (delegation == null) it else VoteRequestKeys.hash(it, DELEGATION_MARK, delegation.hashed()) }   // and one that delegates nothing
             .let { if (request.decidingBody == null) it else VoteRequestKeys.hash(it, BODY, body.name) }   // and one that names no body
+            .let { if (replaced == null) it else VoteRequestKeys.hash(it, SUPERSEDES, replaced.id, reason) }   // and one that corrects nothing
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)) {
             is KeyDecision.Replay -> return checkNotNull(stored.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's record is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
             KeyDecision.Apply -> Unit
         }
+        if (replaced != null && stored.findBySupersedes(replaced.id) != null) throw AlreadySuperseded(superseded(replaced.id))
         try {
             val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)   // kept with the record, in this transaction
             return aggregates.insert(
@@ -198,12 +247,16 @@ class PaperDecisions(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
                     spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.parts, delegation?.majorityRuleId,
-                    body.name,
+                    body.name, replaced?.id, reason,
                 ),
             ).also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
                 standingMarks.keep(standing, paperDecisionId = it.id)     // with the record, never edited (PM-VOTE-009)
             }
+        } catch (e: DuplicateKeyException) {
+            // a correction of it recorded at the same moment: the once-only constraint, named whatever language the server speaks
+            if (replaced != null && generateSequence<Throwable>(e) { it.cause }.any { it.message.orEmpty().contains("paper_decision_superseded_once") }) throw AlreadySuperseded(superseded(replaced.id))
+            throw e
         } catch (e: RuntimeException) {
             // the registry's own tables are not this module's to read: the foreign key — the key's or the record's — says who is missing
             if (missingReference(e) != null) throw NoSuchElementException("no entrance $entranceId")
@@ -213,7 +266,9 @@ class PaperDecisions(
 
     /**
      * The entrance's records, the latest protocol first, read as an assembly is. Each with its custodian's name only for
-     * a reader of the mandates — a person's name, kept to who reads the offices (PM-SEC-002, strictest reading).
+     * a reader of the mandates — a person's name, kept to who reads the offices (PM-SEC-002, strictest reading). A record a
+     * correction supersedes is left out — its correction stands in its place — unless [withSuperseded] asks for it: then it
+     * is read as it was recorded, marked superseded by its correction (DEC-02).
      */
     // Rule: PM-GA-022
     // Rule: PM-DOC-007
@@ -221,11 +276,13 @@ class PaperDecisions(
     // Rule: PM-SEC-002
     // Rule: PM-SEC-004
     @Transactional
-    fun list(by: Asking, entranceId: UUID): List<PaperDecisionView> {
+    fun list(by: Asking, entranceId: UUID, withSuperseded: Boolean = false): List<PaperDecisionView> {
         reads.require(entranceId, by)
         val mandates = reads.decided(entranceId, by, Action.READ_MANDATES)
         val namesCustodian = mandates?.allowed != false
-        val rows = stored.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)
+        val all = stored.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)
+        val correctedBy = all.filter { it.supersedes != null }.associate { it.supersedes!! to it.id }
+        val rows = if (withSuperseded) all else uncorrected(all)
         // a name served is entered, in this read's transaction; a name withheld, or no record at all, served no one's name
         if (namesCustodian && rows.isNotEmpty()) aggregates.insert(
             PaperDecisionRead(
@@ -234,12 +291,12 @@ class PaperDecisions(
                 PaperDecisionReadOf.CUSTODIAN.name,
             ),
         )
-        return rows.map { view(it, namesCustodian) }
+        return rows.map { view(it, namesCustodian, correctedBy[it.id]) }
     }
 
     /** A record as it is read, with the remission mark (PM-DEBT-010) and the standing authorisation (PM-VOTE-009) it carries. */
-    fun view(row: PaperDecision, namesCustodian: Boolean): PaperDecisionView =
-        PaperDecisionView.of(row, namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id))
+    fun view(row: PaperDecision, namesCustodian: Boolean, supersededBy: UUID? = null): PaperDecisionView =
+        PaperDecisionView.of(row, namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id), supersededBy)
 
     /**
      * The entrance's log of who read a paper decision's custodian, oldest first, this read's own entry among it — as the
@@ -270,8 +327,10 @@ class PaperDecisions(
         given.orEmpty().filterNot { it.isISOControl() }.trim().also { require(it.isNotEmpty() && it.length <= LINE_MAX) { "$what is required, in at most $LINE_MAX characters" } }
 
     /** The decision's text as it is kept: its lines stay, nothing else that does not print. */
-    private fun textOf(given: String?): String =
-        given.orEmpty().filterNot { it.isISOControl() && it != '\n' }.trim().also { require(it.isNotEmpty() && it.length <= TEXT_MAX) { "the decision's text is required, in at most $TEXT_MAX characters" } }
+    private fun textOf(given: String?, what: String = "the decision's text"): String =
+        given.orEmpty().filterNot { it.isISOControl() && it != '\n' }.trim().also { require(it.isNotEmpty() && it.length <= TEXT_MAX) { "$what is required, in at most $TEXT_MAX characters" } }
+
+    private fun superseded(id: UUID) = "paper decision $id is superseded already: a record is corrected once, its correction in turn (PM-SEC-004)"
 
     private companion object {
         const val LINE_MAX = 500
@@ -303,12 +362,17 @@ data class PaperDecisionView(
     val delegation: DelegationMark? = null,
     /** The body whose decision it is, GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
     val decidingBody: String,
+    /** The record this one corrects, and why that one was wrong (DEC-02); none where it corrects nothing. */
+    val supersedes: UUID? = null,
+    val correctionReason: String? = null,
+    /** The correction that supersedes this record (DEC-02): read only when superseded records are asked for. */
+    val supersededBy: UUID? = null,
 ) {
     companion object {
-        fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null) = PaperDecisionView(
+        fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null, supersededBy: UUID? = null) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
             row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing, row.statedTerm,
-            delegationOf(row.delegationForParts, row.delegationMajorityRuleId), row.decidingBody,
+            delegationOf(row.delegationForParts, row.delegationMajorityRuleId), row.decidingBody, row.supersedes, row.correctionReason, supersededBy,
         )
     }
 }
