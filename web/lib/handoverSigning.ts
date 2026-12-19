@@ -42,3 +42,19 @@ export const sideOf = (typed: string): Side | null => (typed === "OUTGOING" || t
 // Rule: PM-SEC-001, PM-FUND-010
 export const signRefused = (answer: { error?: unknown; response: { status: number } }): string =>
   undone(refused(answer), "подпишете отчета от тази страна");
+
+/**
+ * Rule: PM-FUND-010 — a statement's signing in one line, for the lists (WEB-109): read from the API's status and the
+ * sides it records, never a fixed "not signed". Both sides only on the API's SIGNED; one side names which; a signature
+ * over another hash than the statement's is said so. Recorded, not qualified, until #57 — the opened statement says so.
+ */
+// Rule: PM-FUND-010
+export function signingLine(signing: Signing): string {
+  const off = signing.signatures.some((s) => s.signedHash !== signing.basisHash) ? " Подпис върху друг хеш — НЕ е на отчета." : "";
+  if (bothSides(signing)) return `Подписан от двете страни (записани подписи).${off}`;
+  const signed = (Object.keys(SIDE) as Side[]).filter((side) => signing.signatures.some((s) => s.side === side));
+  if (signed.length === 0) return `Не е подписан от страните — няма записан подпис.${off}`;
+  const waiting = (Object.keys(SIDE) as Side[]).filter((side) => !signed.includes(side));
+  if (waiting.length === 0) return `Записани са подписи на страните, но системата не води отчета за подписан — отворете го.${off}`;
+  return `Подписан само от едната страна (${signed.map((s) => SIDE[s]).join(", ")}) — чака подписа на ${waiting.map((s) => SIDE[s]).join(", ")}.${off}`;
+}

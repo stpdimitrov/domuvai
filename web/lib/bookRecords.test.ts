@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { correctionLine, correctionOf, disclosureLine, disclosureOf, readLine, supersededBasis } from "./bookRecords.ts";
+import { correctionLine, correctionOf, disclosureLine, disclosureOf, readLine, runSuperseded, supersededBasis } from "./bookRecords.ts";
 
 const typed = { decisionText: "Вноска 6,00 €", protocolDate: "2026-03-12", protocolRef: "т. 4", archiveLocation: "папка", custodian: "" };
 
@@ -30,4 +30,11 @@ test("PM-SEC-003 a disclosure to the Ministry carries the legal basis and the re
   assert.deepEqual((disclosureOf({ ...t, allUnits: false, unitIds: "a, b" }) as { body: { unitIds: string[] } }).body.unitIds, ["a", "b"]);
   const shown = disclosureLine({ ...t, id: "x", actor: "a", at: "2026-12-11T08:00:00Z", disclosedOn: "2026-12-11", allUnits: true, unitIds: [] });
   assert.equal(shown, "11.12.2026 · СДВР, Иван Петров (инспектор) · основание: чл. 7 ал. 4 ЗУЕС · искане рег. 55 от 10.12.2026 · всички обекти");
+});
+
+test("PM-FEE-012 the issued charge run of a month whose decision was corrected says so; another month's run or an uncorrected one says nothing", () => {
+  const issued = [{ period: "2026-09", basisSupersededBy: "abcdef1234567890" }, { period: "2026-10" }];
+  assert.equal(runSuperseded(issued, "2026-09"), "Решението, на което се основава, е поправено — заменено с abcdef12. Сумите остават, както са начислени.");
+  assert.equal(runSuperseded(issued, "2026-10"), null);
+  assert.equal(runSuperseded(issued, "2026-11"), null);
 });

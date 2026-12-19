@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { handoverOf, handoverRefused, matches, NOT_SIGNED, type HandoverInput } from "./handover.ts";
+import { handoverOf, handoverRefused, matches, type HandoverInput } from "./handover.ts";
 
 const out = "11111111-1111-4111-8111-111111111111";
 const into = "22222222-2222-4222-8222-222222222222";
@@ -33,15 +33,14 @@ test("PM-FUND-010 matches(basis, basisHash) is true for the pair and false when 
   assert.ok(!matches("abc", "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));      // the API's hash is lowercase hex
 });
 
-test("PM-FUND-010 nothing calls a statement signed: one 'not signed' line, exported once, and no screen of this slice says otherwise", () => {
-  assert.match(NOT_SIGNED, /^Не е подписан от страните/);
-  assert.match(NOT_SIGNED, /#57/);
+test("PM-FUND-010 no fixed 'not signed' line: both lists read each statement's signing from the API, and issuing calls nothing signed", () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
   const [list, page, form, actions, lib] = ["../app/(console)/entrance/fund/page.tsx", "../app/(console)/entrance/fund/handover/page.tsx",
     "../app/(console)/entrance/fund/handover/HandoverForm.tsx", "../app/(console)/entrance/fund/handover/actions.ts", "./handover.ts"].map(read);
-  assert.ok(list.includes("NOT_SIGNED") && page.includes("NOT_SIGNED"), "both screens show the one constant");
-  // the handover screen has no word that says a party signed, agreed, accepted or finalised (the fund page's disbursement column "Подписан" is another thing)
-  const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/^export const NOT_SIGNED.*$/m, "").replaceAll("NOT_SIGNED", "");
+  assert.ok(list.includes("signings(") && page.includes("signings("), "both screens read the signatures");
+  assert.ok(!(list + page).includes("NOT_SIGNED") && !lib.includes("NOT_SIGNED"), "the fixed line is gone");
+  // the issuing code has no word that says a party signed, agreed, accepted or finalised — that is the signatures' read alone
+  const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   assert.doesNotMatch(code(page) + code(form) + code(actions) + code(lib), /подписан|приет|съгласен|окончателен|signed|accepted|final/i);
 });
 

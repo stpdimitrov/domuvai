@@ -8,6 +8,7 @@ import { rightsLine } from "@/lib/ownerUserRights";
 import { read, type BookState } from "./actions";
 import OccupantForm from "./OccupantForm";
 import RightsForm from "./RightsForm";
+import { ContactForm } from "./ParticularsForms";
 
 const BODY = { margin: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" } as const;
 const ROW = { display: "grid", gridTemplateColumns: "90px 90px 110px minmax(200px, 3fr) 70px minmax(140px, 1.5fr) minmax(180px, 2fr) minmax(220px, 2.5fr) 90px", gap: 12 } as const;
@@ -40,6 +41,7 @@ export default function BookForm({ entrance, today }: { entrance: string; today:
       {state.book && <Book book={state.book} />}
       {state.book && <OccupantForm entrance={entrance} units={state.book.units} />}
       {state.book && <RightsForm entrance={entrance} units={state.book.units} />}
+      {state.book && <ContactForm entrance={entrance} units={state.book.units} />}
       {state.log && <Log log={state.log} />}
     </>
   );

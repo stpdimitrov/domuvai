@@ -5,6 +5,7 @@ import { entranceAt } from "@/lib/console";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered } from "@/lib/refusal";
 import BookForm from "./BookForm";
+import { IdentifiersForm } from "./ParticularsForms";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Книга на етажната собственост — Етаж" };
@@ -16,7 +17,7 @@ const BODY = { margin: "16px 24px", font: "400 13px/1.6 'IBM Plex Sans'" } as co
  * for a purpose and each read is the form's (Rule: PM-BOOK-007). Who may read is the API's (Rule: PM-BOOK-006,
  * PM-SEC-001), its refusal shown in its words.
  */
-// Rule: PM-BOOK-001, PM-BOOK-006, PM-BOOK-007, PM-SEC-001
+// Rule: PM-BOOK-001, PM-BOOK-006, PM-BOOK-007, PM-SEC-001, PM-REG-003
 export default async function BookPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const view = await entranceAt((await searchParams).entrance);
   return (
@@ -33,6 +34,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
       {view.kind === "ok" ? (
         <>
           <BookForm entrance={view.entrance.id} today={sofiaToday()} />
+          <IdentifiersForm entrance={view.entrance.id} />
           <div style={BODY}><Link href={`/entrance/book/disclosures?entrance=${view.entrance.id}`}>Предоставяне на данни на МВР</Link> — само по писмено искане (PM-SEC-003)</div>
         </>
       ) : (
