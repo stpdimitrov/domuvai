@@ -9,6 +9,7 @@ import { refusalOf, refusalRefused } from "@/lib/serviceRefusal";
 import { entryOf, entryRefused } from "@/lib/pmRegistration";
 import { associationOf, associationRefused } from "@/lib/association";
 import { contractOf, contractRefused } from "@/lib/managementContract";
+import { bulstatOf, bulstatRefused, policyOf, policyRefused } from "@/lib/firmRecords";
 
 /** What a form here holds after a submission: the API's refusal in its words, the form as typed, and what the API did. */
 export type MandateState<T = never> = { refused?: string; values?: Record<string, string>; done?: T };
@@ -175,4 +176,42 @@ export async function contract(_: MandateState<{ id: string; registered: boolean
   if (!answer) return { values, refused: unknownOutcome("вписването на договора") };
   if (!answer.data) return { values, refused: contractRefused(answer) };
   return { done: { id: answer.data.id, registered: Boolean(answer.data.entryReference) } };
+}
+
+/**
+ * The association's BULSTAT registration (WEB-106). Rule: PM-REG-005 — the code, the day of registration and the registering
+ * authority's reference, kept with the association; a code that is not a BULSTAT is the API's 400, an entrance with no
+ * agreement its 409, both in its words. Only the administrator may (PM-SEC-001).
+ */
+// Rule: PM-REG-005, PM-SEC-001
+export async function bulstat(_: MandateState<{ code: string; registeredOn: string }>, form: FormData): Promise<MandateState<{ code: string; registeredOn: string }>> {
+  const values = fields(form, ["entrance", "code", "registeredOn", "authorityRef"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const body: components["schemas"]["RecordAssociationBulstat"] = bulstatOf({ code: values.code, registeredOn: values.registeredOn, authorityRef: values.authorityRef });
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/association/bulstat", { params: { path: { entranceId: values.entrance } }, body }));
+  // no answer: the registration may be recorded — look before sending again
+  if (!answer) return { values, refused: unknownOutcome("вписването на БУЛСТАТ") };
+  if (!answer.data) return { values, refused: bulstatRefused(answer) };
+  return { done: { code: answer.data.code, registeredOn: answer.data.registeredOn } };
+}
+
+/**
+ * The professional manager's liability insurance on the firm's own mandate (WEB-106). Rule: PM-PMC-003 — insurer, policy
+ * number, cover from and to, the days concluded and submitted; the deadlines and any gap are the API's. Another office's
+ * mandate is its 400 naming the rule. Only the administrator may (PM-SEC-001).
+ */
+// Rule: PM-PMC-003, PM-SEC-001
+export async function insure(_: MandateState<{ policyId: string; policyNo: string }>, form: FormData): Promise<MandateState<{ policyId: string; policyNo: string }>> {
+  const values = fields(form, ["entrance", "mandate", "insurer", "policyNo", "coverFrom", "coverTo", "concludedOn", "submittedOn", "supersedes"]);
+  if (!UUID.test(values.entrance)) return { values, refused: "Входът не е посочен." };
+  const typed = policyOf({ mandate: values.mandate, insurer: values.insurer, policyNo: values.policyNo, coverFrom: values.coverFrom, coverTo: values.coverTo, concludedOn: values.concludedOn, submittedOn: values.submittedOn, supersedes: values.supersedes });
+  if ("refused" in typed) return { values, refused: typed.refused };
+  const body: components["schemas"]["RecordPmInsurance"] = typed.body;
+  const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance", {
+    params: { path: { entranceId: values.entrance, mandateId: typed.mandateId } }, body,
+  }));
+  // no answer: the policy may be recorded — sent again it would be a second record
+  if (!answer) return { values, refused: unknownOutcome("вписването на застраховката") };
+  if (!answer.data) return { values, refused: policyRefused(answer) };
+  return { done: { policyId: answer.data.policyId, policyNo: answer.data.policyNo } };
 }
