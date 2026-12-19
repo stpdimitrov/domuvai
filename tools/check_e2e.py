@@ -3073,6 +3073,30 @@ def my_declaration_screen(web, owner):
     return failures
 
 
+def my_building_screen(web, owner):
+    """
+    WEB-111 (PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011) — `/my/building/{entranceId}`: the seeded owner, signed in,
+    follows Начало's link to their entrance's page and reads its four sections — the assemblies, the decision history,
+    the fund with its balance and its available amount apart, and the house rules — with no party id on the page. Every
+    read on it is already in CALLS.
+    """
+    if not owner:
+        print("—   /my/building  NOT checked: no seeded owner signed in")
+        return []
+    status, home = fetch(web, "/my", headers=owner)
+    link = re.search(r'href="(/my/building/[0-9a-f-]{36})"', home)
+    if status != 200 or not link:
+        return [f"/my: HTTP {status}, or no link to the seeded owner's entrance"]
+    status, page = fetch(web, link.group(1), headers=owner)
+    text = visible_text(page)
+    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
+    failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
+    failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
+    failures += [f"{link.group(1)}: names a party ({f!r})" for f in ("partyId", "respondentPartyId", "convenedBy", "payee") if f in page]
+    print(f"{'ok ' if not failures else 'BAD'} /my/building  the owner's entrance: assemblies, decisions, the fund apart, house rules")
+    return failures
+
+
 def remission_screen(web, entrance):
     """
     WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
@@ -3681,6 +3705,7 @@ def main():
 
     failures += my_statement_screen(web, owner)
     failures += my_declaration_screen(web, owner)
+    failures += my_building_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
