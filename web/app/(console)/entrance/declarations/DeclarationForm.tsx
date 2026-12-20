@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { KIND } from "@/lib/declaration";
-import { applyRetention, file, type DeclarationState, type RetentionState } from "./actions";
+import { KIND, OUTCOME, stateText } from "@/lib/declaration";
+import { applyRetention, decide, file, type DecisionState, type DeclarationState, type RetentionState } from "./actions";
 
 export type UnitChoice = { id: string; designation: string };
 
@@ -78,6 +78,34 @@ export function RetentionForm({ entrance }: { entrance: string }) {
         </div>
       )}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Пуска се…" : "Пусни заличаването"}</button></div>
+    </form>
+  );
+}
+
+/**
+ * A declaration a resident filed online, waiting for the answer (WEB-113): approve or reject, a reason either way. Once
+ * the API has recorded the answer the form is gone and what it recorded is shown — never offered again (Rule:
+ * PM-BOOK-009, PM-SEC-004). Works without a script: the button pressed is the answer.
+ */
+// Rule: PM-BOOK-009, PM-SEC-004
+export function DecisionForm({ entrance, declaration }: { entrance: string; declaration: string }) {
+  const [state, act, pending] = useActionState<DecisionState, FormData>(decide, {});
+  if (state.decided) {
+    return (
+      <div role="status">
+        Решението е записано{state.decided.decidedOn ? ` на ${state.decided.decidedOn}` : ""}: {stateText(state.decided)}.
+      </div>
+    );
+  }
+  return (
+    <form action={act} key={state.reason ?? ""} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <input type="hidden" name="entrance" value={entrance} />
+      <input type="hidden" name="declaration" value={declaration} />
+      <input type="text" name="reason" required placeholder="Причина" aria-label="Причина" defaultValue={state.reason} style={{ minWidth: 260 }} />
+      {Object.entries(OUTCOME).map(([value, label]) => (
+        <button key={value} type="submit" name="outcome" value={value} className="chip" disabled={pending}>{label}</button>
+      ))}
+      {state.refused && <div className="as-refused" role="alert" style={{ flexBasis: "100%" }}>{state.refused}</div>}
     </form>
   );
 }

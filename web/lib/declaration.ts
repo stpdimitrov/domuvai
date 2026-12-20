@@ -41,3 +41,49 @@ export const filingRefused = (answer: Answer): string => undoneBy(answer, "по�
 /** Rule: PM-SEC-001, PM-BOOK-010 — the retention run is the manager's and the board's: a 403 is shown in the API's words, nothing said to be anonymised. */
 // Rule: PM-SEC-001, PM-BOOK-010
 export const retentionRefused = (answer: Answer): string => undoneBy(answer, "пускате заличаването на данни след срока на съхранение");
+
+/**
+ * Where a declaration stands, in the API's `DeclarationState` (`BookDeclaration.kt`; the spec gives a bare string, ADR-013):
+ * entered as filed by the manager or the board, waiting for their answer, or answered. A state the web does not know is
+ * shown as the API said it, never guessed into one of these.
+ */
+export const STATE: Record<string, string> = { ENTERED: "вписана", PENDING: "чака одобрение", APPROVED: "вписана", REJECTED: "отказана" };
+
+/** The answers the manager or the board may give, in the API's `DeclarationOutcome`. */
+export const OUTCOME: Record<string, string> = { APPROVED: "Одобри", REJECTED: "Откажи" };
+
+/** A declaration as the API lists it (`DeclarationView`): the fields this web reads. */
+export type DeclarationRow = { id: string; unitId: string; kind: string; filedOn: string; templateVersion: string; state: string; decidedOn?: string; reason?: string };
+
+/**
+ * Rule: PM-BOOK-009 — where a declaration stands, as the API reports it: "чака одобрение" while the manager has not
+ * answered, "вписана" once entered, "отказана" with the reason given. The web decides nothing about it.
+ */
+// Rule: PM-BOOK-009
+export const stateText = (d: Pick<DeclarationRow, "state" | "reason">): string => {
+  const word = STATE[d.state] ?? d.state;
+  return d.state === "REJECTED" && d.reason ? `${word}: ${d.reason}` : word;
+};
+
+/**
+ * Rule: PM-BOOK-009, PM-SEC-004 — only a declaration waiting for the answer is offered one. One answered, or entered as
+ * filed, is shown with what was decided and never offered again: the answer is a record of its own, written once.
+ */
+// Rule: PM-BOOK-009, PM-SEC-004
+export const awaitsAnswer = (d: Pick<DeclarationRow, "state">): boolean => d.state === "PENDING";
+
+/**
+ * Rule: PM-BOOK-009 — the manager's answer as typed: approve or reject, and a reason either way. The longest reason
+ * the API keeps is the API's to say (its 400, in its words); the web checks only that one is given.
+ */
+// Rule: PM-BOOK-009
+export function decisionOf(typed: { outcome: string; reason: string }): { outcome: string; reason: string } | { refused: string } {
+  const [outcome, reason] = [typed.outcome.trim(), typed.reason.trim()];
+  if (!(outcome in OUTCOME)) return { refused: "Изберете дали одобрявате, или отказвате декларацията." };
+  if (!reason) return { refused: "Напишете причината — тя се пази заедно с решението." };
+  return { outcome, reason };
+}
+
+/** Rule: PM-SEC-001, PM-BOOK-009 — who may answer is the API's (the manager and the board): its refusal and its 409 (already answered), in its words. */
+// Rule: PM-SEC-001, PM-BOOK-009
+export const decisionRefused = (answer: Answer): string => undoneBy(answer, "одобрявате или отказвате декларация");

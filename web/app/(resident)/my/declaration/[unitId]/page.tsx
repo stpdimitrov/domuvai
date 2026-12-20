@@ -2,14 +2,16 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
 import { currentSession } from "@/lib/auth/server";
-import { ANSWER_COOKIE, decodeAnswer, filedText, KIND, NOT_YOURS, PENDING, WHY } from "@/lib/myDeclaration";
+import { unansweredBy } from "@/lib/refusal";
+import { ANSWER_COOKIE, decodeAnswer, filedText, KIND, NOT_YOURS, standingLines, WHY } from "@/lib/myDeclaration";
 import { fileMine } from "./actions";
 
 /**
  * Rule: PM-BOOK-009, PM-BOOK-003, PM-SYS-015 — Декларация: a resident files their own declaration for the book, for a
  * unit the API lists as theirs (WEB-110). The unit in the path is never trusted: one the API does not list shows no
  * form. What it is for is all the form asks; the date, the template and whether this person may are the API's, and its
- * answer — the declaration as filed, waiting for the manager to enter it, or why not — is shown in its words.
+ * answer — the declaration as filed and where it stands, or why not — is shown in its words; the unit's declarations
+ * are listed as the API reports them (WEB-113).
  * Server-rendered, no client script: the form posts as a plain form.
  */
 // Rule: PM-BOOK-009, PM-BOOK-003, PM-SYS-015
@@ -24,6 +26,11 @@ export default async function MyDeclaration({ params }: { params: Promise<{ unit
     const why = !session ? "Тук не се влиза с профил." : !mine?.data ? "Обектите ви не са налични. Опитайте отново по-късно." : NOT_YOURS;
     return <>{back}<h1>Декларация за книгата</h1><p>{why}</p></>;
   }
+  // Rule: PM-BOOK-009 — where the unit's declarations stand is the API's; it serves the list to the manager, the board and
+  // the controller (PM-BOOK-006), so anybody else reads its refusal in its words, never an empty list
+  const listed = await api
+    .GET("/api/registry/entrances/{entranceId}/book/declarations", { params: { path: { entranceId: row.entranceId }, query: { unitId } } })
+    .catch(() => null);
   const answer = decodeAnswer((await cookies()).get(ANSWER_COOKIE)?.value, unitId);
   return (
     <>
@@ -33,9 +40,12 @@ export default async function MyDeclaration({ params }: { params: Promise<{ unit
       {answer?.filed && (
         <section className="unit-block" role="status">
           <p className="said">{filedText(answer.filed)}</p>
-          <p>{PENDING}</p>
         </section>
       )}
+      <h2>Подадени декларации</h2>
+      {listed?.data
+        ? (listed.data.length ? <ul>{standingLines(listed.data).map((line) => <li key={line}>{line}</li>)}</ul> : <p>Няма подадена декларация за обекта.</p>)
+        : <p>{unansweredBy(listed, "докъде са стигнали декларациите за обекта")}</p>}
       {answer?.refused && <p className="said" role="alert">{answer.refused}</p>}
       <p>{WHY}</p>
       <form action={fileMine}>

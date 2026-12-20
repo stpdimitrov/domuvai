@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
+import { STATE } from "@/lib/declaration";
 import { entranceAt, eur, isProfessional, reach, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { standingNotice, type Notice } from "@/lib/houseRules";
@@ -246,7 +247,10 @@ function Body({ view, q }: { view: Extract<Loaded, { kind: "ok" }>; q: string })
                   </div>
                   <div>
                     <div className="cal-title">Декларация за вписване в книгата — {d.designation}</div>
-                    <div className="cal-law">чл. 7, ал. 3 ЗУЕС · {ROLE[d.titleRole] ?? d.titleRole.toLowerCase()} от {date(d.acquiredOn)}</div>
+                    <div className="cal-law">чл. 7, ал. 3 ЗУЕС · {ROLE[d.titleRole] ?? d.titleRole.toLowerCase()} от {date(d.acquiredOn)}
+                      {/* Rule: PM-BOOK-009 — filed online, still owed until the manager answers: the API's flag */}
+                      {d.pending && <> · <span className="badge calm">{STATE.PENDING}</span></>}
+                    </div>
                   </div>
                   <div className="cal-side">
                     <span className="badge crit">Просрочена</span>
