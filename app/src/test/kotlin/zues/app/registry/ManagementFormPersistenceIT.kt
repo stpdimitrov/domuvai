@@ -19,7 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 
 /** The management forms end to end against real PostgreSQL: HTTP → service → the table. Docker-gated. */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class ManagementFormPersistenceIT {
@@ -33,9 +33,9 @@ class ManagementFormPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_managementformpersistenceit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

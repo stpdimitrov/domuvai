@@ -31,7 +31,7 @@ import java.util.UUID
  * manager, refused to an owner and for a party of another entrance, served in the book by name on its date, a correction
  * in the place of the entry it replaces; an entry is never edited, deleted or emptied. Docker-gated — skips locally, runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class OwnerUserRightsIT {
@@ -45,9 +45,9 @@ class OwnerUserRightsIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_owneruserrightsit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

@@ -33,7 +33,7 @@ import java.util.UUID
  * The register against real PostgreSQL and the real registry, through the HTTP layer with real sign-ins: who is
  * present, whom their presence brings, and that a remote participant counts only once identified. Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class AttendancePersistenceIT {
@@ -47,9 +47,9 @@ class AttendancePersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_attendancepersistenceit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

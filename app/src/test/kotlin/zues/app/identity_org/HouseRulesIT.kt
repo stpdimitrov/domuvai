@@ -35,7 +35,7 @@ import java.util.UUID
 private const val RULES_REALM_IT = "https://id.example.test/realms/domuvai"
 
 /** Versions of the internal rules over HTTP on a real Postgres, sign-in configured and one administrator named (PM-GOV-017, PM-SEC-001, PM-SEC-004). Docker-gated. */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$RULES_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-h"])
 @AutoConfigureMockMvc
 class HouseRulesIT {
@@ -49,9 +49,9 @@ class HouseRulesIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_houserulesit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

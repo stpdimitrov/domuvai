@@ -23,7 +23,7 @@ import java.util.UUID
  * entrance (PM-FUND-007), and an emergency cites none (PM-FUND-008). GaDecisionsTest has the outcomes; the fund's rows
  * are FundPersistenceIT's.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class FundDecisionIT {
@@ -37,9 +37,9 @@ class FundDecisionIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_funddecisionit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

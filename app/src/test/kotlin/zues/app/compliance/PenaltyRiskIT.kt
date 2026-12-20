@@ -31,7 +31,7 @@ import java.util.UUID
  * The penalty risk register served from real PostgreSQL (PM-SYS-009): an overdue municipal filing reads as exposed under
  * чл. 55 and чл. 56, its range awaiting a value, for the controller; a login tied to no party is refused. Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class PenaltyRiskIT {
@@ -45,9 +45,9 @@ class PenaltyRiskIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_penaltyriskit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

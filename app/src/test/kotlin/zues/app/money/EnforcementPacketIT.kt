@@ -41,7 +41,7 @@ import java.util.UUID
  * log append-only, the basis pinned; a decision with no announcement act refused, nothing stored. The assembly's port is
  * stubbed: its answer from the stored rows is `VotePersistenceIT`'s. Docker-gated — runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class EnforcementPacketIT {
@@ -55,9 +55,9 @@ class EnforcementPacketIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_enforcementpacketit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

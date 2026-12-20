@@ -25,7 +25,7 @@ import java.util.UUID
  * A mis-recorded paper decision corrected on a real Postgres, sign-in switched off as the demo runs (#398): what was
  * issued on it stays as issued, and the published reads answer the correction in its place. Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class PaperDecisionCorrectionIT {
@@ -39,9 +39,9 @@ class PaperDecisionCorrectionIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_paperdecisioncorrectionit?currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "postgres" })
         }
     }
 

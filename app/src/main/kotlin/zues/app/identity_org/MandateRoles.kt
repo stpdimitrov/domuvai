@@ -192,13 +192,14 @@ data class RoleHolder(val partyId: UUID, val role: Role, val mandateId: UUID)
  * past date is an ordinary question (Rule: PM-SEC-011).
  */
 @Service
-class MandateRoles(private val mandates: MandateStore) : RoleSource {
+class MandateRoles(private val mandates: MandateStore, private val asked: AskedEntrance) : RoleSource {
 
+    /** Read in the scope of the entrance asked about ([AskedEntrance]): the asker's roles there, whatever their request's path names. */
     // Rule: PM-SEC-011
-    @Transactional(readOnly = true)
+    // Rule: PM-PMC-007
     override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> {
         val party = who.party ?: return emptySet()
-        val all = mandates.ofEntrance(entranceId)
+        val all = asked.read(entranceId) { mandates.ofEntrance(entranceId) }
         return all.filter { it.partyId == party && it.inForceOn(asAt, all) }.mapNotNullTo(mutableSetOf()) { m -> m.role?.let { Held(it, m.entranceId) } }
     }
 
