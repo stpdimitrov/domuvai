@@ -32,7 +32,7 @@ private const val PAPER_REALM_IT = "https://id.example.test/realms/domuvai"
  * administrator named: what the administrator records stays as it was recorded, whoever asks the table to change it
  * (PM-SEC-004), and the table takes no record short of what the protocol must give (PM-DOC-007). Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$PAPER_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-p"])
 @AutoConfigureMockMvc
 class PaperDecisionPersistenceIT {
@@ -46,9 +46,9 @@ class PaperDecisionPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("PaperDecisionPersistenceIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

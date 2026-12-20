@@ -33,7 +33,7 @@ import java.util.UUID
  * Who files a declaration for the book, against real PostgreSQL — through the sign-in, the titles and mandates that give
  * roles, and the policy (PM-BOOK-003, PM-BOOK-005, ADR-002). Docker-gated — runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class DeclarationFilingIT {
@@ -47,9 +47,9 @@ class DeclarationFilingIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("DeclarationFilingIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

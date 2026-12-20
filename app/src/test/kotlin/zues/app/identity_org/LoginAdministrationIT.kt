@@ -35,7 +35,7 @@ private const val REALM_IT = "https://id.example.test/realms/domuvai"
  * named: a tie reads back as the party, a re-tie is an untie and a tie, a refusal changes nothing, and the record of
  * it all is never changed or removed (PM-SEC-001, PM-SEC-004). Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-it"])
 class LoginAdministrationIT {
 
@@ -48,9 +48,9 @@ class LoginAdministrationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("LoginAdministrationIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

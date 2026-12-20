@@ -48,7 +48,7 @@ import java.util.UUID
  * owners present in person and by proxy, a co-owned unit, a correction, and the table that refuses to be edited.
  * Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class VotePersistenceIT {
@@ -65,9 +65,9 @@ class VotePersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("VotePersistenceIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

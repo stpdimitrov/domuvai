@@ -39,7 +39,7 @@ import java.util.UUID
  * Rule: PM-PMC-013 against real PostgreSQL: a posting made through the api names the individual signed in, never the
  * firm, and the entrance it was for; the ledger refuses a posting that names nobody. Docker-gated — runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class PostingActorIT {
@@ -53,9 +53,9 @@ class PostingActorIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("PostingActorIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

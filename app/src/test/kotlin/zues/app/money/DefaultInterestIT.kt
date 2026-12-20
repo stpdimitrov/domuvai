@@ -20,7 +20,7 @@ import java.util.UUID
  * The default-interest read in the running app, against real PostgreSQL: the law holds no statutory rate yet, so the
  * read is a 409 naming PM-DEBT-006 — never a zero (TODO(legal): PM-DEBT-006). Docker-gated — skips locally, runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class DefaultInterestIT {
@@ -34,9 +34,9 @@ class DefaultInterestIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("DefaultInterestIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

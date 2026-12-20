@@ -11,7 +11,6 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.servlet.HandlerMapping
-import zues.app.registry.Units
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.util.UUID
@@ -21,8 +20,8 @@ import javax.sql.DataSource
 class EntranceScopeTest {
     private val a = UUID.randomUUID()
     private val unit = UUID.randomUUID()
-    private val units = mock<Units> { on { entranceOf(unit) } doReturn a }
-    private val provider = mock<ObjectProvider<Units>> { on { ifAvailable } doReturn units }
+    private val units = mock<UnitEntrances> { on { entranceOf(unit) } doReturn a }
+    private val provider = mock<ObjectProvider<UnitEntrances>> { on { ifAvailable } doReturn units }
 
     private fun request(vararg vars: Pair<String, String>) = MockHttpServletRequest().apply {
         setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, mapOf(*vars))

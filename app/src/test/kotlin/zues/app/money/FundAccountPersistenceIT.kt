@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong
  * operating account (PM-FUND-004) and monies are not commingled (PM-FUND-005); and the mandate a
  * fund's account is opened under is stored, read back, and held to that account. Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class FundAccountPersistenceIT {
@@ -48,9 +48,9 @@ class FundAccountPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("FundAccountPersistenceIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
 
         // The IBAN uniqueness is global and these tests share one container, so every registered

@@ -33,7 +33,7 @@ import java.util.UUID
  * sign-in, the titles and mandates that give roles, and the policy (PM-BOOK-005, PM-GOV-008, ADR-002); and the database's
  * own refusal of an entry for a unit of another entrance (PM-ORG-001, #170). Docker-gated — runs in CI.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class BookEntriesIT {
@@ -47,9 +47,9 @@ class BookEntriesIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("BookEntriesIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

@@ -26,7 +26,7 @@ import java.util.UUID
 private const val AS_REALM_IT = "https://id.example.test/realms/domuvai"
 
 /** The association's founding agreement over HTTP on a real Postgres, weighed through the registry's port (PM-GOV-011, PM-GOV-013). Docker-gated. */
-@Testcontainers(disabledWithoutDocker = true)
+
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$AS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-as"])
 @AutoConfigureMockMvc
 class AssociationIT {
@@ -40,9 +40,9 @@ class AssociationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("AssociationIT")}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", { "postgres" })
+            registry.add("spring.datasource.password", { "" })
         }
     }
 

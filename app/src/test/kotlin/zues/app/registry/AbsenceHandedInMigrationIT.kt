@@ -14,7 +14,7 @@ import java.util.UUID
  * The migration of ABS-01 against rows already stored: the schema is brought to the version before
  * it, an absence is stored there, and the migration fills the new column. Docker-gated.
  */
-@Testcontainers(disabledWithoutDocker = true)
+
 class AbsenceHandedInMigrationIT {
 
     companion object {
@@ -26,7 +26,7 @@ class AbsenceHandedInMigrationIT {
     private val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
 
     private fun flywayTo(version: String) = Flyway.configure()
-        .dataSource("${postgres.jdbcUrl}&currentSchema=$schemas", postgres.username, postgres.password)
+        .dataSource("${zues.app.LocalPg.url("AbsenceHandedInMigrationIT")}&currentSchema=$schemas", "postgres", "")
         .defaultSchema("public").locations("classpath:db/migration").target(version).load()
 
     @Test
