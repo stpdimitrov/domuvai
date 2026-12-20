@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import zues.app.policy.Action
 import zues.app.policy.Asking
+import zues.app.policy.Resource
 import java.time.LocalDate
 import java.util.UUID
 
@@ -22,6 +23,7 @@ class BookLists(
     private val ownership: OwnershipService,
     private val declarations: DeclarationService,
     private val retention: BookRetentionService,
+    private val units: PropertyUnitRepository,
 ) {
     // Rule: PM-BOOK-006
     fun owners(entranceId: UUID, on: LocalDate, who: Asking): BookAnswer<List<OwnerView>> =
@@ -31,10 +33,22 @@ class BookLists(
     fun overdue(entranceId: UUID, on: LocalDate, who: Asking): BookAnswer<List<OverdueDeclaration>> =
         access.standing(entranceId, who, BookAccessKind.OVERDUE_LIST, Action.READ_BOOK, on, OVERDUE_PURPOSE) { declarations.overdue(entranceId, on) }
 
+    /**
+     * The declarations filed for the book and where each stands — the entrance's, or one unit's (PM-BOOK-009). Decided as
+     * a read of a unit's book data: the manager, the board and the controller read any unit's or the whole entrance's;
+     * an owner only their own unit's, and never the whole entrance's (PM-SEC-002) — the unit as the registry records it
+     * in this entrance, never as the caller names it. A user of the unit is not among its readers and is refused.
+     */
     // Rule: PM-BOOK-006
     // Rule: PM-BOOK-009
-    fun declarations(entranceId: UUID, unitId: UUID?, on: LocalDate, who: Asking): BookAnswer<List<DeclarationView>> =
-        access.standing(entranceId, who, BookAccessKind.DECLARATIONS_LIST, Action.READ_BOOK, on, DECLARATIONS_PURPOSE) { declarations.declarations(entranceId, unitId) }
+    // Rule: PM-SEC-002
+    fun declarations(entranceId: UUID, unitId: UUID?, on: LocalDate, who: Asking): BookAnswer<List<DeclarationView>> {
+        val unit = unitId?.let { units.findById(it).orElse(null) }?.takeIf { it.entranceId == entranceId }
+        val resource = if (unit != null) Resource.OfUnit(entranceId, unit.id) else Resource.OfEntrance(entranceId)
+        return access.standing(entranceId, who, BookAccessKind.DECLARATIONS_LIST, Action.READ_UNIT_BOOK_DATA, on, DECLARATIONS_PURPOSE, resource) {
+            declarations.declarations(entranceId, unitId)
+        }
+    }
 
     // Rule: PM-BOOK-010
     fun anonymiseDue(entranceId: UUID, on: LocalDate, who: Asking): BookAnswer<RetentionApplied> =

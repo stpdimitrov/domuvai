@@ -153,9 +153,13 @@ class BookAccessService(
      * other caller the policy does not allow. The book itself and its log are never served that way either.
      */
     @Transactional
-    internal fun <T> standing(entranceId: UUID, who: Asking, kind: BookAccessKind, action: Action, on: LocalDate, purpose: String, serve: () -> T): BookAnswer<T> {
+    internal fun <T> standing(
+        entranceId: UUID, who: Asking, kind: BookAccessKind, action: Action, on: LocalDate, purpose: String,
+        resource: Resource = Resource.OfEntrance(entranceId), serve: () -> T,
+    ): BookAnswer<T> {
         require(kind in STANDING) { "$kind is not read under a standing purpose: the book and its log are read by somebody who says why" }
-        if (!unasked(kind, who)) return decided(entranceId, who, purpose, kind, on, action, serve = serve)
+        require(resource.entranceId == entranceId) { "a standing read is decided of the entrance it is entered under" }
+        if (!unasked(kind, who)) return decided(entranceId, who, purpose, kind, on, action, resource = resource, serve = serve)
         if (entrances.existsById(entranceId)) {
             aggregates.insert(
                 BookAccessRow(UUID.randomUUID(), entranceId, null, purpose, kind.name, on, clock.instant().truncatedTo(ChronoUnit.MICROS), BookAccessOutcome.OPEN.name, action.governedBy),
@@ -238,11 +242,15 @@ class BookAccessService(
      * The decision first, then its entry, then — only if allowed — what was asked for. A reader the policy refuses
      * learns nothing else: not whether the entrance is registered, nor what was wrong with the request. The refusal is
      * entered wherever there is an entrance to enter it under. [check] is what else an allowed request must satisfy
-     * before anything is entered: it throws, and nothing is.
+     * before anything is entered: it throws, and nothing is. [resource] is what the policy decides of — the entrance,
+     * or one of its units as the registry records it.
      */
-    internal fun <T> decided(entranceId: UUID, who: Asking, purpose: String, kind: BookAccessKind, bookDate: LocalDate?, action: Action, entersServed: Boolean = true, check: () -> Unit = {}, serve: () -> T): BookAnswer<T> {
+    internal fun <T> decided(
+        entranceId: UUID, who: Asking, purpose: String, kind: BookAccessKind, bookDate: LocalDate?, action: Action, entersServed: Boolean = true,
+        check: () -> Unit = {}, resource: Resource = Resource.OfEntrance(entranceId), serve: () -> T,
+    ): BookAnswer<T> {
         val now = clock.instant()
-        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(now)))
+        val decision = policy.decide(who, action, resource, LocalDate.parse(toSofiaDate(now)))
         // A served read is a party's: an allowance to a login tied to no party would have nobody to put on the record.
         val served = decision.allowed && who.party != null
         val registered = entrances.existsById(entranceId)

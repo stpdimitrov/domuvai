@@ -38,6 +38,7 @@ class BookListsTest {
     private val retention: BookRetentionService = mock()
     private val entrances: EntranceRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
+    private val units: PropertyUnitRepository = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val today = LocalDate.parse("2026-06-01")
@@ -56,10 +57,10 @@ class BookListsTest {
     )
 
     private fun lists(mode: String = "") =
-        BookLists(BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode), ownership, declarations, retention)
+        BookLists(BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode), ownership, declarations, retention, units)
 
-    private fun person(subject: String, role: Role? = null, from: LocalDate = today.minusYears(1), until: LocalDate? = null) =
-        Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { if (role != null) holdings += Dated(it.party!!, Held(role, entranceId, setOf(UUID.randomUUID())), from, until) }
+    private fun person(subject: String, role: Role? = null, from: LocalDate = today.minusYears(1), until: LocalDate? = null, holds: UUID = UUID.randomUUID()) =
+        Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { if (role != null) holdings += Dated(it.party!!, Held(role, entranceId, setOf(holds)), from, until) }
 
     private val on = LocalDate.parse("2025-01-15")
     private val theOwners = listOf(OwnerView(UUID.randomUUID(), UUID.randomUUID(), "Иван Петров", "OWN", BigDecimal.ONE))
@@ -197,5 +198,38 @@ class BookListsTest {
                     .standing(entranceId, Asking(null, null), kind, zues.app.policy.Action.READ_BOOK, on, "x") { "the book" }
             }.describedAs("$kind $mode").isInstanceOf(IllegalArgumentException::class.java)
         assertThat(written).isEmpty()
+    }
+
+    private fun unit(id: UUID, entrance: UUID = entranceId) = PropertyUnit(id, entrance, "ап. 1", "APARTMENT", null, BigDecimal.TEN, false)
+
+    @Test
+    fun `PM-BOOK-009 an owner reads where their own unit's declarations stand — and the manager, the board and the controller any unit's`() {
+        val flat = UUID.randomUUID()
+        val theirs = listOf(DeclarationView(UUID.randomUUID(), flat, UUID.randomUUID(), "OWN", on, "v1", null, "PENDING"))
+        whenever(units.findById(flat)).thenReturn(java.util.Optional.of(unit(flat)))
+        whenever(declarations.declarations(entranceId, flat)).thenReturn(theirs)
+        assertThat(lists().declarations(entranceId, flat, today, person("owner", Role.OWN, holds = flat))).isEqualTo(BookAnswer.Served(theirs))
+        for (role in listOf(Role.BM, Role.MB, Role.CTL))
+            assertThat(lists().declarations(entranceId, flat, today, person("office-$role", role))).describedAs("$role").isEqualTo(BookAnswer.Served(theirs))
+        assertThat(written.map { it.kind to it.outcome }).containsOnly("DECLARATIONS_LIST" to "SERVED").hasSize(4)
+    }
+
+    @Test
+    fun `PM-SEC-002 an owner is refused another unit's declarations, the whole entrance's, and a unit of another entrance they name — a user of their unit is refused too`() {
+        val flat = UUID.randomUUID()
+        val neighbours = UUID.randomUUID()
+        val elsewhere = UUID.randomUUID()
+        whenever(units.findById(flat)).thenReturn(java.util.Optional.of(unit(flat)))
+        whenever(units.findById(neighbours)).thenReturn(java.util.Optional.of(unit(neighbours)))
+        whenever(units.findById(elsewhere)).thenReturn(java.util.Optional.of(unit(elsewhere, entrance = UUID.randomUUID())))
+        val owner = person("owner", Role.OWN, holds = flat)
+        val ownerElsewhere = person("owner-elsewhere", Role.OWN, holds = elsewhere)
+        assertThat(lists().declarations(entranceId, neighbours, today, owner)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        assertThat(lists().declarations(entranceId, null, today, owner)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        assertThat(lists().declarations(entranceId, elsewhere, today, ownerElsewhere)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))   // not a unit of this entrance
+        assertThat(lists().declarations(entranceId, UUID.randomUUID(), today, owner)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))   // no such unit
+        assertThat(lists().declarations(entranceId, flat, today, person("user", Role.USR, holds = flat))).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        verifyNoInteractions(declarations)
+        assertThat(written.map { it.kind to it.outcome }).containsOnly("DECLARATIONS_LIST" to "REFUSED").hasSize(5)
     }
 }

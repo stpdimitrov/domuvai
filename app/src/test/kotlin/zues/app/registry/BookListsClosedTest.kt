@@ -73,6 +73,7 @@ class BookListsClosedTest {
     @MockitoBean lateinit var book: BookService
     @MockitoBean lateinit var entrances: EntranceRepository
     @MockitoBean lateinit var parties: PartyRepository
+    @MockitoBean lateinit var units: PropertyUnitRepository
     @MockitoBean lateinit var log: BookAccessRepository
     @MockitoBean lateinit var aggregates: JdbcAggregateTemplate
     @MockitoBean lateinit var logins: Logins
