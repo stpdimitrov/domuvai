@@ -51,8 +51,8 @@ class DeclarationController(
 
     /**
      * The entrance's declarations — or one unit's — each with where it stands (PM-BOOK-009); read by the manager, the
-     * board and the controller of the entrance, anybody else is a 403 (PM-BOOK-006), and every answer is entered in the
-     * book's access log (PM-BOOK-007).
+     * board and the controller of the entrance, and by an owner for a unit they hold (PM-SEC-002); anybody else is a 403
+     * (PM-BOOK-006), and every answer is entered in the book's access log (PM-BOOK-007).
      */
     @GetMapping
     fun declarations(@PathVariable entranceId: UUID, @RequestParam(required = false) unitId: UUID?, signedIn: JwtAuthenticationToken?): List<DeclarationView> =

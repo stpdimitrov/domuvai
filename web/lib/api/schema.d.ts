@@ -1835,7 +1835,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and logged whether served or refused (403) */
+        /** The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and by an owner for a unit they hold (its unitId given), and logged whether served or refused (403) */
         get: operations["get_registry_entrances_entranceId_book_declarations"];
         put?: never;
         /** File a declaration for entry in the book — by its declarant, pending the manager's approval, or recorded in their name by the manager, entered as filed; dated by the system, on the template in force */

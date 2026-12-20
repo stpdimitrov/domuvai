@@ -180,4 +180,42 @@ class DeclarationFilingIT {
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_declaration_decision") }.isInstanceOf(DataAccessException::class.java)
         overdue(entrance, today, "9b-manager").andExpect(jsonPath("$[0].pending").value(false))   // rejected: still owed
     }
+
+    private fun listed(entrance: UUID, unit: UUID?, by: String): ResultActions = mvc.perform(
+        get("/api/registry/entrances/$entrance/book/declarations").apply { unit?.let { param("unitId", it.toString()) } }
+            .with(jwt().jwt { it.subject(by).issuer(realm) }),
+    )
+
+    @Test
+    fun `PM-BOOK-009 an owner who filed online reads where their own unit's declaration stands — pending, then approved`() {
+        val (entrance, flat1, owner) = approvalEntrance("9c")
+        val id = id(file(entrance, flat1, "9c-owner"))
+        listed(entrance, flat1, "9c-owner").andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].state").value("PENDING")).andExpect(jsonPath("$[0].partyId").value(owner.toString()))
+        decide(entrance, id, "9c-manager").andExpect(status().isCreated)
+        listed(entrance, flat1, "9c-owner").andExpect(status().isOk).andExpect(jsonPath("$[0].state").value("APPROVED"))
+        assertThat(jdbc.queryForList("SELECT outcome FROM registry.book_access WHERE entrance_id = ? AND kind = 'DECLARATIONS_LIST' AND actor = ?", String::class.java, entrance, owner))
+            .containsExactly("SERVED", "SERVED")   // the owner's read is entered in the book's access log like anybody's
+    }
+
+    @Test
+    fun `PM-SEC-002 an owner reads no other unit's declarations nor the whole entrance's, and a user of the unit reads none`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Витоша 9d", "А", "GA")).entranceId
+        val (flat1, flat2) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
+        val owner = person("Иван Петров", "9d-owner", entrance)
+        ownership.assignTitle(entrance, flat1, AssignTitle(owner, "OWN", validFrom = today.minusMonths(2).toString()))
+        person("Мария Иванова", "9d-manager").also { mandate(entrance, "BM", it) }
+        val other = person("Петър Стоянов", "9d-other", entrance)
+        ownership.assignTitle(entrance, flat2, AssignTitle(other, "OWN", validFrom = today.minusMonths(2).toString()))
+        ownership.assignTitle(entrance, flat1, AssignTitle(person("Гергана Илиева", "9d-user", entrance), "USR", validFrom = today.minusMonths(2).toString()))
+        file(entrance, flat2, "9d-other").andExpect(status().isCreated)
+
+        listed(entrance, flat2, "9d-owner").andExpect(status().isForbidden)                  // a neighbour's unit
+        listed(entrance, null, "9d-owner").andExpect(status().isForbidden)                   // the whole entrance
+        listed(entrance, UUID.randomUUID(), "9d-owner").andExpect(status().isForbidden)      // no such unit: told nothing more
+        listed(entrance, flat1, "9d-user").andExpect(status().isForbidden)                   // a user is not among the book's readers
+        listed(entrance, flat2, "9d-manager").andExpect(status().isOk).andExpect(jsonPath("$[0].partyId").value(other.toString()))
+        assertThat(jdbc.queryForList("SELECT outcome FROM registry.book_access WHERE entrance_id = ? AND kind = 'DECLARATIONS_LIST' AND actor = ?", String::class.java, entrance, owner))
+            .containsOnly("REFUSED").hasSize(3)
+    }
 }

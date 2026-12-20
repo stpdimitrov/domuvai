@@ -93,7 +93,7 @@ RUNNING = {
    ('File a declaration for entry in the book — by its declarant, pending the manager\'s approval, or recorded in their name by the manager, entered as filed; dated by the system, on the template in force',
     ['PM-BOOK-003', 'PM-BOOK-004', 'PM-BOOK-005', 'PM-BOOK-009']),
  ('get', '/api/registry/entrances/{entranceId}/book/declarations'):
-   ("The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and logged whether served or refused (403)", ['PM-BOOK-009', 'PM-BOOK-006', 'PM-BOOK-007']),
+   ("The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and by an owner for a unit they hold (its unitId given), and logged whether served or refused (403)", ['PM-BOOK-009', 'PM-SEC-002', 'PM-BOOK-006', 'PM-BOOK-007']),
  ('post', '/api/registry/entrances/{entranceId}/book/declarations/{declarationId}/decision'):
    ("Approve or reject, with a reason, a declaration a resident filed online — by the entrance's manager or board only (403 to anyone else); a decision of its own, the filing untouched; one already answered or entered as filed is a 409", ['PM-BOOK-009', 'PM-BOOK-005', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/book/declarations/overdue'):
