@@ -20430,12 +20430,13 @@
             "description": "Conflict"
           }
         },
-        "summary": "The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and logged whether served or refused (403)",
+        "summary": "The entrance's declarations for the book — or one unit's — each with where it stands: ENTERED, PENDING the manager's approval, APPROVED or REJECTED; read by the manager, board and controller, and by an owner for a unit they hold (its unitId given), and logged whether served or refused (403)",
         "tags": [
           "registry"
         ],
         "x-rules": [
           "PM-BOOK-009",
+          "PM-SEC-002",
           "PM-BOOK-006",
           "PM-BOOK-007"
         ]
