@@ -1,0 +1,3 @@
+# A test's own setup and assertions read and write the database as the deployment does — in a named SYSTEM scope;
+# a request it makes through MockMvc still runs in the scope its path names (zues.app.RequestEntranceScope).
+org.springframework.test.context.TestExecutionListener=zues.app.FixtureScope
