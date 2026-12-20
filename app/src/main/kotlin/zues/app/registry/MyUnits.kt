@@ -1,7 +1,7 @@
 package zues.app.registry
 
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import zues.app.EntranceScope
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -38,8 +38,18 @@ class MyUnits(
     // Rule: PM-ORG-005
     // Rule: PM-SEC-002
     // Rule: PM-BOOK-011
-    @Transactional(readOnly = true)
+    // Rule: PM-PMC-007
     fun of(party: UUID, on: LocalDate): List<MyUnit> {
+        // The path names no entrance. The scope is the entrances of the asker's own titles — looked up, party-filtered,
+        // in a named SYSTEM scope — never every entrance; each read below then runs under row-level security in it.
+        val theirs = EntranceScope.within(EntranceScope.System("the entrances of the asker's own titles")) {
+            titles.findByPartyId(party).mapTo(mutableSetOf()) { it.entranceId }
+        }
+        if (theirs.isEmpty()) return emptyList()
+        return EntranceScope.within(EntranceScope.Entrances(theirs)) { read(party, on) }
+    }
+
+    private fun read(party: UUID, on: LocalDate): List<MyUnit> {
         val inForce = titles.findByPartyId(party)
             .filter { it.partyId == party && it.validFrom <= on && (it.validTo == null || on < it.validTo) }
         if (inForce.isEmpty()) return emptyList()
