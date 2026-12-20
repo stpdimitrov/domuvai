@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import zues.app.EntranceScope
 import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
@@ -588,6 +589,6 @@ class NightlySweep(private val sweep: ComplianceSweep) {
     // Rule: PM-SYS-011
     @Scheduled(cron = "0 15 0 * * *", zone = "Europe/Sofia")
     fun nightly() {
-        sweep.run()
+        EntranceScope.within(EntranceScope.System("nightly compliance sweep")) { sweep.run() }   // every entrance's books (ADR-002 §2)
     }
 }
