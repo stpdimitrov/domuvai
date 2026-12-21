@@ -703,7 +703,7 @@ class VotePersistenceIT {
         jdbc.update("UPDATE assembly.paper_protocol_posting SET place = 'elsewhere' WHERE paper_decision_id = ?", paper)
         jdbc.update("DELETE FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", paper)
         assertThat(jdbc.queryForObject("SELECT place FROM assembly.paper_protocol_posting WHERE paper_decision_id = ?", String::class.java, paper)).isEqualTo("the notice board by the lift")
-        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.paper_protocol_posting") }.hasMessageContaining("is not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE assembly.paper_protocol_posting CASCADE") }.hasMessageContaining("is not emptied")   // past the execution task and notice references: refused all the same
     }
 
     @Test

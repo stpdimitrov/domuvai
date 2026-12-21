@@ -60,9 +60,10 @@ class PmRegistrationIT {
     @Test
     fun `PM-PMC-001 the firm's register entry is stored, read VALID to its last day then EXPIRED, MISSING before any, absent for a self-managed entrance, and never changed`() {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Търговец 1") }
-        fun anEntrance() = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
-        val managed = anEntrance()
-        val selfManaged = anEntrance()
+        // two entrances of one building: each its own label, as the registry keeps them (entrance_condominium_id_label_key)
+        fun anEntrance(label: String) = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, ?, 'GA')", it, condominium, label) }
+        val managed = anEntrance("А")
+        val selfManaged = anEntrance("Б")
         // the firm's own mandate, written here as it rests on its delegation decision (PM-PMC-004; MandateAdministrationIT records one through the api)
         val firm = UUID.randomUUID().also {
             jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', '2026-01-01', '2027-01-01', 'decision')", it, managed)

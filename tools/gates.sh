@@ -28,18 +28,20 @@ errors() {
   if [ -n "$hit" ]; then echo "$hit"; else tail -15 "$1"; fi
 }
 
-run "1/12  tests"               ${GATES_TESTS:-./gradlew test --console=plain}
-run "2/12  event contracts"     bash -c 'cd tools && python3 build_events.py && python3 validate_events.py'
-run "3/12  functional spec"     bash -c 'cd tools && python3 build_functional.py'
-run "4/12  traceability"        python3 tools/traceability.py
-run "5/12  test plan"           python3 tools/testplan.py
-run "6/12  openapi"             python3 tools/build_openapi.py
-run "7/12  banned words"        python3 tools/check_banned_words.py
-run "8/12  legal thresholds"    python3 tools/check_legal_literals.py
-run "9/12  schema columns"      python3 tools/check_schema_columns.py
-run "10/12 legal today"         python3 tools/check_legal_today.py
-run "11/12 catalogue version"   bash -c 'python3 tools/check_catalogue_version.py && python3 tools/adr_count.py'
-run "12/12 session hooks"       tools/test_hooks.sh
+run "1/13  tests"               ${GATES_TESTS:-./gradlew test --console=plain}
+# A Postgres IT that skipped in CI is a test that did not run (#912): fails there, reports elsewhere.
+run "2/13  ITs ran"             python3 tools/check_its_ran.py
+run "3/13  event contracts"     bash -c 'cd tools && python3 build_events.py && python3 validate_events.py'
+run "4/13  functional spec"     bash -c 'cd tools && python3 build_functional.py'
+run "5/13  traceability"        python3 tools/traceability.py
+run "6/13  test plan"           python3 tools/testplan.py
+run "7/13  openapi"             python3 tools/build_openapi.py
+run "8/13  banned words"        python3 tools/check_banned_words.py
+run "9/13  legal thresholds"    python3 tools/check_legal_literals.py
+run "10/13 schema columns"      python3 tools/check_schema_columns.py
+run "11/13 legal today"         python3 tools/check_legal_today.py
+run "12/13 catalogue version"   bash -c 'python3 tools/check_catalogue_version.py && python3 tools/adr_count.py'
+run "13/13 session hooks"       tools/test_hooks.sh
 
 # Only GENERATED paths belong here. A hand-written document changing is normal;
 # flagging it would make this gate noise, and noise gets switched off.

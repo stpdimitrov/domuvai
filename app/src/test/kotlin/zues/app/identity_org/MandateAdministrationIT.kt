@@ -91,10 +91,11 @@ class MandateAdministrationIT {
 
     private fun party(name: String): UUID = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, aside, name) }
 
-    /** A party of [entrance] holding a title — [role] — to a unit of its own there from [since]: one who may sit on its boards (PM-GOV-006). */
+    /** A party of [entrance] holding a title — [role] — to a unit of its own there from [since]: one who may sit on its boards (PM-GOV-006).
+     *  Its unit carries no ideal parts: an entrance's parts sum to 100% or are not yet entered (PM-ORG-002), and a seat on a board asks for a title, not a share. */
     private fun titled(entrance: UUID, name: String, role: String = "OWN", since: LocalDate = LocalDate.parse("2000-01-01")): UUID {
         val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, entrance, name) }
-        val unit = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, ?, 'APARTMENT', 1)", it, entrance, "ап. $name") }
+        val unit = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, ?, 'APARTMENT', 0)", it, entrance, "ап. $name") }
         jdbc.update("INSERT INTO registry.title (id, entrance_id, unit_id, party_id, title_role, share, valid_from) VALUES (gen_random_uuid(), ?, ?, ?, ?, 1, ?)", entrance, unit, party, role, since)
         return party
     }

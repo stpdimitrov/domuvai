@@ -12,6 +12,11 @@ kotlin {
 // Align the Spring-managed Kotlin stdlib with the Kotlin plugin we compile with.
 extra["kotlin.version"] = libs.versions.kotlin.get()
 
+// Spring Boot 3.4.1 pins Testcontainers 1.20.4, which asks Docker for API 1.32: Docker Engine 29 (API minimum 1.44,
+// current GitHub runners) refuses it, and every `disabledWithoutDocker` IT silently skipped in CI (#912).
+// 1.21.4 pings API 1.44. tools/check_its_ran.py fails a CI run in which any IT is skipped again.
+extra["testcontainers.version"] = "1.21.4"
+
 dependencyManagement {
     imports {
         mavenBom("org.springframework.modulith:spring-modulith-bom:${libs.versions.springModulith.get()}")
@@ -57,6 +62,11 @@ tasks.withType<Test> {
     useJUnitPlatform()
     // Tests run with sign-in switched off in so many words (ADR-011); the ones about sign-in configure an issuer of their own.
     systemProperty("domuvai.auth.mode", "off")
+    // Every IT starts its own Postgres container and Spring context (#912). Gradle's default 512 MB test heap ran out
+    // once the ITs really ran in CI, and Spring's cache of 32 contexts kept the finished ITs' contexts — each bound
+    // to a stopped container — alive. A context is reused within its own class only, and mostly within its own class, so a small cache costs little.
+    maxHeapSize = "2g"
+    systemProperty("spring.test.context.cache.maxSize", "8")
     outputs.dir("build/openapi")   // OpenApiContractTest writes the raw spec here (ADR-013)
     // RealmFileTest reads the realm file outside this project; a change to it alone must rerun the tests (#159).
     inputs.file("../infra/keycloak/domuvai-realm.json").withPathSensitivity(PathSensitivity.RELATIVE)

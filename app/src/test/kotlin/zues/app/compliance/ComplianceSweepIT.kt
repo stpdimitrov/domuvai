@@ -50,6 +50,7 @@ class ComplianceSweepIT {
     @Test
     fun `PM-SYS-011 PM-SEC-004 the sweep raises an entrance's year task once, records its runs, and never edits, deletes or empties them`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 5", "А", "GA")).entranceId
+        val runsBefore = jdbc.queryForObject("SELECT count(*) FROM compliance.sweep_run", Int::class.java)!!   // the class's other test sweeps this database too
         val first = sweep.run()
         sweep.run()
         val today = first.sweptOn
@@ -60,7 +61,7 @@ class ComplianceSweepIT {
         assertThat(tasks.single().task.dueOn).isEqualTo(LocalDate.of(today.year, 12, 31))
         assertThat(tasks.single().state).isEqualTo(TaskState.UPCOMING)
         assertThat(first.failed).isZero()
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM compliance.sweep_run", Int::class.java)).isEqualTo(2)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM compliance.sweep_run", Int::class.java)).isEqualTo(runsBefore + 2)
 
         val id = tasks.single().task.id
         assertThat(jdbc.update("UPDATE compliance.statutory_task SET due_on = due_on + 1 WHERE id = ?", id)).isZero()
