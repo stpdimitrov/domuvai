@@ -5,9 +5,14 @@ import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.Repository
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
+import zues.app.EntranceScope
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
@@ -121,6 +126,7 @@ class BookAccessService(
     private val policy: Policy,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
+    private val actorNames: ActorNames? = null,
 ) {
     /**
      * Whether the api was told, in so many words, to run with sign-in switched off (`DOMUVAI_AUTH=off`) — the one way
@@ -140,7 +146,8 @@ class BookAccessService(
     fun export(entranceId: UUID, who: Asking, purpose: String): BookAnswer<List<BookAccessView>> =
         decided(entranceId, who, purpose, BookAccessKind.LOG_EXPORT, null, Action.READ_BOOK) {
             val rows = log.findByEntranceIdOrderByAtAscIdAsc(entranceId)
-            val names = parties.findAllById(rows.mapNotNull { it.actor }.toSet()).associate { it.id to it.fullName }
+            val actors = rows.mapNotNullTo(mutableSetOf()) { it.actor }
+            val names = actorNames?.of(actors) ?: parties.findAllById(actors).associate { it.id to it.fullName }   // the latter: a unit test's
             rows.map { BookAccessView(it.id, it.actor, names[it.actor], it.purpose, it.kind, it.bookDate, it.at, it.outcome, it.ruleId, it.loginIssuer, it.loginSubject) }
         }
 
@@ -211,7 +218,8 @@ class BookAccessService(
                 outcome.name, Action.READ_BOOK.governedBy, who.login?.issuer, who.login?.subject,
             ),
         )
-        return parties.findAllById(ids.toSet()).associate { it.id to it.fullName }
+        // an office-holder is often a party of another entrance's book — a manager, a firm's officer (RLS-02)
+        return actorNames?.of(ids.toSet()) ?: parties.findAllById(ids.toSet()).associate { it.id to it.fullName }   // the latter: a unit test's
     }
 
     /**
@@ -282,4 +290,29 @@ class BookAccessService(
         /** What is done under a standing purpose — never the book itself, nor its log. */
         val STANDING = LISTS + BookAccessKind.RETENTION + BookAccessKind.DECLARATIONS_LIST
     }
+}
+
+/**
+ * The names of the people an entrance's own records name: the readers its access log names, for its export
+ * (Rule: PM-BOOK-007), and the office-holders its mandates name, for [BookAccessService.names] (Rule: PM-BOOK-006). Such a
+ * person is often a party of another entrance's book — a manager, a firm's officer — whose row the entrance's own scope
+ * does not show (RLS-02). So the names are read on a connection of their own, in a named SYSTEM scope, for exactly the
+ * ids the entrance's own rows carry, after the book's policy has allowed the read: never a list of anybody else, and
+ * nothing written.
+ */
+@Component
+class ActorNames(private val parties: PartyRepository, transactions: PlatformTransactionManager) {
+    private val apart = TransactionTemplate(transactions).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        isReadOnly = true
+    }
+
+    // Rule: PM-BOOK-006
+    // Rule: PM-BOOK-007
+    // Rule: PM-PMC-007
+    fun of(actors: Set<UUID>): Map<UUID, String> =
+        if (actors.isEmpty()) emptyMap()
+        else EntranceScope.within(EntranceScope.System("the names of the people an entrance's own records name")) {
+            apart.execute { parties.findAllById(actors).associate { it.id to it.fullName } }.orEmpty()
+        }
 }

@@ -2,6 +2,7 @@ package zues.app.registry
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import zues.app.EntranceScope
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Decision
@@ -30,11 +31,13 @@ class Registrations(
     private val open = mode.trim().equals("off", ignoreCase = true)
 
     // Rule: PM-SEC-001
+    // Rule: PM-PMC-007
     fun entrances(who: Asking): List<Entrance> {
         val all = registry.listEntrances()
         if (unasked(who)) return all
         val today = today()
-        return all.filter { policy.decide(who, Action.LIST_ENTRANCE, Resource.OfEntrance(it.id), today).allowed }
+        // each entrance decided in its own scope: the titles that make a person its owner are read under row-level security
+        return all.filter { EntranceScope.within(EntranceScope.of(it.id)) { policy.decide(who, Action.LIST_ENTRANCE, Resource.OfEntrance(it.id), today).allowed } }
     }
 
     // Rule: PM-ORG-001
@@ -47,11 +50,16 @@ class Registrations(
     // Rule: PM-BOOK-005
     // Rule: PM-SEC-001
     // Rule: PM-BOOK-011
+    // Rule: PM-PMC-007
     fun party(command: RegisterParty, who: Asking): UUID {
         // decided for the entrance it is registered in: the manager or board of another entrance is refused before
         // they learn whether that entrance exists
-        if (!unasked(who)) allowed(policy.decideInAny(who, Action.REGISTER_PARTY, listOf(command.entranceId), today()), PARTY_REFUSED)
-        return ownership.registerParty(command)
+        // The path names no entrance, so the request has none in scope: the decision and the write run in the one entrance
+        // the party is registered in — the row it writes names it, and row-level security refuses any other (PM-PMC-007).
+        return EntranceScope.within(EntranceScope.of(command.entranceId)) {
+            if (!unasked(who)) allowed(policy.decideInAny(who, Action.REGISTER_PARTY, listOf(command.entranceId), today()), PARTY_REFUSED)
+            ownership.registerParty(command)
+        }
     }
 
     private fun unasked(who: Asking) = open && who.login == null && who.party == null

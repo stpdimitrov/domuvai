@@ -166,9 +166,13 @@ class RequestEntranceScope(private val units: ObjectProvider<UnitEntrance>) : Ha
         @Suppress("UNCHECKED_CAST")
         val vars = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<String, String> ?: return EntranceScope.None
         vars["entranceId"]?.let { return uuid(it)?.let(EntranceScope::of) ?: EntranceScope.None }
-        vars["unitId"]?.let { unit -> return uuid(unit)?.let { id -> units.ifAvailable?.entranceOf(id) }?.let(EntranceScope::of) ?: EntranceScope.None }
+        vars["unitId"]?.let { unit -> return uuid(unit)?.let(::entranceOfUnit)?.let(EntranceScope::of) ?: EntranceScope.None }
         return EntranceScope.None
     }
+
+    /** The registry is under row-level security too (RLS-02): which entrance holds a unit is asked before any scope exists. */
+    private fun entranceOfUnit(unitId: UUID): UUID? =
+        EntranceScope.within(EntranceScope.System("the entrance of the unit a path names")) { units.ifAvailable?.entranceOf(unitId) }
 
     private fun uuid(text: String): UUID? = runCatching { UUID.fromString(text) }.getOrNull()
 

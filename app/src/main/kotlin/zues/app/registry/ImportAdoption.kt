@@ -1,8 +1,11 @@
 package zues.app.registry
 
 import org.springframework.context.ApplicationEventPublisher
-import org.springframework.modulith.events.ApplicationModuleListener
+import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.springframework.transaction.event.TransactionalEventListener
+import org.springframework.transaction.support.TransactionOperations
+import zues.app.EntranceScope
 import zues.app.intake.ImportCommitApplied
 import zues.app.intake.ImportCommitBlocked
 import zues.app.intake.ImportCommitted
@@ -11,6 +14,7 @@ import zues.app.intake.ImportRevertBlocked
 import zues.app.intake.ImportReverted
 import java.math.BigDecimal
 import java.sql.SQLException
+import java.util.UUID
 
 /**
  * The consuming half of intake's commit seam. `intake` writes its own record and announces a
@@ -26,16 +30,23 @@ import java.sql.SQLException
  * answered, so it says what became of it with one of intake's own events: done, or not — and why — with
  * nothing written. It always answers: a failure it cannot name is still a commit or a revert that did
  * not happen, and the import must not wait on it.
+ *
+ * Each reaction runs on a thread of its own, in the one entrance the event names (RLS-02): the scope is set before its
+ * transaction takes a connection, so row-level security binds every read and write to that entrance. This is
+ * `@ApplicationModuleListener` spelt out, because that one opens its transaction before the body could name a scope.
  */
 @Component
 class ImportAdoption(
     private val registry: RegistryService,
     private val savepoint: ImportSavepoint,
     private val events: ApplicationEventPublisher,
+    private val transactions: TransactionOperations = TransactionOperations.withoutTransaction(),
 ) {
 
-    @ApplicationModuleListener
-    fun on(event: ImportCommitted) {
+    // Rule: PM-PMC-007
+    @Async
+    @TransactionalEventListener
+    fun on(event: ImportCommitted) = inItsEntrance(event.entranceId) {
         val outcome = try {
             savepoint.adopt(                                           // in a savepoint: a refusal undoes the adoption, not this reaction
                 event.entranceId,
@@ -59,8 +70,10 @@ class ImportAdoption(
         events.publishEvent(outcome)
     }
 
-    @ApplicationModuleListener
-    fun on(event: ImportReverted) {
+    // Rule: PM-PMC-007
+    @Async
+    @TransactionalEventListener
+    fun on(event: ImportReverted) = inItsEntrance(event.entranceId) {
         val outcome = try {
             savepoint.remove(event.importId)                           // in a savepoint: a refusal undoes the removal, not this reaction
             ImportRevertApplied(event.entranceId, event.importId)
@@ -69,6 +82,10 @@ class ImportAdoption(
         }
         events.publishEvent(outcome)
     }
+
+    /** A new transaction, its connection scoped to [entranceId] — the one the import was committed in. */
+    private fun inItsEntrance(entranceId: UUID, reaction: () -> Unit) =
+        EntranceScope.within(EntranceScope.of(entranceId)) { transactions.executeWithoutResult { reaction() } }
 
     private fun database(refused: RuntimeException): SQLException? =
         generateSequence<Throwable>(refused) { it.cause }.filterIsInstance<SQLException>().firstOrNull()
