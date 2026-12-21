@@ -23,7 +23,7 @@ import java.util.UUID
  * basis, however often the sweep runs; the run is recorded; nothing it wrote is edited, deleted or emptied
  * (PM-SEC-004); and the api, started without the worker switch, schedules nothing. Docker-gated — runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 class ComplianceSweepIT {
 
@@ -36,9 +36,9 @@ class ComplianceSweepIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("ComplianceSweepIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

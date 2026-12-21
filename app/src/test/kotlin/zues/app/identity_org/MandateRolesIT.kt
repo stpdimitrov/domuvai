@@ -25,7 +25,7 @@ import java.util.UUID
  * Roles from mandates on a real Postgres (ADR-002 §4.4): a past date is replayed and the roles are those of the
  * mandates in force then — and the policy, wired as the application wires it, decides by them. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 class MandateRolesIT {
 
@@ -38,9 +38,9 @@ class MandateRolesIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("MandateRolesIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

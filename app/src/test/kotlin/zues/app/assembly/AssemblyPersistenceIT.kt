@@ -34,7 +34,7 @@ import java.util.UUID
  * Convening against real PostgreSQL, through the HTTP layer: the draft and its agenda read back as
  * stored, and the database itself refuses what the service refuses. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class AssemblyPersistenceIT {
@@ -48,9 +48,9 @@ class AssemblyPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("AssemblyPersistenceIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

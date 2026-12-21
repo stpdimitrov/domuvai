@@ -1,6 +1,7 @@
 -- RLS-02 — the database refuses another entrance's registry rows (ADR-002 §2, ADR-003 point 4), on the mechanism
 -- V202612200915__money_entrance_rls built: the scoped role, app.scope_entrances(), app.scope_is_system().
 -- Rule: PM-PMC-007 — hard isolation per entrance: a scope that does not name an entrance sees none of its rows.
+-- Rule: PM-PMC-008, PM-FUND-005 — no row of another entrance is written: WITH CHECK refuses it.
 -- Rule: PM-SEC-001 — building-scoped access: a connection with no scope sees nothing (default deny).
 --
 -- Every registry table that carries entrance_id is under the one policy, for reading and for writing (party's is
@@ -11,6 +12,7 @@
 --   condominium          the building above its entrances: an address, shared by them, no book entry of anybody's
 --   book_disclosure_unit a line of its disclosure: under a policy of its own that reaches it through the parent's
 --   reverted_import      intake's mark that an import was reverted: an import id and a time, nothing of a person
+-- A registry table added later without entrance_id fails RegistryIsolationIT, which reads the catalogue.
 DO $$
 DECLARE t text;
 BEGIN

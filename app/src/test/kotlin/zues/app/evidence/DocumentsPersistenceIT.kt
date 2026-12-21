@@ -25,7 +25,7 @@ import java.util.UUID
  * Documents against real PostgreSQL: what is stored reads back byte for byte, a re-upload is a version beside the
  * old one, and the tables themselves refuse to change, remove or mistype what they hold. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class DocumentsPersistenceIT {
@@ -39,9 +39,9 @@ class DocumentsPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("DocumentsPersistenceIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

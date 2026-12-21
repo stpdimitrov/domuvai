@@ -30,7 +30,7 @@ import org.testcontainers.utility.DockerImageName
  * MockMvc drives the request on the test thread, so `@RecordApplicationEvents` sees the
  * event published inside the service transaction.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 @RecordApplicationEvents
@@ -45,9 +45,9 @@ class RegistryPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("RegistryPersistenceIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

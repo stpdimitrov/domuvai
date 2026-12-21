@@ -34,7 +34,7 @@ import java.util.UUID
  * connection that names no entrance sees nothing. The login is the container's superuser, so this also shows that the
  * application never reads money as the login outside a SYSTEM scope. Docker-gated — skips locally, runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class EntranceIsolationIT {
@@ -48,9 +48,9 @@ class EntranceIsolationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("EntranceIsolationIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

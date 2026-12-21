@@ -44,7 +44,7 @@ import java.util.UUID
  * Money's personal reads against real PostgreSQL, through the sign-in, the roles the registry and the mandates give,
  * and the policy (PM-SEC-002, ADR-002). Docker-gated — runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class MoneyAccessIT {
@@ -58,9 +58,9 @@ class MoneyAccessIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("MoneyAccessIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

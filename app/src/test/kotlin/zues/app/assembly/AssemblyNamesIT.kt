@@ -33,7 +33,7 @@ private const val OPERATOR = "operator-names"
  * registry, through the HTTP layer with sign-in configured and one administrator named (#249 N1, #300 Q3): the names go to whoever may read the book,
  * each served read is entered once in the book's access log, and an owner keeps the ids alone. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REALM_NAMES", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=$OPERATOR"])
 @AutoConfigureMockMvc
 class AssemblyNamesIT {
@@ -47,9 +47,9 @@ class AssemblyNamesIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("AssemblyNamesIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

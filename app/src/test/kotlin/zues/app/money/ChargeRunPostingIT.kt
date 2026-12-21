@@ -28,7 +28,7 @@ import zues.app.assembly.GaDecisions
  * (ADR-006) accepts it only if it balances to zero. A 201 plus a zero-sum journal proves the
  * double-entry end to end. Docker-gated — skips locally, runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class ChargeRunPostingIT {
@@ -42,9 +42,9 @@ class ChargeRunPostingIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("ChargeRunPostingIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

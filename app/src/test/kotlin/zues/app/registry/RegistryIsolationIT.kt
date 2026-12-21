@@ -34,7 +34,7 @@ private const val REGISTRY_RLS_REALM_IT = "https://id.example.test/realms/domuva
  * superuser, so this also shows the application never reads the registry as the login outside a SYSTEM scope.
  * Docker-gated — skips locally, runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REGISTRY_RLS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode="])
 @AutoConfigureMockMvc
 class RegistryIsolationIT {
@@ -48,9 +48,9 @@ class RegistryIsolationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public"
-            registry.add("spring.datasource.url") { "${zues.app.LocalPg.url("RegistryIsolationIT")}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 
