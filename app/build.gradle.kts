@@ -12,6 +12,11 @@ kotlin {
 // Align the Spring-managed Kotlin stdlib with the Kotlin plugin we compile with.
 extra["kotlin.version"] = libs.versions.kotlin.get()
 
+// Spring Boot 3.4.1 pins Testcontainers 1.20.4, which asks Docker for API 1.32: Docker Engine 29 (API minimum 1.44,
+// current GitHub runners) refuses it, and every `disabledWithoutDocker` IT silently skipped in CI (#912).
+// 1.21.4 pings API 1.44. tools/check_its_ran.py fails a CI run in which any IT is skipped again.
+extra["testcontainers.version"] = "1.21.4"
+
 dependencyManagement {
     imports {
         mavenBom("org.springframework.modulith:spring-modulith-bom:${libs.versions.springModulith.get()}")
