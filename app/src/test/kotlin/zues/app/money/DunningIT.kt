@@ -77,6 +77,7 @@ class DunningIT {
                 ).andExpect(status().isCreated).andReturn().response.contentAsString,
             ).get("unitIds")[0].asText(),
         )
+        whenever(decisions.passed(eq(entranceId), eq("GA-2026-1"))).thenReturn(true)   // the decision the run's tariff cites (PM-FEE-012)
         mvc.perform(
             post("/api/money/entrances/$entranceId/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
                 json.writeValueAsString(

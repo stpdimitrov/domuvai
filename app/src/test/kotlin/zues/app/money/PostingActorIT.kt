@@ -2,7 +2,12 @@ package zues.app.money
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.whenever
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import zues.app.assembly.GaDecisions
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -66,6 +71,10 @@ class PostingActorIT {
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
+    @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port: the tariff a run bills cites a decision it answers as passed (PM-FEE-012)
+
+    @BeforeEach
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
     @Autowired lateinit var tx: TransactionTemplate
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"

@@ -97,7 +97,10 @@ class ChargeRunDecisionIT {
         val issued = json.readTree(issue(entrance, "2026-05").andExpect(status().isCreated).andReturn().response.contentAsString)
         assertThat(issued.get("totalMinor").asLong()).isEqualTo(10_000)
         val basis = chargeRuns.findById(UUID.fromString(issued.get("chargeRunId").asText())).orElseThrow().basis.json
-        assertThat(basis).contains("\"versionId\":\"$version\"").contains("\"decisionId\":\"$decision\"").doesNotContain("made-up")
+        val tariff = json.readTree(basis).get("tariff")                                // read as JSON: the stored jsonb spaces it its own way
+        assertThat(tariff.get("versionId").asText()).isEqualTo(version)
+        assertThat(tariff.get("lines").map { it.get("decisionId").asText() }).containsExactly(decision)
+        assertThat(basis).doesNotContain("made-up")
     }
 
     @Test

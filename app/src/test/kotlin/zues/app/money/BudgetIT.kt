@@ -103,7 +103,7 @@ class BudgetIT {
         record(entrance, paperDecision(entrance)).andExpect(status().isCreated)
         jdbc.update("UPDATE money.budget SET year = 2030 WHERE entrance_id = ?", entrance)
         jdbc.update("DELETE FROM money.budget WHERE entrance_id = ?", entrance)
-        org.assertj.core.api.Assertions.assertThatThrownBy { jdbc.execute("TRUNCATE money.budget") }.hasMessageContaining("is not emptied")
+        org.assertj.core.api.Assertions.assertThatThrownBy { jdbc.execute("TRUNCATE money.budget CASCADE") }.hasMessageContaining("is not emptied")   // past the annual accounts that cite it: refused all the same
         val row = jdbc.queryForMap("SELECT year, basis_hash, law_version, engine_version FROM money.budget WHERE entrance_id = ?", entrance)
         assertThat(row["year"]).isEqualTo(2027)
         assertThat(row["basis_hash"] as String).matches("[0-9a-f]{64}")

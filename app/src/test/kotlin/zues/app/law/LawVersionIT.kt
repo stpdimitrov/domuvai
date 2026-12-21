@@ -38,8 +38,25 @@ class LawVersionIT {
 
     @Autowired lateinit var jdbc: JdbcTemplate
 
-    /** schema.table → its columns of [names] that are NOT NULL, over every table the migrations made. */
-    private fun required(vararg names: String): Map<String, Set<String>> =
+    /**
+     * schema.table → its columns of [names] that are required, over every table the migrations made: declared NOT NULL,
+     * or required by a CHECK that is a plain conjunction naming `<column> IS NOT NULL` — the house form for a column
+     * added to a table with rows from before, which keep theirs (`NOT VALID`) while every row written since must carry it.
+     */
+    private fun required(vararg names: String): Map<String, Set<String>> {
+        val checked = jdbc.queryForList(
+            """
+            SELECT n.nspname || '.' || r.relname AS t, pg_get_constraintdef(k.oid) AS d
+            FROM pg_constraint k JOIN pg_class r ON r.oid = k.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+            WHERE k.contype = 'c' AND r.relkind = 'r'
+            """.trimIndent(),
+        ).filter { " OR " !in (it["d"] as String) }
+            .flatMap { row -> names.filter { "($it IS NOT NULL)" in (row["d"] as String) }.map { row["t"] as String to it } }
+        return (declaredNotNull(*names).flatMap { (t, cs) -> cs.map { t to it } } + checked)
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    private fun declaredNotNull(vararg names: String): Map<String, Set<String>> =
         jdbc.queryForList(
             """
             SELECT c.table_schema || '.' || c.table_name AS t, c.column_name AS c

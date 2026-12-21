@@ -122,6 +122,8 @@ class PartyOfItsEntrancePersistenceIT {
             jdbc.execute(
                 """ALTER TABLE registry.title DROP CONSTRAINT title_party_of_entrance;
                    ALTER TABLE registry.household_member DROP CONSTRAINT household_member_party_of_entrance;
+                   ALTER TABLE registry.party_contact_entry DROP CONSTRAINT party_contact_entry_party_of_its_entrance;  -- REG-06's, made later
+                   DROP POLICY entrance_scope ON registry.party;                                                     -- RLS-02's, made later; rolled back with the rest
                    ALTER TABLE registry.party DROP COLUMN entrance_id;
                    $before""",
             )
