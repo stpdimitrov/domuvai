@@ -218,7 +218,8 @@ class BookAccessService(
                 outcome.name, Action.READ_BOOK.governedBy, who.login?.issuer, who.login?.subject,
             ),
         )
-        return parties.findAllById(ids.toSet()).associate { it.id to it.fullName }
+        // an office-holder is often a party of another entrance's book — a manager, a firm's officer (RLS-02)
+        return actorNames?.of(ids.toSet()) ?: parties.findAllById(ids.toSet()).associate { it.id to it.fullName }   // the latter: a unit test's
     }
 
     /**
@@ -292,10 +293,12 @@ class BookAccessService(
 }
 
 /**
- * The names of the people an entrance's access log names, for its export (Rule: PM-BOOK-007). A reader is often a party
- * of another entrance's book — a manager, a firm's officer — whose row the entrance's own scope does not show (RLS-02).
- * So the names are read on a connection of their own, in a named SYSTEM scope, for exactly the ids the log's own rows
- * carry: never a list of anybody else, and nothing written.
+ * The names of the people an entrance's own records name: the readers its access log names, for its export
+ * (Rule: PM-BOOK-007), and the office-holders its mandates name, for [BookAccessService.names] (Rule: PM-BOOK-006). Such a
+ * person is often a party of another entrance's book — a manager, a firm's officer — whose row the entrance's own scope
+ * does not show (RLS-02). So the names are read on a connection of their own, in a named SYSTEM scope, for exactly the
+ * ids the entrance's own rows carry, after the book's policy has allowed the read: never a list of anybody else, and
+ * nothing written.
  */
 @Component
 class ActorNames(private val parties: PartyRepository, transactions: PlatformTransactionManager) {
@@ -304,11 +307,12 @@ class ActorNames(private val parties: PartyRepository, transactions: PlatformTra
         isReadOnly = true
     }
 
+    // Rule: PM-BOOK-006
     // Rule: PM-BOOK-007
     // Rule: PM-PMC-007
     fun of(actors: Set<UUID>): Map<UUID, String> =
         if (actors.isEmpty()) emptyMap()
-        else EntranceScope.within(EntranceScope.System("the names of the readers an entrance's access log names")) {
+        else EntranceScope.within(EntranceScope.System("the names of the people an entrance's own records name")) {
             apart.execute { parties.findAllById(actors).associate { it.id to it.fullName } }.orEmpty()
         }
 }

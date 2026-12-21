@@ -23,6 +23,9 @@ import org.testcontainers.utility.DockerImageName
 import zues.app.EntranceScope
 import zues.app.RequestEntranceScope
 import zues.app.identity_org.Logins
+import zues.app.identity_org.PartyNames
+import zues.app.policy.Asking
+import zues.app.policy.Login
 import java.util.UUID
 
 private const val REGISTRY_RLS_REALM_IT = "https://id.example.test/realms/domuvai"
@@ -61,6 +64,7 @@ class RegistryIsolationIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var requestScope: RequestEntranceScope
+    @Autowired lateinit var names: PartyNames
 
     private val run = UUID.randomUUID().toString().take(8)
 
@@ -150,5 +154,23 @@ class RegistryIsolationIT {
         val body = mvc.perform(get("/api/registry/me/units").with(jwt().jwt { it.subject("owner-$run").issuer(REGISTRY_RLS_REALM_IT) }))
             .andExpect(status().isOk).andReturn().response.contentAsString
         assertThat(json.readTree(body).map { UUID.fromString(it["unitId"].asText()) }).containsExactly(a.flat)
+    }
+
+    @Test
+    fun `PM-PMC-007 B's manager registered in A's book is named beside B's mandates in B's scope - and only the ids B's own rows carry`() {
+        val a = booked()
+        val b = booked()
+        // the e2e's seed: the person signing in owns in A and manages B (PM-GOV-006 does not limit a manager to B's owners)
+        jdbc.update(
+            "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, date '2020-01-01', date '2099-01-01')",
+            b.entrance, a.owner,
+        )
+        val manager = Asking(Login(REGISTRY_RLS_REALM_IT, "manager-$run"), a.owner)
+        val named = EntranceScope.within(EntranceScope.of(b.entrance)) { names.named(b.entrance, manager, listOf(a.owner), "test: the mandates read") }
+        assertThat(named).isEqualTo(mapOf(a.owner to "Собственик $run"))
+        // and still none of A's book through B's scope
+        EntranceScope.within(EntranceScope.of(b.entrance)) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.party WHERE id = ?", Long::class.java, a.owner)).isZero()
+        }
     }
 }
