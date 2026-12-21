@@ -121,7 +121,7 @@ class ObligationCertificateIT {
         @Suppress("UNCHECKED_CAST")
         val basis = json.readValue(pinned["basis"].toString(), Map::class.java) as Map<String, Any?>
         assertEquals("PM-DEBT-007", basis["rule"])
-        assertEquals(BasisJson.hash(BasisJson.canonical(basis)), pinned["basis_hash"])
+        assertEquals(BasisJson.hash(pinned["basis"] as String), pinned["basis_hash"])   // as stored, not re-canonicalised (FEE-15, PM-LAW-007)
         assertEquals(CATALOGUE_VERSION, pinned["law_version"])
         assertEquals(ENGINE_VERSION, pinned["engine_version"])
     }
