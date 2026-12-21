@@ -8,8 +8,8 @@
 --   carries entrance_id    management_mandate, mandate_act, house_rules_version, house_rules_act, board_service_refusal,
 --                          pm_registration, pm_insurance, association_agreement, association_bulstat — the policy below
 --   through its parent     association_body, association_founder — a row is seen, and written, only where its
---                          agreement is (the agreement's own policy decides; no second tenant key, ADR-004)
---   not tenant-scoped      login, login_act — a sign-in is the deployment's: it is read before any entrance is known
+--                          agreement is (the agreement's own policy decides; no second isolation key, ADR-004)
+--   not entrance-scoped     login, login_act — a sign-in is the deployment's: it is read before any entrance is known
 --                          and names a party, not an entrance; it stays outside row-level security
 -- A table added later with entrance_id and no policy fails IdentityOrgIsolationIT, which reads the catalogue.
 

@@ -47,7 +47,7 @@ class IdentityOrgIsolationIT {
         }
 
         /** Outside row-level security, and why: a sign-in names a party and is read before any entrance is known. */
-        val NOT_TENANT_SCOPED = listOf("identity_org.login", "identity_org.login_act")
+        val OUTSIDE_ENTRANCES = listOf("identity_org.login", "identity_org.login_act")
     }
 
     @Autowired lateinit var jdbc: JdbcTemplate
@@ -113,7 +113,7 @@ class IdentityOrgIsolationIT {
                  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))""",
             String::class.java,
         )
-        assertThat(bare).containsExactlyInAnyOrderElementsOf(NOT_TENANT_SCOPED)
+        assertThat(bare).containsExactlyInAnyOrderElementsOf(OUTSIDE_ENTRANCES)
         val tables = entranceTables()
         assertThat(tables).contains("identity_org.management_mandate", "identity_org.house_rules_version", "identity_org.association_agreement")
 
