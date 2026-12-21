@@ -15,7 +15,6 @@ import org.springframework.web.servlet.HandlerInterceptor
 import org.springframework.web.servlet.HandlerMapping
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
-import zues.app.registry.Units
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.UUID
@@ -135,12 +134,22 @@ class ScopedDataSourceInstaller : BeanPostProcessor, ApplicationListener<Context
 }
 
 /**
+ * Which entrance holds a unit — the one fact a request's scope needs from the registry. It lives here, in the shared
+ * root package, and the registry's [zues.app.registry.Units] extends it, so the root depends on no module (ADR-003):
+ * every module may read the scope without closing a cycle through the registry.
+ */
+fun interface UnitEntrance {
+    /** The entrance the registry holds the unit in; null for a unit it does not hold. */
+    fun entranceOf(unitId: UUID): UUID?
+}
+
+/**
  * A request's scope, from its path alone: `{entranceId}` names it; `{unitId}` with no entrance is the entrance the registry
  * holds the unit in (#319); anything else names none and sees nothing under row-level security. Never from a body, a
  * parameter or the policy's decision.
  */
 @Component
-class RequestEntranceScope(private val units: ObjectProvider<Units>) : HandlerInterceptor, WebMvcConfigurer {
+class RequestEntranceScope(private val units: ObjectProvider<UnitEntrance>) : HandlerInterceptor, WebMvcConfigurer {
     override fun addInterceptors(registry: InterceptorRegistry) { registry.addInterceptor(this) }
 
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {

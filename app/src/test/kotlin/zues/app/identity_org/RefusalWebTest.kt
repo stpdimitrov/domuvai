@@ -19,6 +19,10 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -41,7 +45,7 @@ private const val REFUSAL_REALM = "https://id.example.test/realms/domuvai"
     RefusalController::class,
     properties = ["domuvai.auth.issuer-uri=$REFUSAL_REALM", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, RefusalToServe::class, MandateRoles::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, RefusalToServe::class, MandateRoles::class, AskedEntrance::class, Policy::class, Administrators::class)
 class RefusalWebTest {
 
     companion object {
@@ -50,6 +54,12 @@ class RefusalWebTest {
 
     @TestConfiguration
     class Fixed {
+        /** The roles are read in the asked entrance's own transaction ([AskedEntrance]); the store is mocked, so the transaction is nothing. */
+        @Bean fun transactions(): PlatformTransactionManager = object : PlatformTransactionManager {
+            override fun getTransaction(definition: TransactionDefinition?): TransactionStatus = SimpleTransactionStatus()
+            override fun commit(status: TransactionStatus) = Unit
+            override fun rollback(status: TransactionStatus) = Unit
+        }
         @Bean fun keys() = IssuerKeys { NimbusJwtDecoder.withPublicKey(issuer.public as RSAPublicKey).build() }
         @Bean fun clock(): Clock = Clock.systemUTC()
     }

@@ -18,6 +18,10 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -45,7 +49,7 @@ private const val READ_REALM = "https://id.example.test/realms/domuvai"
     MandateController::class,
     properties = ["domuvai.auth.issuer-uri=$READ_REALM", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, MandateRoles::class, Policy::class, Administrators::class, Deployment::class)
+@Import(WhoAsks::class, MandateAdministration::class, MandateReading::class, MandateStanding::class, MandateRoles::class, AskedEntrance::class, Policy::class, Administrators::class, Deployment::class)
 class MandateReadWebTest {
 
     companion object {
@@ -54,6 +58,12 @@ class MandateReadWebTest {
 
     @TestConfiguration
     class Fixed {
+        /** The roles are read in the asked entrance's own transaction ([AskedEntrance]); the store is mocked, so the transaction is nothing. */
+        @Bean fun transactions(): PlatformTransactionManager = object : PlatformTransactionManager {
+            override fun getTransaction(definition: TransactionDefinition?): TransactionStatus = SimpleTransactionStatus()
+            override fun commit(status: TransactionStatus) = Unit
+            override fun rollback(status: TransactionStatus) = Unit
+        }
         @Bean fun keys() = IssuerKeys { NimbusJwtDecoder.withPublicKey(issuer.public as RSAPublicKey).build() }
         // 00:30 on 1 June 2026 in Sofia; still 31 May in UTC
         @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
