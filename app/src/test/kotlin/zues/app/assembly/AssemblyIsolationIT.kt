@@ -73,8 +73,19 @@ class AssemblyIsolationIT {
      * standing_authorisation.
      */
     private fun held(): Held {
-        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка ${UUID.randomUUID()}") }
-        val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        // The books outside assembly, set up as the deployment's own work: their schemas may be under row-level security too.
+        val entrance = UUID.randomUUID()
+        val manager = UUID.randomUUID()
+        EntranceScope.within(EntranceScope.System("test: an entrance, its manager and the manager's login")) {
+            val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка ${UUID.randomUUID()}") }
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", entrance, condominium)
+            jdbc.update("INSERT INTO registry.party (id, full_name, entrance_id) VALUES (?, 'Иван Петров', ?)", manager, entrance)
+            logins.tie(ISOLATION_REALM, "login-$manager", manager)
+            jdbc.update(
+                sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, current_date - 30, current_date + 300)"),
+                entrance, manager,
+            )
+        }
         fun recorded(extra: String) = idOf(
             mvc.perform(
                 post("/api/assembly/entrances/$entrance/paper-decisions").contentType(MediaType.APPLICATION_JSON).content("$paper,$extra}")
@@ -83,20 +94,6 @@ class AssemblyIsolationIT {
         )
         val remitting = recorded(""""remission":{"units":[{"unitId":"${UUID.randomUUID()}","ceilingMinor":50000}]}""")
         val authorising = recorded(""""standingAuthorisation":{"capMinor":500000}""")
-        val manager = UUID.fromString(
-            idOf(
-                mvc.perform(
-                    post("/api/registry/parties").contentType(MediaType.APPLICATION_JSON)
-                        .content("""{"entranceId":"$entrance","fullName":"Иван Петров"}""").with(as_(ISOLATION_ADMIN)),
-                ).andExpect(status().isCreated).andReturn().response.contentAsString,
-                "partyId",
-            ),
-        )
-        logins.tie(ISOLATION_REALM, "login-$manager", manager)
-        jdbc.update(
-            sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, current_date - 30, current_date + 300)"),
-            entrance, manager,
-        )
         val meets = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
         val assemblies = "/api/assembly/entrances/$entrance/assemblies"
         val assembly = idOf(

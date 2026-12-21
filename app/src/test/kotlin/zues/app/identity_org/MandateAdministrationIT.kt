@@ -46,7 +46,7 @@ private const val MANDATE_REALM_IT = "https://id.example.test/realms/domuvai"
  * predecessor's reading; the record of it all is never changed (PM-SEC-001, PM-GOV-004, PM-SEC-004, PM-SEC-011).
  * The requests carry the login a decoded token would give; the decoder itself is the web tests'. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$MANDATE_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-m", "domuvai.deployment.mode=PROFESSIONAL"])
 @AutoConfigureMockMvc
 class MandateAdministrationIT {
@@ -60,9 +60,9 @@ class MandateAdministrationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55433/s6?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 
@@ -413,7 +413,7 @@ class MandateAdministrationIT {
  * The same tables with sign-in switched off in so many words, as the seed runs: a mandate and the end it brings are
  * recorded over HTTP with no login, each entry stored naming nobody and kept as any other (PM-SEC-001, PM-SEC-004).
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.mode=off", "domuvai.auth.issuer-uri=", "domuvai.auth.audience=", "domuvai.auth.admins="])
 @AutoConfigureMockMvc
 class MandateOpenIT {
@@ -427,9 +427,9 @@ class MandateOpenIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55433/s6?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 
