@@ -1,7 +1,7 @@
 package zues.app.registry
 
 import org.springframework.stereotype.Component
-import zues.app.UnitEntrances
+import zues.app.UnitEntrance
 import zues.kernel.calendarDaysBetween
 import zues.law.numberOn
 import java.time.LocalDate
@@ -35,7 +35,7 @@ data class UnitForCharging(
 )
 
 /** The registry module's API for reading units. Implemented in-module by [UnitsAdapter]. */
-interface Units : UnitEntrances {
+interface Units : UnitEntrance {
     /**
      * The entrance's units with occupancy **as of [on]** — the billing period's legal date,
      * not today. A charge for a past period must use that period's headcount, or the bill is

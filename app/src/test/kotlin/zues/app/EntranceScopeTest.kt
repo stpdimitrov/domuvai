@@ -20,8 +20,8 @@ import javax.sql.DataSource
 class EntranceScopeTest {
     private val a = UUID.randomUUID()
     private val unit = UUID.randomUUID()
-    private val units = mock<UnitEntrances> { on { entranceOf(unit) } doReturn a }
-    private val provider = mock<ObjectProvider<UnitEntrances>> { on { ifAvailable } doReturn units }
+    private val units = mock<UnitEntrance> { on { entranceOf(unit) } doReturn a }
+    private val provider = mock<ObjectProvider<UnitEntrance>> { on { ifAvailable } doReturn units }
 
     private fun request(vararg vars: Pair<String, String>) = MockHttpServletRequest().apply {
         setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, mapOf(*vars))
