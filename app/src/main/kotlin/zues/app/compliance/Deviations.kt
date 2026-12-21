@@ -5,15 +5,18 @@ import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.Repository
 import org.springframework.http.HttpStatus
-import org.springframework.modulith.events.ApplicationModuleListener
+import org.springframework.scheduling.annotation.Async
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.event.TransactionalEventListener
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.EntranceScope
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -89,15 +92,24 @@ class Deviations(
     private val aggregates: JdbcAggregateTemplate,
     private val policy: Policy,
     private val clock: Clock,
+    private val transactions: TransactionTemplate,
 ) {
-    /** Keeps what the acting module published, once per id however often it is delivered. */
+    /**
+     * Keeps what the acting module published, once per id however often it is delivered. An application module listener
+     * in all but its transaction: delivered on another thread after the publisher commits, it names the event's entrance
+     * first and only then opens its transaction, so the connection it takes is scoped to that entrance (ADR-002 §2).
+     */
     // Rule: PM-SYS-006
     // Rule: PM-SEC-004
-    @ApplicationModuleListener
-    fun on(taken: DeviationTaken) {
-        if (deviations.existsById(taken.deviationId)) return
-        val d = taken.deviation
-        aggregates.insert(DeviationView(taken.deviationId, taken.entranceId, taken.module, taken.act, taken.actId, d.precondition, d.reason, taken.recordedBy, d.recordedAt))
+    // Rule: PM-PMC-007
+    @Async
+    @TransactionalEventListener
+    fun on(taken: DeviationTaken) = EntranceScope.within(EntranceScope.of(taken.entranceId)) {
+        transactions.executeWithoutResult {
+            if (deviations.existsById(taken.deviationId)) return@executeWithoutResult
+            val d = taken.deviation
+            aggregates.insert(DeviationView(taken.deviationId, taken.entranceId, taken.module, taken.act, taken.actId, d.precondition, d.reason, taken.recordedBy, d.recordedAt))
+        }
     }
 
     /** The entrance's deviations, oldest first — compliance reporting, for its manager, board and controller. */
