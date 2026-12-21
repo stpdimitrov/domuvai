@@ -9,6 +9,8 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Policy
@@ -36,7 +38,8 @@ class DeviationsTest {
         override fun held(who: Asking, entranceId: UUID, asAt: LocalDate) = roles[who.party]?.let { setOf(Held(it, entranceId)) }.orEmpty()
         override fun administers(who: Asking, asAt: LocalDate) = who.party == admin
     }))
-    private val deviations = Deviations(repository, aggregates, policy, Clock.fixed(at, ZoneOffset.UTC))
+    private val transactions = TransactionTemplate(mock<PlatformTransactionManager>())
+    private val deviations = Deviations(repository, aggregates, policy, Clock.fixed(at, ZoneOffset.UTC), transactions)
 
     private fun deviation(by: String = manager.toString(), reason: String = "the notice went up a day late; the owners agreed to sit") =
         checkPrecondition("notice posted 7 days before", met = false, PreconditionOutcome.Deviation("notice posted 7 days before", reason, by, at))
@@ -68,7 +71,7 @@ class DeviationsTest {
 
         val again = mock<JdbcAggregateTemplate>()
         whenever(repository.existsById(event.deviationId)).thenReturn(true)
-        Deviations(repository, again, policy, Clock.fixed(at, ZoneOffset.UTC)).on(event)
+        Deviations(repository, again, policy, Clock.fixed(at, ZoneOffset.UTC), transactions).on(event)
         verify(again, never()).insert(any<DeviationView>())
     }
 
