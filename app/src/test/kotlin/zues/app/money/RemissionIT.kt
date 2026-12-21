@@ -36,7 +36,7 @@ import java.util.UUID
  * Remissions against real PostgreSQL (PM-DEBT-010): bill a unit for April and May, remit part of it under a GA decision,
  * and see the journal, the statement and the arrears show a remission — never a payment. Docker-gated — runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class RemissionIT {
@@ -50,9 +50,9 @@ class RemissionIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_remissionit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

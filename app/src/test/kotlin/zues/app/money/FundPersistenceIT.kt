@@ -38,7 +38,7 @@ import zues.app.assembly.SpendingPurpose
  * while a cancellation frees what was committed (PM-FUND-007, PM-FUND-009), a handover statement is stored as
  * issued and never changed (PM-FUND-010), and each of the tables' own checks refuses its violation. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class FundPersistenceIT {
@@ -52,9 +52,9 @@ class FundPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_fundpersistenceit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

@@ -33,7 +33,7 @@ import java.util.UUID
  * what the petition weighs, the one who signs is the party the sign-in is tied to, and the database holds what the
  * service decided. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class PetitionPersistenceIT {
@@ -47,9 +47,9 @@ class PetitionPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_petitionpersistenceit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

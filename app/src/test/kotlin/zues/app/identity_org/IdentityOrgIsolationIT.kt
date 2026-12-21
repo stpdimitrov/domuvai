@@ -28,7 +28,7 @@ import java.util.UUID
  * says; a connection that names no entrance sees none; and the policy still derives an officer's role for the entrance
  * it is asked about, from a request that names none. The login is the container's superuser. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 class IdentityOrgIsolationIT {
 
@@ -41,9 +41,9 @@ class IdentityOrgIsolationIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_identityorgisolationit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
 
         /** Outside row-level security, and why: a sign-in names a party and is read before any entrance is known. */

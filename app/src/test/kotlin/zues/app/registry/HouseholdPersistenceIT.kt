@@ -24,7 +24,7 @@ import java.util.UUID
  * registering members updates the occupant and children counts the adapter derives from the
  * `household_member` rows. Docker-gated — skips locally, runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class HouseholdPersistenceIT {
@@ -38,9 +38,9 @@ class HouseholdPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_householdpersistenceit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

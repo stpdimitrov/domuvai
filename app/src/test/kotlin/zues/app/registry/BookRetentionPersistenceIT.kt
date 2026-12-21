@@ -26,7 +26,7 @@ import java.util.UUID
  * was recorded — not after the declared, earlier day — removes the identifiers while the counts a
  * charge was computed from stay (PM-BOOK-010). Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class BookRetentionPersistenceIT {
@@ -40,9 +40,9 @@ class BookRetentionPersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_bookretentionpersistenceit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

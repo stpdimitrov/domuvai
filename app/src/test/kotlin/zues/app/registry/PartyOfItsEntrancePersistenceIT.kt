@@ -30,7 +30,7 @@ import java.util.UUID
  * name it — the service refuses another's as it refuses an unknown one, the database refuses it underneath, and the
  * migration that tied existing parties refuses one already named in two books. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
 class PartyOfItsEntrancePersistenceIT {
@@ -44,9 +44,9 @@ class PartyOfItsEntrancePersistenceIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_partyofitsentrancepersistenceit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

@@ -16,7 +16,7 @@ import java.util.UUID
  * The migration of GOV-05 against rows already stored: the schema is brought to the version before
  * it, an entrance of each earlier form is stored there, and the CHECK is replaced. Docker-gated.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 class ManagementFormMigrationIT {
 
     companion object {
@@ -28,7 +28,7 @@ class ManagementFormMigrationIT {
     private val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
 
     private fun flywayTo(version: String) = Flyway.configure()
-        .dataSource("jdbc:postgresql://localhost:55444/all_managementformmigrationit?currentSchema=$schemas", postgres.username, postgres.password)
+        .dataSource("${postgres.jdbcUrl}&currentSchema=$schemas", postgres.username, postgres.password)
         .defaultSchema("public").locations("classpath:db/migration").target(version).load()
 
     @Test

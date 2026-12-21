@@ -16,7 +16,7 @@ import zues.app.policy.Asking
 import java.util.UUID
 
 /** REG-06 against real PostgreSQL: the filing's particulars are written, kept, and read back through the published read. Docker-gated. */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.mode=off"])
 class FilingParticularsEntriesIT {
 
@@ -29,9 +29,9 @@ class FilingParticularsEntriesIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_filingparticularsentriesit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

@@ -34,7 +34,7 @@ private const val REGISTRATIONS_REALM_IT = "https://id.example.test/realms/domuv
  * administrator named: every request signed, every role derived from a real title or mandate, decided by the policy
  * (PM-SEC-001, PM-BOOK-005; the owner's decisions R1a, R2a, R3a on #322). Docker-gated — runs in CI.
  */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REGISTRATIONS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-r"])
 @AutoConfigureMockMvc
 class RegistrationsIT {
@@ -48,9 +48,9 @@ class RegistrationsIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_registrationsit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 

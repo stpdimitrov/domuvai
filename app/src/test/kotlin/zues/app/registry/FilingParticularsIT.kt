@@ -14,7 +14,7 @@ import org.testcontainers.utility.DockerImageName
 import java.util.UUID
 
 /** REG-03b against real PostgreSQL: the filing's reads read the stored rows, and only the entrance's own party. Docker-gated. */
-
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 class FilingParticularsIT {
 
@@ -27,9 +27,9 @@ class FilingParticularsIT {
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
-            registry.add("spring.datasource.url") { "jdbc:postgresql://localhost:55444/all_filingparticularsit?currentSchema=$schemas" }
-            registry.add("spring.datasource.username", { "postgres" })
-            registry.add("spring.datasource.password", { "postgres" })
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
 
