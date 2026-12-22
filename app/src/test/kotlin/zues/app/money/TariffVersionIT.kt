@@ -113,7 +113,7 @@ class TariffVersionIT {
         record(entrance, paperDecision(entrance), "2027-01").andExpect(status().isCreated)
         val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, law_version, engine_version FROM money.tariff_version WHERE entrance_id = ?", entrance)
         assertThat(row["basis"] as String).contains(FLOOR_NOT_CHECKED)
-        assertThat(row["basis_hash"] as String).matches("[0-9a-f]{64}")
+        assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(row["basis"] as String))   // as stored (FEE-15, PM-LAW-007)
         assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
     }
 }
