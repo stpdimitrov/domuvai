@@ -123,4 +123,33 @@ class LawWatcherIT {
         assertThatThrownBy { attempt("DELETE FROM law.review_task") }.rootCause().hasMessageContaining("permission denied")   // append-only
         assertThatThrownBy { attempt("UPDATE law.source_document SET media_type = 'x'") }.rootCause().hasMessageContaining("permission denied")
     } }
+
+    @Test
+    fun `PM-LAW-005 a change to чл 51 opens a review task that names the rules citing it and their files, without a human searching`() { sys {
+        val s = source()
+        val statute = "<p>Чл. 50. Фонд.</p><p>Чл. 51. (1) Разходите се разпределят поравно.</p><p>Чл. 52. Друго.</p>"
+        watcher.poll(s, answer(statute), 3)
+        val amended = watcher.poll(s, answer(statute.replace("поравно", "по идеални части")), 3)
+
+        val impact = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().readTree(
+            jdbc.queryForObject("SELECT impact::text FROM law.review_task WHERE id = ?", String::class.java, amended.reviewTaskId))
+        assertThat(impact["law"].asText()).isEqualTo("ЗУЕС")
+        assertThat(impact["articles"].map { it.asText() }).containsExactly("51")
+        assertThat(impact["articleKnown"].asBoolean()).isTrue()
+        val rules = impact["rules"].associateBy { it["id"].asText() }
+        assertThat(rules.keys).contains("PM-FEE-002", "PM-FEE-005", "PM-FEE-010")
+        assertThat(rules.getValue("PM-FEE-010")["files"].map { it.asText() }).contains("charges/src/main/kotlin/zues/charges/Charges.kt")
+        assertThat(rules.getValue("PM-FEE-010")["tests"].map { it.asText() }).anyMatch { it.startsWith("charges/src/test/kotlin/zues/charges/ChargesTest.kt — PM-FEE-010") }
+
+        // a source whose change cannot be placed in an article: every rule citing the law, and the article unknown
+        val index = source()
+        watcher.poll(index, answer("<li>брой 1</li>"), 3)
+        watcher.poll(index, answer("<li>брой 2</li>"), 3)
+        val unknown = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().readTree(
+            jdbc.queryForObject("SELECT impact::text FROM law.review_task WHERE source_id = ?", String::class.java, index.id))
+        assertThat(unknown["articles"].isNull).isTrue()
+        assertThat(unknown["articleKnown"].asBoolean()).isFalse()
+        assertThat(unknown["rules"].map { it["id"].asText() }).contains("PM-FEE-002", "PM-GA-013")
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM law.review_task WHERE impact IS NULL AND source_id IN (?, ?)", Int::class.java, s.id, index.id)).isZero()
+    } }
 }

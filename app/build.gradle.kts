@@ -71,3 +71,49 @@ tasks.withType<Test> {
     // RealmFileTest reads the realm file outside this project; a change to it alone must rerun the tests (#159).
     inputs.file("../infra/keycloak/domuvai-realm.json").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// LAW-09 (PM-LAW-005): the impact index the law watcher reads when a statute source changes — for every rule in
+// docs/rules.json, its `source` citation, the files that carry a `Rule:` tag naming it and the tests named after it.
+// Generated on every build from the repo as it stands, shipped as a resource of the app, never committed or edited:
+// a committed copy would conflict between any two open PRs, as docs/TRACEABILITY.md did.
+val impactIndex = tasks.register("impactIndex") {
+    val root = rootDir
+    val rulesFile = root.resolve("docs/rules.json")
+    val scanned = fileTree(root) {
+        include("app/src/**/*.kt", "app/src/**/*.sql", "kernel/src/**/*.kt", "law/src/**/*.kt", "charges/src/**/*.kt",
+            "web/app/**/*.ts", "web/app/**/*.tsx", "web/lib/**/*.ts", "web/lib/**/*.tsx", "web/*.ts")
+        exclude("**/node_modules/**", "**/.next/**", "**/build/**")
+    }
+    val out = layout.buildDirectory.dir("generated/impact")
+    inputs.file(rulesFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(scanned).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(out)
+    doLast {
+        val id = Regex("""PM-[A-Z]+-\d{3}""")
+        val tag = Regex("""(//|/\*|\*|--|#).*Rule:""")
+        val test = Regex("""fun\s+`(PM-[^`]+)`|\b(?:test|it)\(\s*(?:"(PM-[^"]+)"|'(PM-[^']+)'|`(PM-[^`]+)`)""")
+        val files = sortedMapOf<String, MutableSet<String>>()
+        val tests = sortedMapOf<String, MutableSet<String>>()
+        scanned.files.sortedBy { it.path }.forEach { f ->
+            val rel = f.relativeTo(root).invariantSeparatorsPath
+            f.readLines().forEach { line ->
+                test.findAll(line).forEach { m ->
+                    val name = m.groupValues.drop(1).first { it.isNotEmpty() }.trim()
+                    id.findAll(name).forEach { tests.getOrPut(it.value) { sortedSetOf() } += "$rel — $name" }
+                }
+                if (tag.containsMatchIn(line)) id.findAll(line.substringAfter("Rule:")).forEach { files.getOrPut(it.value) { sortedSetOf() } += rel }
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        val catalogue = groovy.json.JsonSlurper().parse(rulesFile) as Map<String, Any?>
+        val rules = (catalogue["rules"] as List<Map<String, Any?>>).map { r ->
+            val rid = r["id"] as String
+            mapOf("id" to rid, "source" to r["source"], "files" to files[rid].orEmpty().toList(), "tests" to tests[rid].orEmpty().toList())
+        }
+        val version = (catalogue["meta"] as Map<*, *>)["version"]
+        val target = out.get().file("law/impact-index.json").asFile
+        target.parentFile.mkdirs()
+        target.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(mapOf("catalogue" to version, "rules" to rules))))
+    }
+}
+sourceSets.main { resources.srcDir(impactIndex) }
