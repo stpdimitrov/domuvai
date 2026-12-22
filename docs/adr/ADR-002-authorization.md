@@ -210,3 +210,97 @@ The 2026-10-11 amendment left one difference between the two sides: the recordin
 Every `identity_org` table that carries `entrance_id` is under the RLS-01 policy; the association agreement's parts (`association_body`, `association_founder`) are seen and written exactly where their agreement is; `login` and `login_act` stay outside — a sign-in names a party, not an entrance, and is read before any entrance is known. **Deciders.** As RLS-01 (Stoyan Dimitrov, 2026-12-20); the point below is the building session's, stated in the PR.
 
 - **The policy's own read.** Roles from mandates are read in the scope of exactly the entrance the policy is asked about (`zues.app.identity_org.AskedEntrance`) — never SYSTEM, never wider — on a connection of its own when the request's scope does not cover it. A request whose path names no entrance (an entrance named in a body, an import found by its id, `decideInAny`) is still decided by the asker's mandates there; what leaves the read is a role, not a row, and the request's own connection still sees nothing.
+
+---
+
+## Amendment · 2026-12-22 · Firm staff act per entrance, within the powers the contract delegates (ADR-002b) — **Proposed**
+
+> **Status of this amendment: Proposed** · 2026-12-22. Nothing above it changes. It is not built against until Stoyan Dimitrov accepts it, and its §2.4 waits on counsel as well (§7 below). **Deciders:** Stoyan Dimitrov; counsel for the list of acts that stay with the chair.
+
+### 1 Context
+
+**The gap.** The 2026-10-10 amendment derives every role from a fact that already says it — titles give OWN · USR, mandates give BM · MB · CTL · CSH — and forbids a table of grants. Its table ends with "OCC · PMC staff · MUN — nobody holds them", and `Mandate.role` is none for the firm's own mandate (`PMC`). So in `PROFESSIONAL` mode a firm can hold a recorded management contract and none of its people can do anything under it. Its §7 named this as a trigger: "a role is needed that no existing fact says (firm staff per building, PM-PMC-007): that reopens §1." This amendment is that reopening.
+
+**The rules it must satisfy**, quoted from `docs/rules.json`:
+
+| Rule | Text |
+|---|---|
+| PM-PMC-005 | "The management contract MUST define the scope of delegated powers and their limits." — acceptance: "Powers are a checklist that drives in-app permissions for that building." |
+| PM-PMC-007 | "The system MUST be multi-tenant at portfolio level with hard data isolation per building; staff access MUST be granted per building." — acceptance: "A property officer assigned to Building A cannot read Building B." |
+| PM-PMC-010 | "Offboarding a building MUST produce a complete handover pack: book, protocols, ledgers, fund balance, contracts, compliance history, and MUST NOT be blocked by commercial disputes." |
+| PM-PMC-016 | "Where a company acts as cashier, the accountability rules for the cashbox and the annual control-board audit MUST still apply." — acceptance: "Controller retains read access to company-kept records for that building." |
+| PM-PMC-017 ⚠ | "The system MUST record which statutory duties the GA delegated and which remain with the elected chair, since some acts remain personal (e.g. signing the чл. 410 application)." — acceptance: "Duty matrix per building; undelegatable acts are marked and routed to the chair." `verified: false` |
+| PM-SEC-001 | "Access MUST be role-based and building-scoped; roles: OWN, USR, OCC, BM, MB, CTL, CSH, PMC staff, MUN (read-only export), SYS_ADMIN." — acceptance: "Permission matrix is testable and versioned." |
+
+Also bearing on it: PM-PMC-008 (no inter-building transfers), PM-PMC-013 ("Staff actions taken on behalf of a building MUST be attributable to a named individual, not to the company"), PM-SEC-011 (who held which role on any past date). "Building" in these rules is the entrance (ADR-005).
+
+**What already exists.** ADR-005 §2 lists, among what "the firm holds, for the mandate", **"Staff assignments"** — the fact is already named, and named as the firm's, bounded by the mandate. The firm's mandate is recorded (`identity_org`, body `PMC`, PM-PMC-006) and is an executive mandate for succession (`Mandate.executive`). Row-level security scopes every request by the entrance in its path (RLS-01, RLS-04). The feature serves `PROFESSIONAL` only: a self-managed deployment has no firm (PM-PMC-014).
+
+### 2 Decision (proposed)
+
+1. **PMC_STAFF is derived, never granted.** A person holds PMC_STAFF in an entrance on a day if and only if, on that day, all three hold: (a) a **staff assignment** names that person, that firm and that entrance, and is in force; (b) **the firm's own mandate** (`PMC`) over that entrance is in force; (c) the person's login is tied to their own party — a natural person, never the firm (PM-PMC-013). End the firm's mandate and every assignment under it stops answering the same day, with nothing revoked by hand.
+2. **The staff assignment is a dated, append-only fact of the firm, recorded under the contract.** It carries the firm, the person, the entrance, the firm's mandate it serves under, `valid_from`/`valid_to` and the reference of the firm's written assignment; it is added, its end recorded once, never changed or removed (PM-SEC-004, PM-SEC-011), like a mandate. It carries **no role and no permission** — only who the firm put on which entrance, when.
+3. **What staff may do is the contract's delegated-powers checklist, and only that** (PM-PMC-005). The firm's mandate records the checklist of powers the general assembly delegated (PM-PMC-017), dated with the mandate; a change is a new decision and a new record. Each checklist item maps to `Policy.Action`s in **`Policy.MATRIX`**, the one place: a PMC_STAFF line is a `Permit` that carries the condition "this action's power is on the entrance's checklist in force on that day", the way `ownUnitOnly` carries "this unit". A new power is a matrix line and a version bump, never a check of a module's own.
+4. **Some acts stay with the chair, whatever the checklist says** (PM-PMC-017). Which acts those are is **legal content, and not decided here**: the rule names one example (signing the чл. 410 application) and is `verified: false`. The mechanism is an **allow-list, not a deny-list**: a power may appear on a checklist only once it is marked delegable; until counsel answers, a power not so marked is refused to PMC_STAFF and the action stays with the board and the manager as today. `TODO(legal): PM-PMC-017` in the implementing slice.
+5. **Per entrance only, never across** (PM-PMC-007/008, ADR-005). The policy decides per entrance as now; a portfolio view is an aggregation of per-entrance decisions over the person's live assignments, never a firm-wide predicate. **RLS is unchanged**: the request's scope still comes only from its path; nothing a firm or an assignment says widens it.
+6. **What does not change.** The controller's reads stay with the controller, assigned staff or not (PM-PMC-016). The handover pack is the entrance's job, run without any firm account (ADR-005 check 6, PM-PMC-010): staff are not on its path and cannot block it. The administrator still reads no book. The firm itself — a legal person — holds no role and logs in as nobody.
+
+### 3 Options considered
+
+| Option | Complexity | Fixes "staff per entrance, bounded by the contract" | Verdict |
+|---|---|---|---|
+| **A · A grants table** — `role_grant(person, entrance, PMC_STAFF, from, to)` | Low | Yes, until the contract ends — the grant does not | Rejected. It is the 2026-10-10 amendment's option C again: the grant copies a fact the contract already holds, and the two drift — a grant outlives a terminated contract unless someone remembers to end it, which PM-PMC-010's "not blocked by commercial disputes" makes the likeliest moment to forget. It also says nothing about which powers |
+| **B · Contract-derived staff assignment** ✅ | Medium — one insert-only table, one `RoleSource` answer, a conditional `Permit` | Yes: the role ends with the contract by construction, and the powers are the contract's | **Chosen** |
+| **C · Staff as mandate holders** — each staff member recorded as a `management_mandate` of their own | Low in code, high in meaning | Partly | Rejected. A mandate is the assembly's act (PM-GOV-004): elected, term-capped, succeeding and succeeded (`Mandate.succeeds`). Staff are appointed and moved by the firm, not elected; recorded as executive mandates, each new one would end the manager under succession, and excluding them makes a mandate that is not one. It also gives a staff member the whole office's powers, not the contract's checklist |
+
+**Is B the "grant" the 2026-10-10 amendment forbids?** No, and the difference is the whole decision. What was forbidden is a **second copy** of a fact that already exists elsewhere — an OWN grant beside a title, a BM grant beside a mandate. The staff assignment copies nothing: no other record says which person the firm put on which entrance. It is a **primary fact** (ADR-005 names it), like a title or a mandate, and like them it carries no role — the role is computed from it, the firm's mandate and the checklist, on the day asked. A grant is a permission written down; an assignment is a fact the permission is derived from. Where B would become a grants table — an assignment row that names powers of its own beyond the contract — §6 below keeps it out.
+
+**B against C.** Both derive from a recorded fact. C borrows the mandate's lifecycle, which belongs to the assembly's officers; B keeps the firm's internal act separate and makes it subordinate to the firm's own mandate, so ending the contract ends everyone under it.
+
+### 4 Consequences
+
+**Good**
+- PM-PMC-007's acceptance becomes a test that cannot pass by accident: an assignment to entrance A answers nothing for B in the policy (an answer for another entrance is dropped, as for every `RoleSource`), and the database refuses B's rows regardless.
+- The role ends with the contract, on the contract's own date, with no revoking step (PM-PMC-010).
+- Every act is a named person's (PM-PMC-013); a past day's staff is an ordinary question (PM-SEC-011).
+- The checklist is the contract's, read by the policy, so "what the firm may do here" has one home.
+
+**Bad, and accepted**
+- A third condition on a `Permit` (the checklist), beside the role and `ownUnitOnly`: the matrix grows a dimension.
+- Until counsel answers §2.4, staff can do only what is marked delegable — possibly nothing beyond reading — and the board keeps doing the rest. That is the strictest reading, chosen on purpose.
+- An assignment recorded late changes the answer for days already past — the same question already open for mandates (§6 of the 2026-10-10 amendment).
+
+**How it is enforced** (the implementing slice's tests, named by rule ID)
+- PM-PMC-007: a person assigned to A is refused on B, and reads zero rows of B under RLS.
+- PM-PMC-005: an action whose power is not on the checklist is refused to PMC_STAFF; on it, allowed.
+- PM-PMC-017: a power not marked delegable is refused even when a checklist lists it; the act is still the chair's.
+- PM-PMC-010: the day the firm's mandate ends, the role is gone; the handover export runs with every firm login untied.
+- PM-PMC-016: the controller's reads are unchanged with a firm in place.
+- PM-SEC-011: a past date replays the staff in force then. Mutants to kill: "the mandate ignored", "the checklist ignored", "the entrance ignored".
+
+### 5 What would reverse this
+
+- Counsel answers that a staff member must be named in the assembly's own decision to act (not only the firm): then the assignment is the assembly's act, and option C, with its succession reworked, is back on the table.
+- A firm needs to give one person different powers per document or per day, at runtime: that is runtime sharing, and reopens §5 of the original decision.
+
+### 6 Deferred
+
+- **Who records an assignment** (owner) — proposed first: the administrator, from the firm's written assignment, as it records a mandate from a protocol; a firm-principal login later.
+- **Whether an assignment may narrow the checklist for one person** (owner) — never widen it; narrowing is the only form allowed if at all.
+- **The checklist's vocabulary and its mapping to today's actions** — proposed in the implementing slice's contract, confirmed by the owner there; each item a matrix line.
+- **Where the code lives** — the module that owns the firm's mandate (`identity_org` today) answers through `RoleSource`; the slice states it.
+- **Read access after the contract ends** — ADR-005 §6's question; until answered, none.
+
+### 7 Open questions
+
+**For counsel**
+1. Which statutory acts of the chair or manager cannot be delegated to a management firm (PM-PMC-017, чл. 19, чл. 38 ал. 2)? The rule gives one example; the list is not ours to write.
+2. While a power is delegated to the firm, does the chair keep it concurrently, or is it the firm's alone for the contract's term?
+3. Must the person who acts for the firm be named in the assembly's decision, or is the firm's own assignment enough?
+4. May a departed firm keep read access to the periods it managed — for its own accountability — and for how long (ADR-005 §6)?
+
+**For the owner**
+1. Accept, amend or reject this amendment (option B).
+2. Who records a staff assignment — the administrator first, as proposed, or a firm principal from the start?
+3. May an assignment narrow the contract's powers for one staff member?
+4. Should the entrance's board and controller see the firm's staff assignments (proposed: yes, beside the mandates they already read)?
