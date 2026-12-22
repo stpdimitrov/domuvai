@@ -987,3 +987,10 @@ a.chip {
     display: none;
   }
 }
+
+/* WEB-115: a printed paper is the paper alone, one to a page. */
+@media print {
+  .sidebar, .topbar, .no-print, footer { display: none !important; }
+  .paper { border: none !important; break-after: page; }
+  .paper:last-of-type { break-after: auto; }
+}

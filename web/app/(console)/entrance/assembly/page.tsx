@@ -299,6 +299,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
         <span className={`badge ${status.kind}`}>{status.text}</span>
         <Link href={`/entrance/assembly/papers?entrance=${entrance}&assembly=${a.id}`}>документи за печат</Link>   {/* Rule: PM-GA-026 */}
         {a.status === "OPEN" && <Link href={`/entrance/assembly/minutes?entrance=${entrance}&assembly=${a.id}`}>протокол</Link>}   {/* Rule: PM-GA-021 */}
+        {a.status === "OPEN" && <> · <Link href={`/entrance/assembly/documents?entrance=${entrance}&assembly=${a.id}`}>документи за печат</Link></>}   {/* Rule: PM-GA-026 */}
       </div>
       <div className="co-card as-facts" style={{ marginTop: 12 }}>
         <div><span className="k">Кога</span>{sofiaTime(a.scheduledAt)}</div>
