@@ -97,6 +97,21 @@ class HouseRulesIT {
     }
 
     @Test
+    fun `PM-DEBT-011 a version permits listing the owing units only when it says so, and the entry keeps what it said`() {
+        val block = entrance()
+        send(block, "2024-03-01").andExpect(status().isOk).andExpect(jsonPath("$.debtorUnitsMayBePosted").value(false))      // unsaid: not permitted
+        mvc.perform(
+            post(url(block)).contentType(MediaType.APPLICATION_JSON).with(signedIn("operator-h"))
+                .content("""{"text":"Чл. 9. Списък","protocolRef":"Протокол № 8","adoptedOn":"2024-02-20","inForceFrom":"2025-01-01","debtorUnitsMayBePosted":true}"""),
+        ).andExpect(status().isOk).andExpect(jsonPath("$.debtorUnitsMayBePosted").value(true))
+
+        assertThat(reading.inForceOn(block, LocalDate.parse("2024-12-31"))?.debtorUnitsMayBePosted).isFalse()
+        assertThat(reading.inForceOn(block, LocalDate.parse("2025-01-01"))?.debtorUnitsMayBePosted).isTrue()
+        assertThat(jdbc.queryForList("SELECT debtor_units_may_be_posted FROM identity_org.house_rules_act WHERE entrance_id = ? AND act = 'RECORDED' ORDER BY number", Boolean::class.java, block))
+            .containsExactly(false, true)
+    }
+
+    @Test
     fun `PM-GOV-017 over HTTP a version in force before its adoption is a 400 naming the rule, and nothing is recorded — from its adoption day it is kept`() {
         val block = entrance()
         for (from in listOf("2024-02-19", "2020-01-01"))

@@ -487,6 +487,41 @@
         ],
         "type": "object"
       },
+      "ArrearsNotice": {
+        "properties": {
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "houseRulesVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "on": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unitsPermitted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entranceId",
+          "on",
+          "rule",
+          "units",
+          "unitsPermitted"
+        ],
+        "type": "object"
+      },
       "AssemblySummaryView": {
         "properties": {
           "convenedAs": {
@@ -3748,6 +3783,9 @@
             "format": "date",
             "type": "string"
           },
+          "debtorUnitsMayBePosted": {
+            "type": "boolean"
+          },
           "inForceFrom": {
             "format": "date",
             "type": "string"
@@ -3776,6 +3814,7 @@
         },
         "required": [
           "adoptedOn",
+          "debtorUnitsMayBePosted",
           "inForceFrom",
           "number",
           "protocolRef",
@@ -6597,6 +6636,9 @@
           "adoptedOn": {
             "format": "date",
             "type": "string"
+          },
+          "debtorUnitsMayBePosted": {
+            "type": "boolean"
           },
           "inForceFrom": {
             "format": "date",
@@ -13907,14 +13949,15 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too",
+        "summary": "Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too. It may say whether a notice at the entrance may list the units that owe; unsaid, it may not",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-GOV-017",
           "PM-SEC-001",
-          "PM-SEC-004"
+          "PM-SEC-004",
+          "PM-DEBT-011"
         ]
       }
     },
@@ -16054,6 +16097,77 @@
           "PM-DEBT-001",
           "PM-DEBT-002",
           "PM-DEBT-009",
+          "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/arrears-notice": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_arrears_notice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrearsNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "What may be posted at the entrance about its arrears on a day (no day: the Sofia today): the designations of the units that owe, only where the internal rules in force permit it, else none — never a name, never an amount. Read as the entrance's arrears are",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-DEBT-011",
+          "PM-SYS-004",
           "PM-SEC-002"
         ]
       }

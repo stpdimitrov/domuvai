@@ -278,7 +278,7 @@ RUNNING = {
  ('get', '/api/identity/entrances/{entranceId}/internal-rules/standing'):
    ("Whether an entrance's internal rules are missing on a day — today in Sofia unless ?on=<day>: missing when no version is in force that day, a version that begins later not yet governing; otherwise the version's number and first day. Never a 404 for a missing version. Read by whoever reads the versions; anybody else is a 403", ['PM-GOV-016', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/internal-rules'):
-   ("Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too", ['PM-GOV-017', 'PM-SEC-001', 'PM-SEC-004']),
+   ("Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too. It may say whether a notice at the entrance may list the units that owe; unsaid, it may not", ['PM-GOV-017', 'PM-SEC-001', 'PM-SEC-004', 'PM-DEBT-011']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),
@@ -315,6 +315,10 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/arrears'):
    ("The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day "
     "its oldest open debt fell due and how far its dunning has come — and their total", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
+ ('get', '/api/money/entrances/{entranceId}/arrears-notice'):
+  ("What may be posted at the entrance about its arrears on a day (no day: the Sofia today): the designations of the units "
+   "that owe, only where the internal rules in force permit it, else none — never a name, never an amount. Read as the "
+   "entrance's arrears are", ['PM-DEBT-011', 'PM-SYS-004', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/fund-accounts'):
    ("Register the entrance's repair-fund account; opened in the manager's name, its holder must stand on a manager's or board member's mandate of the entrance that day, and the account stores it", ['PM-FUND-001', 'PM-FUND-004', 'PM-FUND-005', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/fund-accounts'):

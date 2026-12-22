@@ -74,7 +74,7 @@ test("PM-BOOK-011 nothing about another person reaches a resident's page: no par
 });
 
 test("PM-SEC-002 the house rules in force are the version the API names, or that none is", () => {
-  const v = (number: number, inForceFrom: string) => ({ versionId: `v${number}`, number, inForceFrom, adoptedOn: inForceFrom, protocolRef: "p", recordedAt: "", text: `текст ${number}`, textSha256: "" });
+  const v = (number: number, inForceFrom: string) => ({ versionId: `v${number}`, number, inForceFrom, adoptedOn: inForceFrom, protocolRef: "p", recordedAt: "", text: `текст ${number}`, textSha256: "", debtorUnitsMayBePosted: false });
   assert.deepEqual(rulesInForce({ missing: false, on: "2026-12-19", rule: "PM-GOV-016", version: { number: 1, inForceFrom: "2025-01-01" } }, [v(1, "2025-01-01"), v(2, "2027-01-01")]),
     { since: "Редакция 1, в сила от 01.01.2025", text: "текст 1" });
   assert.deepEqual(rulesInForce({ missing: true, on: "2026-12-19", rule: "PM-GOV-016" }, []), { said: "Етажната собственост няма правилник за вътрешния ред в сила." });

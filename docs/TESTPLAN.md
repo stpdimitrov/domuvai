@@ -6,9 +6,9 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **174** (75%) |
-| Remaining | **59** |
-| Proposed slices at ~10 rules each | **13** |
+| Proved by a test named after the rule | **175** (75%) |
+| Remaining | **58** |
+| Proposed slices at ~10 rules each | **12** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
@@ -55,16 +55,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-SEC-008` | MUST | Incident workflow with the clock started at detection. |
 | `PM-SEC-010` | MUST | Encryption settings are asserted by an automated compliance check, not by documentation alone. |
 | `PM-SEC-012` | MUST NOT | A stolen phone exposes one household's data at most, never the building's. |
-
-## Gate 3 — collection beats their portfolio average
-
-1 rule(s) remaining across 1 slice(s).
-
-### S-G3-01 · `money` · DEBT · 1 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-DEBT-011` | MUST NOT | Notices posted at the entrance show unit identifiers only if the internal rules permit; personal data is never posted. |
 
 ## Gate 4 — the risk board is credible
 
