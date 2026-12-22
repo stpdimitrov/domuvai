@@ -169,6 +169,34 @@ class MinutesWebTest {
     }
 
     @Test
+    fun `PM-GA-026 the five papers come from the one read of the minutes' dataset, to the minutes' readers only`() {
+        val owner = UUID.randomUUID()
+        val item = AgendaItem(UUID.randomUUID(), entranceId, assemblyId, 1, "Избор на управител", "ORDINARY", "ORDINARY@2009-05-01")
+        whenever(assemblies.findById(assemblyId)).thenReturn(Optional.of(Assembly(assemblyId, entranceId, owner, "BM", at, "фоайето", "HYBRID", "OPEN", false, null)))
+        whenever(sittings.findByAssemblyIdOrderBySessionNo(assemblyId)).thenReturn(
+            listOf(
+                Sitting(
+                    UUID.randomUUID(), entranceId, assemblyId, 1, at, BigDecimal("51.0000000000"), true, at, LocalDate.parse("2026-10-09"), BigDecimal("51"), "GA_QUORUM_PCT", true,
+                    "basis", "hash", "v1.3", "engine", owner, REALM, "login-runner",
+                ),
+            ),
+        )
+        whenever(attendance.register(entranceId, assemblyId, 1)).thenReturn(emptyList())
+        whenever(holdings.inForce(any(), any(), any())).thenReturn(HeldOn(emptyList(), emptyList()))
+        whenever(agenda.findByAssemblyIdOrderByOrdinal(assemblyId)).thenReturn(listOf(item))
+
+        person("login-cashier", Role.CSH)
+        mvc.perform(get("$url/documents").by("login-cashier")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+        person("login-docs", Role.BM)
+        mvc.perform(get("$url/documents").by("login-docs"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.notice").value("ПОКАНА\nДата и час: 2026-10-09 12:00\nМясто: фоайето\nДневен ред:\n1. Избор на управител"))
+            .andExpect(jsonPath("$.ballots[0].agendaItemId").value(item.id.toString()))
+            .andExpect(jsonPath("$.extracts").isEmpty)
+            .andExpect(jsonPath("$.protocol").value(org.hamcrest.Matchers.containsString("Дневен ред:\n1. Избор на управител\n")))
+    }
+
+    @Test
     fun `PM-GA-021 an assembly no sitting of which opened has no minutes`() {
         person("login-office", Role.BM)
         mvc.perform(get(url).by("login-office")).andExpect(status().isNotFound)
