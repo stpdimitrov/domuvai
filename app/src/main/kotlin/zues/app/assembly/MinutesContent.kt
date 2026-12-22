@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.identity_org.PartyNames
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -197,7 +198,7 @@ data class MinutesView(
 /** What an assembly's minutes must record (PM-GA-021), to the manager, the board and the controller only; anybody else is a 403 naming PM-SEC-002. */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes")
-class MinutesController(private val minutes: MinutesRecord, private val who: WhoAsks) {
+class MinutesController(private val minutes: MinutesRecord, private val who: WhoAsks, private val names: PartyNames) {
 
     // Rule: PM-GA-021
     // Rule: PM-SEC-001
@@ -212,13 +213,20 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     /**
      * The notice, attendance sheet, ballots, protocol and decision extracts, all rendered from the one dataset the minutes
      * are read from (PM-GA-026) — read and entered as the minutes are, by the same readers. Nothing is accepted to write them.
+     * They name people, not ids: the names are the book's, asked of it once and entered in its access log (PM-BOOK-007).
      */
     // Rule: PM-GA-026
     // Rule: PM-SEC-002
     // Rule: PM-SEC-004
+    // Rule: PM-BOOK-006
+    // Rule: PM-BOOK-007
     @GetMapping("/documents")
-    fun documents(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): AssemblyDocuments =
-        minutes.read(who.of(signedIn), entranceId, assemblyId).let { m -> renderDocuments(checkNotNull(m.scheduledAt) { "the assembly's date is gathered" }, m) }
+    fun documents(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): AssemblyDocuments {
+        val asking = who.of(signedIn)
+        val m = minutes.read(asking, entranceId, assemblyId)
+        val named = names.beside(entranceId, asking, namedOnPapers(m), NamedRead.PAPERS)
+        return renderDocuments(checkNotNull(m.scheduledAt) { "the assembly's date is gathered" }, m, named)
+    }
 
     private fun view(line: MinutesAttendance) = line.present.let { p ->
         MinutesAttendanceView(p.attendance.id, p.attendance.attendeePartyId, p.attendance.channel, p.counted, p.represented.sortedBy { it.toString() }, line.idealParts?.percent())

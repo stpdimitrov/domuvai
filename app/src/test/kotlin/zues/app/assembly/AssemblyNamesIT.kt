@@ -189,6 +189,18 @@ class AssemblyNamesIT {
     }
 
     @Test
+    fun `PM-GA-026 the attendance sheet and the protocol print the parties' names and Bulgarian words, and no id or code`() {
+        val m = Meeting()
+        val papers = m.read(m.manager, "minutes/documents")
+        for (paper in listOf("attendanceSheet", "protocol")) {
+            assertThat(papers.get(paper).asText())
+                .contains("Ана Колева · лично", "Вера Стоянова · лично", "пълномощник на Борис Недев")
+                .doesNotContain("${m.ana}", "${m.boris}", "${m.vera}", "IN_PERSON", EGN)
+        }
+        assertThat(m.entries(NamedRead.PAPERS).map { it["actor"] }).containsExactly(m.manager)          // one entry for the read (PM-BOOK-007)
+    }
+
+    @Test
     fun `PM-BOOK-011 the names beside the register carry no identity number`() {
         val m = Meeting()
         for (path in listOf("attendance", "proxies", "agenda/${m.item}/votes")) {

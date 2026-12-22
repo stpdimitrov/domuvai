@@ -1,6 +1,8 @@
 package zues.app.assembly
 
 import zues.kernel.toSofiaDate
+import zues.law.Comparison
+import zues.law.Denominator
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -36,28 +38,82 @@ private fun sofiaDateTime(at: Instant): String = "${toSofiaDate(at)} ${at.atZone
 /** The line a decision's stored basis opens with — its result, as the minutes show it (PM-GA-021). */
 internal fun resultOf(decision: Decision): String = decision.basis.lines().first().substringAfter(": ")
 
+/** The Bulgarian words a paper prints for the stored codes: a paper shows no code (PM-GA-026). */
+// Rule: PM-GA-026
+private object Labels {
+    fun choice(c: VoteChoice) = when (c) {
+        VoteChoice.FOR -> "За"
+        VoteChoice.AGAINST -> "Против"
+        VoteChoice.ABSTAIN -> "Въздържал се"
+    }
+
+    fun channel(code: String) = when (AttendanceChannel.valueOf(code)) {
+        AttendanceChannel.IN_PERSON -> "лично"
+        AttendanceChannel.VIDEO -> "чрез видеоконферентна връзка"
+    }
+
+    fun body(code: String) = when (DecidingBody.valueOf(code)) {
+        DecidingBody.GENERAL_ASSEMBLY -> "Общо събрание"
+        DecidingBody.ASSOCIATION -> "Сдружение на собствениците"
+    }
+
+    fun outcome(code: String) = when (code) {
+        "PASSED" -> "прието"
+        "NOT_PASSED" -> "неприето"
+        else -> error("no label for the outcome $code")
+    }
+
+    fun denominator(code: String) = when (Denominator.valueOf(code)) {
+        Denominator.TOTAL -> "от всички идеални части"
+        Denominator.REPRESENTED -> "от представените идеални части"
+    }
+
+    fun comparison(code: String) = when (Comparison.valueOf(code)) {
+        Comparison.MORE_THAN -> "повече от"
+        Comparison.AT_LEAST -> "най-малко"
+    }
+}
+
+/** Stands where a name is not given: a paper never falls back to the party's id (PM-GA-026). */
+private const val UNNAMED = "(име не е налично)"
+
+/** The result of a stored decision in words: the parts voted each way, the majority applied to them and the outcome. */
+// Rule: PM-GA-026
+// Rule: PM-GA-021
+private fun resultInWords(d: Decision): String =
+    "За: ${d.tallyFor.percent()} ид.ч., против: ${d.tallyAgainst.percent()} ид.ч., въздържали се: ${d.tallyAbstain.percent()} ид.ч.; " +
+        "необходимо мнозинство: ${Labels.comparison(d.comparison)} ${d.thresholdPct.percent()}% ${Labels.denominator(d.denominator)} — ${Labels.outcome(d.outcome)}"
+
 private fun ballot(item: AgendaItem): String =
-    "БЮЛЕТИНА\nТочка ${item.ordinal}. ${item.text}\n" + VoteChoice.entries.joinToString("  ") { "[ ] ${it.name}" }
+    "БЮЛЕТИНА\nТочка ${item.ordinal}. ${item.text}\n" + VoteChoice.entries.joinToString("  ") { "[ ] ${Labels.choice(it)}" }
+
+/** The parties the papers name: each person on the register and each owner their presence brings. */
+internal fun namedOnPapers(of: MinutesContent): List<UUID> = of.attendance.flatMap { listOf(it.present.attendance.attendeePartyId) + it.present.brings }
 
 /**
  * Every paper of the assembly from [scheduledAt] — the date and hour the notice states — and the minutes' own dataset
  * [of]. A paper never takes a field of its own: change an item's wording in the dataset once and every paper carries it.
+ * [names] are the book's names of [namedOnPapers] as given to this reader; no paper prints a party id.
  */
 // Rule: PM-GA-026
-fun renderDocuments(scheduledAt: Instant, of: MinutesContent): AssemblyDocuments {
+fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?): AssemblyDocuments {
+    fun name(party: UUID) = names?.get(party) ?: UNNAMED
     val items = of.agenda.map { it.item }
     val agenda = agendaText(items)
     val notice = "ПОКАНА\nДата и час: ${sofiaDateTime(scheduledAt)}\nМясто: ${of.place}\nДневен ред:\n$agenda"
     val register = of.attendance.joinToString("\n") { line ->
         val p = line.present
-        "${p.attendance.attendeePartyId} · ${p.attendance.channel} · ${if (p.counted) "отчетен" else "неотчетен"} · ${line.idealParts?.percent() ?: "—"}"
+        val attendee = p.attendance.attendeePartyId
+        val proxyFor = (p.brings - attendee).map(::name).sorted()
+        "${name(attendee)} · ${Labels.channel(p.attendance.channel)} · ${if (p.counted) "отчетен" else "неотчетен"} · ${line.idealParts?.percent() ?: "—"}" +
+            if (proxyFor.isEmpty()) "" else " · пълномощник на ${proxyFor.joinToString(", ")}"
     }
     val sheet = "ПРИСЪСТВЕН СПИСЪК\nЗаседание ${of.sessionNo} · ${of.date} · ${of.place}\n$register"
     val decided = of.agenda.mapNotNull { line -> line.decision?.let { line.item to it } }.sortedBy { it.first.ordinal }
-    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultOf(d)} (${d.outcome})"
+    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}"
     val protocol = listOf(
         "ПРОТОКОЛ",
-        "Заседание ${of.sessionNo} · ${of.decidingBody}",
+        "Заседание ${of.sessionNo} · ${Labels.body(of.decidingBody)}",
         "Дата: ${of.date}",
         "Място: ${of.place}",
         "Представени идеални части: ${of.representedPct?.percent() ?: "—"}",

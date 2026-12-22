@@ -207,7 +207,7 @@ class NoticeServiceTest {
         val assembly = convened("2026-10-20T16:00:00Z")
         convening.addAgendaItem(entranceId, assembly.id, "Ремонт на покрива", "GENERAL")
         val act = post(assembly, "2026-10-09T09:00:00Z")
-        val papers = renderDocuments(act.statedScheduledAt, MinutesContent(1, "2026-10-20", act.statedPlace, null, emptyList(), items.map { MinutesItem(it, null) }, scheduledAt = act.statedScheduledAt))
+        val papers = renderDocuments(act.statedScheduledAt, MinutesContent(1, "2026-10-20", act.statedPlace, null, emptyList(), items.map { MinutesItem(it, null) }, scheduledAt = act.statedScheduledAt), null)
         assertThat(act.statedAgenda).isEqualTo(agendaText(items))
         assertThat(papers.notice).endsWith("Дневен ред:\n${act.statedAgenda}")
         assertThat(papers.protocol).contains("Дневен ред:\n${act.statedAgenda}\nПрисъствали:")
