@@ -288,6 +288,12 @@ RUNNING = {
    ("Record a data subject's request as received — ACCESS, RECTIFICATION, ERASURE or OBJECTION, the day received (not after today in Sofia) and its reference; by the manager or the board (403 otherwise). Added, never changed. On the record, refusals too", ['PM-SEC-007', 'PM-SEC-004']),
  ('post', '/api/policy/entrances/{entranceId}/subject-requests/{requestId}/answer'):
    ("Record the day a request was answered — once (409 otherwise), between its receipt and today; by the manager or the board. On the record, refusals too", ['PM-SEC-007', 'PM-SEC-004']),
+ ('get', '/api/policy/entrances/{entranceId}/breaches'):
+   ("An entrance's personal-data breaches, each with the moment detected, the moment it is reportable by — elapsed hours from detection, the number in force that day — the moment reported and whether it was, or still unreported is, late. Read by the manager, the board and the controller (403 otherwise); every read is on the record", ['PM-SEC-008', 'PM-SEC-004']),
+ ('post', '/api/policy/entrances/{entranceId}/breaches'):
+   ("Record a personal-data breach — the moment it was detected, which starts the clock (not in the future), and what happened; by the manager or the board (403 otherwise). Nothing is sent. Added, never changed. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
+ ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
+   ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),
@@ -507,7 +513,7 @@ TAGS = {
  'registry': 'Entrances, units, households, ownership, the Book of the Condominium. Owns ORG and BOOK.',
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
- 'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests. Owns SEC.",
+ 'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

@@ -19,11 +19,13 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 private const val PRIVACY_REALM_IT = "https://id.example.test/realms/domuvai"
 
-/** Data subjects' requests over HTTP on a real Postgres, sign-in configured (PM-SEC-007, PM-SEC-004). Docker-gated. */
+/** Data subjects' requests and breaches over HTTP on a real Postgres, sign-in configured (PM-SEC-007, PM-SEC-008, PM-SEC-004). Docker-gated. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$PRIVACY_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-p"])
 @AutoConfigureMockMvc
@@ -82,15 +84,34 @@ class PersonalDataIT {
     }
 
     @Test
+    fun `PM-SEC-008 a breach is recorded with the clock started at detection, reportable 72 hours on, reported once - an owner is refused and the refusal kept`() {
+        val block = entrance()
+        office(block, "MB", "board-$block")
+        val owner = "owner-$block"   // signed in, holding nothing here
+        val detected = Instant.now().minus(80, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS)
+        val url = "/api/policy/entrances/$block/breaches"
+        send(url, owner, """{"detectedAt":"$detected","description":"списъкът с длъжници изпратен до грешен адрес"}""").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-008"))
+        send(url, "board-$block", """{"detectedAt":"$detected","description":"списъкът с длъжници изпратен до грешен адрес"}""").andExpect(status().isOk)
+            .andExpect(jsonPath("$.reportableBy").value(detected.plus(72, ChronoUnit.HOURS).toString())).andExpect(jsonPath("$.late").value(true))
+        val id = jdbc.queryForObject("SELECT id FROM policy.breach_incident WHERE entrance_id = ?", UUID::class.java, block)
+        send("$url/$id/report", "board-$block", """{"reportedAt":"${detected.plus(70, ChronoUnit.HOURS)}"}""").andExpect(status().isOk).andExpect(jsonPath("$.late").value(false))
+        send("$url/$id/report", "board-$block", """{"reportedAt":"${detected.plus(71, ChronoUnit.HOURS)}"}""").andExpect(status().isConflict)
+        mvc.perform(get(url).with(signedIn(owner))).andExpect(status().isForbidden)
+        assertThat(acts(block)).contains("BREACH_RECORDED", "BREACH_REPORTED", "REFUSED")
+    }
+
+    @Test
     fun `PM-SEC-004 the entries are never changed or removed, and another entrance's scope sees none of them`() {
         val a = entrance()
         val b = entrance()
         office(a, "BM", "manager-$a")
         send("/api/policy/entrances/$a/subject-requests", "manager-$a", """{"kind":"ACCESS","receivedOn":"2026-03-02","reference":"вх. № 1"}""").andExpect(status().isOk)
         assertThatThrownBy { jdbc.update("UPDATE policy.subject_request SET reference = 'друго' WHERE entrance_id = ?", a) }.hasMessageContaining("never changed or removed")
+        send("/api/policy/entrances/$a/breaches", "manager-$a", """{"detectedAt":"2026-03-02T08:00:00Z","description":"изгубен списък"}""").andExpect(status().isOk)
+        assertThatThrownBy { jdbc.update("UPDATE policy.breach_incident SET detected_at = now() WHERE entrance_id = ?", a) }.hasMessageContaining("never changed or removed")
         assertThatThrownBy { jdbc.update("DELETE FROM policy.personal_data_act WHERE entrance_id = ?", a) }.hasMessageContaining("never changed or removed")
         EntranceScope.within(EntranceScope.of(b)) {
-            listOf("subject_request", "personal_data_act").forEach { table ->
+            listOf("subject_request", "breach_incident", "personal_data_act").forEach { table ->
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM policy.$table WHERE entrance_id = ?", Long::class.java, a)).describedAs(table).isZero()
             }
         }

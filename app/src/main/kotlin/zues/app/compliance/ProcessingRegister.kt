@@ -99,6 +99,7 @@ object Register {
             listOf(
                 Purpose("отчетността за достъпа до лични данни", listOf("PM-BOOK-007", "PM-SEC-003", "PM-SEC-004")),
                 Purpose("изпълнението на исканията на субектите на данни в срок", listOf("PM-SEC-007")),
+                Purpose("откриването на нарушенията на сигурността на личните данни и уведомяването за тях в срок", listOf("PM-SEC-008")),
             ),
         ),
     )
@@ -136,7 +137,7 @@ object Register {
             "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
-            "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act",
+            "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
         ),
     )
 
