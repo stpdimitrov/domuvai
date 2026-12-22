@@ -101,7 +101,7 @@ object Register {
     )
 
     /** The schemas whose every table is classified here: every schema a migration creates a table in. */
-    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance")
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law")
 
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
@@ -144,6 +144,7 @@ object Register {
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
         "compliance.registry_filing", "maintenance.work_order",
+        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
     )
 }
 

@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **177** (76%) |
-| Remaining | **56** |
+| Proved by a test named after the rule | **180** (77%) |
+| Remaining | **53** |
 | Proposed slices at ~10 rules each | **11** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -52,7 +52,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-46 rule(s) remaining across 7 slice(s).
+43 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -97,15 +97,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
-### S-G4-05 · `law` · LAW · 7 rule(s)
+### S-G4-05 · `law` · LAW · 4 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-LAW-001` | MUST | The watcher's database role has no write access to `legal_constant`, `majority_rule` or the rule catalogue. |
-| `PM-LAW-004` | MUST | You can show, years later, what the law said on the day you computed a charge. |
 | `PM-LAW-005` | MUST | A change to чл. 51 names PM-FEE-002, PM-FEE-005, PM-FEE-010 and the files tagged with those IDs, without a human searching. |
 | `PM-LAW-006` | MUST | The catalogue version cannot be published without an approval row carrying a source reference. |
-| `PM-LAW-008` | MUST | A dead scraper is a visible incident, not a quiet gap in coverage. |
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
 | `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
 
