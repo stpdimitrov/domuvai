@@ -39,6 +39,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Решения на хартия", href: "/entrance/paper-decisions" },
   { label: "Правилник за вътрешния ред", href: "/entrance/internal-rules" },
   { label: "Мандати и входове", href: "/entrance/mandates" },
+  { label: "Предавателен пакет", href: "/entrance/handover-pack" },
   { label: "Внасяне на таблица", href: "/entrance/intake" },
   { label: "Задължения", href: "/debts" },
   { label: "Доставчици и договори", href: "#" },

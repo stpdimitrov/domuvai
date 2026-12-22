@@ -47,7 +47,8 @@ export default async function MinutesPage({ searchParams }: { searchParams: Prom
         {view.kind === "ok" && !assemblyId && <>Не е посочено събрание.</>}
         {view.kind === "ok" && assemblyId && (
           <>
-            <Link href={`/entrance/assembly?entrance=${view.entrance.id}&assembly=${assemblyId}`}>← към събранието</Link>
+            <Link href={`/entrance/assembly?entrance=${view.entrance.id}&assembly=${assemblyId}`}>← към събранието</Link>{" · "}
+            <Link href={`/entrance/assembly/documents?entrance=${view.entrance.id}&assembly=${assemblyId}`}>документи за печат</Link>
             {!m && <div className="as-refused" role="alert">{unansweredBy(read, "протокола")}</div>}
             {m && state && (
               <>

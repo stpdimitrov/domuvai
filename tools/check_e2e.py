@@ -120,6 +120,7 @@ ON_AN_ASSEMBLY = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries"),     # WEB-102
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots"),   # WEB-108: a tagged item's ballots, once closed
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes"),               # WEB-108: the minutes page of an OPEN assembly
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes/documents"),     # WEB-115: documents_screen, in assembly_screen
 }
 # The calls that keep an entrance's accounts or enter its book — for the manager and the board only (G-3, G-1, PM-SEC-001).
 KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"),   # WEB-60: the version in force the charges screen shows
@@ -258,6 +259,8 @@ ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-deci
 # A version of the internal rules is recorded by the deployment's administrator through the page (WEB-68): house_rules_screen
 # checks it against the API's own list.
 ON_HOUSE_RULES = {("POST", "/api/identity/entrances/{entranceId}/internal-rules")}
+# The handover pack's export answers with an archive, not JSON: handover_pack_screen makes it through the page's own form (WEB-115).
+ON_A_HANDOVER_PACK = {("POST", "/api/evidence/entrances/{entranceId}/handover-packs")}
 # An entrance and a party are registered through the page (WEB-50): registry_screen checks them itself, against the API's own list.
 # Units are registered through the page (WEB-50b): units_screen and registry_screen check them against the API's own list.
 ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registry/parties"), ("POST", "/api/registry/entrances/{entranceId}/units")}
@@ -431,6 +434,7 @@ CALLS = {
         f"/api/money/entrances/{e}/fund/handover-statements",
         {"handoverOn": "2026-10-01", "outgoingPartyId": fund_holder(e), "incomingPartyId": fund_holder(e), "bankBalanceMinor": 0},
         {"Idempotency-Key": str(uuid.uuid4())}),
+    ("GET", "/api/evidence/entrances/{entranceId}/handover-packs"): lambda e: (f"/api/evidence/entrances/{e}/handover-packs", None),   # WEB-115
     ("GET", "/api/money/entrances/{entranceId}/arrears"): lambda e: (f"/api/money/entrances/{e}/arrears?asOf=2026-09-30", None),
     ("GET", "/api/money/entrances/{entranceId}/arrears-notice"): lambda e: (f"/api/money/entrances/{e}/arrears-notice", None),   # WEB-114
     ("GET", "/api/registry/entrances/{entranceId}/zmdt-statements/draft"): lambda e: (f"/api/registry/entrances/{e}/zmdt-statements/draft?asOf=2026-09-30", None),   # WEB-114
@@ -567,6 +571,11 @@ SCREENS = {
         "Още не е приета справка за 2026.", "Проект на справката към 30.09.2026", "Запиши приетата справка",
     ],
     "/entrance/containers?entrance={e}": ["Няма записани заявления за контейнери.", "Запиши заявлението"],
+    # WEB-115 (PM-PMC-010): the one export action and what the pack holds; handover_pack_screen exports one and reads the trail
+    "/entrance/handover-pack?entrance={e}": [
+        "Пакетът за предаване на входа съдържа книгата, протоколите, счетоводните дневници, наличността на фонда, договорите",
+        "Изтегли предавателния пакет",
+    ],
     "/entrance/arrears-notice?entrance={e}&on=2026-09-30": [
         "Към 30.09.2026 · Няма действащ правилник за вътрешния ред",
         "Правилникът за вътрешния ред не позволява обявяване на обекти. Нищо не се поставя на входа.",
@@ -1365,6 +1374,15 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
             failures += [] if html.escape(papers, quote=True) in fetch(web, here)[1] else [f"{here}: does not link to {papers}"]
             if status != 200 or printed.count(item) != 3 or place not in printed or "Присъствен списък" not in printed:
                 failures.append(f"{papers}: HTTP {status} — the item is not on the notice, the ballot and the extract ({printed.count(item)} of 3), or the place is not on the notice")
+            # WEB-115 (PM-GA-026): no sitting has opened, so the API renders no paper — its words are shown, no paper is made up
+            documents = f"/entrance/assembly/documents?entrance={entrance}&assembly={made.group(1)}"
+            a_status, raw = fetch(api, f"{of}/minutes/documents")
+            status, shown = fetch(web, documents)
+            said = visible_text(shown)
+            if a_status == 200:
+                failures += [] if status == 200 and all(" ".join(json.loads(raw)[k].split()) in said for k in ("notice", "protocol")) else [f"{documents}: HTTP {status} — the API's notice and protocol are not shown"]
+            elif status != 200 or 'class="as-refused"' not in shown or "ПОКАНА" in said:
+                failures.append(f"{documents}: the API answers HTTP {a_status}; the page answers {status} without its refusal, or shows a paper")
     # WEB-66 (PM-VOTE-005): a type with its own majority, offered by the form's list and bound by the API to that type's.
     # Added second: the checks below vote on and close the first item.
     useful = item + " (полезен разход)"
@@ -3057,6 +3075,29 @@ def handover_screen(api, web, entrance, signed_in):
     return failures
 
 
+def handover_pack_screen(api, web, entrance, signed_in):
+    """
+    WEB-115 (PM-PMC-010) — `/entrance/handover-pack`: signed in, the page's one export form answers with a zip archive,
+    the API's trail grows by one, and the page then shows that pack's day, both hashes and every file of its manifest.
+    """
+    path = f"/entrance/handover-pack?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/handover-pack  the export NOT checked: no sign-in")
+        return []
+    listed = lambda: (lambda st, raw: json.loads(raw) if st == 200 else [])(*fetch(api, f"/api/evidence/entrances/{entrance}/handover-packs"))
+    before = len(listed())
+    status, _, archive = submit_form(web, "/entrance/handover-pack/export", fetch(web, path)[1], 'action="/entrance/handover-pack/export"', {})
+    after = listed()
+    if status != 200 or not archive.startswith("PK") or len(after) != before + 1:
+        return [f"{path}: PM-PMC-010 — the export answers HTTP {status} {archive[:60]!r}, with {len(after) - before} new pack(s) in the trail"]
+    page = fetch(web, path)[1]
+    pack = after[-1]
+    want = [pack["contentHash"], pack["basisHash"], f"Опис: {len(pack['manifest'])} файла"] + [f["sha256"] for f in pack["manifest"]]
+    failures = [f"{path}: does not show {w!r}" for w in want if w not in visible_text(page)]
+    print(f"{'ok ' if not failures else 'BAD'} PM-PMC-010 the handover pack: exported through the page as a zip, recorded once, shown with its hashes")
+    return failures
+
+
 def my_statement_screen(web, owner):
     """
     WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
@@ -3589,8 +3630,8 @@ def main():
 
     (called, unreadable), checked = web_calls(), set(CALLS)
     failures += unreadable
-    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION)]
-    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION) - called)]
+    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK)]
+    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK) - called)]
 
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
@@ -3656,6 +3697,7 @@ def main():
     failures += adequacy_screen(api, web, entrance)
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += handover_pack_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
