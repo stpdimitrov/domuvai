@@ -203,6 +203,17 @@ class NoticeServiceTest {
     }
 
     @Test
+    fun `PM-GA-026 the posting act keeps the agenda exactly as the protocol renders it from the same items`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        convening.addAgendaItem(entranceId, assembly.id, "Ремонт на покрива", "GENERAL")
+        val act = post(assembly, "2026-10-09T09:00:00Z")
+        val papers = renderDocuments(act.statedScheduledAt, MinutesContent(1, "2026-10-20", act.statedPlace, null, emptyList(), items.map { MinutesItem(it, null) }, scheduledAt = act.statedScheduledAt))
+        assertThat(act.statedAgenda).isEqualTo(agendaText(items))
+        assertThat(papers.notice).endsWith("Дневен ред:\n${act.statedAgenda}")
+        assertThat(papers.protocol).contains("Дневен ред:\n${act.statedAgenda}\nПрисъствали:")
+    }
+
+    @Test
     fun `PM-GA-006 adding an agenda item after the notice is posted forces a new notice with a new 7-day clock`() {
         val assembly = convened("2026-10-20T16:00:00Z")
         post(assembly, "2026-10-09T09:00:00Z")
