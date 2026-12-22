@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.EntranceScope
 import zues.app.identity_org.WhoAsks
 import java.util.UUID
 
@@ -61,22 +62,34 @@ class ImportController(private val imports: ImportService, private val guard: Im
     }
 
     @GetMapping("/imports/{id}")
-    fun get(@PathVariable id: UUID, signedIn: JwtAuthenticationToken?): ImportView {
-        val record = imports.find(id)
+    fun get(@PathVariable id: UUID, signedIn: JwtAuthenticationToken?): ImportView = inItsEntrance(id) { record ->
         guard.allowed(record.entranceId, who.of(signedIn))                       // the import's own entrance, never one a request names
-        return view(record)
+        view(record)
     }
 
     @PostMapping("/imports/{id}/commit")
-    fun commit(@PathVariable id: UUID, @RequestBody request: CommitRequest, signedIn: JwtAuthenticationToken?): CommitResult {
-        val actor = guard.actor(imports.find(id).entranceId, who.of(signedIn), request.committedBy)
-        return imports.commit(id, actor, request.sheet)
+    fun commit(@PathVariable id: UUID, @RequestBody request: CommitRequest, signedIn: JwtAuthenticationToken?): CommitResult = inItsEntrance(id) { record ->
+        val actor = guard.actor(record.entranceId, who.of(signedIn), request.committedBy)
+        imports.commit(id, actor, request.sheet)
     }
 
     @PostMapping("/imports/{id}/revert")
-    fun revert(@PathVariable id: UUID, @RequestBody request: RevertRequest, signedIn: JwtAuthenticationToken?): ImportView {
-        val actor = guard.actor(imports.find(id).entranceId, who.of(signedIn), request.revertedBy)
-        return imports.revert(id, actor, request.reason).let(::view)
+    fun revert(@PathVariable id: UUID, @RequestBody request: RevertRequest, signedIn: JwtAuthenticationToken?): ImportView = inItsEntrance(id) { record ->
+        val actor = guard.actor(record.entranceId, who.of(signedIn), request.revertedBy)
+        imports.revert(id, actor, request.reason).let(::view)
+    }
+
+    /**
+     * A path that names an import names no entrance, so the request's own scope sees no import at all (RLS-06; ADR-002 §2).
+     * Which entrance holds the import is asked under a named SYSTEM scope — that one fact, as the unit→entrance lookup does
+     * for `{unitId}` — and everything after it, the record itself and the guard's reads included, runs in exactly that
+     * entrance's scope. An import that does not exist is the same 404 as before.
+     */
+    // Rule: PM-PMC-007
+    // Rule: PM-SEC-001
+    private fun <T> inItsEntrance(id: UUID, work: (ImportRow) -> T): T {
+        val entranceId = EntranceScope.within(EntranceScope.System("the entrance of the import a path names")) { imports.find(id).entranceId }
+        return EntranceScope.within(EntranceScope.of(entranceId)) { work(imports.find(id)) }
     }
 
     /** Not the manager or the board of the import's entrance → 403, naming the rule; nothing is recorded, adopted or removed. */
