@@ -152,6 +152,10 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
             .query { rs, _ -> row(rs) }
             .list()
 
+    /** Every document of the entrance, every version, oldest first — for the handover pack (PM-PMC-010). */
+    fun allOf(entranceId: UUID): List<StoredDocument> =
+        jdbc.sql("SELECT $COLUMNS FROM evidence.document WHERE entrance_id = ? ORDER BY stored_at, id").param(entranceId).query { rs, _ -> row(rs) }.list()
+
     private fun row(rs: ResultSet) = StoredDocument(
         rs.getObject("id", UUID::class.java), rs.getObject("entrance_id", UUID::class.java), rs.getString("entity_ref"),
         DocumentKind.valueOf(rs.getString("kind")), rs.getString("content_hash"), rs.getString("media_type"),

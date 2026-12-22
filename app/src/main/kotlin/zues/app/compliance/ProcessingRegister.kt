@@ -127,7 +127,7 @@ object Register {
             "money.obligation_certificate", "money.enforcement_packet", "money.fund_account", "money.fund_disbursement",
             "money.fund_handover_statement", "money.fund_handover_signature", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
         ),
-        DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob"),
+        DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
             "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",

@@ -693,6 +693,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence/entrances/{entranceId}/handover-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and hashes: the audit trail of what was handed over; read by whoever may export one */
+        get: operations["get_evidence_entrances_entranceId_handover_packs"];
+        put?: never;
+        /** Export the entrance's handover pack in one call — a zip of the book as of today in Sofia, the assembly's decisions and the stored protocols, every journal, the fund as it stands, the contracts on file and the compliance history, with a manifest hashing each file — each part read through its own module; stored with its basis hash, law and engine versions and who exported it. By whoever may read every part (the manager, the board, the controller); nothing commercial is consulted */
+        post: operations["post_evidence_entrances_entranceId_handover_packs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/deployment": {
         parameters: {
             query?: never;
@@ -3348,6 +3366,23 @@ export interface components {
             holderName: string;
             iban: string;
         };
+        HandoverPackView: {
+            basisHash: string;
+            contentHash: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date-time */
+            exportedAt: string;
+            /** Format: uuid */
+            exportedBy?: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            manifest: components["schemas"]["ManifestEntry"][];
+            /** Format: date */
+            onDate: string;
+        };
         HandoverSignatureView: {
             provider: string;
             /** @enum {string} */
@@ -3674,6 +3709,14 @@ export interface components {
             mandateId: string;
             succeeded: string[];
             warnings: components["schemas"]["LegalWarning"][];
+        };
+        ManifestEntry: {
+            /** @enum {string} */
+            part: "BOOK" | "PROTOCOLS" | "LEDGERS" | "FUND_BALANCE" | "CONTRACTS" | "COMPLIANCE_HISTORY" | "DOCUMENTS";
+            path: string;
+            sha256: string;
+            /** Format: int32 */
+            size: number;
         };
         ManualEntry: {
             designation: string;
@@ -8131,6 +8174,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingRegister"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_handover_packs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverPackView"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_handover_packs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Forbidden */
