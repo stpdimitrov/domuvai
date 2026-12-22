@@ -16,12 +16,10 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.web.servlet.HandlerMapping
-import org.testcontainers.containers.PostgreSQLContainer
-import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import zues.app.EntranceScope
 import zues.app.RequestEntranceScope
+import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
 import zues.app.identity_org.PartyNames
 import zues.app.policy.Asking
@@ -43,17 +41,16 @@ private const val REGISTRY_RLS_REALM_IT = "https://id.example.test/realms/domuva
 class RegistryIsolationIT {
 
     companion object {
-        @Container
         @JvmStatic
-        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+        val postgres = SharedPostgres.database()
 
         @DynamicPropertySource
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public"
             registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.username") { postgres.username }
+            registry.add("spring.datasource.password") { postgres.password }
         }
     }
 
