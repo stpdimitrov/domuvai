@@ -157,7 +157,10 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants"),   # WEB-77: entered from the book screen
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/owner-user-rights"),   # WEB-79: entered from the book screen
                      ("PUT", "/api/registry/entrances/{entranceId}/identifiers"),                      # WEB-109: entered from the book screen (PM-REG-003)
-                     ("PUT", "/api/registry/entrances/{entranceId}/parties/{partyId}/contact")}        # WEB-109: entered from the book screen (PM-REG-003)
+                     ("PUT", "/api/registry/entrances/{entranceId}/parties/{partyId}/contact"),        # WEB-109: entered from the book screen (PM-REG-003)
+                     ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"),                 # WEB-114 (PM-REG-006)
+                     ("POST", "/api/registry/entrances/{entranceId}/container-applications"),          # WEB-114 (PM-REG-007)
+                     ("POST", "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement")}
 # A firm's own layout (WEB-35, ADR-012): Bulgarian headers the API places, one it cannot ("м2"), one nobody maps.
 INTAKE_SHEET = "Ап.,Идеални части,Живущи,Такса,м2,Бележка\n1,50.000,2,1250,61.40,\n2,50.000,3,1480,58.10,ремонт\n"
 # The tariff it is dry-run with (WEB-36): €2,50 a person for management — the sheet's own fees are not that, so bills differ.
@@ -170,6 +173,9 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"): 400,            # WEB-114: no such decision — nothing stored
+                     ("POST", "/api/registry/entrances/{entranceId}/container-applications"): 400,     # WEB-114: the same
+                     ("POST", "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement"): 404,   # WEB-114: no such application
                      ("GET", "/api/compliance/entrances/{entranceId}/filings/{taskId}/packet"): 404,   # WEB-105: no filing task of this id — the packet of an id nothing has
                      ("GET", "/api/identity/entrances/{entranceId}/association"): 204,   # WEB-100: the seed founds no association — none recorded
                      ("GET", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion"): 404,              # WEB-99: no decision of this id
@@ -426,6 +432,16 @@ CALLS = {
         {"handoverOn": "2026-10-01", "outgoingPartyId": fund_holder(e), "incomingPartyId": fund_holder(e), "bankBalanceMinor": 0},
         {"Idempotency-Key": str(uuid.uuid4())}),
     ("GET", "/api/money/entrances/{entranceId}/arrears"): lambda e: (f"/api/money/entrances/{e}/arrears?asOf=2026-09-30", None),
+    ("GET", "/api/money/entrances/{entranceId}/arrears-notice"): lambda e: (f"/api/money/entrances/{e}/arrears-notice", None),   # WEB-114
+    ("GET", "/api/registry/entrances/{entranceId}/zmdt-statements/draft"): lambda e: (f"/api/registry/entrances/{e}/zmdt-statements/draft?asOf=2026-09-30", None),   # WEB-114
+    ("GET", "/api/registry/entrances/{entranceId}/zmdt-statements/{year}"): lambda e: (f"/api/registry/entrances/{e}/zmdt-statements/2026", None),   # WEB-114
+    ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"): lambda e: (   # WEB-114: refused (REFUSED_BY_DESIGN)
+        f"/api/registry/entrances/{e}/zmdt-statements", {"year": 2026, "asOf": "2026-09-30", "decisionId": NO_ONE}),
+    ("GET", "/api/registry/entrances/{entranceId}/container-applications"): lambda e: (f"/api/registry/entrances/{e}/container-applications", None),   # WEB-114
+    ("POST", "/api/registry/entrances/{entranceId}/container-applications"): lambda e: (   # WEB-114: refused (REFUSED_BY_DESIGN)
+        f"/api/registry/entrances/{e}/container-applications", {"decisionId": NO_ONE, "containers": 1, "submittedOn": "2026-10-01"}),
+    ("POST", "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement"): lambda e: (   # WEB-114: no such application
+        f"/api/registry/entrances/{e}/container-applications/{NO_ONE}/acknowledgement", {"reference": "e2e", "acknowledgedOn": "2026-10-02"}),
     ("GET", "/api/money/units/{unitId}/statement"): lambda e: (f"/api/money/units/{a_unit(e)}/statement", None),
     ("GET", "/api/money/units/{unitId}/arrears"): lambda e: (f"/api/money/units/{a_unit(e)}/arrears?asOf=2026-09-30", None),
     ("GET", "/api/money/units/{unitId}/arrears-by-owner"): lambda e: (f"/api/money/units/{a_unit(e)}/arrears-by-owner", None),   # WEB-103: a unit's arrears per owner period on the units screen
@@ -546,6 +562,15 @@ SCREENS = {
         "Няма статии в дневника за септември 2026 по тази сметка.", "0 статии · всяка с равни дебит и кредит €0,00 €0,00",
     ],
     "/entrance/fund?entrance={e}&period=2026-08": ["Дневник · август 2026", "Няма статии в дневника за август 2026."],
+    # WEB-114 (PM-REG-006, PM-REG-007, PM-DEBT-011): the seed adopts no statement, files no application and records no internal rules
+    "/entrance/zmdt?entrance={e}&year=2026&asOf=2026-09-30": [
+        "Още не е приета справка за 2026.", "Проект на справката към 30.09.2026", "Запиши приетата справка",
+    ],
+    "/entrance/containers?entrance={e}": ["Няма записани заявления за контейнери.", "Запиши заявлението"],
+    "/entrance/arrears-notice?entrance={e}&on=2026-09-30": [
+        "Към 30.09.2026 · Няма действащ правилник за вътрешния ред",
+        "Правилникът за вътрешния ред не позволява обявяване на обекти. Нищо не се поставя на входа.",
+    ],
     "/debts?asOf=2026-09-30": [
         "2 обекта дължат, 2 в просрочие · 1 вход от 2 · към 30.09.2026",   # the second is the seed's business entrance: nothing issued, nothing owed
         "ул. Шипка 14, вх. Б · 2 обекта с неплатено €156,50",  # the entrance's total (PM-DEBT-001)
