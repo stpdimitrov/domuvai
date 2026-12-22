@@ -755,7 +755,7 @@ export interface paths {
         /** Every version of an entrance's internal rules, the first one first, each with its text, the text's SHA-256, the protocol that adopted it and the day it is in force from; with ?on=<day>, the one in force that day alone, a 404 when there is none. Read by the entrance's owners, users, manager, board and controller and by the administrator; anybody else is a 403 */
         get: operations["get_identity_entrances_entranceId_internal_rules"];
         put?: never;
-        /** Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too */
+        /** Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too. It may say whether a notice at the entrance may list the units that owe; unsaid, it may not */
         post: operations["post_identity_entrances_entranceId_internal_rules"];
         delete?: never;
         options?: never;
@@ -1148,6 +1148,23 @@ export interface paths {
         };
         /** The entrance's arrears as of a date in one read — every unit that owes, aged, largest first, each with the day its oldest open debt fell due and how far its dunning has come — and their total */
         get: operations["get_money_entrances_entranceId_arrears"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/arrears-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What may be posted at the entrance about its arrears on a day (no day: the Sofia today): the designations of the units that owe, only where the internal rules in force permit it, else none — never a name, never an amount. Read as the entrance's arrears are */
+        get: operations["get_money_entrances_entranceId_arrears_notice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2321,6 +2338,16 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        ArrearsNotice: {
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int32 */
+            houseRulesVersion?: number;
+            on: string;
+            rule: string;
+            units: string[];
+            unitsPermitted: boolean;
+        };
         AssemblySummaryView: {
             convenedAs: string;
             decidingBody: string;
@@ -3318,6 +3345,7 @@ export interface components {
         HouseRulesVersion: {
             /** Format: date */
             adoptedOn: string;
+            debtorUnitsMayBePosted: boolean;
             /** Format: date */
             inForceFrom: string;
             /** Format: int32 */
@@ -4178,6 +4206,7 @@ export interface components {
         RecordHouseRules: {
             /** Format: date */
             adoptedOn?: string;
+            debtorUnitsMayBePosted?: boolean;
             /** Format: date */
             inForceFrom?: string;
             protocolRef?: string;
@@ -9798,6 +9827,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntranceArrears"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_arrears_notice: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrearsNotice"];
                 };
             };
             /** @description Bad Request */

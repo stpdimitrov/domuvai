@@ -127,6 +127,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var bookAccess: BookAccessService
     @MockitoBean lateinit var arrears: ArrearsService
     @MockitoBean lateinit var arrearsByOwner: zues.app.money.ArrearsByOwnerService
+    @MockitoBean lateinit var arrearsNotices: zues.app.money.ArrearsNoticeService
     @MockitoBean lateinit var defaultInterest: zues.app.money.DefaultInterestService
     @MockitoBean lateinit var chargeRuns: ChargeRunService
     @MockitoBean lateinit var chargeRunStore: ChargeRunStore
