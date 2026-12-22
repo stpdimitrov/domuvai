@@ -1,5 +1,6 @@
 package zues.app.identity_org
 
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -14,6 +15,7 @@ import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.app.policy.RoleSource
 import zues.kernel.toSofiaDate
+import zues.law.delegableActsOn
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.LocalDate
@@ -119,19 +121,51 @@ class StaffAssignmentActLog(private val jdbc: JdbcClient, private val clock: Clo
 /**
  * PMC_STAFF, derived (ADR-002 amendment 2026-12-22, §2.1): the asker's party holds it in an entrance on a day exactly
  * when an assignment of theirs there runs and the firm's mandate it serves under is in force. Never stored; read in the
- * scope of the entrance asked about ([AskedEntrance]); an assignment in another entrance answers nothing here.
+ * scope of the entrance asked about ([AskedEntrance]); an assignment in another entrance answers nothing here. It carries
+ * the powers that mandate's checklist in force that day delegates and the law marks delegable that day (§2.3–§2.4) —
+ * the policy allows a staff line only for one of them.
  */
 @Service
-class StaffRoles(private val assignments: StaffAssignmentStore, private val mandates: MandateStore, private val asked: AskedEntrance) : RoleSource {
+class StaffRoles(
+    private val assignments: StaffAssignmentStore,
+    private val mandates: MandateStore,
+    private val asked: AskedEntrance,
+    private val checklists: DelegatedPowersStore,
+    /** The acts the law marks delegable on a day (Rule: PM-PMC-017): the law module's own, save where a test names some. */
+    private val delegable: (LocalDate) -> Set<String>,
+) : RoleSource {
+
+    @Autowired
+    constructor(assignments: StaffAssignmentStore, mandates: MandateStore, asked: AskedEntrance, checklists: DelegatedPowersStore) :
+        this(assignments, mandates, asked, checklists, { day -> delegableActsOn(day.toString()) })
 
     // Rule: PM-PMC-007
+    // Rule: PM-PMC-005
+    // Rule: PM-PMC-017
     // Rule: PM-SEC-011
     override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> {
         val party = who.party ?: return emptySet()
         return asked.read(entranceId) {
             val mine = assignments.ofEntrance(entranceId, party).filter { it.runsOn(asAt) }
-            val all = if (mine.isEmpty()) emptyList() else mandates.ofEntrance(entranceId)
-            if (mine.any { it.carriesStaffOn(asAt, all) }) setOf(Held(Role.PMC_STAFF, entranceId)) else emptySet()
+            if (mine.isEmpty()) emptySet()
+            else setOfNotNull(staffHeld(entranceId, asAt, mine, mandates.ofEntrance(entranceId), checklists.ofEntrance(entranceId), delegable(asAt)))
+        }
+    }
+
+    companion object {
+        /**
+         * PMC_STAFF in [entranceId] on [asAt], from the person's assignments [mine] there, or none: an assignment carries
+         * it under a firm's mandate in force ([StaffAssignment.carriesStaffOn]), with the powers on that mandate's
+         * checklist in force that day that are also [delegable] that day — never more.
+         */
+        // Rule: PM-PMC-005
+        // Rule: PM-PMC-007
+        // Rule: PM-PMC-017
+        fun staffHeld(entranceId: UUID, asAt: LocalDate, mine: List<StaffAssignment>, mandates: List<Mandate>, lists: List<DelegatedPowers>, delegable: Set<String>): Held? {
+            val serving = mine.filter { it.entranceId == entranceId && it.carriesStaffOn(asAt, mandates) }
+            if (serving.isEmpty()) return null
+            val delegated = serving.map { it.mandateId }.toSet().flatMapTo(mutableSetOf()) { DelegatedPowers.inForceOn(lists, it, asAt)?.powers.orEmpty() }
+            return Held(Role.PMC_STAFF, entranceId, powers = delegated intersect delegable)
         }
     }
 }

@@ -88,7 +88,7 @@ class StaffAssignmentTest {
     }
 
     @Test
-    fun `PM-SEC-001 a staff member holding PMC_STAFF is still refused every action — the role carries no line yet`() {
+    fun `PM-SEC-001 a staff member holding PMC_STAFF with no power delegated is refused every action`() {
         val m = firmMandate(a)
         val policy = policy(listOf(assignment(m)), listOf(m))
         assertThat(policy.rolesOf(asker, a, day("2026-06-01"))).containsExactly(Held(Role.PMC_STAFF, a))

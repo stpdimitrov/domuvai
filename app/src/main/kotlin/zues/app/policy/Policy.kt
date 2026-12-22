@@ -161,8 +161,12 @@ sealed interface Resource {
     data class OfUnit(override val entranceId: UUID, val unitId: UUID) : Resource
 }
 
-/** A role a person holds in an entrance on a date — for an owner, with the units of that entrance they hold. */
-data class Held(val role: Role, val entranceId: UUID, val units: Set<UUID> = emptySet())
+/**
+ * A role a person holds in an entrance on a date — for an owner, with the units of that entrance they hold; for a
+ * firm's staff, with the powers delegated to the firm in that entrance that day and delegable then: the names of the
+ * [Action]s on the contract's checklist in force (Rule: PM-PMC-005, PM-PMC-017).
+ */
+data class Held(val role: Role, val entranceId: UUID, val units: Set<UUID> = emptySet(), val powers: Set<String> = emptySet())
 
 /**
  * Where roles come from. They are derived, not copied: the module that owns the fact — a title, a mandate — answers
@@ -182,8 +186,11 @@ fun interface RoleSource {
 /** The answer, with the rule that produced it (ADR-002) — and, when allowed, the role that carried it. */
 data class Decision(val allowed: Boolean, val ruleId: String, val role: Role?, val matrixVersion: Int)
 
-/** One line of the matrix: this role may do this, by this rule — for an owner, only in a unit they hold. SYS_ADMIN's lines are the deployment's. */
-data class Permit(val action: Action, val role: Role, val ruleId: String, val ownUnitOnly: Boolean = false)
+/**
+ * One line of the matrix: this role may do this, by this rule — for an owner, only in a unit they hold; for a firm's
+ * staff, only where this action is among the powers delegated that day ([Held.powers]). SYS_ADMIN's lines are the deployment's.
+ */
+data class Permit(val action: Action, val role: Role, val ruleId: String, val ownUnitOnly: Boolean = false, val delegatedOnly: Boolean = false)
 
 /**
  * Who may do what (ADR-002): the чл. 7 ал. 4 matrix, once, evaluated over the roles held on a date. Nothing is allowed
@@ -225,12 +232,14 @@ class Policy(private val sources: List<RoleSource>) {
 
     private fun nobody(who: Asking) = who.login == null && who.party == null
 
+    // Rule: PM-PMC-005
     private fun carries(held: Held, line: Permit, resource: Resource): Boolean =
-        held.role == line.role && (!line.ownUnitOnly || (resource is Resource.OfUnit && resource.unitId in held.units))
+        held.role == line.role && (!line.ownUnitOnly || (resource is Resource.OfUnit && resource.unitId in held.units)) &&
+            (!line.delegatedOnly || line.action.name in held.powers)
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 32
+        const val MATRIX_VERSION = 33
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -279,8 +288,11 @@ class Policy(private val sources: List<RoleSource>) {
          * administrator, who reads no book (PM-SEC-007, PM-SEC-008). A firm's staff assignment (ADR-002 amendment
          * 2026-12-22): recorded by the administrator, who records the firm's mandate it serves under, and read by the
          * manager, the board and the controller beside the mandates they read — both defaults pending the owner (PM-PMC-007).
-         * PMC_STAFF is derived from an assignment in force under a firm's mandate in force, and carries no line yet: what
-         * staff may do is the contract's delegated powers (PM-PMC-005), not built.
+         * PMC_STAFF is derived from an assignment in force under a firm's mandate in force. A firm's staff may do what
+         * the sole manager may — the executive powers the assembly delegates to a firm (PM-PMC-004) — and of that only
+         * what the contract's checklist in force that day delegates, of the acts the law module marks delegable
+         * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. None is
+         * delegable until counsel answers, so a firm's staff may still do nothing (#957).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -299,6 +311,8 @@ class Policy(private val sources: List<RoleSource>) {
             Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
         )
 
+        // Rule: PM-PMC-005
+        // Rule: PM-PMC-017
         val MATRIX: List<Permit> = listOf(
             Permit(Action.READ_BOOK, Role.BM, "PM-BOOK-006"),
             Permit(Action.READ_BOOK, Role.MB, "PM-BOOK-006"),
@@ -426,6 +440,6 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.BM, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.MB, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.CTL, "PM-GOV-008"),
-        )
+        ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
