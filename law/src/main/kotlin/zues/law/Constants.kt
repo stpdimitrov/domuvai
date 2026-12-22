@@ -238,6 +238,13 @@ const val PMC_INSURANCE_CONCLUDE_DAYS: String = "PMC_INSURANCE_CONCLUDE_DAYS"
 /** The days after the liability insurance is concluded within which the policy is submitted (PM-PMC-003). */
 const val PMC_INSURANCE_SUBMIT_DAYS: String = "PMC_INSURANCE_SUBMIT_DAYS"
 
+/**
+ * The day of the year, as MM-DD, by which the condominium's statement of the number of users of its properties (ЗМДТ
+ * чл. 67 ал. 15) is filed with the municipality for the next year (PM-REG-006). The rule names a municipal deadline and
+ * states none — it may be set by each municipality's ordinance. No value is sourced yet.
+ */
+const val ZMDT_USERS_STATEMENT_DUE: String = "ZMDT_USERS_STATEMENT_DUE_MM_DD"
+
 /** The national minimum wage for a month, in EUR minor units (PM-FUND-002). No value is sourced yet. */
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
 
@@ -288,7 +295,9 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 // Council of Ministers' decree), in EUR minor units; a pre-2026 BGN figure keeps its original amount (ADR-006).
 // TODO(legal): PM-DEBT-006 — the statutory default interest rate by the day each figure came into force, with its source
 // (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis it is applied on: neither is held here.
-private val AWAITING_VALUE: Set<String> = setOf(MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS) +
+// TODO(legal): PM-REG-006 — the municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users: whether one national
+// day or each municipality's own (its ordinance), and its source; none is held here, so the annual task has no due day.
+private val AWAITING_VALUE: Set<String> = setOf(ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS) +
     PenaltyProvision.entries.flatMap { listOf(it.minCode, it.maxCode) }
 
 /**
