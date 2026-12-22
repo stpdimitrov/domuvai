@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
@@ -25,7 +29,11 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 import zues.kernel.toSofiaDate
 import zues.law.constantOn
+import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -52,6 +60,21 @@ class SittingPersistenceIT {
             registry.add("spring.datasource.password", postgres::getPassword)
         }
     }
+
+    /** The system's time until a test pins it: a legal "now" that does not depend on the hour the build runs at. */
+    class PinnableClock(@Volatile var pinned: Instant? = null) : Clock() {
+        override fun instant(): Instant = pinned ?: Instant.now()
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = fixed(instant(), zone)
+    }
+
+    @TestConfiguration
+    class TestClock {
+        @Bean @Primary fun pinnableClock() = PinnableClock()
+    }
+
+    @Autowired lateinit var clock: PinnableClock
+    @AfterEach fun unpin() { clock.pinned = null }
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
@@ -259,9 +282,11 @@ class SittingPersistenceIT {
         val base = meetingToday(entranceId, ana)
         val manager = jdbc.queryForObject("SELECT convened_by FROM assembly.assembly WHERE entrance_id = ?", UUID::class.java, entranceId)!!
         // the first sitting, an hour and more ago, with nobody present: weighed short (as recorded, the row is insert-only)
-        val hour = constantOn("GA_POSTPONE_MINUTES", toSofiaDate(Instant.now())).value.toLong()
-        val earlier = Instant.now().minus(hour + 5, ChronoUnit.MINUTES)
-        org.junit.jupiter.api.Assumptions.assumeTrue(toSofiaDate(earlier) == toSofiaDate(Instant.now()), "not across midnight in Sofia")
+        // "now" is pinned to the middle of today in Sofia (10:00 UTC): the first sitting is the same day at any hour of the build (#922)
+        val noon = LocalDate.parse(toSofiaDate(Instant.now())).atTime(10, 0).toInstant(ZoneOffset.UTC)
+        clock.pinned = noon
+        val hour = constantOn("GA_POSTPONE_MINUTES", toSofiaDate(noon)).value.toLong()
+        val earlier = noon.minus(hour + 5, ChronoUnit.MINUTES)
         jdbc.update("UPDATE assembly.assembly SET scheduled_at = ? WHERE entrance_id = ?", java.sql.Timestamp.from(earlier.minusSeconds(60)), entranceId)
         jdbc.update(
             "INSERT INTO assembly.session (id, entrance_id, assembly_id, session_no, opened_at, represented, quorum_met, weighed_at, weighed_on, threshold_pct, threshold_constant, " +
