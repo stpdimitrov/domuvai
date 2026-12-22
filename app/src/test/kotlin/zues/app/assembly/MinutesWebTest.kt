@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import zues.app.identity_org.PartyNames
 import zues.app.IssuerKeys
 import zues.app.identity_org.Logins
 import zues.app.identity_org.Succession
@@ -77,6 +78,7 @@ class MinutesWebTest {
     @MockitoBean lateinit var agenda: AgendaItemRepository
     @MockitoBean lateinit var decisions: DecisionRepository
     @MockitoBean lateinit var holdings: Holdings
+    @MockitoBean lateinit var names: PartyNames
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var succession: Succession
     @MockitoBean lateinit var aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate

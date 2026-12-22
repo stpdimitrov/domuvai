@@ -40,22 +40,45 @@ class AssemblyDocumentsTest {
 
     @Test
     fun `PM-GA-026 zero re-keying between notice and protocol`() {
-        val papers = renderDocuments(at, dataset(first, second))
+        val papers = renderDocuments(at, dataset(first, second), mapOf(owner to "Ана Колева"))
         assertThat(papers.notice).contains("Дата и час: 2026-11-20 18:00", "Място: фоайето")
         assertThat(agendaOf(papers.protocol)).isEqualTo(agendaOf(papers.notice)).isEqualTo("1. Отчет на управителя\n2. Ремонт на покрива")
         assertThat(agendaOf(papers.notice)).isEqualTo(agendaText(listOf(second, first)))                 // what the notice's posting act keeps
-        assertThat(papers.attendanceSheet).contains("$owner · IN_PERSON · отчетен · 60")
-        assertThat(papers.protocol).contains("$owner · IN_PERSON · отчетен · 60", "Представени идеални части: 60", "Решение: FOR 66.67% — PASSED (PASSED)")
+        assertThat(papers.attendanceSheet).contains("Ана Колева · лично · отчетен · 60")
+        assertThat(papers.protocol).contains("Ана Колева · лично · отчетен · 60", "Представени идеални части: 60", "Общо събрание", result)
         assertThat(papers.ballots.map { it.agendaItemId }).containsExactly(first.id, second.id)
-        assertThat(papers.ballots[1].text).contains("Точка 2. Ремонт на покрива", "[ ] FOR", "[ ] AGAINST", "[ ] ABSTAIN")
+        assertThat(papers.ballots[1].text).contains("Точка 2. Ремонт на покрива", "[ ] За", "[ ] Против", "[ ] Въздържал се")
         assertThat(papers.extracts.map { it.agendaItemId }).containsExactly(first.id)                   // the open item has no extract yet
-        assertThat(papers.extracts[0].text).contains("По точка 1. Отчет на управителя", "Решение: FOR 66.67% — PASSED (PASSED)")
+        assertThat(papers.extracts[0].text).contains("По точка 1. Отчет на управителя", result)
+        for (paper in listOf(papers.attendanceSheet, papers.protocol, papers.extracts[0].text, papers.ballots[0].text)) {
+            assertThat(paper).doesNotContain("$owner", "IN_PERSON", "PASSED", "FOR", "GENERAL_ASSEMBLY")
+        }
+    }
+
+    private val result = "Решение: представени при гласуването: 60 ид.ч.; за: 40 ид.ч., против: 15 ид.ч., въздържали се: 5 ид.ч.; необходимо мнозинство: повече от 50% от представените идеални части — прието"
+
+    @Test
+    fun `PM-GA-026 a decision without the respondent's parts says so, and one that fails is неприето`() {
+        val expelled = decided(first).copy(outcome = "NOT_PASSED", basis = "item at sitting 1: FOR 1% of total, the respondent's 10% excluded from both sides (PM-VOTE-006); NOT PASSED")
+        val of = dataset(first).let { it.copy(agenda = listOf(it.agenda[0].copy(decision = expelled))) }
+        assertThat(renderDocuments(at, of, null).protocol).contains("без идеалните части на лицето, срещу което е гласуването — неприето")
+    }
+
+    @Test
+    fun `PM-GA-026 a representative's line names whom they represent, by video, and a name not given is never an id`() {
+        val absent = UUID.randomUUID()
+        val remote = line.copy(attendance = line.attendance.copy(channel = "VIDEO"), brings = setOf(owner, absent))
+        val of = dataset(first).copy(attendance = listOf(MinutesAttendance(remote, null)))
+        assertThat(namedOnPapers(of)).contains(owner, absent)
+        assertThat(renderDocuments(at, of, mapOf(owner to "Ана Колева", absent to "Борис Недев")).attendanceSheet)
+            .contains("Ана Колева · чрез видеоконферентна връзка · неотчетен · — · пълномощник на Борис Недев")
+        assertThat(renderDocuments(at, of, null).protocol).contains("(име не е налично)").doesNotContain("$owner", "$absent")
     }
 
     @Test
     fun `PM-GA-026 an item's wording changed once in the dataset is the wording of every paper`() {
         val reworded = second.copy(text = "Ремонт на покрива и улуците")
-        val papers = renderDocuments(at, dataset(first, reworded).let { m -> m.copy(agenda = m.agenda.map { if (it.item.id == reworded.id) it.copy(decision = decided(reworded)) else it }) })
+        val papers = renderDocuments(at, dataset(first, reworded).let { m -> m.copy(agenda = m.agenda.map { if (it.item.id == reworded.id) it.copy(decision = decided(reworded)) else it }) }, null)
         for (paper in listOf(papers.notice, papers.protocol, papers.ballots[1].text, papers.extracts[1].text)) {
             assertThat(paper).contains("2. Ремонт на покрива и улуците")
             assertThat(paper.lines()).noneMatch { it.endsWith("Ремонт на покрива") }

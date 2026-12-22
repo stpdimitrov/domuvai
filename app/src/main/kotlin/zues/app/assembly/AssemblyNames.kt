@@ -9,6 +9,7 @@ object NamedRead {
     const val REGISTER = "the assembly's register, named"
     const val PROXIES = "the assembly's proxies, named"
     const val VOTES = "the item's votes, named"
+    const val PAPERS = "the assembly's papers, named"
 }
 
 /**
