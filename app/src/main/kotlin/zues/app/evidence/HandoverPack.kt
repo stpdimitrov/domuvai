@@ -157,7 +157,7 @@ internal class HandoverPackStore(private val jdbc: JdbcClient, private val json:
     fun add(id: UUID, entranceId: UUID, on: LocalDate, who: Asking, pack: AssembledPack) {
         jdbc.sql(
             "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, login_issuer, login_subject, manifest, basis, basis_hash, " +
-                "law_version, engine_version, content_hash, archive) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?)",
+                "law_version, engine_version, content_hash, archive) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?, ?, ?, ?)",
         ).params(
             id, entranceId, java.sql.Date.valueOf(on), who.party, who.login?.issuer, who.login?.subject, json.writeValueAsString(pack.manifest),
             pack.basis, pack.basisHash, CATALOGUE_VERSION, ENGINE_VERSION, pack.contentHash, pack.archive,

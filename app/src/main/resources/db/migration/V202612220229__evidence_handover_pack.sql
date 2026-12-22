@@ -9,7 +9,7 @@ CREATE TABLE evidence.handover_pack (
   login_subject   text,
   exported_at     timestamptz NOT NULL DEFAULT now(),
   manifest        jsonb NOT NULL,
-  basis           jsonb NOT NULL,
+  basis           json NOT NULL,                 -- as written: its hash is of these bytes (PM-SYS-010)
   basis_hash      text NOT NULL CHECK (basis_hash ~ '^[0-9a-f]{64}$'),
   law_version     text NOT NULL,
   engine_version  text NOT NULL,
