@@ -50,13 +50,15 @@ class Documents internal constructor(
             request.retentionUntil, request.signatureValidationReport, request.photoMetadata, request.breach,
         )
         try {
+            // Rule: PM-PMC-007 — the document first, then its bytes: the bytes are seen and written only where a document
+            // of the scope names them (RLS-07); the document's foreign key to them is checked at commit
+            store.add(document)
             store.keepBytes(hash, request.content)
             // Rule: PM-DOC-009 — for photos with a display copy, store that too (caller must have computed it)
             request.photoMetadata?.displayCopyHash?.let { displayHash ->
                 // The display copy bytes must be provided separately; this slice stores the schema only
                 // A later slice will add a displayCopyContent parameter when photo capture is implemented
             }
-            store.add(document)
         } catch (e: DataIntegrityViolationException) {
             if (e.mostSpecificCause.message.orEmpty().contains("foreign key")) throw IllegalArgumentException("the entrance or the author is not registered", e)
             throw e
