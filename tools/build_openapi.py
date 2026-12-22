@@ -435,6 +435,16 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}'):
    ("One чл. 410 ГПК packet as issued — its frozen contents, its debtors named from the book (the serving entered in the "
     "book's access log), what pins its basis; the read is logged", ['PM-DEBT-004', 'PM-SEC-002', 'PM-SEC-004', 'PM-BOOK-007']),
+ # ---- evidence
+ ('post', '/api/evidence/entrances/{entranceId}/handover-packs'):
+   ("Export the entrance's handover pack in one call — a zip of the book as of today in Sofia, the assembly's decisions "
+    "and the stored protocols, every journal, the fund as it stands, the contracts on file and the compliance history, "
+    "with a manifest hashing each file — each part read through its own module; stored with its basis hash, law and "
+    "engine versions and who exported it. By whoever may read every part (the manager, the board, the controller); "
+    "nothing commercial is consulted", ['PM-PMC-010', 'PM-BOOK-007', 'PM-SYS-004', 'PM-SEC-001']),
+ ('get', '/api/evidence/entrances/{entranceId}/handover-packs'):
+   ("The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and "
+    "hashes: the audit trail of what was handed over; read by whoever may export one", ['PM-PMC-010', 'PM-SEC-001']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

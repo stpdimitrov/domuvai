@@ -3432,6 +3432,60 @@
         ],
         "type": "object"
       },
+      "HandoverPackView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "exportedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "exportedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "manifest": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestEntry"
+            },
+            "type": "array"
+          },
+          "onDate": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "contentHash",
+          "engineVersion",
+          "entranceId",
+          "exportedAt",
+          "id",
+          "lawVersion",
+          "manifest",
+          "onDate"
+        ],
+        "type": "object"
+      },
       "HandoverSignatureView": {
         "properties": {
           "provider": {
@@ -4441,6 +4495,39 @@
           "mandateId",
           "succeeded",
           "warnings"
+        ],
+        "type": "object"
+      },
+      "ManifestEntry": {
+        "properties": {
+          "part": {
+            "enum": [
+              "BOOK",
+              "PROTOCOLS",
+              "LEDGERS",
+              "FUND_BALANCE",
+              "CONTRACTS",
+              "COMPLIANCE_HISTORY",
+              "DOCUMENTS"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part",
+          "path",
+          "sha256",
+          "size"
         ],
         "type": "object"
       },
@@ -13412,6 +13499,108 @@
         "x-rules": [
           "PM-SEC-005",
           "PM-SYS-006"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/handover-packs": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_handover_packs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HandoverPackView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and hashes: the audit trail of what was handed over; read by whoever may export one",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-PMC-010",
+          "PM-SEC-001"
+        ]
+      },
+      "post": {
+        "operationId": "post_evidence_entrances_entranceId_handover_packs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Export the entrance's handover pack in one call — a zip of the book as of today in Sofia, the assembly's decisions and the stored protocols, every journal, the fund as it stands, the contracts on file and the compliance history, with a manifest hashing each file — each part read through its own module; stored with its basis hash, law and engine versions and who exported it. By whoever may read every part (the manager, the board, the controller); nothing commercial is consulted",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-PMC-010",
+          "PM-BOOK-007",
+          "PM-SYS-004",
+          "PM-SEC-001"
         ]
       }
     },
@@ -23618,6 +23807,10 @@
     {
       "description": "",
       "name": "compliance"
+    },
+    {
+      "description": "",
+      "name": "evidence"
     },
     {
       "description": "",

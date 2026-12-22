@@ -50,7 +50,7 @@ class EvidenceIsolationIT {
 
     private val paper = PaperOriginal("архивът в стаята на УС", "председателят на УС")
 
-    /** An entrance with a row in every evidence table: a document stored in its own scope, and a deletion logged. */
+    /** An entrance with a row in every evidence table: a document stored in its own scope, a deletion logged, a pack exported. */
     private fun entranceWithEvidence(bytes: ByteArray = "протокол ${UUID.randomUUID()}".toByteArray()): Entrance {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
         val author = ownership.registerParty(RegisterParty(entrance, "Мария Иванова"))
@@ -60,6 +60,12 @@ class EvidenceIsolationIT {
         jdbc.update(
             "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок')",
             UUID.randomUUID(), entrance, document.entityRef, document.contentHash, author,
+        )
+        // a handover pack exported (PM-PMC-010): the archive's hash is checked by the table, so it is the archive's
+        jdbc.update(
+            "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, manifest, basis, basis_hash, law_version, engine_version, content_hash, archive) " +
+                "VALUES (?, ?, current_date, ?, '[]', '{}', repeat('0', 64), '1.3', '0', encode(sha256(?), 'hex'), ?)",
+            UUID.randomUUID(), entrance, author, bytes, bytes,
         )
         return Entrance(entrance, author, document)
     }
@@ -84,7 +90,7 @@ class EvidenceIsolationIT {
                  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))""",
             String::class.java,
         )
-        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log")
+        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack")
         assertThat(bare).describedAs("every evidence table is under a policy: blob through its documents").isEmpty()
 
         EntranceScope.within(EntranceScope.of(a.id)) {
