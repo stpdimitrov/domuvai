@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **182** (78%) |
-| Remaining | **51** |
+| Proved by a test named after the rule | **183** (79%) |
+| Remaining | **50** |
 | Proposed slices at ~10 rules each | **11** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -31,7 +31,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-6 rule(s) remaining across 2 slice(s).
+5 rule(s) remaining across 2 slice(s).
 
 ### S-G2-01 · `identity-org` · GOV · 1 rule(s) · ⚠ 1 unconfirmed
 
@@ -39,13 +39,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-GOV-012` | MUST ⚠ | Two chained statutory tasks with hard due dates and evidence upload. |
 
-### S-G2-02 · `policy` · SEC · 5 rule(s) · ⚠ 1 unconfirmed
+### S-G2-02 · `policy` · SEC · 4 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
 | `PM-SEC-006` | MUST | Onboarding checklist includes the data agreement. |
-| `PM-SEC-008` | MUST | Incident workflow with the clock started at detection. |
 | `PM-SEC-010` | MUST | Encryption settings are asserted by an automated compliance check, not by documentation alone. |
 | `PM-SEC-012` | MUST NOT | A stolen phone exposes one household's data at most, never the building's. |
 

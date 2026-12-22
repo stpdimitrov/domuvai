@@ -8,12 +8,14 @@ import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.kernel.toSofiaDate
+import zues.law.BREACH_REPORT_HOURS
 import zues.law.SUBJECT_REQUEST_ANSWER_DAYS
 import zues.law.constantOn
 import zues.law.statutoryDeadline
 import java.sql.SQLException
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -38,6 +40,17 @@ data class SubjectRequest(
     val dueOn: LocalDate, val answeredOn: LocalDate?, val late: Boolean, val rule: String = "PM-SEC-007",
 )
 
+/** A breach as detected: the clock starts at [detectedAt], not when it is recorded. */
+data class RecordBreach(val detectedAt: Instant? = null, val description: String? = null)
+
+data class ReportBreach(val reportedAt: Instant? = null)
+
+/** A breach, with the moment it is reportable by and whether it was — or, still unreported, is — reported late. */
+data class BreachIncident(
+    val incidentId: UUID, val detectedAt: Instant, val description: String,
+    val reportableBy: Instant, val reportedAt: Instant?, val late: Boolean, val rule: String = "PM-SEC-008",
+)
+
 /**
  * The day a request received on [receivedOn] is due: the period in force that day, in Sofia calendar days through the one
  * deadline utility, rolled off a non-working day (PM-SYS-005).
@@ -47,6 +60,11 @@ fun subjectRequestDueOn(receivedOn: LocalDate): LocalDate {
     val on = receivedOn.toString()
     return LocalDate.parse(statutoryDeadline(on, constantOn(SUBJECT_REQUEST_ANSWER_DAYS, on).value.toInt(), on))
 }
+
+/** The moment a breach detected at [detectedAt] is reportable by: elapsed hours, the number in force on the Sofia day of detection. */
+// Rule: PM-SEC-008
+fun breachReportableBy(detectedAt: Instant): Instant =
+    detectedAt.plus(Duration.ofHours(constantOn(BREACH_REPORT_HOURS, toSofiaDate(detectedAt)).value.toLong()))
 
 sealed interface PrivacyAnswer<out T> {
     data class Done<T>(val value: T) : PrivacyAnswer<T>
@@ -79,6 +97,27 @@ class PersonalDataStore(private val jdbc: JdbcClient) {
                 due, answered, (answered ?: today).isAfter(due))
         }.list()
 
+    fun addIncident(entranceId: UUID, id: UUID, detectedAt: Instant, description: String, at: Instant) {
+        jdbc.sql("INSERT INTO policy.breach_incident (id, entrance_id, detected_at, description, recorded_at) VALUES (?, ?, ?, ?, ?)")
+            .params(id, entranceId, Timestamp.from(detectedAt), description, Timestamp.from(at)).update()
+    }
+
+    fun addReport(entranceId: UUID, incidentId: UUID, reportedAt: Instant, at: Instant) {
+        jdbc.sql("INSERT INTO policy.breach_report (incident_id, entrance_id, reported_at, recorded_at) VALUES (?, ?, ?, ?)")
+            .params(incidentId, entranceId, Timestamp.from(reportedAt), Timestamp.from(at)).update()
+    }
+
+    fun incidents(entranceId: UUID, now: Instant): List<BreachIncident> =
+        jdbc.sql(
+            "SELECT i.id, i.detected_at, i.description, r.reported_at FROM policy.breach_incident i " +
+                "LEFT JOIN policy.breach_report r ON r.incident_id = i.id WHERE i.entrance_id = ? ORDER BY i.detected_at, i.recorded_at",
+        ).param(entranceId).query { rs, _ ->
+            val detected = rs.getTimestamp("detected_at").toInstant()
+            val reported = rs.getTimestamp("reported_at")?.toInstant()
+            val by = breachReportableBy(detected)
+            BreachIncident(rs.getObject("id", UUID::class.java), detected, rs.getString("description"), by, reported, (reported ?: now).isAfter(by))
+        }.list()
+
     /** Who did what, or was refused it, and when (PM-SEC-004): a read of these records is an access to personal data, and is kept too. */
     // Rule: PM-SEC-004
     fun act(act: String, entranceId: UUID, recordId: UUID?, by: Login, ruleId: String, at: Instant) {
@@ -88,7 +127,7 @@ class PersonalDataStore(private val jdbc: JdbcClient) {
 }
 
 /**
- * Data subjects' requests, each on its clock. The policy decides first, as at today in Sofia, and
+ * Data subjects' requests and personal-data breaches, each on its clock. The policy decides first, as at today in Sofia, and
  * a refused caller learns nothing else; nobody signed in is refused. Every act, read and refusal of a login is kept.
  */
 @Service
@@ -128,6 +167,41 @@ class PersonalDataClocks(private val store: PersonalDataStore, private val polic
         val (login, today) = gate(by, Action.READ_SUBJECT_REQUESTS, entranceId) ?: return refused(Action.READ_SUBJECT_REQUESTS)
         store.act("REQUESTS_READ", entranceId, null, login, "PM-SEC-007", now())
         return PrivacyAnswer.Done(store.requests(entranceId, today))
+    }
+
+    // Rule: PM-SEC-008
+    // Rule: PM-SEC-004
+    @Transactional
+    fun recordBreach(by: Asking, entranceId: UUID, breach: RecordBreach): PrivacyAnswer<BreachIncident> {
+        val (login, _) = gate(by, Action.RECORD_BREACH, entranceId) ?: return refused(Action.RECORD_BREACH)
+        val detected = requireNotNull(breach.detectedAt) { "the moment the breach was detected is required" }.truncatedTo(ChronoUnit.MICROS)
+        require(!detected.isAfter(now()) && detected.isAfter(Instant.parse("1900-01-01T00:00:00Z"))) { "the moment the breach was detected is not in the future" }
+        val id = UUID.randomUUID()
+        written(entranceId) { store.addIncident(entranceId, id, detected, text(breach.description, "the breach's description", 4000), now()) }
+        store.act("BREACH_RECORDED", entranceId, id, login, "PM-SEC-008", now())
+        return PrivacyAnswer.Done(store.incidents(entranceId, now()).single { it.incidentId == id })
+    }
+
+    // Rule: PM-SEC-008
+    // Rule: PM-SEC-004
+    @Transactional
+    fun reportBreach(by: Asking, entranceId: UUID, incidentId: UUID, report: ReportBreach): PrivacyAnswer<BreachIncident> {
+        val (login, _) = gate(by, Action.RECORD_BREACH, entranceId) ?: return refused(Action.RECORD_BREACH)
+        val incident = store.incidents(entranceId, now()).singleOrNull { it.incidentId == incidentId } ?: throw NoSuchElementException("no breach $incidentId")
+        val reported = requireNotNull(report.reportedAt) { "the moment the breach was reported is required" }.truncatedTo(ChronoUnit.MICROS)
+        require(!reported.isBefore(incident.detectedAt) && !reported.isAfter(now())) { "the breach was reported between its detection (${incident.detectedAt}) and now" }
+        once("the breach was already reported") { store.addReport(entranceId, incidentId, reported, now()) }
+        store.act("BREACH_REPORTED", entranceId, incidentId, login, "PM-SEC-008", now())
+        return PrivacyAnswer.Done(store.incidents(entranceId, now()).single { it.incidentId == incidentId })
+    }
+
+    // Rule: PM-SEC-008
+    // Rule: PM-SEC-004
+    @Transactional
+    fun breaches(by: Asking, entranceId: UUID): PrivacyAnswer<List<BreachIncident>> {
+        val (login, _) = gate(by, Action.READ_BREACHES, entranceId) ?: return refused(Action.READ_BREACHES)
+        store.act("BREACHES_READ", entranceId, null, login, "PM-SEC-008", now())
+        return PrivacyAnswer.Done(store.incidents(entranceId, now()))
     }
 
     /** The login and today in Sofia when the policy allows; otherwise none, the refusal of a login kept. */

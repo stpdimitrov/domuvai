@@ -129,6 +129,12 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's data subjects' requests, each with the day it is due and whether it was answered in time */
     READ_SUBJECT_REQUESTS("PM-SEC-007"),
+
+    /** recording a personal-data breach as detected, and the moment it was reported */
+    RECORD_BREACH("PM-SEC-008"),
+
+    /** an entrance's personal-data breaches, each with the moment it is reportable by and whether it was reported in time */
+    READ_BREACHES("PM-SEC-008"),
 }
 
 /**
@@ -218,7 +224,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 30
+        const val MATRIX_VERSION = 31
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -261,9 +267,10 @@ class Policy(private val sources: List<RoleSource>) {
          * controller and the administrator — no cashier (the owner's decision of 2026-11-29). An entrance's documented
          * deviations from a statutory precondition — compliance reporting: the manager and the board, who answer for them
          * (PM-SYS-006), and the controller, who reads everything (PM-GOV-008) — no owner as such, nor the administrator,
-         * pending the owner's answer. A data subject's request: recorded and answered by the manager and the board,
-         * who keep the book and answer for the data in it (PM-BOOK-006), and read by them and the controller, who reads
-         * everything and writes nothing (PM-GOV-008) — no owner as such, nor the administrator, who reads no book (PM-SEC-007).
+         * pending the owner's answer. A data subject's request and a personal-data breach: recorded, answered and
+         * reported by the manager and the board, who keep the book and answer for the data in it (PM-BOOK-006), and read by
+         * them and the controller, who reads everything and writes nothing (PM-GOV-008) — no owner as such, nor the
+         * administrator, who reads no book (PM-SEC-007, PM-SEC-008).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -399,6 +406,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_SUBJECT_REQUESTS, Role.BM, "PM-SEC-007"),
             Permit(Action.READ_SUBJECT_REQUESTS, Role.MB, "PM-SEC-007"),
             Permit(Action.READ_SUBJECT_REQUESTS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.RECORD_BREACH, Role.BM, "PM-SEC-008"),
+            Permit(Action.RECORD_BREACH, Role.MB, "PM-SEC-008"),
+            Permit(Action.READ_BREACHES, Role.BM, "PM-SEC-008"),
+            Permit(Action.READ_BREACHES, Role.MB, "PM-SEC-008"),
+            Permit(Action.READ_BREACHES, Role.CTL, "PM-GOV-008"),
         )
     }
 }

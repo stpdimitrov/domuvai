@@ -1467,6 +1467,44 @@
         ],
         "type": "object"
       },
+      "BreachIncident": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "incidentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "reportableBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reportedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "detectedAt",
+          "incidentId",
+          "late",
+          "reportableBy",
+          "rule"
+        ],
+        "type": "object"
+      },
       "BudgetLine": {
         "properties": {
           "expenseMinor": {
@@ -6691,6 +6729,18 @@
         ],
         "type": "object"
       },
+      "RecordBreach": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordBudget": {
         "properties": {
           "decisionId": {
@@ -7491,6 +7541,15 @@
           "decisionRef",
           "period"
         ],
+        "type": "object"
+      },
+      "ReportBreach": {
+        "properties": {
+          "reportedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReportLine": {
@@ -20673,6 +20732,300 @@
         ]
       }
     },
+    "/api/policy/entrances/{entranceId}/breaches": {
+      "get": {
+        "operationId": "get_policy_entrances_entranceId_breaches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BreachIncident"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "An entrance's personal-data breaches, each with the moment detected, the moment it is reportable by — elapsed hours from detection, the number in force that day — the moment reported and whether it was, or still unreported is, late. Read by the manager, the board and the controller (403 otherwise); every read is on the record",
+        "tags": [
+          "policy"
+        ],
+        "x-rules": [
+          "PM-SEC-008",
+          "PM-SEC-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_policy_entrances_entranceId_breaches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBreach"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreachIncident"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a personal-data breach — the moment it was detected, which starts the clock (not in the future), and what happened; by the manager or the board (403 otherwise). Nothing is sent. Added, never changed. On the record, refusals too",
+        "tags": [
+          "policy"
+        ],
+        "x-rules": [
+          "PM-SEC-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/policy/entrances/{entranceId}/breaches/{incidentId}/report": {
+      "post": {
+        "operationId": "post_policy_entrances_entranceId_breaches_incidentId_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "incidentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportBreach"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreachIncident"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too",
+        "tags": [
+          "policy"
+        ],
+        "x-rules": [
+          "PM-SEC-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
     "/api/policy/entrances/{entranceId}/subject-requests": {
       "get": {
         "operationId": "get_policy_entrances_entranceId_subject_requests",
@@ -24327,7 +24680,7 @@
       "name": "money"
     },
     {
-      "description": "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests. Owns SEC.",
+      "description": "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
       "name": "policy"
     },
     {
