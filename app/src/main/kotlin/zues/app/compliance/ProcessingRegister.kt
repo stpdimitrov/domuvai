@@ -107,13 +107,13 @@ object Register {
     // Rule: PM-SEC-005
     val TABLES: Map<DataCategory, Set<String>> = mapOf(
         DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights"),
-        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration"),
+        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "compliance.task",
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
-            "registry.party_contact_entry",
+            "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
