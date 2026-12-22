@@ -2417,6 +2417,39 @@
         ],
         "type": "object"
       },
+      "DelegatedPowers": {
+        "properties": {
+          "decisionRef": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "powers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisionRef",
+          "id",
+          "inForceFrom",
+          "mandateId",
+          "powers"
+        ],
+        "type": "object"
+      },
       "DelegationMark": {
         "properties": {
           "forParts": {
@@ -6774,6 +6807,24 @@
           "lines",
           "year"
         ],
+        "type": "object"
+      },
+      "RecordDelegatedPowers": {
+        "properties": {
+          "decisionRef": {
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "powers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "RecordDunningStepRequest": {
@@ -14937,6 +14988,97 @@
         ]
       }
     },
+    "/api/identity/entrances/{entranceId}/mandates/delegated-powers": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_delegated_powers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DelegatedPowers"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every checklist of powers the general assembly delegated to a firm under its mandate in the entrance, earliest first — the mandate, the day it is in force from (until a later checklist of the same mandate), the powers (each an action of the policy's matrix) and the GA decision. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-005",
+          "PM-SEC-001"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/mandates/firm-contract": {
       "get": {
         "operationId": "get_identity_entrances_entranceId_mandates_firm_contract",
@@ -15263,6 +15405,116 @@
         ],
         "x-rules": [
           "PM-GOV-009",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_mandateId_delegated_powers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mandateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDelegatedPowers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegatedPowers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the checklist of powers delegated to the firm under its mandate, in force from a day — only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A power must be an action a firm's staff line of the matrix names and marked delegable by the law on that day — otherwise a 400 naming PM-PMC-017 and nothing stored; until counsel names a delegable act, every power is refused. A change is a new checklist from a later day (409 otherwise); nothing is edited. A firm's staff member may do an action only while its power is on the checklist in force that day",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-005",
+          "PM-PMC-014",
+          "PM-PMC-017",
           "PM-SEC-001",
           "PM-SEC-004"
         ]

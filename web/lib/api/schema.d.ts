@@ -850,6 +850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/delegated-powers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every checklist of powers the general assembly delegated to a firm under its mandate in the entrance, earliest first — the mandate, the day it is in force from (until a later checklist of the same mandate), the powers (each an action of the policy's matrix) and the GA decision. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_mandates_delegated_powers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/firm-contract": {
         parameters: {
             query?: never;
@@ -896,6 +913,23 @@ export interface paths {
         put?: never;
         /** Record a refusal to serve on the board — the party, the day, the protocol and the ground; only the deployment's administrator, as a mandate is. Only on a statutory ground: reason LASTING_ILLNESS or PROLONGED_ABSENCE; none or any other is a 400 naming PM-GOV-009, and nothing is stored. Added, never changed. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_refusals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the checklist of powers delegated to the firm under its mandate, in force from a day — only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A power must be an action a firm's staff line of the matrix names and marked delegable by the law on that day — otherwise a 400 naming PM-PMC-017 and nothing stored; until counsel names a delegable act, every power is refused. A change is a new checklist from a later day (409 otherwise); nothing is edited. A firm's staff member may do an action only while its power is on the checklist in force that day */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_delegated_powers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3164,6 +3198,16 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        DelegatedPowers: {
+            decisionRef: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            inForceFrom: string;
+            /** Format: uuid */
+            mandateId: string;
+            powers: string[];
+        };
         DelegationMark: {
             forParts: string;
             readonly majorityRuleId?: string;
@@ -4508,6 +4552,12 @@ export interface components {
             lines: components["schemas"]["BudgetLine"][];
             /** Format: int32 */
             year: number;
+        };
+        RecordDelegatedPowers: {
+            decisionRef?: string;
+            /** Format: date */
+            inForceFrom?: string;
+            powers?: string[];
         };
         RecordDunningStepRequest: {
             decisionId?: string;
@@ -9202,6 +9252,72 @@ export interface operations {
             };
         };
     };
+    get_identity_entrances_entranceId_mandates_delegated_powers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegatedPowers"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_identity_entrances_entranceId_mandates_firm_contract: {
         parameters: {
             query?: {
@@ -9419,6 +9535,77 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_delegated_powers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDelegatedPowers"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegatedPowers"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -37,9 +37,9 @@ class PolicyTest {
 
     @Test
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
-        val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}" }
+        val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            32 to listOf(
+            33 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -165,7 +165,13 @@ class PolicyTest {
                 "READ_STAFF_ASSIGNMENTS BM PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS MB PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS CTL PM-GOV-008",
-            ),
+            ) + listOf(
+                "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
+                "READ_UNIT_CHARGES", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
+                "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
+                "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
+                "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
+            ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
@@ -182,7 +188,7 @@ class PolicyTest {
         for (role in Role.entries) for (action in Action.entries) {
             val decision = policy.decide(holder(role), action, Resource.OfEntrance(entrance), day)
             // the administrator's lines are the deployment's: holding SYS_ADMIN "in an entrance" carries none of them
-            val named = Policy.MATRIX.any { it.role == role && it.action == action && !it.ownUnitOnly && role != Role.SYS_ADMIN }
+            val named = Policy.MATRIX.any { it.role == role && it.action == action && !it.ownUnitOnly && !it.delegatedOnly && role != Role.SYS_ADMIN }
             assertThat(decision.allowed).describedAs("$role $action").isEqualTo(named)
             assertThat(decision.ruleId).describedAs("$role $action").matches("PM-[A-Z]+-\\d{3}")
             assertThat(decision.role).isEqualTo(if (named) role else null)
@@ -541,11 +547,11 @@ class PolicyTest {
     }
 
     @Test
-    fun `PM-SEC-001 a firm's staff member is refused every action and every kind of resource — PMC_STAFF carries no line until the delegated powers are built`() {
+    fun `PM-SEC-001 a firm's staff member with no power delegated is refused every action and every kind of resource`() {
         val staff = holder(Role.PMC_STAFF, setOf(flat1))
         for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
             assertThat(policy.decide(staff, action, resource, day)).describedAs("$action $resource").isEqualTo(Decision(false, action.governedBy, null, Policy.MATRIX_VERSION))
-        assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF }).isEmpty()
+        assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF }).allMatch { it.delegatedOnly }
     }
 
     @Test
@@ -563,5 +569,17 @@ class PolicyTest {
             assertThat(read).describedAs("$role reads").isEqualTo(readers[role]?.let { Decision(true, it, role, Policy.MATRIX_VERSION) } ?: Decision(false, "PM-PMC-007", null, Policy.MATRIX_VERSION))
             assertThat(deployment.decide(holder, Action.READ_STAFF_ASSIGNMENTS, Resource.OfEntrance(another), day).allowed).describedAs("$role in another entrance").isFalse()
         }
+    }
+
+    @Test
+    fun `PM-PMC-005 a firm's staff member may do an action only while its power is delegated that day in that entrance — and never more than the manager may`() {
+        val staff = person().also { holdings += Dated(it.party!!, entrance, Held(Role.PMC_STAFF, entrance, powers = setOf("READ_FUND", "TIE_LOGIN")), day.minusYears(1), day) }
+        assertThat(policy.decide(staff, Action.READ_FUND, Resource.OfEntrance(entrance), day.minusDays(1))).isEqualTo(Decision(true, "PM-PMC-005", Role.PMC_STAFF, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(staff, Action.READ_BOOK, Resource.OfEntrance(entrance), day.minusDays(1)).allowed).describedAs("not delegated").isFalse()
+        assertThat(policy.decide(staff, Action.TIE_LOGIN, Resource.Deployment, day.minusDays(1)).allowed).describedAs("no manager's power").isFalse()
+        assertThat(policy.decide(staff, Action.READ_FUND, Resource.OfEntrance(another), day.minusDays(1)).allowed).describedAs("another entrance").isFalse()
+        assertThat(policy.decide(staff, Action.READ_FUND, Resource.OfEntrance(entrance), day).allowed).describedAs("the role over").isFalse()
+        val owner = person().also { holdings += Dated(it.party!!, entrance, Held(Role.OWN, entrance, powers = setOf("READ_BOOK")), day.minusYears(1), null) }
+        assertThat(policy.decide(owner, Action.READ_BOOK, Resource.OfEntrance(entrance), day).allowed).describedAs("powers carry only a staff line").isFalse()
     }
 }
