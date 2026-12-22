@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            31 to listOf(
+            32 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -161,12 +161,16 @@ class PolicyTest {
                 "READ_BREACHES BM PM-SEC-008",
                 "READ_BREACHES MB PM-SEC-008",
                 "READ_BREACHES CTL PM-GOV-008",
+                "RECORD_STAFF_ASSIGNMENT SYS_ADMIN PM-PMC-007",
+                "READ_STAFF_ASSIGNMENTS BM PM-PMC-007",
+                "READ_STAFF_ASSIGNMENTS MB PM-PMC-007",
+                "READ_STAFF_ASSIGNMENTS CTL PM-GOV-008",
             ),
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
                 Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
-                Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance",
+                Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance", Action.RECORD_STAFF_ASSIGNMENT to "OfEntrance",
             ),
         )
         assertThat(Policy.MATRIX.filter { it.role == Role.SYS_ADMIN }.map { it.action }).containsExactlyInAnyOrderElementsOf(Policy.ADMINISTERED.keys)
@@ -534,5 +538,30 @@ class PolicyTest {
             assertThat(deployment.decideInAny(holder, Action.REGISTER_ENTRANCE, listOf(entrance), day)).describedAs("$role").isEqualTo(Decision(false, "PM-SEC-001", null, Policy.MATRIX_VERSION))
         }
         assertThat(deployment.decide(admin, Action.REGISTER_ENTRANCE, Resource.Deployment, day.minusYears(2)).allowed).isFalse()
+    }
+
+    @Test
+    fun `PM-SEC-001 a firm's staff member is refused every action and every kind of resource — PMC_STAFF carries no line until the delegated powers are built`() {
+        val staff = holder(Role.PMC_STAFF, setOf(flat1))
+        for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+            assertThat(policy.decide(staff, action, resource, day)).describedAs("$action $resource").isEqualTo(Decision(false, action.governedBy, null, Policy.MATRIX_VERSION))
+        assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF }).isEmpty()
+    }
+
+    @Test
+    fun `PM-PMC-007 a staff assignment is recorded by the administrator and read by the manager, the board and the controller — nobody else, a firm's staff included`() {
+        val admin = Asking(Login("https://id.example.test/realms/domuvai", "operator"), null)
+        val deployment = withAdministrators(admin)
+        assertThat(deployment.decide(admin, Action.RECORD_STAFF_ASSIGNMENT, Resource.OfEntrance(entrance), day)).isEqualTo(Decision(true, "PM-PMC-007", Role.SYS_ADMIN, Policy.MATRIX_VERSION))
+        assertThat(deployment.decide(admin, Action.RECORD_STAFF_ASSIGNMENT, Resource.Deployment, day).allowed).isFalse()
+        assertThat(deployment.decide(admin, Action.READ_STAFF_ASSIGNMENTS, Resource.OfEntrance(entrance), day).allowed).isFalse()
+        val readers = mapOf(Role.BM to "PM-PMC-007", Role.MB to "PM-PMC-007", Role.CTL to "PM-GOV-008")
+        for (role in Role.entries) {
+            val holder = holder(role)
+            assertThat(deployment.decide(holder, Action.RECORD_STAFF_ASSIGNMENT, Resource.OfEntrance(entrance), day).allowed).describedAs("$role records").isFalse()
+            val read = deployment.decide(holder, Action.READ_STAFF_ASSIGNMENTS, Resource.OfEntrance(entrance), day)
+            assertThat(read).describedAs("$role reads").isEqualTo(readers[role]?.let { Decision(true, it, role, Policy.MATRIX_VERSION) } ?: Decision(false, "PM-PMC-007", null, Policy.MATRIX_VERSION))
+            assertThat(deployment.decide(holder, Action.READ_STAFF_ASSIGNMENTS, Resource.OfEntrance(another), day).allowed).describedAs("$role in another entrance").isFalse()
+        }
     }
 }

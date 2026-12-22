@@ -2736,6 +2736,18 @@
         },
         "type": "object"
       },
+      "EndStaffAssignment": {
+        "properties": {
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EndStayRequest": {
         "properties": {
           "on": {
@@ -7173,6 +7185,30 @@
         ],
         "type": "object"
       },
+      "RecordStaffAssignment": {
+        "properties": {
+          "assignmentRef": {
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "personId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordSubjectRequest": {
         "properties": {
           "kind": {
@@ -7759,6 +7795,84 @@
         },
         "required": [
           "purpose"
+        ],
+        "type": "object"
+      },
+      "StaffAssignment": {
+        "properties": {
+          "assignmentRef": {
+            "type": "string"
+          },
+          "endedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "firmId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "personId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignmentRef",
+          "entranceId",
+          "firmId",
+          "id",
+          "mandateId",
+          "personId",
+          "validFrom"
+        ],
+        "type": "object"
+      },
+      "StaffAssignmentEnded": {
+        "properties": {
+          "assignmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignmentId",
+          "on"
+        ],
+        "type": "object"
+      },
+      "StaffAssignmentRecorded": {
+        "properties": {
+          "assignmentId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignmentId"
         ],
         "type": "object"
       },
@@ -15478,6 +15592,303 @@
           "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/staff-assignments": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_staff_assignments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffAssignment"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every staff assignment of the entrance, past ones among them, earliest first — the firm's mandate it serves under, the firm, the person, the first day, the day it runs up to (none: while the firm's mandate is in force), the firm's written assignment and the day it ended. Read by the entrance's manager, board and controller (403 naming PM-PMC-007 otherwise, the administrator included). An assignment grants nothing by itself: PMC_STAFF is derived from it and the firm's mandate on the day asked",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-007",
+          "PM-SEC-001"
+        ]
+      },
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_staff_assignments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordStaffAssignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAssignmentRecorded"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record that the firm put one of its people on this entrance under its own mandate here, from the firm's written assignment — only the deployment's administrator (403 naming PM-PMC-007 otherwise), in a professional deployment only (409 naming PM-PMC-014). The person is never the firm itself; the assignment begins no earlier than the firm's mandate. Kept as recorded; on the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-007",
+          "PM-PMC-014",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/staff-assignments/{assignmentId}/end": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_staff_assignments_assignmentId_end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndStaffAssignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAssignmentEnded"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the day a staff assignment ended, once (409 after), a day not in the future, with the firm's written act — only the deployment's administrator. From that day the person holds no PMC_STAFF in the entrance. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-007",
+          "PM-SEC-004",
+          "PM-SEC-011"
         ]
       }
     },
