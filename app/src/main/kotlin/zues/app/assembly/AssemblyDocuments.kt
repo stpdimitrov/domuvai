@@ -77,12 +77,17 @@ private object Labels {
 /** Stands where a name is not given: a paper never falls back to the party's id (PM-GA-026). */
 private const val UNNAMED = "(име не е налично)"
 
+private const val RESPONDENT_EXCLUDED = "excluded from both sides"
+
 /** The result of a stored decision in words: the parts voted each way, the majority applied to them and the outcome. */
 // Rule: PM-GA-026
 // Rule: PM-GA-021
 private fun resultInWords(d: Decision): String =
-    "За: ${d.tallyFor.percent()} ид.ч., против: ${d.tallyAgainst.percent()} ид.ч., въздържали се: ${d.tallyAbstain.percent()} ид.ч.; " +
-        "необходимо мнозинство: ${Labels.comparison(d.comparison)} ${d.thresholdPct.percent()}% ${Labels.denominator(d.denominator)} — ${Labels.outcome(d.outcome)}"
+    "представени при гласуването: ${d.represented.percent()} ид.ч.; за: ${d.tallyFor.percent()} ид.ч., против: ${d.tallyAgainst.percent()} ид.ч., въздържали се: ${d.tallyAbstain.percent()} ид.ч.; " +
+        "необходимо мнозинство: ${Labels.comparison(d.comparison)} ${d.thresholdPct.percent()}% ${Labels.denominator(d.denominator)}" +
+        // the stored basis alone says that the respondent's parts left both sides (PM-VOTE-006); the paper says so too
+        (if (RESPONDENT_EXCLUDED in resultOf(d)) ", без идеалните части на лицето, срещу което е гласуването" else "") +
+        " — ${Labels.outcome(d.outcome)}"
 
 private fun ballot(item: AgendaItem): String =
     "БЮЛЕТИНА\nТочка ${item.ordinal}. ${item.text}\n" + VoteChoice.entries.joinToString("  ") { "[ ] ${Labels.choice(it)}" }

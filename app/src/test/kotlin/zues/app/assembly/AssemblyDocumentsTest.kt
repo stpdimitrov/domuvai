@@ -55,7 +55,14 @@ class AssemblyDocumentsTest {
         }
     }
 
-    private val result = "Решение: За: 40 ид.ч., против: 15 ид.ч., въздържали се: 5 ид.ч.; необходимо мнозинство: повече от 50% от представените идеални части — прието"
+    private val result = "Решение: представени при гласуването: 60 ид.ч.; за: 40 ид.ч., против: 15 ид.ч., въздържали се: 5 ид.ч.; необходимо мнозинство: повече от 50% от представените идеални части — прието"
+
+    @Test
+    fun `PM-GA-026 a decision without the respondent's parts says so, and one that fails is неприето`() {
+        val expelled = decided(first).copy(outcome = "NOT_PASSED", basis = "item at sitting 1: FOR 1% of total, the respondent's 10% excluded from both sides (PM-VOTE-006); NOT PASSED")
+        val of = dataset(first).let { it.copy(agenda = listOf(it.agenda[0].copy(decision = expelled))) }
+        assertThat(renderDocuments(at, of, null).protocol).contains("без идеалните части на лицето, срещу което е гласуването — неприето")
+    }
 
     @Test
     fun `PM-GA-026 a representative's line names whom they represent, by video, and a name not given is never an id`() {
