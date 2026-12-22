@@ -804,6 +804,19 @@ class VotePersistenceIT {
         assertThat(entries()).isEqualTo(log)
     }
 
+    @Test
+    fun `PM-GA-026 the notice the posting act kept, the protocol and the extract carry the agenda as stored, typed nowhere else`() {
+        val m = opened()
+        signedIn(m.manager) { close(m).andExpect(status().isCreated) }
+        val stated = signedIn(m.manager) { json.readTree(read(m.base).andExpect(status().isOk).andReturn().response.contentAsString) }.get("notice").get("posting").get("statedAgenda").asText()
+        val papers = signedIn(m.manager) { json.readTree(read("${m.base}/minutes/documents").andExpect(status().isOk).andReturn().response.contentAsString) }
+        assertThat(papers.get("notice").asText()).endsWith("Дневен ред:\n$stated")
+        assertThat(papers.get("protocol").asText()).contains("Дневен ред:\n$stated\nПрисъствали:")
+        assertThat(papers.get("ballots").map { it.get("agendaItemId").asText() }).containsExactly(m.item)
+        assertThat(papers.get("extracts").single().get("text").asText()).contains("По точка $stated")
+        signedIn(m.owners[1]) { read("${m.base}/minutes/documents").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002")) }
+    }
+
     private val scan = "ab".repeat(32)
 
     /** A ballot sent under [key] — a fresh one each time unless the test replays one; null sends none. */

@@ -1,0 +1,77 @@
+package zues.app.assembly
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
+import org.springframework.core.annotation.AnnotatedElementUtils
+import org.springframework.core.type.filter.AnnotationTypeFilter
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
+import java.time.Instant
+import java.util.UUID
+
+/** The five papers of an assembly, each rendered from the one dataset (PM-GA-026). */
+class AssemblyDocumentsTest {
+
+    private val entranceId = UUID.randomUUID()
+    private val assemblyId = UUID.randomUUID()
+    private val at = Instant.parse("2026-11-20T16:00:00Z")                                          // 18:00 on 20 November in Sofia
+    private val owner = UUID.randomUUID()
+
+    private fun item(n: Int, text: String) = AgendaItem(UUID.randomUUID(), entranceId, assemblyId, n, text, "ORDINARY", "ORDINARY@2009-05-01")
+    private val first = item(1, "Отчет на управителя")
+    private val second = item(2, "Ремонт на покрива")
+
+    private fun decided(of: AgendaItem) = Decision(
+        UUID.randomUUID(), entranceId, assemblyId, of.id, 1, of.majorityRuleId, "REPRESENTED", "MORE_THAN", BigDecimal("50"), BigDecimal("60"), BigDecimal("40"),
+        BigDecimal("15"), BigDecimal("5"), "PASSED", "PROVISIONAL", "item ${of.ordinal} at sitting 1: FOR 66.67% — PASSED\nmore", "hash", "v1.3", "engine", at, owner, "issuer", "subject",
+    )
+
+    private val line = Present(Attendance(UUID.randomUUID(), entranceId, assemblyId, 1, owner, "IN_PERSON", owner, "issuer", "subject", at), null, setOf(owner))
+
+    private fun dataset(vararg items: AgendaItem) = MinutesContent(
+        1, "2026-11-20", "фоайето", BigDecimal("60"), listOf(MinutesAttendance(line, BigDecimal("60"))),
+        items.map { MinutesItem(it, if (it.ordinal == 1) decided(it) else null) }, scheduledAt = at,
+    )
+
+    private fun agendaOf(paper: String) = paper.substringAfter("Дневен ред:\n").lines().takeWhile { Regex("^\\d+\\. ").containsMatchIn(it) }.joinToString("\n")
+
+    @Test
+    fun `PM-GA-026 zero re-keying between notice and protocol`() {
+        val papers = renderDocuments(at, dataset(first, second))
+        assertThat(papers.notice).contains("Дата и час: 2026-11-20 18:00", "Място: фоайето")
+        assertThat(agendaOf(papers.protocol)).isEqualTo(agendaOf(papers.notice)).isEqualTo("1. Отчет на управителя\n2. Ремонт на покрива")
+        assertThat(agendaOf(papers.notice)).isEqualTo(agendaText(listOf(second, first)))                 // what the notice's posting act keeps
+        assertThat(papers.attendanceSheet).contains("$owner · IN_PERSON · отчетен · 60")
+        assertThat(papers.protocol).contains("$owner · IN_PERSON · отчетен · 60", "Представени идеални части: 60", "Решение: FOR 66.67% — PASSED (PASSED)")
+        assertThat(papers.ballots.map { it.agendaItemId }).containsExactly(first.id, second.id)
+        assertThat(papers.ballots[1].text).contains("Точка 2. Ремонт на покрива", "[ ] FOR", "[ ] AGAINST", "[ ] ABSTAIN")
+        assertThat(papers.extracts.map { it.agendaItemId }).containsExactly(first.id)                   // the open item has no extract yet
+        assertThat(papers.extracts[0].text).contains("По точка 1. Отчет на управителя", "Решение: FOR 66.67% — PASSED (PASSED)")
+    }
+
+    @Test
+    fun `PM-GA-026 an item's wording changed once in the dataset is the wording of every paper`() {
+        val reworded = second.copy(text = "Ремонт на покрива и улуците")
+        val papers = renderDocuments(at, dataset(first, reworded).let { m -> m.copy(agenda = m.agenda.map { if (it.item.id == reworded.id) it.copy(decision = decided(reworded)) else it }) })
+        for (paper in listOf(papers.notice, papers.protocol, papers.ballots[1].text, papers.extracts[1].text)) {
+            assertThat(paper).contains("2. Ремонт на покрива и улуците")
+            assertThat(paper.lines()).noneMatch { it.endsWith("Ремонт на покрива") }
+        }
+    }
+
+    @Test
+    fun `PM-GA-026 no endpoint accepts agenda text for the protocol or the minutes separately`() {
+        val scan = ClassPathScanningCandidateComponentProvider(false).apply { addIncludeFilter(AnnotationTypeFilter(RestController::class.java)) }
+        val controllers = scan.findCandidateComponents("zues.app.assembly").map { Class.forName(it.beanClassName) }
+            .filter { c -> AnnotatedElementUtils.findMergedAnnotation(c, RequestMapping::class.java)?.path.orEmpty().any { "protocol" in it || "minutes" in it } }
+        assertThat(controllers).contains(MinutesController::class.java, ProtocolPostingController::class.java, PaperProtocolPostingController::class.java)
+        val bodies = controllers.flatMap { c -> c.declaredMethods.flatMap { m -> m.parameters.filter { it.isAnnotationPresent(RequestBody::class.java) }.map { it.type } } }
+        assertThat(bodies).isNotEmpty
+        for (body in bodies) {
+            assertThat(body.declaredFields.map { it.name.lowercase() }).noneMatch { "agenda" in it || "text" in it || "item" in it }
+        }
+    }
+}

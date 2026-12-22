@@ -179,6 +179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notice, the attendance sheet, a ballot per item, the protocol and an extract per decided item — every one rendered from the one stored dataset the minutes are read from, so the protocol's agenda is the notice's byte for byte and nothing is typed twice. Read and entered as the minutes are: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_minutes_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries": {
         parameters: {
             query?: never;
@@ -2463,6 +2480,13 @@ export interface components {
             units: string[];
             unitsPermitted: boolean;
         };
+        AssemblyDocuments: {
+            attendanceSheet: string;
+            ballots: components["schemas"]["ItemDocument"][];
+            extracts: components["schemas"]["ItemDocument"][];
+            notice: string;
+            protocol: string;
+        };
         AssemblySummaryView: {
             convenedAs: string;
             decidingBody: string;
@@ -3610,6 +3634,13 @@ export interface components {
             /** Format: date */
             legalDate: string;
             period: string;
+        };
+        ItemDocument: {
+            /** Format: uuid */
+            agendaItemId: string;
+            /** Format: int32 */
+            ordinal: number;
+            text: string;
         };
         JournalEntry: {
             actingUserId?: string;
@@ -5985,6 +6016,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MinutesView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_minutes_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssemblyDocuments"];
                 };
             };
             /** @description Forbidden */

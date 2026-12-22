@@ -68,6 +68,7 @@ class NoticeService(
     // Rule: PM-GA-007
     // Rule: PM-GA-004
     // Rule: PM-GA-006
+    // Rule: PM-GA-026
     @Transactional
     fun recordPosting(entranceId: UUID, assemblyId: UUID, by: Actor, postedAt: Instant, coSignatoryPartyId: UUID, photoHash: String): NoticePosting {
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
@@ -91,7 +92,7 @@ class NoticeService(
             id = UUID.randomUUID(), entranceId = entranceId, assemblyId = assemblyId, postedAt = postedAt,
             convenorPartyId = by.party, coSignatoryPartyId = coSignatoryPartyId, photoHash = photoHash,
             statedScheduledAt = assembly.scheduledAt, statedPlace = assembly.place,
-            statedAgenda = items.joinToString("\n") { "${it.ordinal}. ${it.text}" }, recordedAt = now,
+            statedAgenda = agendaText(items), recordedAt = now,   // the same rendering the protocol repeats (PM-GA-026)
             loginIssuer = by.loginIssuer, loginSubject = by.loginSubject,
         )
         try {
