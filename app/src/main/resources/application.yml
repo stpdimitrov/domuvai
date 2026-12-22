@@ -47,6 +47,15 @@ domuvai:
   deployment:
     mode: ${DOMUVAI_DEPLOYMENT_MODE:SELF_MANAGED}
 
+  # The law watch (PM-LAW-004, PM-LAW-008): on in the worker only (DOMUVAI_WORKER_LAW_WATCH=on). Each source is
+  # `id`, `name`, `url` and `schedule` (a cron, Sofia time), listed under domuvai.law-watch.sources by the deployment —
+  # tools/law-watch/sources.yml names the candidates. A source that fails `dead-after` runs in a row is an incident;
+  # an operational setting, not a legal number.
+  worker:
+    law-watch: ${DOMUVAI_WORKER_LAW_WATCH:off}
+  law-watch:
+    dead-after: ${DOMUVAI_LAW_WATCH_DEAD_AFTER:3}
+
 management:
   endpoints:
     web:
