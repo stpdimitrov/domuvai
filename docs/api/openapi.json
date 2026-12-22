@@ -105,6 +105,17 @@
         ],
         "type": "object"
       },
+      "AcknowledgeContainerApplicationRequest": {
+        "properties": {
+          "acknowledgedOn": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AddAgendaItemRequest": {
         "properties": {
           "absenteeEligible": {
@@ -169,6 +180,22 @@
           "underfunded",
           "year"
         ],
+        "type": "object"
+      },
+      "AdoptZmdtStatementRequest": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "AdoptedLine": {
@@ -1930,6 +1957,60 @@
         ],
         "type": "object"
       },
+      "ContainerAcknowledgement": {
+        "properties": {
+          "acknowledgedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acknowledgedOn",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "ContainerApplication": {
+        "properties": {
+          "acknowledgement": {
+            "$ref": "#/components/schemas/ContainerAcknowledgement"
+          },
+          "containers": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "SUBMITTED",
+              "ACKNOWLEDGED"
+            ],
+            "type": "string"
+          },
+          "submittedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "containers",
+          "decisionId",
+          "id",
+          "status",
+          "submittedOn"
+        ],
+        "type": "object"
+      },
       "ConveneOnPetition": {
         "properties": {
           "demandUnmet": {
@@ -2971,6 +3052,22 @@
           "lines",
           "period"
         ],
+        "type": "object"
+      },
+      "FileContainerApplicationRequest": {
+        "properties": {
+          "containers": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "submittedOn": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "FileDeclarationRequest": {
@@ -8157,6 +8254,133 @@
         },
         "required": [
           "subject"
+        ],
+        "type": "object"
+      },
+      "ZmdtStatement": {
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "decisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ZmdtStatementLine"
+            },
+            "type": "array"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totalOccupants": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asOf",
+          "basisHash",
+          "decisionId",
+          "engineVersion",
+          "id",
+          "lawVersion",
+          "lines",
+          "recordedAt",
+          "totalOccupants",
+          "year"
+        ],
+        "type": "object"
+      },
+      "ZmdtStatementDraft": {
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ZmdtStatementLine"
+            },
+            "type": "array"
+          },
+          "totalOccupants": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asOf",
+          "lines",
+          "totalOccupants"
+        ],
+        "type": "object"
+      },
+      "ZmdtStatementLine": {
+        "properties": {
+          "designation": {
+            "type": "string"
+          },
+          "occupants": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "designation",
+          "occupants",
+          "unitId"
+        ],
+        "type": "object"
+      },
+      "ZmdtStatementTask": {
+        "properties": {
+          "adopted": {
+            "items": {
+              "$ref": "#/components/schemas/ZmdtStatement"
+            },
+            "type": "array"
+          },
+          "dueNote": {
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adopted",
+          "year"
         ],
         "type": "object"
       }
@@ -21102,6 +21326,299 @@
         ]
       }
     },
+    "/api/registry/entrances/{entranceId}/container-applications": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_container_applications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContainerApplication"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's container applications, each with its decision, the number requested, the day filed, its status (SUBMITTED or ACKNOWLEDGED) and the acknowledgement. For the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-007"
+        ]
+      },
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_container_applications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContainerApplicationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerApplication"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record an application to the municipality for waste containers — the GA decision in force that resolved it (none named, or one not in force of this entrance, is a 400), the number requested and the day it was filed (on or after the decision). Append-only. By the manager or the board (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-007",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_container_applications_applicationId_acknowledgement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "applicationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeContainerApplicationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerApplication"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Fill a container application's municipal acknowledgement slot — the municipality's reference and the day it acknowledged (on or after filing); once only (409 after). By the manager or the board (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-007",
+          "PM-SEC-004"
+        ]
+      }
+    },
     "/api/registry/entrances/{entranceId}/identifiers": {
       "put": {
         "operationId": "put_registry_entrances_entranceId_identifiers",
@@ -22644,6 +23161,296 @@
           "PM-ORG-011",
           "PM-BOOK-005",
           "PM-BOOK-011"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/zmdt-statements": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_zmdt_statements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptZmdtStatementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZmdtStatement"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Store the ЗМДТ statement of users as the GA adopted it — generated from the book as of asOf, for the year named, against the GA decision in force that adopted it (none named, or one not in force of this entrance, is a 400) — with its basis, basis hash, law and engine version. Append-only. By the manager or the board (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-006",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/zmdt-statements/draft": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_zmdt_statements_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZmdtStatementDraft"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The statement of the number of users of the entrance's properties under ЗМДТ чл. 67 ал. 15, generated from the book as of the asOf day — each unit's designation and the number of persons the book declares for it, and their total — the data the municipality's template asks for (the template itself is not held). For the manager, the board and the controller (403 to anyone else); entered in the book's access log",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-006",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/zmdt-statements/{year}": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_zmdt_statements_year",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZmdtStatementTask"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-REG-006"
         ]
       }
     },

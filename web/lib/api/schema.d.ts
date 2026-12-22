@@ -1932,6 +1932,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/container-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's container applications, each with its decision, the number requested, the day filed, its status (SUBMITTED or ACKNOWLEDGED) and the acknowledgement. For the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_registry_entrances_entranceId_container_applications"];
+        put?: never;
+        /** Record an application to the municipality for waste containers — the GA decision in force that resolved it (none named, or one not in force of this entrance, is a 400), the number requested and the day it was filed (on or after the decision). Append-only. By the manager or the board (403 to anyone else) */
+        post: operations["post_registry_entrances_entranceId_container_applications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fill a container application's municipal acknowledgement slot — the municipality's reference and the day it acknowledged (on or after filing); once only (409 after). By the manager or the board (403 to anyone else) */
+        post: operations["post_registry_entrances_entranceId_container_applications_applicationId_acknowledgement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/identifiers": {
         parameters: {
             query?: never;
@@ -2155,6 +2190,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/zmdt-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store the ЗМДТ statement of users as the GA adopted it — generated from the book as of asOf, for the year named, against the GA decision in force that adopted it (none named, or one not in force of this entrance, is a 400) — with its basis, basis hash, law and engine version. Append-only. By the manager or the board (403 to anyone else) */
+        post: operations["post_registry_entrances_entranceId_zmdt_statements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/zmdt-statements/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statement of the number of users of the entrance's properties under ЗМДТ чл. 67 ал. 15, generated from the book as of the asOf day — each unit's designation and the number of persons the book declares for it, and their total — the data the municipality's template asks for (the template itself is not held). For the manager, the board and the controller (403 to anyone else); entered in the book's access log */
+        get: operations["get_registry_entrances_entranceId_zmdt_statements_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/zmdt-statements/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_registry_entrances_entranceId_zmdt_statements_year"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/me/units": {
         parameters: {
             query?: never;
@@ -2226,6 +2312,10 @@ export interface components {
             incomeMinor: number;
             kind: string;
         };
+        AcknowledgeContainerApplicationRequest: {
+            acknowledgedOn?: string;
+            reference?: string;
+        };
         AddAgendaItemRequest: {
             absenteeEligible?: boolean;
             itemType: string;
@@ -2248,6 +2338,13 @@ export interface components {
             underfunded: boolean;
             /** Format: int32 */
             year: number;
+        };
+        AdoptZmdtStatementRequest: {
+            asOf?: string;
+            /** Format: uuid */
+            decisionId?: string;
+            /** Format: int32 */
+            year?: number;
         };
         AdoptedLine: {
             item?: string;
@@ -2780,6 +2877,24 @@ export interface components {
             /** Format: int64 */
             priceMinor: number;
         };
+        ContainerAcknowledgement: {
+            /** Format: date */
+            acknowledgedOn: string;
+            reference: string;
+        };
+        ContainerApplication: {
+            acknowledgement?: components["schemas"]["ContainerAcknowledgement"];
+            /** Format: int32 */
+            containers: number;
+            /** Format: uuid */
+            decisionId: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "SUBMITTED" | "ACKNOWLEDGED";
+            /** Format: date */
+            submittedOn: string;
+        };
         ConveneOnPetition: {
             demandUnmet: string;
             mode: string;
@@ -3114,6 +3229,13 @@ export interface components {
                 [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
             };
             period: string;
+        };
+        FileContainerApplicationRequest: {
+            /** Format: int32 */
+            containers?: number;
+            /** Format: uuid */
+            decisionId?: string;
+            submittedOn?: string;
         };
         FileDeclarationRequest: {
             kind: string;
@@ -4725,6 +4847,46 @@ export interface components {
             /** Format: uuid */
             partyId?: string;
             subject: string;
+        };
+        ZmdtStatement: {
+            /** Format: date */
+            asOf: string;
+            basisHash: string;
+            /** Format: uuid */
+            decisionId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            lines: components["schemas"]["ZmdtStatementLine"][];
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            totalOccupants: number;
+            /** Format: int32 */
+            year: number;
+        };
+        ZmdtStatementDraft: {
+            /** Format: date */
+            asOf: string;
+            lines: components["schemas"]["ZmdtStatementLine"][];
+            /** Format: int32 */
+            totalOccupants: number;
+        };
+        ZmdtStatementLine: {
+            designation: string;
+            /** Format: int32 */
+            occupants: number;
+            /** Format: uuid */
+            unitId: string;
+        };
+        ZmdtStatementTask: {
+            adopted: components["schemas"]["ZmdtStatement"][];
+            dueNote?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: int32 */
+            year: number;
         };
     };
     responses: never;
@@ -13402,6 +13564,213 @@ export interface operations {
             };
         };
     };
+    get_registry_entrances_entranceId_container_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerApplication"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_container_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileContainerApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerApplication"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_container_applications_applicationId_acknowledgement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeContainerApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerApplication"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     put_registry_entrances_entranceId_identifiers: {
         parameters: {
             query?: never;
@@ -14383,6 +14752,211 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleAssignedResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_zmdt_statements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptZmdtStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmdtStatement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_zmdt_statements_draft: {
+        parameters: {
+            query: {
+                asOf: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmdtStatementDraft"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_zmdt_statements_year: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmdtStatementTask"];
                 };
             };
             /** @description Bad Request */
