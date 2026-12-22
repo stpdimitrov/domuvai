@@ -1811,6 +1811,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy/entrances/{entranceId}/subject-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An entrance's data subjects' requests, each with the right invoked, the day received, the day it is due — the period in force that day, in Sofia calendar days, off a non-working day — the day answered and whether it was, or still open is, late. Read by the manager, the board and the controller (403 otherwise); every read is on the record */
+        get: operations["get_policy_entrances_entranceId_subject_requests"];
+        put?: never;
+        /** Record a data subject's request as received — ACCESS, RECTIFICATION, ERASURE or OBJECTION, the day received (not after today in Sofia) and its reference; by the manager or the board (403 otherwise). Added, never changed. On the record, refusals too */
+        post: operations["post_policy_entrances_entranceId_subject_requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy/entrances/{entranceId}/subject-requests/{requestId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the day a request was answered — once (409 otherwise), between its receipt and today; by the manager or the board. On the record, refusals too */
+        post: operations["post_policy_entrances_entranceId_subject_requests_requestId_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances": {
         parameters: {
             query?: never;
@@ -2443,6 +2478,10 @@ export interface components {
             matchesLedger: boolean;
             /** Format: int32 */
             year: number;
+        };
+        AnswerSubjectRequest: {
+            /** Format: date */
+            answeredOn?: string;
         };
         AppointProxyRequest: {
             agentKind: string;
@@ -4529,6 +4568,13 @@ export interface components {
             unitId: string;
             valueDate: string;
         };
+        RecordSubjectRequest: {
+            /** @enum {string} */
+            kind?: "ACCESS" | "RECTIFICATION" | "ERASURE" | "OBJECTION";
+            /** Format: date */
+            receivedOn?: string;
+            reference?: string;
+        };
         RecordTariffVersion: {
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
@@ -4758,6 +4804,21 @@ export interface components {
             legalDate: string;
             period: string;
             readings?: components["schemas"]["ReadingRequest"][];
+        };
+        SubjectRequest: {
+            /** Format: date */
+            answeredOn?: string;
+            /** Format: date */
+            dueOn: string;
+            /** @enum {string} */
+            kind: "ACCESS" | "RECTIFICATION" | "ERASURE" | "OBJECTION";
+            late: boolean;
+            /** Format: date */
+            receivedOn: string;
+            reference: string;
+            /** Format: uuid */
+            requestId: string;
+            rule: string;
         };
         TariffInput: {
             decisionId: string;
@@ -13012,6 +13073,213 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_policy_entrances_entranceId_subject_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectRequest"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_policy_entrances_entranceId_subject_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSubjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_policy_entrances_entranceId_subject_requests_requestId_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerSubjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

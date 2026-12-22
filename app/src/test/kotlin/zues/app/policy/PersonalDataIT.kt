@@ -1,0 +1,102 @@
+package zues.app.policy
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
+import zues.app.SharedPostgres
+import java.util.UUID
+
+private const val PRIVACY_REALM_IT = "https://id.example.test/realms/domuvai"
+
+/** Data subjects' requests over HTTP on a real Postgres, sign-in configured (PM-SEC-007, PM-SEC-004). Docker-gated. */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$PRIVACY_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-p"])
+@AutoConfigureMockMvc
+class PersonalDataIT {
+
+    companion object {
+        @JvmStatic
+        val postgres = SharedPostgres.database()
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username") { postgres.username }
+            registry.add("spring.datasource.password") { postgres.password }
+        }
+    }
+
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var jdbc: JdbcTemplate
+
+    private fun entrance(): UUID {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Тайна 1") }
+        return UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+    }
+
+    /** A login tied to a party holding [body] in [of] today. */
+    private fun office(of: UUID, body: String, subject: String) {
+        val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Елена Попова')", it, of) }
+        mvc.perform(post("/api/identity/logins").contentType(MediaType.APPLICATION_JSON).content("""{"subject":"$subject","partyId":"$party"}""").with(signedIn("operator-p"))).andExpect(status().isOk)
+        jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, ?, ?, current_date - 30, current_date + 300)", UUID.randomUUID(), of, body, party)
+    }
+
+    private fun signedIn(subject: String) = jwt().jwt { it.subject(subject).issuer(PRIVACY_REALM_IT) }
+    private fun send(path: String, by: String, body: String) = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body).with(signedIn(by)))
+    private fun acts(entrance: UUID) = jdbc.queryForList("SELECT act FROM policy.personal_data_act WHERE entrance_id = ? ORDER BY at, act", String::class.java, entrance)
+
+    @Test
+    fun `PM-SEC-007 a request is recorded by the manager with its 30-day clock, read by the controller, answered once - late when past its day`() {
+        val block = entrance()
+        office(block, "BM", "manager-$block")
+        office(block, "CTL", "controller-$block")
+        val url = "/api/policy/entrances/$block/subject-requests"
+        send(url, "manager-$block", """{"kind":"ERASURE","receivedOn":"2026-03-02","reference":"вх. № 12"}""").andExpect(status().isOk)
+            .andExpect(jsonPath("$.dueOn").value("2026-04-01")).andExpect(jsonPath("$.late").value(true)).andExpect(jsonPath("$.rule").value("PM-SEC-007"))
+        val id = jdbc.queryForObject("SELECT id FROM policy.subject_request WHERE entrance_id = ?", UUID::class.java, block)
+        send("$url/$id/answer", "controller-$block", """{"answeredOn":"2026-03-20"}""").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-007"))
+        send("$url/$id/answer", "manager-$block", """{"answeredOn":"2026-03-01"}""").andExpect(status().isBadRequest)   // before its receipt
+        send("$url/$id/answer", "manager-$block", """{"answeredOn":"2026-03-20"}""").andExpect(status().isOk).andExpect(jsonPath("$.late").value(false))
+        send("$url/$id/answer", "manager-$block", """{"answeredOn":"2026-03-21"}""").andExpect(status().isConflict)
+        mvc.perform(get(url).with(signedIn("controller-$block"))).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].kind").value("ERASURE")).andExpect(jsonPath("$[0].answeredOn").value("2026-03-20"))
+        send(url, "manager-$block", """{"kind":"ACCESS","receivedOn":"2999-01-01","reference":"вх. № 13"}""").andExpect(status().isBadRequest)
+        assertThat(acts(block)).contains("REQUEST_RECORDED", "REQUEST_ANSWERED", "REQUESTS_READ", "REFUSED")
+    }
+
+    @Test
+    fun `PM-SEC-004 the entries are never changed or removed, and another entrance's scope sees none of them`() {
+        val a = entrance()
+        val b = entrance()
+        office(a, "BM", "manager-$a")
+        send("/api/policy/entrances/$a/subject-requests", "manager-$a", """{"kind":"ACCESS","receivedOn":"2026-03-02","reference":"вх. № 1"}""").andExpect(status().isOk)
+        assertThatThrownBy { jdbc.update("UPDATE policy.subject_request SET reference = 'друго' WHERE entrance_id = ?", a) }.hasMessageContaining("never changed or removed")
+        assertThatThrownBy { jdbc.update("DELETE FROM policy.personal_data_act WHERE entrance_id = ?", a) }.hasMessageContaining("never changed or removed")
+        EntranceScope.within(EntranceScope.of(b)) {
+            listOf("subject_request", "personal_data_act").forEach { table ->
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM policy.$table WHERE entrance_id = ?", Long::class.java, a)).describedAs(table).isZero()
+            }
+        }
+        val bare = jdbc.queryForList(
+            "SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'policy'::regnamespace AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)", String::class.java,
+        )
+        assertThat(bare).isEmpty()
+    }
+}

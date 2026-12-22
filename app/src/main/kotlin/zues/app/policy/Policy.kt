@@ -123,6 +123,12 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's GA decisions, every one with whether it is in force — what binds a new owner, user and occupant; read by those who read its assemblies (#247) */
     READ_BINDING_DECISIONS("PM-ORG-012"),
+
+    /** recording a data subject's request — access, rectification, erasure, objection — as received, and the day it was answered */
+    RECORD_SUBJECT_REQUEST("PM-SEC-007"),
+
+    /** an entrance's data subjects' requests, each with the day it is due and whether it was answered in time */
+    READ_SUBJECT_REQUESTS("PM-SEC-007"),
 }
 
 /**
@@ -212,7 +218,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 29
+        const val MATRIX_VERSION = 30
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -255,7 +261,9 @@ class Policy(private val sources: List<RoleSource>) {
          * controller and the administrator — no cashier (the owner's decision of 2026-11-29). An entrance's documented
          * deviations from a statutory precondition — compliance reporting: the manager and the board, who answer for them
          * (PM-SYS-006), and the controller, who reads everything (PM-GOV-008) — no owner as such, nor the administrator,
-         * pending the owner's answer.
+         * pending the owner's answer. A data subject's request: recorded and answered by the manager and the board,
+         * who keep the book and answer for the data in it (PM-BOOK-006), and read by them and the controller, who reads
+         * everything and writes nothing (PM-GOV-008) — no owner as such, nor the administrator, who reads no book (PM-SEC-007).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -386,6 +394,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_BINDING_DECISIONS, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_BINDING_DECISIONS, Role.CTL, "PM-GOV-008"),
             Permit(Action.READ_BINDING_DECISIONS, Role.CSH, "PM-SEC-001"),
+            Permit(Action.RECORD_SUBJECT_REQUEST, Role.BM, "PM-SEC-007"),
+            Permit(Action.RECORD_SUBJECT_REQUEST, Role.MB, "PM-SEC-007"),
+            Permit(Action.READ_SUBJECT_REQUESTS, Role.BM, "PM-SEC-007"),
+            Permit(Action.READ_SUBJECT_REQUESTS, Role.MB, "PM-SEC-007"),
+            Permit(Action.READ_SUBJECT_REQUESTS, Role.CTL, "PM-GOV-008"),
         )
     }
 }

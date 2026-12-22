@@ -281,6 +281,13 @@ RUNNING = {
    ("Whether an entrance's internal rules are missing on a day — today in Sofia unless ?on=<day>: missing when no version is in force that day, a version that begins later not yet governing; otherwise the version's number and first day. Never a 404 for a missing version. Read by whoever reads the versions; anybody else is a 403", ['PM-GOV-016', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/internal-rules'):
    ("Record the next version of an entrance's internal rules from the protocol that adopted it — only the deployment's administrator, as the sign-in says who is asking. In force from a day later than the last version's (409 otherwise) until the next one's; never edited or deleted. On the record, refusals too. It may say whether a notice at the entrance may list the units that owe; unsaid, it may not", ['PM-GOV-017', 'PM-SEC-001', 'PM-SEC-004', 'PM-DEBT-011']),
+ # ---- policy
+ ('get', '/api/policy/entrances/{entranceId}/subject-requests'):
+   ("An entrance's data subjects' requests, each with the right invoked, the day received, the day it is due — the period in force that day, in Sofia calendar days, off a non-working day — the day answered and whether it was, or still open is, late. Read by the manager, the board and the controller (403 otherwise); every read is on the record", ['PM-SEC-007', 'PM-SEC-004']),
+ ('post', '/api/policy/entrances/{entranceId}/subject-requests'):
+   ("Record a data subject's request as received — ACCESS, RECTIFICATION, ERASURE or OBJECTION, the day received (not after today in Sofia) and its reference; by the manager or the board (403 otherwise). Added, never changed. On the record, refusals too", ['PM-SEC-007', 'PM-SEC-004']),
+ ('post', '/api/policy/entrances/{entranceId}/subject-requests/{requestId}/answer'):
+   ("Record the day a request was answered — once (409 otherwise), between its receipt and today; by the manager or the board. On the record, refusals too", ['PM-SEC-007', 'PM-SEC-004']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),
@@ -500,6 +507,7 @@ TAGS = {
  'registry': 'Entrances, units, households, ownership, the Book of the Condominium. Owns ORG and BOOK.',
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
+ 'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests. Owns SEC.",
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

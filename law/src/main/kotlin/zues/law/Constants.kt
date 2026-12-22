@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.12.0"   // 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.13.0"   // 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -221,6 +221,9 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         PMC_INSURANCE_SUBMIT_DAYS, "7", "2009-01-01", "Наредба за ЕИСЕС (PM-PMC-003)", false, rule = "PM-PMC-003",
         todoLegal = "Confirm the term for submitting the concluded insurance policy, to whom, and its provision.",
     ),
+    // PM-SEC-007 — a data subject's request is answered within this many calendar days of its receipt: the catalogue's
+    // 30-day clock, from the day the GDPR applies. Art. 12(3) itself says "one month"; the catalogue's figure is kept.
+    Constant(SUBJECT_REQUEST_ANSWER_DAYS, "30", "2018-05-25", "GDPR art. 12(3)", true, rule = "PM-SEC-007"),
 )
 
 /** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
@@ -237,6 +240,9 @@ const val PMC_INSURANCE_CONCLUDE_DAYS: String = "PMC_INSURANCE_CONCLUDE_DAYS"
 
 /** The days after the liability insurance is concluded within which the policy is submitted (PM-PMC-003). */
 const val PMC_INSURANCE_SUBMIT_DAYS: String = "PMC_INSURANCE_SUBMIT_DAYS"
+
+/** The calendar days after its receipt within which a data subject's request is answered (PM-SEC-007). */
+const val SUBJECT_REQUEST_ANSWER_DAYS: String = "SUBJECT_REQUEST_ANSWER_DAYS"
 
 /**
  * The day of the year, as MM-DD, by which the condominium's statement of the number of users of its properties (ЗМДТ
