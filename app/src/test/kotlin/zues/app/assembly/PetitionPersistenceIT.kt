@@ -16,14 +16,12 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.testcontainers.containers.PostgreSQLContainer
-import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -39,17 +37,16 @@ import java.util.UUID
 class PetitionPersistenceIT {
 
     companion object {
-        @Container
         @JvmStatic
-        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+        val postgres = SharedPostgres.database()
 
         @DynamicPropertySource
         @JvmStatic
         fun datasource(registry: DynamicPropertyRegistry) {
             val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,public"
             registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.username") { postgres.username }
+            registry.add("spring.datasource.password") { postgres.password }
         }
     }
 

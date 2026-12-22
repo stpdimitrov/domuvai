@@ -4,11 +4,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
-import org.testcontainers.containers.PostgreSQLContainer
-import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import java.util.UUID
+import zues.app.SharedPostgres
 
 /**
  * The migration of ABS-01 against rows already stored: the schema is brought to the version before
@@ -18,9 +16,8 @@ import java.util.UUID
 class AbsenceHandedInMigrationIT {
 
     companion object {
-        @Container
         @JvmStatic
-        val postgres: PostgreSQLContainer<*> = PostgreSQLContainer(DockerImageName.parse("postgres:16"))
+        val postgres = SharedPostgres.database()
     }
 
     private val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
