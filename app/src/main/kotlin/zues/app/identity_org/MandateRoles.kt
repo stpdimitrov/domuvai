@@ -42,7 +42,7 @@ data class Mandate(
     val remuneration: Remuneration? = null,
     val protocolRef: String? = null,
 ) {
-    /** The role this office is — none for the firm's own mandate (`PMC`): firm staff hold nothing until their module exists. */
+    /** The role this office is — none for the firm's own mandate (`PMC`): its staff hold PMC_STAFF through their assignments ([StaffAssignment]), the firm itself nothing. */
     val role: Role? get() = OFFICES[body]
 
     /** The executive offices — the manager, the board, and a firm the powers were delegated to: a later one of these is a successor. */

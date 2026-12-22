@@ -135,6 +135,12 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's personal-data breaches, each with the moment it is reportable by and whether it was reported in time */
     READ_BREACHES("PM-SEC-008"),
+
+    /** recording that a firm put one of its people on an entrance under its mandate there, or the day that ended — from the firm's written assignment */
+    RECORD_STAFF_ASSIGNMENT("PM-PMC-007"),
+
+    /** an entrance's staff assignments: which firm put which person on it, under which mandate, from when to when */
+    READ_STAFF_ASSIGNMENTS("PM-PMC-007"),
 }
 
 /**
@@ -224,7 +230,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 31
+        const val MATRIX_VERSION = 32
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -270,7 +276,11 @@ class Policy(private val sources: List<RoleSource>) {
          * pending the owner's answer. A data subject's request and a personal-data breach: recorded, answered and
          * reported by the manager and the board, who keep the book and answer for the data in it (PM-BOOK-006), and read by
          * them and the controller, who reads everything and writes nothing (PM-GOV-008) — no owner as such, nor the
-         * administrator, who reads no book (PM-SEC-007, PM-SEC-008).
+         * administrator, who reads no book (PM-SEC-007, PM-SEC-008). A firm's staff assignment (ADR-002 amendment
+         * 2026-12-22): recorded by the administrator, who records the firm's mandate it serves under, and read by the
+         * manager, the board and the controller beside the mandates they read — both defaults pending the owner (PM-PMC-007).
+         * PMC_STAFF is derived from an assignment in force under a firm's mandate in force, and carries no line yet: what
+         * staff may do is the contract's delegated powers (PM-PMC-005), not built.
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -286,6 +296,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.REGISTER_ENTRANCE to Resource.Deployment::class.java,
             Action.RECORD_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
+            Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
         )
 
         val MATRIX: List<Permit> = listOf(
@@ -411,6 +422,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_BREACHES, Role.BM, "PM-SEC-008"),
             Permit(Action.READ_BREACHES, Role.MB, "PM-SEC-008"),
             Permit(Action.READ_BREACHES, Role.CTL, "PM-GOV-008"),
+            Permit(Action.RECORD_STAFF_ASSIGNMENT, Role.SYS_ADMIN, "PM-PMC-007"),
+            Permit(Action.READ_STAFF_ASSIGNMENTS, Role.BM, "PM-PMC-007"),
+            Permit(Action.READ_STAFF_ASSIGNMENTS, Role.MB, "PM-PMC-007"),
+            Permit(Action.READ_STAFF_ASSIGNMENTS, Role.CTL, "PM-GOV-008"),
         )
     }
 }

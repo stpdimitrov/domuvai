@@ -953,6 +953,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/staff-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every staff assignment of the entrance, past ones among them, earliest first — the firm's mandate it serves under, the firm, the person, the first day, the day it runs up to (none: while the firm's mandate is in force), the firm's written assignment and the day it ended. Read by the entrance's manager, board and controller (403 naming PM-PMC-007 otherwise, the administrator included). An assignment grants nothing by itself: PMC_STAFF is derived from it and the firm's mandate on the day asked */
+        get: operations["get_identity_entrances_entranceId_staff_assignments"];
+        put?: never;
+        /** Record that the firm put one of its people on this entrance under its own mandate here, from the firm's written assignment — only the deployment's administrator (403 naming PM-PMC-007 otherwise), in a professional deployment only (409 naming PM-PMC-014). The person is never the firm itself; the assignment begins no earlier than the firm's mandate. Kept as recorded; on the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_staff_assignments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/staff-assignments/{assignmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the day a staff assignment ended, once (409 after), a day not in the future, with the firm's written act — only the deployment's administrator. From that day the person holds no PMC_STAFF in the entrance. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_staff_assignments_assignmentId_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/logins": {
         parameters: {
             query?: never;
@@ -3234,6 +3269,11 @@ export interface components {
             on?: string;
             protocolRef?: string;
         };
+        EndStaffAssignment: {
+            /** Format: date */
+            on?: string;
+            reference?: string;
+        };
         EndStayRequest: {
             on: string;
         };
@@ -4621,6 +4661,17 @@ export interface components {
             unitId: string;
             valueDate: string;
         };
+        RecordStaffAssignment: {
+            assignmentRef?: string;
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: uuid */
+            personId?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
+        };
         RecordSubjectRequest: {
             /** @enum {string} */
             kind?: "ACCESS" | "RECTIFICATION" | "ERASURE" | "OBJECTION";
@@ -4796,6 +4847,35 @@ export interface components {
             ceilingMinor?: number;
             /** @enum {string} */
             purpose: "WORKS" | "PASSPORT_MEASURE" | "GA_PURPOSE";
+        };
+        StaffAssignment: {
+            assignmentRef: string;
+            /** Format: date */
+            endedOn?: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            firmId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mandateId: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: date */
+            validFrom: string;
+            /** Format: date */
+            validTo?: string;
+        };
+        StaffAssignmentEnded: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: date */
+            on: string;
+        };
+        StaffAssignmentRecorded: {
+            /** Format: uuid */
+            assignmentId: string;
         };
         Standing: {
             /** Format: date */
@@ -9515,6 +9595,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PmRegistrationEntry"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_staff_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAssignment"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_staff_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordStaffAssignment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAssignmentRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_staff_assignments_assignmentId_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndStaffAssignment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAssignmentEnded"];
                 };
             };
             /** @description Bad Request */

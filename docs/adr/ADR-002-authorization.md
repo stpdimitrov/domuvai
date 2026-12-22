@@ -213,9 +213,9 @@ Every `identity_org` table that carries `entrance_id` is under the RLS-01 policy
 
 ---
 
-## Amendment · 2026-12-22 · Firm staff act per entrance, within the powers the contract delegates (ADR-002b) — **Proposed**
+## Amendment · 2026-12-22 · Firm staff act per entrance, within the powers the contract delegates (ADR-002b) — **Accepted**
 
-> **Status of this amendment: Proposed** · 2026-12-22. Nothing above it changes. It is not built against until Stoyan Dimitrov accepts it, and its §2.4 waits on counsel as well (§7 below). **Deciders:** Stoyan Dimitrov; counsel for the list of acts that stay with the chair.
+> **Status of this amendment: Accepted** · 2026-12-22, by Stoyan Dimitrov (decision card, "Accept it", 08:40) — option B. Proposed the same day. Its §2.4 still waits on counsel (§7 below; #957): until counsel answers, no act is marked delegable. **Deciders:** Stoyan Dimitrov; counsel for the list of acts that stay with the chair. Built by PMC-20 (the assignment, PMC_STAFF derived) and PMC-21 (the delegated-powers checklist). Who records an assignment (the administrator) and who reads it (the manager, the board, the controller) are PMC-20's defaults pending the owner (§6, §7 owner questions 2 and 4).
 
 ### 1 Context
 
