@@ -98,10 +98,11 @@ class AssociationNotRecordable(message: String, val ruleId: String) : RuntimeExc
 class AssociationStore(private val jdbc: JdbcClient) {
 
     // Rule: PM-GOV-013
+    // Rule: PM-SYS-010, PM-LAW-007 — the basis goes in as `json`, byte for byte the text `basis_hash` was taken over
     fun add(a: AssociationAgreement, basis: String, by: Login?) {
         jdbc.sql(
             "INSERT INTO identity_org.association_agreement (id, entrance_id, name, seat, purpose, decision_order, agreed_on, founders_pct, threshold_pct, basis, basis_hash, law_version, engine_version, by_issuer, by_subject, at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?, ?, ?)",
         ).params(
             a.agreementId, a.entranceId, a.name, a.seat, a.purpose, a.decisionOrder, a.agreedOn, a.foundersPct, a.thresholdPct,
             basis, a.basisHash, a.lawVersion, a.engineVersion, by?.issuer, by?.subject, Timestamp.from(a.recordedAt),

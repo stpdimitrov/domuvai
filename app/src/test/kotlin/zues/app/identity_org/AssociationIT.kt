@@ -85,6 +85,8 @@ class AssociationIT {
             .andExpect(jsonPath("$.bodies[0].composition").value("трима")).andExpect(jsonPath("$.bodies[0].mandate").value("управлява"))
             .andExpect(jsonPath("$.founders.length()").value(3)).andExpect(jsonPath("$.lawVersion").exists())
         record(entrance, listOf(a, b, c)).andExpect(status().isConflict)
+        // Rule: PM-LAW-007 — the stored basis, as stored, is the text its hash was taken over
+        assertThat(jdbc.queryForObject("SELECT encode(sha256(convert_to(basis::text, 'UTF8')), 'hex') = basis_hash FROM identity_org.association_agreement WHERE entrance_id = ?", Boolean::class.java, entrance)).isTrue()
         bulstatThenGrantStanding(entrance)
 
         assertThatThrownBy { jdbc.update("UPDATE identity_org.association_agreement SET name = 'друго' WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
