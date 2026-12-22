@@ -4,6 +4,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service
 import zues.app.policy.Asking
 import zues.app.policy.Login
+import zues.app.policy.WhoIsAsking
 
 /**
  * Who is asking, as the policy takes it (ADR-002): the login is the token's issuer and subject, and the party is the
@@ -11,9 +12,9 @@ import zues.app.policy.Login
  * switched off — or a token naming no issuer or no subject, nobody is asking, and the policy allows nobody anything.
  */
 @Service
-class WhoAsks(private val logins: Logins) {
+class WhoAsks(private val logins: Logins) : WhoIsAsking {
 
-    fun of(signedIn: JwtAuthenticationToken?): Asking {
+    override fun of(signedIn: JwtAuthenticationToken?): Asking {
         val issuer = signedIn?.token?.getClaimAsString("iss")
         val subject = signedIn?.token?.subject
         if (issuer.isNullOrBlank() || subject.isNullOrBlank()) return Asking(null, null)

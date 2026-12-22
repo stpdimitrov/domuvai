@@ -111,6 +111,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var loginAdministration: LoginAdministration
     @MockitoBean lateinit var houseRulesAdministration: zues.app.identity_org.HouseRulesAdministration
     @MockitoBean lateinit var houseRulesReading: zues.app.identity_org.HouseRulesReading
+    @MockitoBean lateinit var personalDataClocks: zues.app.policy.PersonalDataClocks
     @MockitoBean lateinit var mandateAdministration: MandateAdministration
     @MockitoBean lateinit var mandateReading: MandateReading
     @MockitoBean lateinit var refusalToServe: zues.app.identity_org.RefusalToServe

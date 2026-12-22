@@ -96,12 +96,15 @@ object Register {
         ),
         RegisterEntry(
             DataCategory.ACCESS_AUDIT, "кой какво е прочел, разкрил или вписал, и кога",
-            listOf(Purpose("отчетността за достъпа до лични данни", listOf("PM-BOOK-007", "PM-SEC-003", "PM-SEC-004"))),
+            listOf(
+                Purpose("отчетността за достъпа до лични данни", listOf("PM-BOOK-007", "PM-SEC-003", "PM-SEC-004")),
+                Purpose("изпълнението на исканията на субектите на данни в срок", listOf("PM-SEC-007")),
+            ),
         ),
     )
 
     /** The schemas whose every table is classified here: every schema a migration creates a table in. */
-    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law")
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy")
 
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
@@ -133,6 +136,7 @@ object Register {
             "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
+            "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act",
         ),
     )
 
