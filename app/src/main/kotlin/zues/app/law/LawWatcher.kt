@@ -10,9 +10,13 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
-/** One statute source the watcher polls — configuration (`domuvai.law-watch.sources`), never a site named in code. */
-data class WatchedSource(val id: String, val name: String, val url: String, val schedule: String) {
-    init { require(id.isNotBlank() && url.isNotBlank() && schedule.isNotBlank()) { "a watched source names its id, url and schedule" } }
+/**
+ * One statute source the watcher polls — configuration (`domuvai.law-watch.sources`), never a site named in code.
+ * [law] is the abbreviation the catalogue cites the source's statute by (`source` in docs/rules.json), so a change to it
+ * reports the rules that cite that law (PM-LAW-005); the platform's statute unless the deployment says otherwise.
+ */
+data class WatchedSource(val id: String, val name: String, val url: String, val schedule: String, val law: String = "ЗУЕС") {
+    init { require(id.isNotBlank() && url.isNotBlank() && schedule.isNotBlank() && law.isNotBlank()) { "a watched source names its id, url, schedule and law" } }
 }
 
 /** What a poll got back: the document's bytes, or why there were none. */
@@ -73,14 +77,23 @@ class LawWatcher(private val jdbc: JdbcTemplate, transactions: PlatformTransacti
             retrieval, source.id, source.url, java.sql.Timestamp.from(at), sha, changed,
         )
         val task = if (changed) UUID.randomUUID().also {
+            val impact = impact(source, previous!!, content.bytes)
             jdbc.update(
-                "INSERT INTO law.review_task (id, source_id, retrieval_id, previous_sha256, content_sha256, opened_at) VALUES (?, ?, ?, ?, ?, ?)",
-                it, source.id, retrieval, previous, sha, java.sql.Timestamp.from(at),
+                """INSERT INTO law.review_task (id, source_id, retrieval_id, previous_sha256, content_sha256, opened_at, impact)
+                   VALUES (?, ?, ?, ?, ?, ?, ?::jsonb)""",
+                it, source.id, retrieval, previous, sha, java.sql.Timestamp.from(at), JSON.writeValueAsString(impact),
             )
-            log.warn("law watch: {} ({}) changed — review task {} opened", source.id, source.url, it)
+            log.warn("law watch: {} ({}) changed — review task {} opened; articles {}, {} rules affected",
+                source.id, source.url, it, impact.articles ?: "unknown", impact.rules.size)
         } else null
         jdbc.update("UPDATE law.source_incident SET closed_at = ? WHERE source_id = ? AND closed_at IS NULL", java.sql.Timestamp.from(at), source.id)
         return Poll(retrieval, sha, changed, task, null)
+    }
+
+    // Rule: PM-LAW-005 — the review task carries what the change touches: article → rule IDs → files and tests
+    private fun impact(source: WatchedSource, previousSha: String, current: ByteArray): ImpactReport {
+        val previous = jdbc.queryForObject("SELECT content FROM law.source_document WHERE content_sha256 = ?", ByteArray::class.java, previousSha)!!
+        return ImpactIndex.shipped.report(source.law, ImpactIndex.changedArticles(previous, current))
     }
 
     // Rule: PM-LAW-008 — a failure is a stored run, never a gap; the configured run count of them in a row is an incident
@@ -111,6 +124,8 @@ class LawWatcher(private val jdbc: JdbcTemplate, transactions: PlatformTransacti
     companion object {
         /** Made by the migration V202612220307__law_watcher; the login may become it, and it writes the watch tables only. */
         const val WATCHER_ROLE = "domuvai_law_watcher"
+
+        private val JSON = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
 
         /** The first read of a source is its baseline, not a change; after it, any other hash is one. */
         // Rule: PM-LAW-004
