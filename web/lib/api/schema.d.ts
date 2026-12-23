@@ -1367,6 +1367,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/tender-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's own tender settings, each dated: the amount in EUR minor units above which an approval needs quotes, and how many. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_tender_settings"];
+        put?: never;
+        /** Record a tender setting from a day: the threshold in EUR minor units (from 0) and the number of quotes needed above it (from 1; 400 otherwise). The latest effective on a day is in force; with none, no minimum applies. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_tender_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/violations": {
         parameters: {
             query?: never;
@@ -1448,6 +1466,57 @@ export interface paths {
         put?: never;
         /** Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months — once (409 otherwise), and only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_completion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A work order's tender, for comparison: its quotes from the lowest amount up, the setting in force today, how many more quotes an approval of the lowest still needs, and the approval once recorded with its basis hash, catalogue and engine version. Read by the manager, the board and the controller (403 otherwise; 404 for an unknown order) */
+        get: operations["get_maintenance_entrances_entranceId_work_orders_workOrderId_tender"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes, only for works under a standing authorisation (400 otherwise) — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_quotes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2938,6 +3007,15 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        ApproveTender: {
+            /** @enum {string} */
+            body?: "GENERAL_ASSEMBLY" | "BOARD";
+            /** Format: uuid */
+            decisionDocumentId?: string;
+            decisionRef?: string;
+            /** Format: uuid */
+            quoteId?: string;
+        };
         ArrearsByOwner: {
             /** Format: date */
             on: string;
@@ -3084,6 +3162,13 @@ export interface components {
             idealPartsPct: number;
             /** Format: uuid */
             partyId: string;
+        };
+        AttachQuote: {
+            /** Format: int64 */
+            amountMinor?: number;
+            contractor?: string;
+            /** Format: uuid */
+            documentId?: string;
         };
         AttendanceView: {
             /** Format: uuid */
@@ -5023,6 +5108,17 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        Quote: {
+            /** Format: int64 */
+            amountMinor: number;
+            contractor: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: uuid */
+            quoteId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         RaiseWorkOrder: {
             /** Format: uuid */
             defectOf?: string;
@@ -5331,6 +5427,14 @@ export interface components {
             from?: string;
             /** Format: date */
             to?: string;
+        };
+        RecordTenderSetting: {
+            /** Format: date */
+            effectiveFrom?: string;
+            /** Format: int32 */
+            quotesRequired?: number;
+            /** Format: int64 */
+            thresholdMinor?: number;
         };
         RecordViolation: {
             description?: string;
@@ -5739,6 +5843,49 @@ export interface components {
         TemporaryOccupantRecordedResponse: {
             /** Format: uuid */
             entryId: string;
+        };
+        Tender: {
+            approval?: components["schemas"]["TenderApproval"];
+            /** Format: uuid */
+            lowestQuoteId?: string;
+            quotes: components["schemas"]["Quote"][];
+            /** Format: int32 */
+            quotesShort: number;
+            setting?: components["schemas"]["TenderSetting"];
+            /** Format: uuid */
+            workOrderId: string;
+        };
+        TenderApproval: {
+            /** Format: date */
+            approvedOn: string;
+            basisHash: string;
+            /** @enum {string} */
+            body: "GENERAL_ASSEMBLY" | "BOARD";
+            /** Format: uuid */
+            decisionDocumentId?: string;
+            decisionRef: string;
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: uuid */
+            quoteId: string;
+            /** Format: int32 */
+            quotesAttached: number;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            settingId?: string;
+        };
+        TenderSetting: {
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: int32 */
+            quotesRequired: number;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            settingId: string;
+            /** Format: int64 */
+            thresholdMinor: number;
         };
         TieLogin: {
             /** Format: uuid */
@@ -12282,6 +12429,142 @@ export interface operations {
             };
         };
     };
+    get_maintenance_entrances_entranceId_tender_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderSetting"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_tender_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTenderSetting"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderSetting"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_maintenance_entrances_entranceId_violations: {
         parameters: {
             query?: never;
@@ -12686,6 +12969,215 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_work_orders_workOrderId_tender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveTender"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_quotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachQuote"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
                 };
             };
             /** @description Bad Request */
