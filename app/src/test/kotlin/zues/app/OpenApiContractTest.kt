@@ -174,6 +174,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var technicalPassports: zues.app.maintenance.TechnicalPassports
     @MockitoBean lateinit var assets: zues.app.maintenance.Assets
     @MockitoBean lateinit var accessRequests: zues.app.maintenance.AccessRequests
+    @MockitoBean lateinit var violations: zues.app.maintenance.Violations
     @MockitoBean lateinit var repairPlans: zues.app.maintenance.RepairPlans
 
     @TestConfiguration
