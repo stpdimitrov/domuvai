@@ -304,6 +304,13 @@ RUNNING = {
    ("Record a personal-data breach — the moment it was detected, which starts the clock (not in the future), and what happened; by the manager or the board (403 otherwise). Nothing is sent. Added, never changed. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
    ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
+ # ---- maintenance
+ ('get', '/api/maintenance/entrances/{entranceId}/work-orders'):
+   ("An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-001', 'PM-VOTE-005', 'PM-VOTE-008', 'PM-VOTE-009', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders'):
+   ("Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed", ['PM-MNT-001']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision'):
+   ("Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board", ['PM-MNT-001', 'PM-MNT-002', 'PM-VOTE-008']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),
@@ -524,6 +531,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
+ 'maintenance': 'Work orders, their class and the route it decides. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

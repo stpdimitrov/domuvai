@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Accepted — 2026-12-23, by the owner ("Accept now, counsel after"); counsel's answer on §4 is still sought (#963) and may amend it |
 | **Date** | 2026-09-13 |
-| **Deciders** | Stoyan Dimitrov · counsel on the exposure in §4 |
+| **Deciders** | Stoyan Dimitrov (accepted 2026-12-23) · counsel on the exposure in §4, after acceptance (#963) |
 | **Supersedes** | — |
 | **Blocks** | A19 registry, A32 maintenance, the RLS policy shape in A12 |
 
@@ -82,4 +82,4 @@ The facility is a contract between entrances, and the system stores it as one.
 - Which allocation key a shared facility uses by default — ideal parts across all participating units is the obvious candidate, but PM-ORG-010 says the site may set its own.
 - Whether a closed complex under чл. 2 is modelled as a site of entrances or as a single large entrance. Decide with the first developer customer, not before.
 
-> **For counsel, with the four money rules:** where a boiler serves three entrances and one entrance's assembly refuses to approve its share, what is the custodian entrance's position — and does an owners' association under чл. 25 change it?
+> **For counsel, with the four money rules** (asked in #963; the ADR was accepted before the answer, 2026-12-23 — an answer that changes it is an amendment): where a boiler serves three entrances and one entrance's assembly refuses to approve its share, what is the custodian entrance's position — and does an owners' association under чл. 25 change it?

@@ -148,7 +148,7 @@ object Register {
         "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "maintenance.work_order",
+        "compliance.registry_filing", "maintenance.work_order", "maintenance.work_order_entry",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
     )
 }

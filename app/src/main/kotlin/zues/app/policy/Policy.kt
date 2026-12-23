@@ -141,6 +141,12 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's staff assignments: which firm put which person on it, under which mandate, from when to when */
     READ_STAFF_ASSIGNMENTS("PM-PMC-007"),
+
+    /** raising a work order of an entrance, in its class, and recording the general assembly's decision on it */
+    RECORD_WORK_ORDER("PM-MNT-001"),
+
+    /** an entrance's work orders: each with its class, the route the class decides and its history */
+    READ_WORK_ORDERS("PM-MNT-001"),
 }
 
 /**
@@ -239,7 +245,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 33
+        const val MATRIX_VERSION = 34
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -292,7 +298,9 @@ class Policy(private val sources: List<RoleSource>) {
          * the sole manager may — the executive powers the assembly delegates to a firm (PM-PMC-004) — and of that only
          * what the contract's checklist in force that day delegates, of the acts the law module marks delegable
          * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. None is
-         * delegable until counsel answers, so a firm's staff may still do nothing (#957).
+         * delegable until counsel answers, so a firm's staff may still do nothing (#957). An entrance's work orders: raised,
+         * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
+         * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -440,6 +448,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.BM, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.MB, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.RECORD_WORK_ORDER, Role.BM, "PM-MNT-001"),
+            Permit(Action.RECORD_WORK_ORDER, Role.MB, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.BM, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.MB, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.CTL, "PM-GOV-008"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
