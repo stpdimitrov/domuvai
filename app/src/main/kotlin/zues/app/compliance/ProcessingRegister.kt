@@ -124,6 +124,7 @@ object Register {
             "maintenance.repair_plan",   // names who recorded the version the assembly adopted (PM-MNT-015)
             "maintenance.asset", "maintenance.asset_contract",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
             "maintenance.asset_inspection",   // names who recorded it, and the inspector — an inspector may be a person (PM-MNT-009)
+            "maintenance.access_request", "maintenance.access_answer", "maintenance.access_escalation",   // name who recorded them, the unit asked into and an owner's refusal (PM-MNT-004)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",

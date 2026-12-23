@@ -280,6 +280,12 @@ const val LIFT_INSPECTION_INTERVAL_MONTHS: String = "LIFT_INSPECTION_INTERVAL_MO
  */
 const val FIRE_SAFETY_SERVICE_INTERVAL_MONTHS: String = "FIRE_SAFETY_SERVICE_INTERVAL_MONTHS"
 
+/**
+ * The notice, in calendar days, an owner is given to answer a request for access to their unit for works on the common
+ * parts (PM-MNT-004). The rule states none and no value is sourced: until one is, the answer is due the day the manager states.
+ */
+const val ACCESS_NOTICE_PERIOD_DAYS: String = "ACCESS_NOTICE_PERIOD_DAYS"
+
 /** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
 const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
 
@@ -324,9 +330,11 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 // технически надзор на асансьори), by the day it came into force, with its source: none is held here.
 // TODO(legal): PM-MNT-008 — the fire-safety servicing interval of the common parts (Наредба № 8121з-647/2014; the
 // catalogue's acceptance says "annual", unconfirmed), by the day it came into force, with its source: none is held here.
+// TODO(legal): PM-MNT-004 — the notice period for a request for access to a unit (чл. 6 ал. 1 т. 12 ЗУЕС states none):
+// whether one exists — in the internal rules, another act, or none — with its source; none is held here.
 private val AWAITING_VALUE: Set<String> = setOf(
     ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS,
-    LIFT_INSPECTION_INTERVAL_MONTHS, FIRE_SAFETY_SERVICE_INTERVAL_MONTHS,
+    LIFT_INSPECTION_INTERVAL_MONTHS, FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, ACCESS_NOTICE_PERIOD_DAYS,
 ) +
     PenaltyProvision.entries.flatMap { listOf(it.minCode, it.maxCode) }
 

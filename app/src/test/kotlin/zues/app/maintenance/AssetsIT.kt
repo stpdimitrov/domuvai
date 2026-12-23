@@ -123,12 +123,16 @@ class AssetsIT {
         val tasks = EntranceScope.within(EntranceScope.System("test: the calendar")) {
             jdbc.queryForList("SELECT t.due_on, t.basis, t.basis_hash, t.law_version, t.engine_version, m.basis AS met FROM compliance.statutory_task t LEFT JOIN compliance.statutory_task_met m ON m.task_id = t.id WHERE t.entrance_id = ? AND t.rule_id = 'PM-MNT-007' ORDER BY t.due_on", e.id)
         }
-        assertThat(tasks).hasSize(2)
-        assertThat(tasks[0]["met"] as String).contains("certificate ${e.document}")
-        assertThat(tasks[1]["met"]).isNull()
+        // Rule: PM-MNT-009 — the first inspection owed from registration (due today), met by the first one recorded
+        assertThat(tasks).hasSize(3)
+        val first = tasks.single { it["due_on"] == java.sql.Date.valueOf(today) && (it["basis"] as String).contains("first inspection") }
+        assertThat(first["met"] as String).contains("inspection of ${today.minusDays(400)}")
+        val periodic = tasks - first
+        assertThat(periodic[0]["met"] as String).contains("certificate ${e.document}")
+        assertThat(periodic[1]["met"]).isNull()
         for (t in tasks) {
             val basis = t["basis"] as String
-            assertThat(basis).contains("owed by the entrance's manager", "certificate ${e.document}")
+            assertThat(basis).contains("owed by the entrance's manager")
             assertThat(t["basis_hash"]).isEqualTo(MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) })
             assertThat(t["law_version"]).isEqualTo(CATALOGUE_VERSION)
             assertThat(t["engine_version"]).isEqualTo(ENGINE_VERSION)

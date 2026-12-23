@@ -1192,6 +1192,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer and escalation, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, or escalated. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_access_requests"];
+        put?: never;
+        /** Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_escalation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/assets": {
         parameters: {
             query?: never;
@@ -1202,7 +1254,7 @@ export interface paths {
         /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_assets"];
         put?: never;
-        /** Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        /** Register an asset of the common parts — its type and what it is (400 otherwise; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_assets"];
         delete?: never;
         options?: never;
@@ -2631,6 +2683,51 @@ export interface components {
             unitId: string;
             weight: string;
         };
+        AccessAnswered: {
+            /** @enum {string} */
+            answer: "GRANTED" | "REFUSED";
+            /** Format: date */
+            answeredOn: string;
+            /** Format: date-time */
+            recordedAt: string;
+            refusalReason?: string;
+        };
+        AccessEscalated: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            escalatedOn: string;
+            note: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        AccessRequest: {
+            /** Format: date */
+            accessOn: string;
+            answer?: components["schemas"]["AccessAnswered"];
+            /** Format: date */
+            answerDueOn: string;
+            escalation?: components["schemas"]["AccessEscalated"];
+            /** Format: uuid */
+            noticeDocumentId?: string;
+            /** Format: date */
+            noticeGivenOn: string;
+            /** Format: int32 */
+            noticePeriodDays?: number;
+            owners: string[];
+            /** @enum {string} */
+            purpose: "SURVEY" | "DESIGN" | "MEASUREMENT" | "CONSTRUCTION" | "INSTALLATION";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            requestId: string;
+            /** @enum {string} */
+            status?: "AWAITING_ANSWER" | "GRANTED" | "REFUSED" | "UNANSWERED" | "ESCALATED";
+            /** Format: uuid */
+            unitId: string;
+            /** Format: uuid */
+            workOrderId: string;
+        };
         AccountsLine: {
             /** Format: int64 */
             budgetExpenseMinor?: number;
@@ -2835,6 +2932,8 @@ export interface components {
             assetId: string;
             contracts: components["schemas"]["ServiceContract"][];
             description: string;
+            /** Format: uuid */
+            firstInspectionTaskId?: string;
             inspections: components["schemas"]["Inspection"][];
             /** Format: date-time */
             recordedAt: string;
@@ -4827,6 +4926,13 @@ export interface components {
             /** Format: int32 */
             stayedDays: number;
         };
+        RecordAccessAnswer: {
+            /** @enum {string} */
+            answer?: "GRANTED" | "REFUSED";
+            /** Format: date */
+            answeredOn?: string;
+            refusalReason?: string;
+        };
         RecordAssemblyDecision: {
             decisionId?: string;
         };
@@ -4884,6 +4990,11 @@ export interface components {
             stepDate: string;
             /** Format: uuid */
             unitId: string;
+        };
+        RecordEscalation: {
+            /** Format: uuid */
+            documentId?: string;
+            note?: string;
         };
         RecordExpulsionFiling: {
             caseReference?: string;
@@ -5233,6 +5344,22 @@ export interface components {
             /** Format: uuid */
             postedBy?: string;
             postedOn: string;
+        };
+        RequestAccess: {
+            /** Format: date */
+            accessOn?: string;
+            /** Format: date */
+            answerDueOn?: string;
+            /** Format: uuid */
+            noticeDocumentId?: string;
+            /** Format: date */
+            noticeGivenOn?: string;
+            /** @enum {string} */
+            purpose?: "SURVEY" | "DESIGN" | "MEASUREMENT" | "CONSTRUCTION" | "INSTALLATION";
+            /** Format: uuid */
+            unitId?: string;
+            /** Format: uuid */
+            workOrderId?: string;
         };
         RescheduleRequest: {
             place: string;
@@ -11026,6 +11153,240 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LawVersionView"];
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_access_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAccess"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_escalation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordEscalation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

@@ -308,7 +308,15 @@ RUNNING = {
  ('get', '/api/maintenance/entrances/{entranceId}/assets'):
    ("The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-006', 'PM-MNT-007', 'PM-MNT-009', 'PM-GOV-008']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets'):
-   ("Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-009']),
+   ("Register an asset of the common parts — its type and what it is (400 otherwise; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-009']),
+ ('get', '/api/maintenance/entrances/{entranceId}/access-requests'):
+   ("The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer and escalation, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, or escalated. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests'):
+   ("Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer'):
+   ("Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation'):
+   ("Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts'):
    ("Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-007']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections'):
@@ -551,7 +559,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

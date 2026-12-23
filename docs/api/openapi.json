@@ -72,6 +72,144 @@
         ],
         "type": "object"
       },
+      "AccessAnswered": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "GRANTED",
+              "REFUSED"
+            ],
+            "type": "string"
+          },
+          "answeredOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refusalReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "answeredOn",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "AccessEscalated": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "escalatedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "escalatedOn",
+          "note",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "AccessRequest": {
+        "properties": {
+          "accessOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/AccessAnswered"
+          },
+          "answerDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "escalation": {
+            "$ref": "#/components/schemas/AccessEscalated"
+          },
+          "noticeDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "noticeGivenOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "noticePeriodDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "owners": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "SURVEY",
+              "DESIGN",
+              "MEASUREMENT",
+              "CONSTRUCTION",
+              "INSTALLATION"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "AWAITING_ANSWER",
+              "GRANTED",
+              "REFUSED",
+              "UNANSWERED",
+              "ESCALATED"
+            ],
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessOn",
+          "answerDueOn",
+          "noticeGivenOn",
+          "owners",
+          "purpose",
+          "recordedAt",
+          "requestId",
+          "unitId",
+          "workOrderId"
+        ],
+        "type": "object"
+      },
       "AccountsLine": {
         "properties": {
           "budgetExpenseMinor": {
@@ -709,6 +847,10 @@
             "type": "array"
           },
           "description": {
+            "type": "string"
+          },
+          "firstInspectionTaskId": {
+            "format": "uuid",
             "type": "string"
           },
           "inspections": {
@@ -7195,6 +7337,25 @@
         ],
         "type": "object"
       },
+      "RecordAccessAnswer": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "GRANTED",
+              "REFUSED"
+            ],
+            "type": "string"
+          },
+          "answeredOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "refusalReason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordAssemblyDecision": {
         "properties": {
           "decisionId": {
@@ -7368,6 +7529,18 @@
           "stepDate",
           "unitId"
         ],
+        "type": "object"
+      },
+      "RecordEscalation": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordExpulsionFiling": {
@@ -8417,6 +8590,45 @@
           "place",
           "postedOn"
         ],
+        "type": "object"
+      },
+      "RequestAccess": {
+        "properties": {
+          "accessOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "answerDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "noticeDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "noticeGivenOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "SURVEY",
+              "DESIGN",
+              "MEASUREMENT",
+              "CONSTRUCTION",
+              "INSTALLATION"
+            ],
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RescheduleRequest": {
@@ -17872,6 +18084,351 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/access-requests": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_access_requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccessRequest"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer and escalation, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, or escalated. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_access_requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_access_requests_requestId_answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_access_requests_requestId_escalation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordEscalation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/assets": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_assets",
@@ -18022,7 +18579,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed",
+        "summary": "Register an asset of the common parts — its type and what it is (400 otherwise; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed",
         "tags": [
           "maintenance"
         ],
@@ -27559,7 +28116,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units. Owns MNT.",
       "name": "maintenance"
     },
     {
