@@ -305,6 +305,10 @@ RUNNING = {
  ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
    ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  # ---- maintenance
+ ('get', '/api/maintenance/entrances/{entranceId}/repair-plans'):
+   ("The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-015', 'PM-FEE-013', 'PM-FUND-011', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/repair-plans'):
+   ("Record the plan, or an amendment to it, as the general assembly adopted it — its passed decision by id (409 otherwise, and 409 if that decision already adopted a version), the day (not after today in Sofia, not before the version it amends), the years it covers, and its items, each with the common part, whether it is repair, reconstruction or conversion, the works' class, a year within the plan's and an estimate above zero in EUR minor units (400 otherwise). Stored as the next version, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-015', 'PM-MNT-001']),
  ('get', '/api/maintenance/entrances/{entranceId}/technical-passports'):
    ("The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-005', 'PM-GOV-008']),
  ('post', '/api/maintenance/entrances/{entranceId}/technical-passports'):
@@ -539,7 +543,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

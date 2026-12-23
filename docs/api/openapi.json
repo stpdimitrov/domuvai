@@ -182,6 +182,32 @@
         ],
         "type": "object"
       },
+      "AdoptPlan": {
+        "properties": {
+          "adoptedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "fromYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItem"
+            },
+            "type": "array"
+          },
+          "toYear": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AdoptZmdtStatementRequest": {
         "properties": {
           "asOf": {
@@ -6442,6 +6468,69 @@
         ],
         "type": "object"
       },
+      "PlanItem": {
+        "properties": {
+          "commonPart": {
+            "type": "string"
+          },
+          "estimateMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "works": {
+            "enum": [
+              "REPAIR",
+              "RECONSTRUCTION",
+              "CONVERSION"
+            ],
+            "type": "string"
+          },
+          "worksClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PlanYear": {
+        "properties": {
+          "budgetDecisionId": {
+            "type": "string"
+          },
+          "budgetLines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLine"
+            },
+            "type": "array"
+          },
+          "fundContributionsMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "planMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "planMinor",
+          "year"
+        ],
+        "type": "object"
+      },
       "PmRegistrationEntry": {
         "properties": {
           "entryId": {
@@ -7895,6 +7984,146 @@
           "currency",
           "decisionRef",
           "period"
+        ],
+        "type": "object"
+      },
+      "RepairPlan": {
+        "properties": {
+          "adoptedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "fromYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepairPlanItem"
+            },
+            "type": "array"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "planId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "toYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adoptedOn",
+          "basisHash",
+          "decisionId",
+          "engineVersion",
+          "fromYear",
+          "items",
+          "lawVersion",
+          "planId",
+          "recordedAt",
+          "toYear",
+          "version"
+        ],
+        "type": "object"
+      },
+      "RepairPlanItem": {
+        "properties": {
+          "commonPart": {
+            "type": "string"
+          },
+          "estimateMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "works": {
+            "enum": [
+              "REPAIR",
+              "RECONSTRUCTION",
+              "CONVERSION"
+            ],
+            "type": "string"
+          },
+          "worksClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "commonPart",
+          "estimateMinor",
+          "plannedYear",
+          "seq",
+          "works",
+          "worksClass"
+        ],
+        "type": "object"
+      },
+      "RepairPlanStanding": {
+        "properties": {
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForce": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/RepairPlan"
+            },
+            "type": "array"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/PlanYear"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entranceId",
+          "on",
+          "versions",
+          "years"
         ],
         "type": "object"
       },
@@ -17362,6 +17591,192 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/repair-plans": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_repair_plans",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairPlanStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-015",
+          "PM-FEE-013",
+          "PM-FUND-011",
+          "PM-GOV-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_repair_plans",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairPlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the plan, or an amendment to it, as the general assembly adopted it — its passed decision by id (409 otherwise, and 409 if that decision already adopted a version), the day (not after today in Sofia, not before the version it amends), the years it covers, and its items, each with the common part, whether it is repair, reconstruction or conversion, the works' class, a year within the plan's and an estimate above zero in EUR minor units (400 otherwise). Stored as the next version, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-015",
+          "PM-MNT-001"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/technical-passports": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_technical_passports",
@@ -26515,7 +26930,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments. Owns MNT.",
       "name": "maintenance"
     },
     {
