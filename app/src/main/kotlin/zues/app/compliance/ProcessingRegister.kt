@@ -118,6 +118,7 @@ object Register {
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
+            "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
@@ -145,10 +146,10 @@ object Register {
     val NO_PERSONAL_DATA: Set<String> = setOf(
         "registry.condominium", "registry.entrance", "registry.reverted_import",
         "assembly.protocol", "assembly.execution_task",
-        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key",
+        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "maintenance.work_order", "maintenance.work_order_entry",
+        "compliance.registry_filing", "maintenance.work_order",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
     )
 }
