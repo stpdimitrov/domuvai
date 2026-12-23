@@ -3151,6 +3151,77 @@
         ],
         "type": "object"
       },
+      "EnergyProgramme": {
+        "properties": {
+          "applicant": {
+            "$ref": "#/components/schemas/ProgrammeApplicant"
+          },
+          "appliedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "programmeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "programmeName": {
+            "type": "string"
+          },
+          "programmeRef": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "STATE",
+              "EU"
+            ],
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "APPLICATION",
+              "AUDIT",
+              "WORKS",
+              "MONITORING"
+            ],
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/ProgrammeStageEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "applicant",
+          "appliedOn",
+          "basisHash",
+          "engineVersion",
+          "lawVersion",
+          "programmeId",
+          "programmeName",
+          "programmeRef",
+          "recordedAt",
+          "source",
+          "stage",
+          "stages"
+        ],
+        "type": "object"
+      },
       "EnforcementPacketRequest": {
         "properties": {
           "decisionId": {
@@ -5986,6 +6057,35 @@
         ],
         "type": "object"
       },
+      "OpenProgramme": {
+        "properties": {
+          "appliedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "documentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "programmeName": {
+            "type": "string"
+          },
+          "programmeRef": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "STATE",
+              "EU"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "OperatingAccountView": {
         "properties": {
           "balanceMinor": {
@@ -7030,6 +7130,72 @@
         ],
         "type": "object"
       },
+      "ProgrammeApplicant": {
+        "properties": {
+          "agreementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bulstatCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreementId",
+          "bulstatCode",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProgrammeStageEntry": {
+        "properties": {
+          "documentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "APPLICATION",
+              "AUDIT",
+              "WORKS",
+              "MONITORING"
+            ],
+            "type": "string"
+          },
+          "workOrderIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "documentIds",
+          "on",
+          "recordedAt",
+          "stage",
+          "workOrderIds"
+        ],
+        "type": "object"
+      },
       "ProposedMapping": {
         "properties": {
           "mapping": {
@@ -7946,6 +8112,41 @@
           "photoHash",
           "postedAt"
         ],
+        "type": "object"
+      },
+      "RecordProgrammeStage": {
+        "properties": {
+          "documentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "APPLICATION",
+              "AUDIT",
+              "WORKS",
+              "MONITORING"
+            ],
+            "type": "string"
+          },
+          "workOrderIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "RecordRefusal": {
@@ -18951,6 +19152,297 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/energy-programmes": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_energy_programmes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnergyProgramme"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-012"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_energy_programmes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenProgramme"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnergyProgramme"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Open a programme application: the programme's name and reference, state or EU, the day filed (not after today) and at least one evidence document (404 if not the entrance's). Refused with 409 unless an owners' association is agreed and registered with BULSTAT by that day. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-012"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/energy-programmes/{programmeId}/stages": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_energy_programmes_programmeId_stages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "programmeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordProgrammeStage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnergyProgramme"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the next stage, once each and only in order — audit, then works, then monitoring (400 otherwise) — on a day between the last stage and today, with at least one evidence document (the audit report, the contract, the acceptance protocol, the monitoring report); the works may link the entrance's work orders (404 if not its). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-012"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/repair-plans": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_repair_plans",
@@ -28542,7 +29034,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes. Owns MNT.",
       "name": "maintenance"
     },
     {
