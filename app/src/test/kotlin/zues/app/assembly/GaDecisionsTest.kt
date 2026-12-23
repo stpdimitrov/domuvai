@@ -489,6 +489,18 @@ class GaDecisionsTest {
     }
 
     @Test
+    fun `PM-MNT-003 the agenda item a sitting decision was taken on is told passed or not, under either id of a merged one`() {
+        val against = taken("NOT_PASSED")
+        assertThat(port.agendaItem(entrance, against.id.toString())).isEqualTo(against.agendaItemId)
+        val turned = taken("NOT_PASSED")
+        assertThat(port.agendaItem(entrance, mergedInto(turned, "PASSED").id.toString())).isEqualTo(turned.agendaItemId)
+        assertThat(port.agendaItem(entrance, taken("PASSED", of = UUID.randomUUID()).id.toString())).isNull()   // another entrance's
+        assertThat(port.agendaItem(entrance, taken("PASSED", status = "ANNULLED").id.toString())).isNull()
+        assertThat(port.agendaItem(entrance, recorded().id.toString())).isNull()      // a paper decision claims no item
+        assertThat(port.agendaItem(entrance, "GA-7")).isNull()
+    }
+
+    @Test
     fun `PM-GOV-010 a paper decision answers PM_DELEGATION only where it carries a delegation mark, an unmarked one none`() {
         val marked = recorded(delegation = "60")
         val unmarked = recorded()

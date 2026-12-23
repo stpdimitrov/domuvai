@@ -4,7 +4,9 @@ import zues.law.Comparison
 import zues.law.Denominator
 import zues.law.MajorityNotInForce
 import zues.law.majorityRuleOn
+import zues.kernel.calendarDaysBetween
 import java.time.LocalDate
+import java.util.UUID
 
 /** The four classes of works (Rule: PM-MNT-001) — mandatory on every work order: the class decides the route. */
 enum class WorkClass { NECESSARY, URGENT, USEFUL, LUXURY }
@@ -17,6 +19,8 @@ enum class Approval {
     STANDING_AUTHORISATION,
     /** the general assembly decides by the majority the law sets for the class */
     ASSEMBLY_MAJORITY,
+    /** a defect of completed works within the contract's warranty: the contractor remedies it, nothing from the fund (PM-MNT-016) */
+    CONTRACTOR_WARRANTY,
 }
 
 /** The majority a class needs, as the law module states it on the legal date — its denominator always named (ADR-008). */
@@ -36,6 +40,9 @@ data class WorkRoute(
     val majority: ClassMajority?,
     val pending: String?,
     val rule: String,
+    /** On a defect within warranty: the contractor it is routed to, and the last day of the contract's warranty (PM-MNT-016). */
+    val contractor: String? = null,
+    val warrantyEnds: LocalDate? = null,
 )
 
 /** The agenda item type whose majority a class of works needs — for the classes the assembly may refuse. */
@@ -68,7 +75,13 @@ fun routeOf(workClass: WorkClass, on: LocalDate): WorkRoute = when (workClass) {
  * What becomes of an order: taken by the manager under a standing authorisation (urgent works, PM-MNT-003), approved by
  * the assembly's decision — for a taken order, its ratification — or, where the class cannot be refused, escalated.
  */
-enum class WorkStatus { RAISED, TAKEN, APPROVED, ESCALATED }
+enum class WorkStatus {
+    RAISED, TAKEN, APPROVED, ESCALATED,
+    /** the works are done: by whom, on what day, under what warranty — kept with the order (PM-MNT-016) */
+    COMPLETED,
+    /** a defect within the warranty of the works it is a defect of: routed to their contractor (PM-MNT-016) */
+    CONTRACTOR_WARRANTY,
+}
 
 /** Where urgent works taken under a standing authorisation are to be paid from (Rule: PM-MNT-003). Recorded, never posted: no money moves here. */
 enum class Funding { REPAIR_FUND }
@@ -84,6 +97,7 @@ class UrgentNotTaken(message: String, val ruleId: String = "PM-MNT-003") : Illeg
 // Rule: PM-MNT-003
 // Rule: PM-VOTE-009
 fun take(route: WorkRoute, status: WorkStatus, authorised: Boolean): Pair<WorkStatus, Funding> {
+    if (route.approval == Approval.CONTRACTOR_WARRANTY) throw UrgentNotTaken("a defect within warranty is its contractor's to remedy: nothing is taken from the fund for it", "PM-MNT-016")
     if (route.approval != Approval.STANDING_AUTHORISATION) {
         throw UrgentNotTaken("only urgent works are taken under a standing authorisation (PM-MNT-003); a ${route.workClass} order goes to the assembly")
     }
@@ -94,8 +108,8 @@ fun take(route: WorkRoute, status: WorkStatus, authorised: Boolean): Pair<WorkSt
     return WorkStatus.TAKEN to Funding.REPAIR_FUND
 }
 
-/** The assembly's decision on an order, as its published port answers it. */
-data class AssemblyAnswer(val passed: Boolean, val itemType: String?)
+/** The assembly's decision on an order, as its published port answers it — with the agenda item it was taken on, where a sitting took it. */
+data class AssemblyAnswer(val passed: Boolean, val itemType: String?, val agendaItemId: UUID? = null)
 
 /** A decision that cannot be put on this order: a 409, naming why. */
 class DecisionDoesNotApprove(message: String) : IllegalStateException(message)
@@ -104,13 +118,24 @@ class DecisionDoesNotApprove(message: String) : IllegalStateException(message)
  * The next status of an order of [route] now [status], on the assembly's [answer] (Rule: PM-MNT-001, PM-MNT-002): a
  * passed decision approves it — under the class's own majority where the class needs one; a decision against a work the
  * assembly cannot refuse escalates it, never closes it. A decision against a refusable work is not taken as one here:
- * the port cannot tell a vote against from an id it does not know, so nothing is closed on it.
+ * the port cannot tell a vote against from an id it does not know, so nothing is closed on it. An order [taken] under a
+ * standing authorisation is decided only by the decision on its own ratification item [ratificationItem] (PM-MNT-003):
+ * passed, it is ratified; against, it is escalated — any other decision, passed or not, is refused. A defect within
+ * warranty is its contractor's: no decision of the assembly is put on it (PM-MNT-016).
  */
 // Rule: PM-MNT-001
 // Rule: PM-MNT-002
 // Rule: PM-MNT-003
-fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer): Pair<WorkStatus, String> {
+// Rule: PM-MNT-016
+fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer, taken: Boolean = false, ratificationItem: UUID? = null): Pair<WorkStatus, String> {
     if (status == WorkStatus.APPROVED) throw DecisionDoesNotApprove("the order is already approved")
+    if (route.approval == Approval.CONTRACTOR_WARRANTY) throw DecisionDoesNotApprove("a defect within warranty is its contractor's to remedy (PM-MNT-016): the assembly decides nothing on it")
+    if (taken) {
+        if (ratificationItem == null || answer.agendaItemId != ratificationItem) {
+            throw DecisionDoesNotApprove("a taken order is decided only by the assembly's decision on its own ratification item (PM-MNT-003)")
+        }
+        return if (answer.passed) WorkStatus.APPROVED to "PM-MNT-003" else WorkStatus.ESCALATED to "PM-VOTE-008"
+    }
     if (!answer.passed) {
         if (route.refusable) throw DecisionDoesNotApprove("no decision of the assembly passed under this id; a ${route.workClass} order is not closed on it")
         return WorkStatus.ESCALATED to (if (route.workClass == WorkClass.NECESSARY) "PM-MNT-002" else "PM-VOTE-008")
@@ -121,5 +146,34 @@ fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer): Pair<Wor
             throw DecisionDoesNotApprove("the decision was taken as ${answer.itemType ?: "no item type"}; ${route.workClass} works need ${majority.itemType} (${majority.rule})")
         }
     }
-    return WorkStatus.APPROVED to (if (status == WorkStatus.TAKEN) "PM-MNT-003" else "PM-MNT-001")   // a taken order's approval is its ratification
+    return WorkStatus.APPROVED to "PM-MNT-001"
 }
+
+/**
+ * Completed works as the contract states them (Rule: PM-MNT-016): who did them, the day they were completed, and the
+ * warranty the contract gives, in whole months — the contract's, never a period the law sets.
+ */
+// TODO(legal): PM-MNT-016 — a statutory minimum warranty period per kind of works is not checked: the law module holds none.
+data class Completion(val contractor: String, val completedOn: LocalDate, val warrantyMonths: Int) {
+    init {
+        require(warrantyMonths > 0) { "the contract's warranty is a whole number of months, more than none (PM-MNT-016)" }
+    }
+
+    /** The last day of the contractor's liability: the same day [warrantyMonths] months on (the month's last where shorter); a contract's term, never rolled. */
+    val warrantyEnds: LocalDate get() = completedOn.plusMonths(warrantyMonths.toLong())
+
+    /** Whether a defect found on [day] — a Sofia calendar day — is within the warranty: from completion through its last day. */
+    fun covers(day: LocalDate): Boolean = calendarDaysBetween(completedOn, day) >= 0 && calendarDaysBetween(day, warrantyEnds) >= 0
+}
+
+/**
+ * The route of a defect of [workClass], raised on [raisedOn], of the works [completed] (Rule: PM-MNT-016): within the
+ * warranty, to the contractor — nothing from the fund; outside it, or of works not completed, the class's own route.
+ */
+// Rule: PM-MNT-016
+fun defectRouteOf(workClass: WorkClass, raisedOn: LocalDate, completed: Completion?): WorkRoute =
+    if (completed != null && completed.covers(raisedOn)) {
+        WorkRoute(workClass, Approval.CONTRACTOR_WARRANTY, false, null, null, "PM-MNT-016", completed.contractor, completed.warrantyEnds)
+    } else {
+        routeOf(workClass, raisedOn)
+    }

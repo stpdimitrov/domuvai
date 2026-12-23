@@ -119,6 +119,7 @@ object Register {
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
+            "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
