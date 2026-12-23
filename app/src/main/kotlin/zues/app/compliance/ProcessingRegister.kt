@@ -128,6 +128,7 @@ object Register {
             "maintenance.violation", "maintenance.violation_step",   // name who recorded them and the unit whose owner is said to have done the works (PM-MNT-011)
             "maintenance.energy_programme", "maintenance.energy_programme_stage",   // name who recorded them (PM-MNT-012)
             "maintenance.tender_setting", "maintenance.work_quote", "maintenance.tender_approval",   // name who recorded them; a quote its contractor — a sole trader is a person (PM-MNT-013)
+            "maintenance.defect_report", "maintenance.defect_report_entry", "maintenance.defect_sla_setting",   // name the resident who reported, the unit and who recorded each step (PM-MNT-014)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",

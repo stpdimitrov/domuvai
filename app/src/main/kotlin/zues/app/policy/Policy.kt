@@ -147,6 +147,12 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's work orders: each with its class, the route the class decides and its history */
     READ_WORK_ORDERS("PM-MNT-001"),
+
+    /** an owner or user reporting a defect of the entrance, with its photos and its location */
+    REPORT_DEFECT("PM-MNT-014"),
+
+    /** the defects one has reported oneself, each with its status — another's reports are not among them */
+    READ_OWN_DEFECTS("PM-MNT-014"),
 }
 
 /**
@@ -245,7 +251,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 34
+        const val MATRIX_VERSION = 35
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -453,6 +459,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_WORK_ORDERS, Role.BM, "PM-MNT-001"),
             Permit(Action.READ_WORK_ORDERS, Role.MB, "PM-MNT-001"),
             Permit(Action.READ_WORK_ORDERS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.REPORT_DEFECT, Role.OWN, "PM-MNT-014"),
+            Permit(Action.REPORT_DEFECT, Role.USR, "PM-MNT-014"),
+            Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
+            Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
