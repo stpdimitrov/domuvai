@@ -64,8 +64,35 @@ fun routeOf(workClass: WorkClass, on: LocalDate): WorkRoute = when (workClass) {
     }
 }
 
-/** What becomes of an order on the assembly's decision: approved, or — where the class cannot be refused — escalated. */
-enum class WorkStatus { RAISED, APPROVED, ESCALATED }
+/**
+ * What becomes of an order: taken by the manager under a standing authorisation (urgent works, PM-MNT-003), approved by
+ * the assembly's decision — for a taken order, its ratification — or, where the class cannot be refused, escalated.
+ */
+enum class WorkStatus { RAISED, TAKEN, APPROVED, ESCALATED }
+
+/** Where urgent works taken under a standing authorisation are to be paid from (Rule: PM-MNT-003). Recorded, never posted: no money moves here. */
+enum class Funding { REPAIR_FUND }
+
+/** The manager may not take this order under a standing authorisation: a 409 naming the rule. */
+class UrgentNotTaken(message: String, val ruleId: String = "PM-MNT-003") : IllegalStateException(message)
+
+/**
+ * The manager takes an order of [route], now [status], under a standing authorisation (Rule: PM-MNT-003, PM-VOTE-009):
+ * only urgent works, only once, and only where [authorised] — a standing authorisation of the general assembly is in
+ * force on the legal day. Taken, it is funded from the repair fund and waits for the next assembly's ratification.
+ */
+// Rule: PM-MNT-003
+// Rule: PM-VOTE-009
+fun take(route: WorkRoute, status: WorkStatus, authorised: Boolean): Pair<WorkStatus, Funding> {
+    if (route.approval != Approval.STANDING_AUTHORISATION) {
+        throw UrgentNotTaken("only urgent works are taken under a standing authorisation (PM-MNT-003); a ${route.workClass} order goes to the assembly")
+    }
+    if (status != WorkStatus.RAISED) throw UrgentNotTaken("the order is already ${status}; it is taken once (PM-MNT-003)")
+    if (!authorised) {
+        throw UrgentNotTaken("no standing authorisation of the general assembly is in force under this decision today: urgent works are taken only under one (PM-MNT-003, PM-VOTE-009)")
+    }
+    return WorkStatus.TAKEN to Funding.REPAIR_FUND
+}
 
 /** The assembly's decision on an order, as its published port answers it. */
 data class AssemblyAnswer(val passed: Boolean, val itemType: String?)
@@ -81,6 +108,7 @@ class DecisionDoesNotApprove(message: String) : IllegalStateException(message)
  */
 // Rule: PM-MNT-001
 // Rule: PM-MNT-002
+// Rule: PM-MNT-003
 fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer): Pair<WorkStatus, String> {
     if (status == WorkStatus.APPROVED) throw DecisionDoesNotApprove("the order is already approved")
     if (!answer.passed) {
@@ -93,5 +121,5 @@ fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer): Pair<Wor
             throw DecisionDoesNotApprove("the decision was taken as ${answer.itemType ?: "no item type"}; ${route.workClass} works need ${majority.itemType} (${majority.rule})")
         }
     }
-    return WorkStatus.APPROVED to "PM-MNT-001"
+    return WorkStatus.APPROVED to (if (status == WorkStatus.TAKEN) "PM-MNT-003" else "PM-MNT-001")   // a taken order's approval is its ratification
 }

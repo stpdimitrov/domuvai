@@ -76,6 +76,7 @@ class AttendanceWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var attendance: AttendanceService
+    @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
     @MockitoBean lateinit var assemblies: AssemblyService

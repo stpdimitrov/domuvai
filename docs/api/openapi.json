@@ -6201,6 +6201,43 @@
         ],
         "type": "object"
       },
+      "PendingAgendaItem": {
+        "properties": {
+          "agendaItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pendingItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "proposedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pendingItemId",
+          "proposedAt",
+          "rule",
+          "sourceRef",
+          "text"
+        ],
+        "type": "object"
+      },
       "PetitionConvened": {
         "properties": {
           "assemblyId": {
@@ -8239,6 +8276,14 @@
         ],
         "type": "object"
       },
+      "TakeUrgentWorks": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TariffInput": {
         "properties": {
           "decisionId": {
@@ -8779,12 +8824,16 @@
             "format": "date",
             "type": "string"
           },
+          "ratification": {
+            "$ref": "#/components/schemas/PendingAgendaItem"
+          },
           "route": {
             "$ref": "#/components/schemas/WorkRoute"
           },
           "status": {
             "enum": [
               "RAISED",
+              "TAKEN",
               "APPROVED",
               "ESCALATED"
             ],
@@ -8817,7 +8866,17 @@
       },
       "WorkOrderEntry": {
         "properties": {
+          "actedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
           "decisionId": {
+            "type": "string"
+          },
+          "fundedFrom": {
+            "enum": [
+              "REPAIR_FUND"
+            ],
             "type": "string"
           },
           "recordedAt": {
@@ -8834,6 +8893,7 @@
           "status": {
             "enum": [
               "RAISED",
+              "TAKEN",
               "APPROVED",
               "ESCALATED"
             ],
@@ -17364,6 +17424,113 @@
           "PM-MNT-001",
           "PM-MNT-002",
           "PM-VOTE-008"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/urgent-take": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders_workOrderId_urgent_take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeUrgentWorks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Take urgent works under the standing authorisation of a general assembly decision, named by its id and in force today (409 naming PM-MNT-003 otherwise, or for any other class, or once taken): recorded as funded from the repair fund — no money is posted — and an item to ratify it is put before the next assembly, carried onto the agenda of the next draft. By the manager or the board (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-003",
+          "PM-VOTE-009"
         ]
       }
     },

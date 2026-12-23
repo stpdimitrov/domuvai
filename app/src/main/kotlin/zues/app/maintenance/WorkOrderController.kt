@@ -33,6 +33,15 @@ class WorkOrderController(private val orders: WorkOrders, private val who: WhoIs
     fun decide(@PathVariable entranceId: UUID, @PathVariable workOrderId: UUID, @RequestBody decision: RecordAssemblyDecision, signedIn: JwtAuthenticationToken?): WorkOrder =
         orders.recordDecision(who.of(signedIn), entranceId, workOrderId, decision)
 
+    // Rule: PM-MNT-003
+    @PostMapping("/{workOrderId}/urgent-take")
+    fun takeUrgent(@PathVariable entranceId: UUID, @PathVariable workOrderId: UUID, @RequestBody take: TakeUrgentWorks, signedIn: JwtAuthenticationToken?): WorkOrder =
+        orders.takeUrgent(who.of(signedIn), entranceId, workOrderId, take)
+
+    @ExceptionHandler(UrgentNotTaken::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotTaken(e: UrgentNotTaken): Map<String, String> = mapOf("error" to (e.message ?: "not taken"), "rule" to e.ruleId)
+
     @ExceptionHandler(WorkOrderForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: WorkOrderForbidden): Map<String, String> = mapOf("error" to "raised by the entrance's manager and board, read by them and its controller", "rule" to e.ruleId)

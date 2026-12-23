@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.PendingAgenda
+import zues.app.assembly.PendingAgendaItem
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
@@ -26,12 +28,21 @@ data class RaiseWorkOrder(val description: String? = null, val workClass: WorkCl
 /** The general assembly's decision on an order, by the id its published port knows it by. */
 data class RecordAssemblyDecision(val decisionId: String? = null)
 
-data class WorkOrderEntry(val seq: Int, val status: WorkStatus, val decisionId: String?, val rule: String, val recordedAt: Instant)
+/** The manager takes urgent works under the standing authorisation of the assembly's decision [decisionId] (PM-MNT-003). */
+data class TakeUrgentWorks(val decisionId: String? = null)
+
+/** [fundedFrom]: where taken works are to be paid from (PM-MNT-003); [actedBy]: the party whose sign-in recorded the entry. */
+data class WorkOrderEntry(
+    val seq: Int, val status: WorkStatus, val decisionId: String?, val rule: String, val recordedAt: Instant,
+    val fundedFrom: Funding? = null, val actedBy: UUID? = null,
+)
 
 /** An order, with the route its class decides on the day it was raised, and what happened to it — its status the last entry. */
 data class WorkOrder(
     val workOrderId: UUID, val description: String, val workClass: WorkClass, val raisedOn: LocalDate,
     val status: WorkStatus, val route: WorkRoute, val history: List<WorkOrderEntry>,
+    /** For an order taken under a standing authorisation: the item put before the next assembly to ratify it (PM-MNT-003). */
+    val ratification: PendingAgendaItem? = null,
 )
 
 /** The policy refused the caller → 403 naming the rule. */
@@ -46,16 +57,18 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
             .params(id, entranceId, description, workClass.name, raisedOn, Timestamp.from(at)).update()
     }
 
-    fun addEntry(entranceId: UUID, orderId: UUID, seq: Int, status: WorkStatus, decisionId: String?, rule: String, at: Instant) {
-        jdbc.sql("INSERT INTO maintenance.work_order_entry (work_order_id, entrance_id, seq, status, decision_id, rule_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .params(orderId, entranceId, seq, status.name, decisionId, rule, Timestamp.from(at)).update()
+    fun addEntry(entranceId: UUID, orderId: UUID, seq: Int, status: WorkStatus, decisionId: String?, rule: String, at: Instant, actedBy: UUID?, fundedFrom: Funding? = null) {
+        jdbc.sql(
+            "INSERT INTO maintenance.work_order_entry (work_order_id, entrance_id, seq, status, decision_id, rule_id, recorded_at, acted_by, funded_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).params(orderId, entranceId, seq, status.name, decisionId, rule, Timestamp.from(at), actedBy, fundedFrom?.name).update()
     }
 
     fun orders(entranceId: UUID): List<WorkOrder> {
-        val entries = jdbc.sql("SELECT work_order_id, seq, status, decision_id, rule_id, recorded_at FROM maintenance.work_order_entry WHERE entrance_id = ? ORDER BY seq")
+        val entries = jdbc.sql("SELECT work_order_id, seq, status, decision_id, rule_id, recorded_at, acted_by, funded_from FROM maintenance.work_order_entry WHERE entrance_id = ? ORDER BY seq")
             .param(entranceId).query { rs, _ ->
                 rs.getObject("work_order_id", UUID::class.java) to
-                    WorkOrderEntry(rs.getInt("seq"), WorkStatus.valueOf(rs.getString("status")), rs.getString("decision_id"), rs.getString("rule_id"), rs.getTimestamp("recorded_at").toInstant())
+                    WorkOrderEntry(rs.getInt("seq"), WorkStatus.valueOf(rs.getString("status")), rs.getString("decision_id"), rs.getString("rule_id"), rs.getTimestamp("recorded_at").toInstant(),
+                        rs.getString("funded_from")?.let(Funding::valueOf), rs.getObject("acted_by", UUID::class.java))
             }.list().groupBy({ it.first }, { it.second })
         return jdbc.sql("SELECT id, description, work_class, raised_on FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")
             .param(entranceId).query { rs, _ ->
@@ -73,7 +86,9 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
  * assembly's decision is read through its published port, never its tables (ADR-003). Serves BOTH modes.
  */
 @Service
-class WorkOrders(private val store: WorkOrderStore, private val policy: Policy, private val decisions: GaDecisions, private val clock: Clock) {
+class WorkOrders(
+    private val store: WorkOrderStore, private val policy: Policy, private val decisions: GaDecisions, private val agenda: PendingAgenda, private val clock: Clock,
+) {
 
     // Rule: PM-MNT-001
     @Transactional
@@ -88,16 +103,52 @@ class WorkOrders(private val store: WorkOrderStore, private val policy: Policy, 
         } catch (e: DataIntegrityViolationException) {
             if ((e.rootCause as? SQLException)?.sqlState == "23503") throw NoSuchElementException("no entrance $entranceId") else throw e
         }
-        store.addEntry(entranceId, id, 1, WorkStatus.RAISED, null, "PM-MNT-001", now())
-        return store.orders(entranceId).single { it.workOrderId == id }
+        store.addEntry(entranceId, id, 1, WorkStatus.RAISED, null, "PM-MNT-001", now(), by.party)
+        return read(entranceId, id)
     }
 
     // Rule: PM-MNT-001
     @Transactional(readOnly = true)
     fun orders(by: Asking, entranceId: UUID): List<WorkOrder> {
         gate(by, Action.READ_WORK_ORDERS, entranceId)
-        return store.orders(entranceId)
+        return store.orders(entranceId).map { withRatification(entranceId, it) }
     }
+
+    /**
+     * The manager takes urgent works under the standing authorisation of [take]'s decision, in force today in Sofia
+     * (Rule: PM-MNT-003, PM-VOTE-009): recorded as funded from the repair fund — no money is posted; the cap is the
+     * fund's to hold at the sign-off — and an item to ratify it is put before the next general assembly, at once.
+     */
+    // Rule: PM-MNT-003
+    // Rule: PM-VOTE-009
+    @Transactional
+    fun takeUrgent(by: Asking, entranceId: UUID, workOrderId: UUID, take: TakeUrgentWorks): WorkOrder {
+        val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val order = store.orders(entranceId).singleOrNull { it.workOrderId == workOrderId } ?: throw NoSuchElementException("no work order $workOrderId")
+        val decisionId = take.decisionId?.trim().orEmpty()
+        require(decisionId.isNotEmpty() && decisionId.length <= 100) { "the assembly's decision that gives the standing authorisation is named by its id (PM-MNT-003)" }   // not-legal: a column width
+        val canonical = decisions.standingAuthorisation(entranceId, decisionId)?.decisionId ?: decisionId   // a merged decision's either id (PM-VOTE-013)
+        val authorisation = decisions.standingAuthorisations(entranceId, today).firstOrNull { it.decisionId == canonical }
+        val (status, funding) = take(order.route, order.status, authorisation != null)
+        try {
+            store.addEntry(entranceId, workOrderId, order.history.size + 1, status, canonical, "PM-MNT-003", now(), by.party, funding)
+        } catch (e: DuplicateKeyException) {
+            throw UrgentNotTaken("the order changed meanwhile; read it again")
+        }
+        agenda.propose(
+            entranceId, "maintenance.work_order:$workOrderId",
+            "Утвърждаване на неотложни ремонтни работи, възложени от управителя въз основа на решение $canonical на общото събрание, " +
+                "с разход от фонда за ремонт и обновяване: ${order.description}",
+            "PM-MNT-003",
+        )
+        return read(entranceId, workOrderId)
+    }
+
+    private fun read(entranceId: UUID, workOrderId: UUID): WorkOrder = withRatification(entranceId, store.orders(entranceId).single { it.workOrderId == workOrderId })
+
+    /** A taken order carries the item put before the next assembly to ratify it. */
+    private fun withRatification(entranceId: UUID, order: WorkOrder): WorkOrder =
+        if (order.history.none { it.status == WorkStatus.TAKEN }) order else order.copy(ratification = agenda.of(entranceId, "maintenance.work_order:${order.workOrderId}"))
 
     // Rule: PM-MNT-001
     // Rule: PM-MNT-002
@@ -110,11 +161,11 @@ class WorkOrders(private val store: WorkOrderStore, private val policy: Policy, 
         val passed = decisions.passed(entranceId, decisionId)
         val (status, rule) = next(order.route, order.status, AssemblyAnswer(passed, if (passed) decisions.itemType(entranceId, decisionId) else null))
         try {
-            store.addEntry(entranceId, workOrderId, order.history.size + 1, status, decisionId, rule, now())
+            store.addEntry(entranceId, workOrderId, order.history.size + 1, status, decisionId, rule, now(), by.party)
         } catch (e: DuplicateKeyException) {
             throw DecisionDoesNotApprove("the order changed meanwhile; read it again")
         }
-        return store.orders(entranceId).single { it.workOrderId == workOrderId }
+        return read(entranceId, workOrderId)
     }
 
     /** Today in Sofia when the policy allows; otherwise refused. */

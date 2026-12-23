@@ -311,6 +311,8 @@ RUNNING = {
    ("Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed", ['PM-MNT-001']),
  ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision'):
    ("Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board", ['PM-MNT-001', 'PM-MNT-002', 'PM-VOTE-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/urgent-take'):
+   ("Take urgent works under the standing authorisation of a general assembly decision, named by its id and in force today (409 naming PM-MNT-003 otherwise, or for any other class, or once taken): recorded as funded from the repair fund — no money is posted — and an item to ratify it is put before the next assembly, carried onto the agenda of the next draft. By the manager or the board (403 otherwise)", ['PM-MNT-003', 'PM-VOTE-009']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),

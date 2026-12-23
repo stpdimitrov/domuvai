@@ -139,7 +139,7 @@ class AssemblyService(
     @Transactional
     fun addAgendaItem(
         entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null,
-        necessaryReason: String? = null,
+        necessaryReason: String? = null, pendingItemId: UUID? = null,
     ): AgendaItemBound {
         require(text.isNotBlank()) { "an agenda item needs its text" }
         require(necessaryReason == null || necessaryReason.isNotBlank()) { "a necessary and urgent item says why, in words (PM-VOTE-008)" }
@@ -161,7 +161,7 @@ class AssemblyService(
         }
         val ordinal = (agenda.findByAssemblyIdOrderByOrdinal(assemblyId).maxOfOrNull { it.ordinal } ?: 0) + 1
         val item = try {
-            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim()))
+            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim(), pendingItemId))
         } catch (e: DbActionExecutionException) {
             if (missingReference(e)?.contains("respondent_party_id") == true) throw IllegalArgumentException("the respondent $respondentPartyId is not a registered party")
             throw e

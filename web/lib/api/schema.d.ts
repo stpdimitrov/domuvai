@@ -1227,6 +1227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/urgent-take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take urgent works under the standing authorisation of a general assembly decision, named by its id and in force today (409 naming PM-MNT-003 otherwise, or for any other class, or once taken): recorded as funded from the repair fund — no money is posted — and an item to ratify it is put before the next assembly, carried onto the agenda of the next draft. By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_urgent_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/charge-runs/preview": {
         parameters: {
             query?: never;
@@ -4409,6 +4426,19 @@ export interface components {
             /** Format: date */
             on: string;
         };
+        PendingAgendaItem: {
+            /** Format: uuid */
+            agendaItemId?: string;
+            /** Format: uuid */
+            assemblyId?: string;
+            /** Format: uuid */
+            pendingItemId: string;
+            /** Format: date-time */
+            proposedAt: string;
+            rule: string;
+            sourceRef: string;
+            text: string;
+        };
         PetitionConvened: {
             /** Format: uuid */
             assemblyId: string;
@@ -5060,6 +5090,9 @@ export interface components {
             requestId: string;
             rule: string;
         };
+        TakeUrgentWorks: {
+            decisionId?: string;
+        };
         TariffInput: {
             decisionId: string;
             item?: string;
@@ -5228,23 +5261,28 @@ export interface components {
             history: components["schemas"]["WorkOrderEntry"][];
             /** Format: date */
             raisedOn: string;
+            ratification?: components["schemas"]["PendingAgendaItem"];
             route: components["schemas"]["WorkRoute"];
             /** @enum {string} */
-            status: "RAISED" | "APPROVED" | "ESCALATED";
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED";
             /** @enum {string} */
             workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
             /** Format: uuid */
             workOrderId: string;
         };
         WorkOrderEntry: {
+            /** Format: uuid */
+            actedBy?: string;
             decisionId?: string;
+            /** @enum {string} */
+            fundedFrom?: "REPAIR_FUND";
             /** Format: date-time */
             recordedAt: string;
             rule: string;
             /** Format: int32 */
             seq: number;
             /** @enum {string} */
-            status: "RAISED" | "APPROVED" | "ESCALATED";
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED";
         };
         WorkRoute: {
             /** @enum {string} */
@@ -10798,6 +10836,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecordAssemblyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_urgent_take: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeUrgentWorks"];
             };
         };
         responses: {

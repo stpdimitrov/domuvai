@@ -53,4 +53,18 @@ class WorkRouteTest {
     fun `PM-VOTE-008 urgent works cannot be refused either - a vote against escalates`() {
         assertThat(next(routeOf(WorkClass.URGENT, day), WorkStatus.RAISED, AssemblyAnswer(false, null))).isEqualTo(WorkStatus.ESCALATED to "PM-VOTE-008")
     }
+
+    @Test
+    fun `PM-MNT-003 urgent works are taken only under a standing authorisation in force, funded from the repair fund, and ratified after`() {
+        val urgent = routeOf(WorkClass.URGENT, day)
+        assertThat(take(urgent, WorkStatus.RAISED, authorised = true)).isEqualTo(WorkStatus.TAKEN to Funding.REPAIR_FUND)
+        assertThatThrownBy { take(urgent, WorkStatus.RAISED, authorised = false) }.isInstanceOf(UrgentNotTaken::class.java).hasMessageContaining("PM-MNT-003")
+        assertThatThrownBy { take(urgent, WorkStatus.TAKEN, authorised = true) }.isInstanceOf(UrgentNotTaken::class.java)
+        for (other in WorkClass.entries - WorkClass.URGENT) {
+            assertThatThrownBy { take(routeOf(other, day), WorkStatus.RAISED, authorised = true) }.isInstanceOf(UrgentNotTaken::class.java)
+        }
+        // ratified at the next assembly; urgent works cannot be refused, so a vote against escalates, never closes
+        assertThat(next(urgent, WorkStatus.TAKEN, AssemblyAnswer(true, "GENERAL"))).isEqualTo(WorkStatus.APPROVED to "PM-MNT-003")
+        assertThat(next(urgent, WorkStatus.TAKEN, AssemblyAnswer(false, null))).isEqualTo(WorkStatus.ESCALATED to "PM-VOTE-008")
+    }
 }

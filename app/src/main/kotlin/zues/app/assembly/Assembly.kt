@@ -64,6 +64,8 @@ data class AgendaItem(
      * set as it is put on the agenda, never after. An item that carries one cannot be closed rejected.
      */
     val necessaryReason: String? = null,
+    /** The pending item it carries, put before the next assembly by another module (Rule: PM-MNT-003); none on any other. */
+    val pendingItemId: UUID? = null,
 )
 
 /** The item types that are works on the common parts, the only ones that may be marked necessary and urgent (Rule: PM-VOTE-008). */
