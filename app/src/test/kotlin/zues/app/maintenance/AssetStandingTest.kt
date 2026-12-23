@@ -80,6 +80,18 @@ class AssetStandingTest {
     }
 
     @Test
+    fun `PM-MNT-009 an asset never inspected owes its first inspection from the day it is registered, overdue the day after`() {
+        val gas = asset(AssetType.GAS)
+        val task = firstInspectionTask(gas, inspected)
+        assertThat(task.ruleId to task.dueOn).isEqualTo(ScheduledTasks.MNT_INSTALLATION_INSPECTION to inspected)
+        assertThat(task.subject).isEqualTo("${gas.assetId}/first")
+        assertThat(task.basis).contains("first inspection", "owed by the entrance's manager", "no inspection recorded")
+        val raised = StatutoryTask(UUID.randomUUID(), UUID.randomUUID(), task.ruleId, task.subject, task.dueOn, task.basis, "hash", CATALOGUE_VERSION, ENGINE_VERSION, at)
+        assertThat(overdueFilings(inspected.plusDays(1), listOf(stateOn(raised, null, inspected.plusDays(1)))).state).isEqualTo(CheckState.NOT_MET)
+        assertThat(firstInspectionTask(asset(AssetType.LIFT), inspected).ruleId).isEqualTo(ScheduledTasks.MNT_LIFT_INSPECTION)
+    }
+
+    @Test
     fun `PM-MNT-006 overdue obligations appear on the portfolio risk board`() {
         val entrance = UUID.randomUUID()
         val task = StatutoryTask(UUID.randomUUID(), entrance, "PM-MNT-007", "lift/1", inspected, "basis", "hash", CATALOGUE_VERSION, ENGINE_VERSION, at)

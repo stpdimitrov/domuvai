@@ -1,6 +1,5 @@
 package zues.app.maintenance
 
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
@@ -14,11 +13,11 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
+import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import zues.law.FIRE_SAFETY_SERVICE_INTERVAL_MONTHS
 import zues.law.LIFT_INSPECTION_INTERVAL_MONTHS
 import zues.law.constantInForce
-import java.sql.SQLException
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
@@ -54,7 +53,11 @@ data class Inspection(
     val taskId: UUID, val recordedAt: Instant, val taskState: TaskState? = null, val owner: Role = Role.BM,
 )
 
-data class Asset(val assetId: UUID, val type: AssetType, val description: String, val recordedAt: Instant, val contracts: List<ServiceContract>, val inspections: List<Inspection>)
+/** [firstInspectionTaskId]: the calendar task its registration raised for the first inspection (PM-MNT-009); null only for an asset registered before MNT-07. */
+data class Asset(
+    val assetId: UUID, val type: AssetType, val description: String, val recordedAt: Instant, val contracts: List<ServiceContract>, val inspections: List<Inspection>,
+    val firstInspectionTaskId: UUID? = null,
+)
 
 /** An asset on a day: compliant only with none of [lapses]; [nextDueOn] its latest inspection's next-due day. */
 data class AssetStanding(val asset: Asset, val on: LocalDate, val compliant: Boolean, val lapses: List<AssetLapse>, val nextDueOn: LocalDate?)
@@ -98,13 +101,23 @@ fun inspectionTask(asset: Asset, i: Inspection): ScheduleTask = ScheduleTask(
         "${i.inspectedOn} by ${i.inspector} (${i.outcome}, certificate ${i.documentId}) states it due ${i.nextDueOn}",
 )
 
+/**
+ * The calendar task an asset owes from its registration (Rule: PM-MNT-009): an installation never inspected is not
+ * silent — its first inspection is due the day it is registered, so legal health shows it overdue until one is recorded.
+ */
+// Rule: PM-MNT-009
+fun firstInspectionTask(asset: Asset, registeredOn: LocalDate): ScheduleTask = ScheduleTask(
+    asset.type.ruleId, "${asset.assetId}/first", registeredOn,
+    "first inspection of the ${asset.type} ${asset.assetId} (${asset.description}), owed by the entrance's manager: registered $registeredOn with no inspection recorded",
+)
+
 /** The module's asset tables, added to and read; all append-only — the database sees to that. */
 @Repository
 class AssetStore(private val jdbc: JdbcClient) {
 
     fun addAsset(entranceId: UUID, a: Asset, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?)")
-            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by, first_inspection_task_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId).update()
     }
 
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
@@ -132,10 +145,10 @@ class AssetStore(private val jdbc: JdbcClient) {
                     InspectionOutcome.valueOf(rs.getString("outcome")), rs.getObject("next_due_on", LocalDate::class.java), rs.getObject("task_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant(),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        return jdbc.sql("SELECT id, asset_type, description, recorded_at FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
+        return jdbc.sql("SELECT id, asset_type, description, recorded_at, first_inspection_task_id FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
-                Asset(id, AssetType.valueOf(rs.getString("asset_type")), rs.getString("description"), rs.getTimestamp("recorded_at").toInstant(), contracts[id].orEmpty(), inspections[id].orEmpty())
+                Asset(id, AssetType.valueOf(rs.getString("asset_type")), rs.getString("description"), rs.getTimestamp("recorded_at").toInstant(), contracts[id].orEmpty(), inspections[id].orEmpty(), rs.getObject("first_inspection_task_id", UUID::class.java))
             }.list()
     }
 }
@@ -147,7 +160,9 @@ class AssetStore(private val jdbc: JdbcClient) {
  * Serves BOTH modes.
  */
 @Service
-class Assets(private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val clock: Clock) {
+class Assets(
+    private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val units: Units, private val clock: Clock,
+) {
 
     // Rule: PM-MNT-009
     @Transactional
@@ -155,12 +170,10 @@ class Assets(private val store: AssetStore, private val policy: Policy, private 
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
         val type = requireNotNull(asset.type) { "the asset's type is required (PM-MNT-009)" }
         val description = clean(asset.description, 500, "what the asset is")   // not-legal: a column width
+        if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         val id = UUID.randomUUID()
-        try {
-            store.addAsset(entranceId, Asset(id, type, description, now(), emptyList(), emptyList()), by.party)
-        } catch (e: DataIntegrityViolationException) {
-            if ((e.rootCause as? SQLException)?.sqlState == "23503") throw NoSuchElementException("no entrance $entranceId") else throw e
-        }
+        val draft = Asset(id, type, description, now(), emptyList(), emptyList())
+        store.addAsset(entranceId, draft.copy(firstInspectionTaskId = calendar.schedule(entranceId, firstInspectionTask(draft, today)).id), by.party)
         return standing(entranceId, id, today)
     }
 
@@ -196,7 +209,7 @@ class Assets(private val store: AssetStore, private val policy: Policy, private 
         documents.find(entranceId, documentId) ?: throw NoSuchElementException("no document $documentId in entrance $entranceId")
         val draft = Inspection(UUID.randomUUID(), on, inspector, documentId, outcome, due, UUID(0, 0), now())
         val inspection = draft.copy(taskId = calendar.schedule(entranceId, inspectionTask(asset, draft)).id)
-        previous?.let { calendar.complete(entranceId, it.taskId, on, "met by the inspection of $on by $inspector (${outcome.name}, certificate $documentId)") }
+        (previous?.taskId ?: asset.firstInspectionTaskId)?.let { calendar.complete(entranceId, it, on, "met by the inspection of $on by $inspector (${outcome.name}, certificate $documentId)") }
         store.addInspection(entranceId, assetId, inspection, by.party)
         return standing(entranceId, assetId, today)
     }
