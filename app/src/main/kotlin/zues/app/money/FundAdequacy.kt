@@ -104,12 +104,13 @@ fun remaining(measure: FundMeasureRow, disbursements: List<DisbursementView>): M
 
 /**
  * Rule: PM-FUND-011 — the fund year by year, from [from] to the last year a measure is planned for: the opening is what
- * is [available] now, then each year adds the months' [inflow] and takes off the measures due that year. A closing
+ * is [available] now, then each year adds the months' [inflow] and takes off the measures due that year — through
+ * [through] at least, so a plan reaching further reads the contributions of its years (PM-MNT-015). A closing
  * below zero flags the year as underfunded, by that much. Pure.
  */
 // Rule: PM-FUND-011
-fun projectAdequacy(available: Long, from: YearMonth, inflow: (YearMonth) -> Long, measures: List<MeasureRemaining>): List<AdequacyYear> {
-    val last = maxOf(from.year, measures.maxOfOrNull { it.plannedYear } ?: from.year)
+fun projectAdequacy(available: Long, from: YearMonth, inflow: (YearMonth) -> Long, measures: List<MeasureRemaining>, through: Int = from.year): List<AdequacyYear> {
+    val last = maxOf(from.year, through, measures.maxOfOrNull { it.plannedYear } ?: from.year)
     var opening = available
     return (from.year..last).map { year ->
         val months = (if (year == from.year) from.monthValue else 1)..12
@@ -160,7 +161,7 @@ class FundAdequacies(
     /** Rule: PM-FUND-011 — the fund's adequacy against the planned measures, from this Sofia month on. One snapshot for every read. */
     // Rule: PM-FUND-011, PM-FUND-009, PM-FEE-012
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun project(entranceId: UUID): FundAdequacy {
+    fun project(entranceId: UUID, throughYear: Int? = null): FundAdequacy {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))                       // a Sofia calendar day (PM-SYS-004)
         val from = YearMonth.from(today)
         val held = fund.view(entranceId)                                                 // no fund account → 404
@@ -179,7 +180,7 @@ class FundAdequacies(
                 fundCharges(entranceId, version.decisionId, lines, counted, version.validFrom).values.sum()
             }
         }
-        val years = projectAdequacy(held.availableMinor, from, ::inflow, planned)
+        val years = projectAdequacy(held.availableMinor, from, ::inflow, planned, throughYear ?: from.year)
         return FundAdequacy(
             entranceId, from.toString(), held.availableMinor, counted.size, planned, years,
             years.firstOrNull { it.underfunded }?.year, years.maxOf { it.gapMinor }, ADEQUACY_ASSUMPTIONS,

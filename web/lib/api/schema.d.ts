@@ -1192,6 +1192,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/repair-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_repair_plans"];
+        put?: never;
+        /** Record the plan, or an amendment to it, as the general assembly adopted it — its passed decision by id (409 otherwise, and 409 if that decision already adopted a version), the day (not after today in Sofia, not before the version it amends), the years it covers, and its items, each with the common part, whether it is repair, reconstruction or conversion, the works' class, a year within the plan's and an estimate above zero in EUR minor units (400 otherwise). Stored as the next version, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_repair_plans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/technical-passports": {
         parameters: {
             query?: never;
@@ -2599,6 +2617,16 @@ export interface components {
             underfunded: boolean;
             /** Format: int32 */
             year: number;
+        };
+        AdoptPlan: {
+            /** Format: date */
+            adoptedOn?: string;
+            decisionId?: string;
+            /** Format: int32 */
+            fromYear?: number;
+            items?: components["schemas"]["PlanItem"][];
+            /** Format: int32 */
+            toYear?: number;
         };
         AdoptZmdtStatementRequest: {
             asOf?: string;
@@ -4536,6 +4564,27 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        PlanItem: {
+            commonPart?: string;
+            /** Format: int64 */
+            estimateMinor?: number;
+            /** Format: int32 */
+            plannedYear?: number;
+            /** @enum {string} */
+            works?: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        PlanYear: {
+            budgetDecisionId?: string;
+            budgetLines?: components["schemas"]["BudgetLine"][];
+            /** Format: int64 */
+            fundContributionsMinor?: number;
+            /** Format: int64 */
+            planMinor: number;
+            /** Format: int32 */
+            year: number;
+        };
         PmRegistrationEntry: {
             /** Format: uuid */
             entryId: string;
@@ -5003,6 +5052,48 @@ export interface components {
             decisionRef: string;
             /** @enum {string} */
             period: "MONTH" | "YEAR";
+        };
+        RepairPlan: {
+            /** Format: date */
+            adoptedOn: string;
+            basisHash: string;
+            decisionId: string;
+            engineVersion: string;
+            /** Format: int32 */
+            fromYear: number;
+            items: components["schemas"]["RepairPlanItem"][];
+            lawVersion: string;
+            /** Format: uuid */
+            planId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            version: number;
+        };
+        RepairPlanItem: {
+            commonPart: string;
+            /** Format: int64 */
+            estimateMinor: number;
+            /** Format: int32 */
+            plannedYear: number;
+            /** Format: int32 */
+            seq: number;
+            /** @enum {string} */
+            works: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        RepairPlanStanding: {
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int32 */
+            inForce?: number;
+            /** Format: date */
+            on: string;
+            versions: components["schemas"]["RepairPlan"][];
+            years: components["schemas"]["PlanYear"][];
         };
         ReportBreach: {
             /** Format: date-time */
@@ -10799,6 +10890,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LawVersionView"];
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_repair_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPlanStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_repair_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptPlan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPlan"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };
