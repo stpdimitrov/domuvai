@@ -696,6 +696,115 @@
         ],
         "type": "object"
       },
+      "Asset": {
+        "properties": {
+          "assetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "contracts": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceContract"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inspections": {
+            "items": {
+              "$ref": "#/components/schemas/Inspection"
+            },
+            "type": "array"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "LIFT",
+              "BOILER",
+              "GAS",
+              "ELECTRICAL",
+              "WATER",
+              "FIRE_SAFETY",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "contracts",
+          "description",
+          "inspections",
+          "recordedAt",
+          "type"
+        ],
+        "type": "object"
+      },
+      "AssetRegister": {
+        "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetStanding"
+            },
+            "type": "array"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assets",
+          "entranceId",
+          "on"
+        ],
+        "type": "object"
+      },
+      "AssetStanding": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "compliant": {
+            "type": "boolean"
+          },
+          "lapses": {
+            "items": {
+              "enum": [
+                "NEVER_INSPECTED",
+                "INSPECTION_FAILED",
+                "INSPECTION_LAPSED",
+                "NO_SERVICE_CONTRACT"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "nextDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "compliant",
+          "lapses",
+          "on"
+        ],
+        "type": "object"
+      },
       "AssignTitleRequest": {
         "properties": {
           "partyId": {
@@ -4219,6 +4328,79 @@
         ],
         "type": "object"
       },
+      "Inspection": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inspectedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "inspectionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inspector": {
+            "type": "string"
+          },
+          "nextDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "PASSED",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "owner": {
+            "enum": [
+              "OWN",
+              "USR",
+              "OCC",
+              "BM",
+              "MB",
+              "CTL",
+              "CSH",
+              "PMC_STAFF",
+              "MUN",
+              "SYS_ADMIN"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "taskState": {
+            "enum": [
+              "UPCOMING",
+              "OVERDUE",
+              "MET"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "inspectedOn",
+          "inspectionId",
+          "inspector",
+          "nextDueOn",
+          "outcome",
+          "owner",
+          "recordedAt",
+          "taskId"
+        ],
+        "type": "object"
+      },
       "InsurancePolicy": {
         "properties": {
           "concludedOn": {
@@ -7244,6 +7426,33 @@
         },
         "type": "object"
       },
+      "RecordInspection": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inspectedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "inspector": {
+            "type": "string"
+          },
+          "nextDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "PASSED",
+              "FAILED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordManagementContractRequest": {
         "properties": {
           "deedDate": {
@@ -7593,6 +7802,25 @@
         ],
         "type": "object"
       },
+      "RecordServiceContract": {
+        "properties": {
+          "contractor": {
+            "type": "string"
+          },
+          "licenceRef": {
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordStaffAssignment": {
         "properties": {
           "assignmentRef": {
@@ -7735,6 +7963,26 @@
         "required": [
           "animals"
         ],
+        "type": "object"
+      },
+      "RegisterAsset": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "LIFT",
+              "BOILER",
+              "GAS",
+              "ELECTRICAL",
+              "WATER",
+              "FIRE_SAFETY",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RegisterEntranceRequest": {
@@ -8221,6 +8469,39 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "ServiceContract": {
+        "properties": {
+          "contractId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "contractor": {
+            "type": "string"
+          },
+          "licenceRef": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contractId",
+          "contractor",
+          "recordedAt",
+          "validFrom"
         ],
         "type": "object"
       },
@@ -17591,6 +17872,354 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/assets": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_assets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRegister"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-006",
+          "PM-MNT-007",
+          "PM-MNT-009",
+          "PM-GOV-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_assets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAsset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-009"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_assets_assetId_contracts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordServiceContract"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-007"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_assets_assetId_inspections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordInspection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-006",
+          "PM-MNT-007",
+          "PM-MNT-008",
+          "PM-MNT-009"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/repair-plans": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_repair_plans",
@@ -26930,7 +27559,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections. Owns MNT.",
       "name": "maintenance"
     },
     {

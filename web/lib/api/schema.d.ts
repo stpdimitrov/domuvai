@@ -1192,6 +1192,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_assets"];
+        put?: never;
+        /** Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets_assetId_contracts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets_assetId_inspections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/repair-plans": {
         parameters: {
             query?: never;
@@ -2778,6 +2830,33 @@ export interface components {
             urgencyReason?: string;
             urgent: boolean;
         };
+        Asset: {
+            /** Format: uuid */
+            assetId: string;
+            contracts: components["schemas"]["ServiceContract"][];
+            description: string;
+            inspections: components["schemas"]["Inspection"][];
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            type: "LIFT" | "BOILER" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
+        };
+        AssetRegister: {
+            assets: components["schemas"]["AssetStanding"][];
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            on: string;
+        };
+        AssetStanding: {
+            asset: components["schemas"]["Asset"];
+            compliant: boolean;
+            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT")[];
+            /** Format: date */
+            nextDueOn?: string;
+            /** Format: date */
+            on: string;
+        };
         AssignTitleRequest: {
             /** Format: uuid */
             partyId: string;
@@ -3884,6 +3963,27 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
         };
+        Inspection: {
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            inspectedOn: string;
+            /** Format: uuid */
+            inspectionId: string;
+            inspector: string;
+            /** Format: date */
+            nextDueOn: string;
+            /** @enum {string} */
+            outcome: "PASSED" | "FAILED";
+            /** @enum {string} */
+            owner: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            taskId: string;
+            /** @enum {string} */
+            taskState?: "UPCOMING" | "OVERDUE" | "MET";
+        };
         InsurancePolicy: {
             /** Format: date */
             concludedOn: string;
@@ -4806,6 +4906,17 @@ export interface components {
             protocolRef?: string;
             text?: string;
         };
+        RecordInspection: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            inspectedOn?: string;
+            inspector?: string;
+            /** Format: date */
+            nextDueOn?: string;
+            /** @enum {string} */
+            outcome?: "PASSED" | "FAILED";
+        };
         RecordManagementContractRequest: {
             deedDate?: string;
             /** Format: uuid */
@@ -4938,6 +5049,14 @@ export interface components {
             unitId: string;
             valueDate: string;
         };
+        RecordServiceContract: {
+            contractor?: string;
+            licenceRef?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validUntil?: string;
+        };
         RecordStaffAssignment: {
             assignmentRef?: string;
             /** Format: uuid */
@@ -4983,6 +5102,11 @@ export interface components {
         };
         RegisterAnimalsRequest: {
             animals: components["schemas"]["NewAnimalRequest"][];
+        };
+        RegisterAsset: {
+            description?: string;
+            /** @enum {string} */
+            type?: "LIFT" | "BOILER" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;
@@ -5127,6 +5251,18 @@ export interface components {
             reason: string;
             /** Format: uuid */
             revertedBy?: string;
+        };
+        ServiceContract: {
+            /** Format: uuid */
+            contractId: string;
+            contractor: string;
+            licenceRef?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            validFrom: string;
+            /** Format: date */
+            validUntil?: string;
         };
         SetRemuneration: {
             /** Format: int64 */
@@ -10890,6 +11026,240 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LawVersionView"];
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRegister"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterAsset"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets_assetId_contracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordServiceContract"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets_assetId_inspections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordInspection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

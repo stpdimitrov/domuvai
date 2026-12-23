@@ -305,6 +305,14 @@ RUNNING = {
  ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
    ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  # ---- maintenance
+ ('get', '/api/maintenance/entrances/{entranceId}/assets'):
+   ("The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-006', 'PM-MNT-007', 'PM-MNT-009', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets'):
+   ("Register an asset of the common parts — its type and what it is (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-009']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts'):
+   ("Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-007']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections'):
+   ("Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-006', 'PM-MNT-007', 'PM-MNT-008', 'PM-MNT-009']),
  ('get', '/api/maintenance/entrances/{entranceId}/repair-plans'):
    ("The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-015', 'PM-FEE-013', 'PM-FUND-011', 'PM-GOV-008']),
  ('post', '/api/maintenance/entrances/{entranceId}/repair-plans'):
@@ -543,7 +551,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

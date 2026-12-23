@@ -268,6 +268,18 @@ const val DEFAULT_INTEREST_RATE_ANNUAL_PCT: String = "DEFAULT_INTEREST_RATE_ANNU
 /** How many days the annual default interest rate is divided by to give one day's interest (PM-DEBT-006). Not sourced. */
 const val DEFAULT_INTEREST_DAY_BASIS: String = "DEFAULT_INTEREST_DAY_BASIS"
 
+/**
+ * The statutory interval, in months, between periodic technical-supervision inspections of a lift (PM-MNT-007). No value
+ * is sourced yet: until one is, a lift's next inspection is the day its certificate states.
+ */
+const val LIFT_INSPECTION_INTERVAL_MONTHS: String = "LIFT_INSPECTION_INTERVAL_MONTHS"
+
+/**
+ * The statutory interval, in months, between fire-safety servicing of the common parts (PM-MNT-008). No value is sourced
+ * yet: until one is, the next servicing is the day its certificate states.
+ */
+const val FIRE_SAFETY_SERVICE_INTERVAL_MONTHS: String = "FIRE_SAFETY_SERVICE_INTERVAL_MONTHS"
+
 /** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
 const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
 
@@ -308,7 +320,14 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 // (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis it is applied on: neither is held here.
 // TODO(legal): PM-REG-006 — the municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users: whether one national
 // day or each municipality's own (its ordinance), and its source; none is held here, so the annual task has no due day.
-private val AWAITING_VALUE: Set<String> = setOf(ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS) +
+// TODO(legal): PM-MNT-007 — the periodic technical-supervision interval for lifts (Наредба за безопасната експлоатация и
+// технически надзор на асансьори), by the day it came into force, with its source: none is held here.
+// TODO(legal): PM-MNT-008 — the fire-safety servicing interval of the common parts (Наредба № 8121з-647/2014; the
+// catalogue's acceptance says "annual", unconfirmed), by the day it came into force, with its source: none is held here.
+private val AWAITING_VALUE: Set<String> = setOf(
+    ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS,
+    LIFT_INSPECTION_INTERVAL_MONTHS, FIRE_SAFETY_SERVICE_INTERVAL_MONTHS,
+) +
     PenaltyProvision.entries.flatMap { listOf(it.minCode, it.maxCode) }
 
 /**
