@@ -1192,6 +1192,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_work_orders"];
+        put?: never;
+        /** Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/charge-runs/preview": {
         parameters: {
             query?: never;
@@ -3022,6 +3057,16 @@ export interface components {
             /** @enum {string} */
             state: "MET" | "NOT_MET" | "UNKNOWN";
         };
+        ClassMajority: {
+            /** @enum {string} */
+            comparison: "MORE_THAN" | "AT_LEAST";
+            /** @enum {string} */
+            denominator: "TOTAL" | "REPRESENTED";
+            inForceFrom: string;
+            itemType: string;
+            rule: string;
+            thresholdPct: string;
+        };
         CloseItem: {
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
@@ -4504,6 +4549,11 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        RaiseWorkOrder: {
+            description?: string;
+            /** @enum {string} */
+            workClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
         ReadingRequest: {
             item: string;
             quantity: string;
@@ -4520,6 +4570,9 @@ export interface components {
             liftingId: string;
             /** Format: int32 */
             stayedDays: number;
+        };
+        RecordAssemblyDecision: {
+            decisionId?: string;
         };
         RecordAssociation: {
             /** Format: date */
@@ -5169,6 +5222,39 @@ export interface components {
             /** Format: uuid */
             partyId?: string;
             subject: string;
+        };
+        WorkOrder: {
+            description: string;
+            history: components["schemas"]["WorkOrderEntry"][];
+            /** Format: date */
+            raisedOn: string;
+            route: components["schemas"]["WorkRoute"];
+            /** @enum {string} */
+            status: "RAISED" | "APPROVED" | "ESCALATED";
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+            /** Format: uuid */
+            workOrderId: string;
+        };
+        WorkOrderEntry: {
+            decisionId?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            rule: string;
+            /** Format: int32 */
+            seq: number;
+            /** @enum {string} */
+            status: "RAISED" | "APPROVED" | "ESCALATED";
+        };
+        WorkRoute: {
+            /** @enum {string} */
+            approval: "ASSEMBLY_CANNOT_REFUSE" | "STANDING_AUTHORISATION" | "ASSEMBLY_MAJORITY";
+            majority?: components["schemas"]["ClassMajority"];
+            pending?: string;
+            refusable: boolean;
+            rule: string;
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
         };
         ZmdtStatement: {
             /** Format: date */
@@ -10559,6 +10645,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LawVersionView"];
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_work_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseWorkOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAssemblyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

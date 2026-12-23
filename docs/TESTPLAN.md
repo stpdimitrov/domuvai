@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **185** (79%) |
-| Remaining | **48** |
+| Proved by a test named after the rule | **187** (80%) |
+| Remaining | **46** |
 | Proposed slices at ~10 rules each | **11** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -50,7 +50,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-40 rule(s) remaining across 7 slice(s).
+38 rule(s) remaining across 7 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -108,20 +108,18 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-MNT-007` | MUST ⚠ | Lift asset carries next-inspection date; a lapse blocks "compliant" status. |
 | `PM-MNT-008` | MUST ⚠ | Annual fire-safety task with certificate upload. |
 | `PM-MNT-010` | MUST ⚠ | Optional asset types enabled per building profile. |
-| `PM-MNT-001` | MUST | Class is mandatory on every work order and drives the approval route. |
-| `PM-MNT-002` | MUST | The system escalates rather than closes such a work order. |
 | `PM-MNT-003` | MUST | Emergency work order auto-creates a ratification agenda item. |
 | `PM-MNT-004` | MUST | Access request workflow with notice period, refusal reason and escalation. |
 | `PM-MNT-005` | MUST | Each passport measure becomes a scheduled compliance task with a fund estimate. |
 | `PM-MNT-006` | MUST | Overdue obligations appear on the portfolio risk board. |
 | `PM-MNT-009` | MUST | Asset register with inspection cadence per asset type. |
+| `PM-MNT-011` | MUST NOT | Violation record links photos, the internal-rules version and the constative protocol. |
+| `PM-MNT-012` | MUST | Programme workflow blocks at the association gate. |
 
-### S-G4-07 · `maintenance` · MNT · 6 rule(s)
+### S-G4-07 · `maintenance` · MNT · 4 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-MNT-011` | MUST NOT | Violation record links photos, the internal-rules version and the constative protocol. |
-| `PM-MNT-012` | MUST | Programme workflow blocks at the association gate. |
 | `PM-MNT-015` | MUST | Multi-year plan entity linked to budget and fund projections. |
 | `PM-MNT-016` | MUST | Defect within warranty routes to the contractor, not to the fund. |
 | `PM-MNT-013` | SHOULD | Approval above a threshold requires N quotes attached. |

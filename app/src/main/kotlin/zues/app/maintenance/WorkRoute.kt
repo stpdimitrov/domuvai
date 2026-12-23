@@ -1,0 +1,97 @@
+package zues.app.maintenance
+
+import zues.law.Comparison
+import zues.law.Denominator
+import zues.law.MajorityNotInForce
+import zues.law.majorityRuleOn
+import java.time.LocalDate
+
+/** The four classes of works (Rule: PM-MNT-001) — mandatory on every work order: the class decides the route. */
+enum class WorkClass { NECESSARY, URGENT, USEFUL, LUXURY }
+
+/** How a class of works is approved. */
+enum class Approval {
+    /** the general assembly decides, but cannot refuse: a vote against escalates the order (PM-VOTE-008, PM-MNT-002) */
+    ASSEMBLY_CANNOT_REFUSE,
+    /** the manager decides under the assembly's standing authorisation, and the next assembly ratifies (PM-VOTE-009) */
+    STANDING_AUTHORISATION,
+    /** the general assembly decides by the majority the law sets for the class */
+    ASSEMBLY_MAJORITY,
+}
+
+/** The majority a class needs, as the law module states it on the legal date — its denominator always named (ADR-008). */
+data class ClassMajority(
+    val itemType: String, val thresholdPct: String, val comparison: Comparison, val denominator: Denominator,
+    val inForceFrom: String, val rule: String,
+)
+
+/**
+ * The route a class decides. [majority] is the law's, where it holds one in force; [pending] says what counsel is asked
+ * where the law names none — then nothing the assembly decides can approve the order yet.
+ */
+data class WorkRoute(
+    val workClass: WorkClass,
+    val approval: Approval,
+    val refusable: Boolean,
+    val majority: ClassMajority?,
+    val pending: String?,
+    val rule: String,
+)
+
+/** The agenda item type whose majority a class of works needs — for the classes the assembly may refuse. */
+internal val ITEM_TYPE: Map<WorkClass, String> = mapOf(WorkClass.USEFUL to "USEFUL_EXPENSE", WorkClass.LUXURY to "LUXURY_EXPENSE")
+
+/**
+ * The route of [workClass] on the legal date [on] (Rule: PM-MNT-001, PM-SYS-002). Necessary and urgent works cannot be
+ * refused (PM-VOTE-008); urgent ones go the expedited way (PM-VOTE-009); useful ones need the law's majority (PM-VOTE-005);
+ * luxury ones the majority counsel has yet to confirm — read from the law module, never typed here.
+ */
+// Rule: PM-MNT-001
+// Rule: PM-VOTE-008
+// Rule: PM-VOTE-005
+fun routeOf(workClass: WorkClass, on: LocalDate): WorkRoute = when (workClass) {
+    WorkClass.NECESSARY -> WorkRoute(workClass, Approval.ASSEMBLY_CANNOT_REFUSE, false, null, null, "PM-VOTE-008")
+    WorkClass.URGENT -> WorkRoute(workClass, Approval.STANDING_AUTHORISATION, false, null, null, "PM-VOTE-009")
+    WorkClass.USEFUL, WorkClass.LUXURY -> {
+        val type = ITEM_TYPE.getValue(workClass)
+        try {
+            val m = majorityRuleOn(type, on.toString())
+            WorkRoute(workClass, Approval.ASSEMBLY_MAJORITY, true, ClassMajority(type, m.thresholdPct, m.comparison, m.denominator, m.inForceFrom, m.rule), null, m.rule)
+        } catch (e: MajorityNotInForce) {
+            // TODO(legal): PM-MNT-001 — no majority for luxury works is confirmed; the law module holds the question.
+            WorkRoute(workClass, Approval.ASSEMBLY_MAJORITY, true, null, e.pending?.todoLegal ?: e.message, e.pending?.rule ?: "PM-MNT-001")
+        }
+    }
+}
+
+/** What becomes of an order on the assembly's decision: approved, or — where the class cannot be refused — escalated. */
+enum class WorkStatus { RAISED, APPROVED, ESCALATED }
+
+/** The assembly's decision on an order, as its published port answers it. */
+data class AssemblyAnswer(val passed: Boolean, val itemType: String?)
+
+/** A decision that cannot be put on this order: a 409, naming why. */
+class DecisionDoesNotApprove(message: String) : IllegalStateException(message)
+
+/**
+ * The next status of an order of [route] now [status], on the assembly's [answer] (Rule: PM-MNT-001, PM-MNT-002): a
+ * passed decision approves it — under the class's own majority where the class needs one; a decision against a work the
+ * assembly cannot refuse escalates it, never closes it. A decision against a refusable work is not taken as one here:
+ * the port cannot tell a vote against from an id it does not know, so nothing is closed on it.
+ */
+// Rule: PM-MNT-001
+// Rule: PM-MNT-002
+fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer): Pair<WorkStatus, String> {
+    if (status == WorkStatus.APPROVED) throw DecisionDoesNotApprove("the order is already approved")
+    if (!answer.passed) {
+        if (route.refusable) throw DecisionDoesNotApprove("no decision of the assembly passed under this id; a ${route.workClass} order is not closed on it")
+        return WorkStatus.ESCALATED to (if (route.workClass == WorkClass.NECESSARY) "PM-MNT-002" else "PM-VOTE-008")
+    }
+    if (route.refusable) {
+        val majority = route.majority ?: throw DecisionDoesNotApprove("no majority is confirmed for ${route.workClass} works: ${route.pending}")
+        if (answer.itemType != majority.itemType) {
+            throw DecisionDoesNotApprove("the decision was taken as ${answer.itemType ?: "no item type"}; ${route.workClass} works need ${majority.itemType} (${majority.rule})")
+        }
+    }
+    return WorkStatus.APPROVED to "PM-MNT-001"
+}

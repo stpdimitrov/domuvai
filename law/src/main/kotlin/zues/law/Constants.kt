@@ -452,6 +452,8 @@ private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
     PendingMajority("ADVERTISING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for placing advertising installations."),
     PendingMajority("DISTRICT_HEATING_OR_GAS", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for connecting the building to district heating or gas."),
     PendingMajority("COMMON_PART_LETTING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for letting common parts."),
+    // TODO(legal): PM-MNT-001 — the class decides the majority, but the catalogue states none for luxury works (PM-VOTE-005 covers useful ones only).
+    PendingMajority("LUXURY_EXPENSE", "чл. 11, 17, 48–50 ЗУЕС", "PM-MNT-001", "Confirm the majority, and its denominator, for luxury works and expenses on the common parts."),
 )
 
 /** The majority in force for an item type on the legal date, from [rules]. Rule: PM-SYS-002, PM-GOV-010, PM-PMC-004, PM-VOTE-003, PM-VOTE-004, PM-VOTE-005, PM-VOTE-006, PM-VOTE-007, PM-VOTE-010 */

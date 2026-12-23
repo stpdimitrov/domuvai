@@ -1,0 +1,128 @@
+package zues.app.maintenance
+
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Repository
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import zues.app.assembly.GaDecisions
+import zues.app.policy.Action
+import zues.app.policy.Asking
+import zues.app.policy.Policy
+import zues.app.policy.Resource
+import zues.kernel.toSofiaDate
+import java.sql.SQLException
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+/** A work order as raised: what is to be done, and its class — required (PM-MNT-001). */
+data class RaiseWorkOrder(val description: String? = null, val workClass: WorkClass? = null)
+
+/** The general assembly's decision on an order, by the id its published port knows it by. */
+data class RecordAssemblyDecision(val decisionId: String? = null)
+
+data class WorkOrderEntry(val seq: Int, val status: WorkStatus, val decisionId: String?, val rule: String, val recordedAt: Instant)
+
+/** An order, with the route its class decides on the day it was raised, and what happened to it — its status the last entry. */
+data class WorkOrder(
+    val workOrderId: UUID, val description: String, val workClass: WorkClass, val raisedOn: LocalDate,
+    val status: WorkStatus, val route: WorkRoute, val history: List<WorkOrderEntry>,
+)
+
+/** The policy refused the caller → 403 naming the rule. */
+class WorkOrderForbidden(val ruleId: String) : RuntimeException("refused by $ruleId")
+
+/** The module's own tables, added to and read; both append-only — the database sees to that. */
+@Repository
+class WorkOrderStore(private val jdbc: JdbcClient) {
+
+    fun add(entranceId: UUID, id: UUID, description: String, workClass: WorkClass, raisedOn: LocalDate, at: Instant) {
+        jdbc.sql("INSERT INTO maintenance.work_order (id, entrance_id, description, work_class, raised_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .params(id, entranceId, description, workClass.name, raisedOn, Timestamp.from(at)).update()
+    }
+
+    fun addEntry(entranceId: UUID, orderId: UUID, seq: Int, status: WorkStatus, decisionId: String?, rule: String, at: Instant) {
+        jdbc.sql("INSERT INTO maintenance.work_order_entry (work_order_id, entrance_id, seq, status, decision_id, rule_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(orderId, entranceId, seq, status.name, decisionId, rule, Timestamp.from(at)).update()
+    }
+
+    fun orders(entranceId: UUID): List<WorkOrder> {
+        val entries = jdbc.sql("SELECT work_order_id, seq, status, decision_id, rule_id, recorded_at FROM maintenance.work_order_entry WHERE entrance_id = ? ORDER BY seq")
+            .param(entranceId).query { rs, _ ->
+                rs.getObject("work_order_id", UUID::class.java) to
+                    WorkOrderEntry(rs.getInt("seq"), WorkStatus.valueOf(rs.getString("status")), rs.getString("decision_id"), rs.getString("rule_id"), rs.getTimestamp("recorded_at").toInstant())
+            }.list().groupBy({ it.first }, { it.second })
+        return jdbc.sql("SELECT id, description, work_class, raised_on FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")
+            .param(entranceId).query { rs, _ ->
+                val id = rs.getObject("id", UUID::class.java)
+                val workClass = WorkClass.valueOf(rs.getString("work_class"))
+                val raised = rs.getObject("raised_on", LocalDate::class.java)
+                val history = entries[id].orEmpty()
+                WorkOrder(id, rs.getString("description"), workClass, raised, history.last().status, routeOf(workClass, raised), history)
+            }.list()
+    }
+}
+
+/**
+ * An entrance's work orders (MNT-01). The policy decides first, as at today in Sofia; nobody signed in is refused. The
+ * assembly's decision is read through its published port, never its tables (ADR-003). Serves BOTH modes.
+ */
+@Service
+class WorkOrders(private val store: WorkOrderStore, private val policy: Policy, private val decisions: GaDecisions, private val clock: Clock) {
+
+    // Rule: PM-MNT-001
+    @Transactional
+    fun raise(by: Asking, entranceId: UUID, order: RaiseWorkOrder): WorkOrder {
+        val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val workClass = requireNotNull(order.workClass) { "a work order's class is required: one of ${WorkClass.entries} (PM-MNT-001)" }
+        val description = order.description.orEmpty().filterNot { it.isISOControl() && it !in "\n\t" }.trim()
+        require(description.isNotEmpty() && description.length <= 2000) { "what the works are is required, in at most 2000 characters" }
+        val id = UUID.randomUUID()
+        try {
+            store.add(entranceId, id, description, workClass, today, now())
+        } catch (e: DataIntegrityViolationException) {
+            if ((e.rootCause as? SQLException)?.sqlState == "23503") throw NoSuchElementException("no entrance $entranceId") else throw e
+        }
+        store.addEntry(entranceId, id, 1, WorkStatus.RAISED, null, "PM-MNT-001", now())
+        return store.orders(entranceId).single { it.workOrderId == id }
+    }
+
+    // Rule: PM-MNT-001
+    @Transactional(readOnly = true)
+    fun orders(by: Asking, entranceId: UUID): List<WorkOrder> {
+        gate(by, Action.READ_WORK_ORDERS, entranceId)
+        return store.orders(entranceId)
+    }
+
+    // Rule: PM-MNT-001
+    // Rule: PM-MNT-002
+    @Transactional
+    fun recordDecision(by: Asking, entranceId: UUID, workOrderId: UUID, decision: RecordAssemblyDecision): WorkOrder {
+        gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val order = store.orders(entranceId).singleOrNull { it.workOrderId == workOrderId } ?: throw NoSuchElementException("no work order $workOrderId")
+        val decisionId = decision.decisionId?.trim().orEmpty()
+        require(decisionId.isNotEmpty() && decisionId.length <= 100) { "the assembly's decision is named by its id" }   // not-legal: a column width
+        val passed = decisions.passed(entranceId, decisionId)
+        val (status, rule) = next(order.route, order.status, AssemblyAnswer(passed, if (passed) decisions.itemType(entranceId, decisionId) else null))
+        try {
+            store.addEntry(entranceId, workOrderId, order.history.size + 1, status, decisionId, rule, now())
+        } catch (e: DuplicateKeyException) {
+            throw DecisionDoesNotApprove("the order changed meanwhile; read it again")
+        }
+        return store.orders(entranceId).single { it.workOrderId == workOrderId }
+    }
+
+    /** Today in Sofia when the policy allows; otherwise refused. */
+    private fun gate(by: Asking, action: Action, entranceId: UUID): LocalDate {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        if (by.login == null || !policy.decide(by, action, Resource.OfEntrance(entranceId), today).allowed) throw WorkOrderForbidden(action.governedBy)
+        return today
+    }
+
+    private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MICROS)
+}

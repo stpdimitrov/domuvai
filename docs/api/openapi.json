@@ -1870,6 +1870,45 @@
         ],
         "type": "object"
       },
+      "ClassMajority": {
+        "properties": {
+          "comparison": {
+            "enum": [
+              "MORE_THAN",
+              "AT_LEAST"
+            ],
+            "type": "string"
+          },
+          "denominator": {
+            "enum": [
+              "TOTAL",
+              "REPRESENTED"
+            ],
+            "type": "string"
+          },
+          "inForceFrom": {
+            "type": "string"
+          },
+          "itemType": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "thresholdPct": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "comparison",
+          "denominator",
+          "inForceFrom",
+          "itemType",
+          "rule",
+          "thresholdPct"
+        ],
+        "type": "object"
+      },
       "CloseItem": {
         "properties": {
           "remission": {
@@ -6652,6 +6691,23 @@
         ],
         "type": "object"
       },
+      "RaiseWorkOrder": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "workClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReadingRequest": {
         "properties": {
           "item": {
@@ -6707,6 +6763,14 @@
           "liftingId",
           "stayedDays"
         ],
+        "type": "object"
+      },
+      "RecordAssemblyDecision": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordAssociation": {
@@ -8697,6 +8761,130 @@
         },
         "required": [
           "subject"
+        ],
+        "type": "object"
+      },
+      "WorkOrder": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderEntry"
+            },
+            "type": "array"
+          },
+          "raisedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/WorkRoute"
+          },
+          "status": {
+            "enum": [
+              "RAISED",
+              "APPROVED",
+              "ESCALATED"
+            ],
+            "type": "string"
+          },
+          "workClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "history",
+          "raisedOn",
+          "route",
+          "status",
+          "workClass",
+          "workOrderId"
+        ],
+        "type": "object"
+      },
+      "WorkOrderEntry": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "RAISED",
+              "APPROVED",
+              "ESCALATED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordedAt",
+          "rule",
+          "seq",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WorkRoute": {
+        "properties": {
+          "approval": {
+            "enum": [
+              "ASSEMBLY_CANNOT_REFUSE",
+              "STANDING_AUTHORISATION",
+              "ASSEMBLY_MAJORITY"
+            ],
+            "type": "string"
+          },
+          "majority": {
+            "$ref": "#/components/schemas/ClassMajority"
+          },
+          "pending": {
+            "type": "string"
+          },
+          "refusable": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "workClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "approval",
+          "refusable",
+          "rule",
+          "workClass"
         ],
         "type": "object"
       },
@@ -16879,6 +17067,303 @@
         ],
         "x-rules": [
           "PM-SYS-010"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_work_orders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkOrder"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-001",
+          "PM-VOTE-005",
+          "PM-VOTE-008",
+          "PM-VOTE-009",
+          "PM-GOV-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaiseWorkOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-001"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAssemblyDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-001",
+          "PM-MNT-002",
+          "PM-VOTE-008"
         ]
       }
     },
@@ -25337,6 +25822,10 @@
     {
       "description": "The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.",
       "name": "law"
+    },
+    {
+      "description": "Work orders, their class and the route it decides. Owns MNT.",
+      "name": "maintenance"
     },
     {
       "description": "Charges, the fund, arrears. Owns FEE, FUND and DEBT.",
