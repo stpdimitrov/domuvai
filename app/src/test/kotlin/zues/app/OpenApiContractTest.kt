@@ -171,6 +171,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var bindingDecisions: zues.app.registry.BindingDecisionsRead
     @MockitoBean lateinit var registry: RegistryService
     @MockitoBean lateinit var workOrders: zues.app.maintenance.WorkOrders
+    @MockitoBean lateinit var technicalPassports: zues.app.maintenance.TechnicalPassports
 
     @TestConfiguration
     class SystemClock {

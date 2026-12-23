@@ -120,6 +120,7 @@ object Register {
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
+            "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
@@ -150,7 +151,7 @@ object Register {
         "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "maintenance.work_order",
+        "compliance.registry_filing", "maintenance.work_order", "maintenance.passport_measure",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
     )
 }

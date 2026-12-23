@@ -574,7 +574,7 @@ class ComplianceSweep(
             return StatutoryTask(UUID.randomUUID(), entranceId, PMC_INSURANCE, "${insuranceKey(firm.mandateId, breach)}/$today", today, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
-        private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        internal fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }
 

@@ -6134,6 +6134,82 @@
         ],
         "type": "object"
       },
+      "PassportMeasure": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "fundEstimateMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "taskState": {
+            "enum": [
+              "UPCOMING",
+              "OVERDUE",
+              "MET"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "dueOn",
+          "fundEstimateMinor",
+          "seq",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "PassportStanding": {
+        "properties": {
+          "current": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "passports": {
+            "items": {
+              "$ref": "#/components/schemas/TechnicalPassport"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "NONE",
+              "VALID",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "entranceId",
+          "on",
+          "passports",
+          "status"
+        ],
+        "type": "object"
+      },
       "PayDisbursementRequest": {
         "properties": {
           "paidOn": {
@@ -6463,6 +6539,22 @@
           "place",
           "postedOn"
         ],
+        "type": "object"
+      },
+      "PrescribedMeasure": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "fundEstimateMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "ProcessingRegister": {
@@ -7234,6 +7326,35 @@
             "$ref": "#/components/schemas/StandingAuthorisation"
           },
           "statedTerm": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordPassport": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/PrescribedMeasure"
+            },
+            "type": "array"
+          },
+          "validUntil": {
             "format": "date",
             "type": "string"
           }
@@ -8427,6 +8548,52 @@
           "id",
           "lines",
           "validFrom"
+        ],
+        "type": "object"
+      },
+      "TechnicalPassport": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/PassportMeasure"
+            },
+            "type": "array"
+          },
+          "passportId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisionId",
+          "documentId",
+          "issuedOn",
+          "issuer",
+          "measures",
+          "passportId",
+          "recordedAt"
         ],
         "type": "object"
       },
@@ -17192,6 +17359,189 @@
         ],
         "x-rules": [
           "PM-SYS-010"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/technical-passports": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_technical_passports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassportStanding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-005",
+          "PM-GOV-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_technical_passports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPassport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TechnicalPassport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a technical passport the general assembly commissioned — its passed decision by id (409 otherwise), the issue day (not after today in Sofia), the issuer, the stored document (404 if not the entrance's), the validity it states if any, and its remedial measures, each with the deadline the passport states and a fund estimate above zero in EUR minor units (400 otherwise). Each measure becomes a scheduled compliance task, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-005"
         ]
       }
     },
@@ -26165,7 +26515,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures. Owns MNT.",
       "name": "maintenance"
     },
     {
