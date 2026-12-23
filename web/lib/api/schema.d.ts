@@ -1202,7 +1202,7 @@ export interface paths {
         /** An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_work_orders"];
         put?: never;
-        /** Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed */
+        /** Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). A defect names the completed works it is a defect of (409 where they are not completed): raised within their warranty it is routed to their contractor — CONTRACTOR_WARRANTY, nothing from the fund; outside it, its class's route. Added, never changed */
         post: operations["post_maintenance_entrances_entranceId_work_orders"];
         delete?: never;
         options?: never;
@@ -1219,8 +1219,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board */
+        /** Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. An order taken under a standing authorisation is decided only by the decision on its own ratification item (409 otherwise): passed, ratified; against, escalated. A defect within warranty takes none (409). By the manager or the board */
         post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months — once (409 otherwise), and only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_completion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3115,6 +3132,15 @@ export interface components {
             rowsCreated: number;
             status: string;
         };
+        Completion: {
+            /** Format: date */
+            completedOn: string;
+            contractor: string;
+            /** Format: date */
+            warrantyEnds: string;
+            /** Format: int32 */
+            warrantyMonths: number;
+        };
         CondominiumBook: {
             /** Format: date */
             asOf: string;
@@ -4580,6 +4606,8 @@ export interface components {
             weighedOn: string;
         };
         RaiseWorkOrder: {
+            /** Format: uuid */
+            defectOf?: string;
             description?: string;
             /** @enum {string} */
             workClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
@@ -4635,6 +4663,13 @@ export interface components {
             lines: components["schemas"]["BudgetLine"][];
             /** Format: int32 */
             year: number;
+        };
+        RecordCompletion: {
+            /** Format: date */
+            completedOn?: string;
+            contractor?: string;
+            /** Format: int32 */
+            warrantyMonths?: number;
         };
         RecordDelegatedPowers: {
             decisionRef?: string;
@@ -5257,6 +5292,9 @@ export interface components {
             subject: string;
         };
         WorkOrder: {
+            completion?: components["schemas"]["Completion"];
+            /** Format: uuid */
+            defectOf?: string;
             description: string;
             history: components["schemas"]["WorkOrderEntry"][];
             /** Format: date */
@@ -5264,7 +5302,7 @@ export interface components {
             ratification?: components["schemas"]["PendingAgendaItem"];
             route: components["schemas"]["WorkRoute"];
             /** @enum {string} */
-            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED";
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
             /** @enum {string} */
             workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
             /** Format: uuid */
@@ -5282,15 +5320,18 @@ export interface components {
             /** Format: int32 */
             seq: number;
             /** @enum {string} */
-            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED";
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
         };
         WorkRoute: {
             /** @enum {string} */
-            approval: "ASSEMBLY_CANNOT_REFUSE" | "STANDING_AUTHORISATION" | "ASSEMBLY_MAJORITY";
+            approval: "ASSEMBLY_CANNOT_REFUSE" | "STANDING_AUTHORISATION" | "ASSEMBLY_MAJORITY" | "CONTRACTOR_WARRANTY";
+            contractor?: string;
             majority?: components["schemas"]["ClassMajority"];
             pending?: string;
             refusable: boolean;
             rule: string;
+            /** Format: date */
+            warrantyEnds?: string;
             /** @enum {string} */
             workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
         };
@@ -10836,6 +10877,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecordAssemblyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_completion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCompletion"];
             };
         };
         responses: {

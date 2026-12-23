@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **188** (81%) |
-| Remaining | **45** |
+| Proved by a test named after the rule | **189** (81%) |
+| Remaining | **44** |
 | Proposed slices at ~10 rules each | **10** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -50,7 +50,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-37 rule(s) remaining across 6 slice(s).
+36 rule(s) remaining across 6 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -101,7 +101,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
 | `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
 
-### S-G4-06 · `maintenance` · MNT · 13 rule(s) · ⚠ 3 unconfirmed
+### S-G4-06 · `maintenance` · MNT · 12 rule(s) · ⚠ 3 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
@@ -115,7 +115,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-MNT-011` | MUST NOT | Violation record links photos, the internal-rules version and the constative protocol. |
 | `PM-MNT-012` | MUST | Programme workflow blocks at the association gate. |
 | `PM-MNT-015` | MUST | Multi-year plan entity linked to budget and fund projections. |
-| `PM-MNT-016` | MUST | Defect within warranty routes to the contractor, not to the fund. |
 | `PM-MNT-013` | SHOULD | Approval above a threshold requires N quotes attached. |
 | `PM-MNT-014` | SHOULD | Ticket SLA per urgency class. |
 

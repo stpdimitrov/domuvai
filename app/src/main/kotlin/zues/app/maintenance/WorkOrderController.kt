@@ -23,6 +23,7 @@ class WorkOrderController(private val orders: WorkOrders, private val who: WhoIs
     fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<WorkOrder> = orders.orders(who.of(signedIn), entranceId)
 
     // Rule: PM-MNT-001
+    // Rule: PM-MNT-016
     @PostMapping
     fun raise(@PathVariable entranceId: UUID, @RequestBody order: RaiseWorkOrder, signedIn: JwtAuthenticationToken?): WorkOrder =
         orders.raise(who.of(signedIn), entranceId, order)
@@ -37,6 +38,11 @@ class WorkOrderController(private val orders: WorkOrders, private val who: WhoIs
     @PostMapping("/{workOrderId}/urgent-take")
     fun takeUrgent(@PathVariable entranceId: UUID, @PathVariable workOrderId: UUID, @RequestBody take: TakeUrgentWorks, signedIn: JwtAuthenticationToken?): WorkOrder =
         orders.takeUrgent(who.of(signedIn), entranceId, workOrderId, take)
+
+    // Rule: PM-MNT-016
+    @PostMapping("/{workOrderId}/completion")
+    fun complete(@PathVariable entranceId: UUID, @PathVariable workOrderId: UUID, @RequestBody completion: RecordCompletion, signedIn: JwtAuthenticationToken?): WorkOrder =
+        orders.complete(who.of(signedIn), entranceId, workOrderId, completion)
 
     @ExceptionHandler(UrgentNotTaken::class)
     @ResponseStatus(HttpStatus.CONFLICT)

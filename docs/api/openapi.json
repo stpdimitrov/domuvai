@@ -2003,6 +2003,32 @@
         ],
         "type": "object"
       },
+      "Completion": {
+        "properties": {
+          "completedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "contractor": {
+            "type": "string"
+          },
+          "warrantyEnds": {
+            "format": "date",
+            "type": "string"
+          },
+          "warrantyMonths": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completedOn",
+          "contractor",
+          "warrantyEnds",
+          "warrantyMonths"
+        ],
+        "type": "object"
+      },
       "CondominiumBook": {
         "properties": {
           "asOf": {
@@ -6730,6 +6756,10 @@
       },
       "RaiseWorkOrder": {
         "properties": {
+          "defectOf": {
+            "format": "uuid",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -6908,6 +6938,22 @@
           "lines",
           "year"
         ],
+        "type": "object"
+      },
+      "RecordCompletion": {
+        "properties": {
+          "completedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "contractor": {
+            "type": "string"
+          },
+          "warrantyMonths": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "RecordDelegatedPowers": {
@@ -8811,6 +8857,13 @@
       },
       "WorkOrder": {
         "properties": {
+          "completion": {
+            "$ref": "#/components/schemas/Completion"
+          },
+          "defectOf": {
+            "format": "uuid",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -8835,7 +8888,9 @@
               "RAISED",
               "TAKEN",
               "APPROVED",
-              "ESCALATED"
+              "ESCALATED",
+              "COMPLETED",
+              "CONTRACTOR_WARRANTY"
             ],
             "type": "string"
           },
@@ -8895,7 +8950,9 @@
               "RAISED",
               "TAKEN",
               "APPROVED",
-              "ESCALATED"
+              "ESCALATED",
+              "COMPLETED",
+              "CONTRACTOR_WARRANTY"
             ],
             "type": "string"
           }
@@ -8914,8 +8971,12 @@
             "enum": [
               "ASSEMBLY_CANNOT_REFUSE",
               "STANDING_AUTHORISATION",
-              "ASSEMBLY_MAJORITY"
+              "ASSEMBLY_MAJORITY",
+              "CONTRACTOR_WARRANTY"
             ],
+            "type": "string"
+          },
+          "contractor": {
             "type": "string"
           },
           "majority": {
@@ -8928,6 +8989,10 @@
             "type": "boolean"
           },
           "rule": {
+            "type": "string"
+          },
+          "warrantyEnds": {
+            "format": "date",
             "type": "string"
           },
           "workClass": {
@@ -17310,12 +17375,13 @@
             "description": "Conflict"
           }
         },
-        "summary": "Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). Added, never changed",
+        "summary": "Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). A defect names the completed works it is a defect of (409 where they are not completed): raised within their warranty it is routed to their contractor — CONTRACTOR_WARRANTY, nothing from the fund; outside it, its class's route. Added, never changed",
         "tags": [
           "maintenance"
         ],
         "x-rules": [
-          "PM-MNT-001"
+          "PM-MNT-001",
+          "PM-MNT-016"
         ]
       }
     },
@@ -17416,14 +17482,122 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. By the manager or the board",
+        "summary": "Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. An order taken under a standing authorisation is decided only by the decision on its own ratification item (409 otherwise): passed, ratified; against, escalated. A defect within warranty takes none (409). By the manager or the board",
         "tags": [
           "maintenance"
         ],
         "x-rules": [
           "PM-MNT-001",
           "PM-MNT-002",
+          "PM-MNT-003",
+          "PM-MNT-016",
           "PM-VOTE-008"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/completion": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders_workOrderId_completion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCompletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months — once (409 otherwise), and only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-016"
         ]
       }
     },

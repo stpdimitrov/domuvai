@@ -180,12 +180,81 @@ class WorkOrdersIT {
         val second = orderId(e, "URGENT")
         take(e, second, "GA-standing").andExpect(jsonPath("$.ratification.assemblyId").value(assemblyId))
         agenda(e, assemblyId).andExpect(jsonPath("$.agenda.length()").value(2))
+        val item = ratificationItem(e, id)
+        // a passed decision on another item decides nothing on it
+        whenever(decisions.passed(e.id, "GA-other")).thenReturn(true)
+        whenever(decisions.itemType(e.id, "GA-other")).thenReturn("GENERAL")
+        whenever(decisions.agendaItem(e.id, "GA-other")).thenReturn(UUID.randomUUID())
+        decide(e, id, "GA-other").andExpect(status().isConflict)
         whenever(decisions.passed(e.id, "GA-ratified")).thenReturn(true)
         whenever(decisions.itemType(e.id, "GA-ratified")).thenReturn("GENERAL")
-        mvc.perform(post("/api/maintenance/entrances/${e.id}/work-orders/$id/assembly-decision").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
-            .content("""{"decisionId":"GA-ratified"}""")).andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.history[2].rule").value("PM-MNT-003"))
+        whenever(decisions.agendaItem(e.id, "GA-ratified")).thenReturn(item)
+        decide(e, id, "GA-ratified").andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.history[2].rule").value("PM-MNT-003"))
+        // the second taken order's ratification voted against: escalated, never closed
+        whenever(decisions.passed(e.id, "GA-against")).thenReturn(false)
+        whenever(decisions.agendaItem(e.id, "GA-against")).thenReturn(ratificationItem(e, second))
+        decide(e, second, "GA-against").andExpect(status().isOk).andExpect(jsonPath("$.status").value("ESCALATED"))
         EntranceScope.within(EntranceScope.System("test: a pending item is kept")) {
             assertThatThrownBy { jdbc.update("DELETE FROM assembly.pending_agenda_item WHERE entrance_id = ?", e.id) }.hasMessageContaining("append-only")
+        }
+    }
+
+    private fun decide(e: Entrance, id: String, decisionId: String) = mvc.perform(
+        post("/api/maintenance/entrances/${e.id}/work-orders/$id/assembly-decision").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"decisionId":"$decisionId"}"""),
+    )
+
+    private fun ratificationItem(e: Entrance, id: String): UUID = UUID.fromString(
+        mvc.perform(get("/api/maintenance/entrances/${e.id}/work-orders").with(signed(e.manager))).andReturn().response.contentAsString
+            .substringAfter("\"workOrderId\":\"$id\"").substringAfter("\"agendaItemId\":\"").substringBefore('"'),
+    )
+
+    private fun complete(e: Entrance, id: String, body: String) = mvc.perform(
+        post("/api/maintenance/entrances/${e.id}/work-orders/$id/completion").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON).content(body),
+    )
+
+    @Test
+    fun `PM-MNT-016 defect within warranty routes to the contractor, not to the fund - outside it, the class's route`() {
+        val e = entrance()
+        val works = orderId(e, "NECESSARY")
+        // a defect is of completed works, and only approved works are completed
+        raise(e, """{"description":"Теч","workClass":"URGENT","defectOf":"$works"}""").andExpect(status().isConflict)
+        complete(e, works, """{"contractor":"Строител ЕООД","completedOn":"$today","warrantyMonths":60}""").andExpect(status().isConflict)
+        whenever(decisions.passed(e.id, "GA-yes")).thenReturn(true)
+        whenever(decisions.itemType(e.id, "GA-yes")).thenReturn("GENERAL")
+        decide(e, works, "GA-yes").andExpect(jsonPath("$.status").value("APPROVED"))
+        complete(e, works, """{"contractor":"Строител ЕООД","completedOn":"${today.plusDays(1)}","warrantyMonths":60}""").andExpect(status().isBadRequest)
+        complete(e, works, """{"contractor":"Строител ЕООД","completedOn":"$today"}""").andExpect(status().isBadRequest)
+        mvc.perform(post("/api/maintenance/entrances/${e.id}/work-orders/$works/completion").with(signed(e.controller)).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"contractor":"x","completedOn":"$today","warrantyMonths":1}""")).andExpect(status().isForbidden)
+        complete(e, works, """{"contractor":"Строител ЕООД","completedOn":"$today","warrantyMonths":60}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.history[2].rule").value("PM-MNT-016"))
+            .andExpect(jsonPath("$.completion.contractor").value("Строител ЕООД")).andExpect(jsonPath("$.completion.warrantyEnds").value(today.plusMonths(60).toString()))
+        complete(e, works, """{"contractor":"Друг ООД","completedOn":"$today","warrantyMonths":1}""").andExpect(status().isConflict)   // once
+        // raised today, within the warranty: the contractor's, nothing from the fund — not taken, not put to the assembly
+        val defect = raise(e, """{"description":"Покривът пак тече","workClass":"URGENT","defectOf":"$works"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.status").value("CONTRACTOR_WARRANTY")).andExpect(jsonPath("$.defectOf").value(works))
+            .andExpect(jsonPath("$.route.approval").value("CONTRACTOR_WARRANTY")).andExpect(jsonPath("$.route.contractor").value("Строител ЕООД"))
+            .andExpect(jsonPath("$.history[1].rule").value("PM-MNT-016")).andExpect(jsonPath("$.history[1].fundedFrom").doesNotExist())
+            .andReturn().response.contentAsString.substringAfter("\"workOrderId\":\"").substringBefore('"')
+        whenever(decisions.standingAuthorisations(e.id, today)).thenReturn(listOf(StandingAuthorisation(500_00, null, "GA-standing", today.minusDays(30))))
+        take(e, defect, "GA-standing").andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-MNT-016"))
+        decide(e, defect, "GA-yes").andExpect(status().isConflict)
+        // works whose warranty ran out before today: the defect takes its class's route, and the manager may take it
+        val old = orderId(e, "NECESSARY")
+        decide(e, old, "GA-yes")
+        EntranceScope.within(EntranceScope.System("test: works completed years ago")) {
+            jdbc.update(
+                "INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor, completed_on, warranty_months, recorded_at) VALUES (?::uuid, ?, 'Стар ЕООД', ?, 12, now())",
+                old, e.id, today.minusMonths(12).minusDays(1),
+            )
+        }
+        val late = raise(e, """{"description":"Пукнатина","workClass":"URGENT","defectOf":"$old"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.status").value("RAISED")).andExpect(jsonPath("$.route.approval").value("STANDING_AUTHORISATION"))
+            .andReturn().response.contentAsString.substringAfter("\"workOrderId\":\"").substringBefore('"')
+        take(e, late, "GA-standing").andExpect(status().isOk).andExpect(jsonPath("$.history[1].fundedFrom").value("REPAIR_FUND"))
+        EntranceScope.within(EntranceScope.System("test: a completion is kept")) {
+            assertThatThrownBy { jdbc.update("UPDATE maintenance.work_completion SET warranty_months = 120 WHERE work_order_id = ?::uuid", works) }.hasMessageContaining("append-only")
         }
     }
 
@@ -201,7 +270,7 @@ class WorkOrdersIT {
         fun seen(scope: EntranceScope, table: String): Long = EntranceScope.within(scope) {
             transactions.execute { jdbc.queryForObject("SELECT count(*) FROM maintenance.$table WHERE entrance_id = ?", Long::class.java, a.id) }!!
         }
-        for (table in listOf("work_order", "work_order_entry")) {
+        for (table in listOf("work_order", "work_order_entry")) {   // work_completion: under the same forced policy, asserted above
             assertThat(seen(EntranceScope.of(a.id), table)).isEqualTo(1)
             assertThat(seen(EntranceScope.of(b.id), table)).isZero()
             assertThat(seen(EntranceScope.None, table)).isZero()
