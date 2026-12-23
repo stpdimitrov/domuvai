@@ -1192,6 +1192,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/technical-passports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_technical_passports"];
+        put?: never;
+        /** Record a technical passport the general assembly commissioned — its passed decision by id (409 otherwise), the issue day (not after today in Sofia), the issuer, the stored document (404 if not the entrance's), the validity it states if any, and its remedial measures, each with the deadline the passport states and a fund estimate above zero in EUR minor units (400 otherwise). Each measure becomes a scheduled compliance task, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_technical_passports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/work-orders": {
         parameters: {
             query?: never;
@@ -4424,6 +4442,30 @@ export interface components {
             /** Format: uuid */
             partyId: string;
         };
+        PassportMeasure: {
+            description: string;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int64 */
+            fundEstimateMinor: number;
+            /** Format: int32 */
+            seq: number;
+            /** Format: uuid */
+            taskId: string;
+            /** @enum {string} */
+            taskState?: "UPCOMING" | "OVERDUE" | "MET";
+        };
+        PassportStanding: {
+            /** Format: uuid */
+            current?: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            on: string;
+            passports: components["schemas"]["TechnicalPassport"][];
+            /** @enum {string} */
+            status: "NONE" | "VALID" | "EXPIRED";
+        };
         PayDisbursementRequest: {
             paidOn: string;
         };
@@ -4526,6 +4568,13 @@ export interface components {
         PostReport: {
             place: string;
             postedOn: string;
+        };
+        PrescribedMeasure: {
+            description?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: int64 */
+            fundEstimateMinor?: number;
         };
         ProcessingRegister: {
             basisQuestion: string;
@@ -4774,6 +4823,17 @@ export interface components {
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
             /** Format: date */
             statedTerm?: string;
+        };
+        RecordPassport: {
+            decisionId?: string;
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            issuedOn?: string;
+            issuer?: string;
+            measures?: components["schemas"]["PrescribedMeasure"][];
+            /** Format: date */
+            validUntil?: string;
         };
         RecordPaymentRequest: {
             /** Format: int64 */
@@ -5157,6 +5217,21 @@ export interface components {
             lines: components["schemas"]["AdoptedLine"][];
             validFrom: string;
             validTo?: string;
+        };
+        TechnicalPassport: {
+            decisionId: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            issuedOn: string;
+            issuer: string;
+            measures: components["schemas"]["PassportMeasure"][];
+            /** Format: uuid */
+            passportId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            validUntil?: string;
         };
         TemporaryOccupantRecordedResponse: {
             /** Format: uuid */
@@ -10724,6 +10799,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LawVersionView"];
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_technical_passports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassportStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_technical_passports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPassport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalPassport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

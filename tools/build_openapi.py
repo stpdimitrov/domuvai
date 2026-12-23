@@ -305,6 +305,10 @@ RUNNING = {
  ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
    ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  # ---- maintenance
+ ('get', '/api/maintenance/entrances/{entranceId}/technical-passports'):
+   ("The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-005', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/technical-passports'):
+   ("Record a technical passport the general assembly commissioned — its passed decision by id (409 otherwise), the issue day (not after today in Sofia), the issuer, the stored document (404 if not the entrance's), the validity it states if any, and its remedial measures, each with the deadline the passport states and a fund estimate above zero in EUR minor units (400 otherwise). Each measure becomes a scheduled compliance task, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-005']),
  ('get', '/api/maintenance/entrances/{entranceId}/work-orders'):
    ("An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-001', 'PM-VOTE-005', 'PM-VOTE-008', 'PM-VOTE-009', 'PM-GOV-008']),
  ('post', '/api/maintenance/entrances/{entranceId}/work-orders'):
@@ -535,7 +539,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 
