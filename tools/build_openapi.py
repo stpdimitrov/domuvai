@@ -323,6 +323,12 @@ RUNNING = {
    ("Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
  ('post', '/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps'):
    ("Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
+ ('get', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
+   ("The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-012']),
+ ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
+   ("Open a programme application: the programme's name and reference, state or EU, the day filed (not after today) and at least one evidence document (404 if not the entrance's). Refused with 409 unless an owners' association is agreed and registered with BULSTAT by that day. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-012']),
+ ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes/{programmeId}/stages'):
+   ("Record the next stage, once each and only in order — audit, then works, then monitoring (400 otherwise) — on a day between the last stage and today, with at least one evidence document (the audit report, the contract, the acceptance protocol, the monitoring report); the works may link the entrance's work orders (404 if not its). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-012']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts'):
    ("Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-007']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections'):
@@ -565,7 +571,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

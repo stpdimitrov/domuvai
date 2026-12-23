@@ -1296,6 +1296,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/energy-programmes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_energy_programmes"];
+        put?: never;
+        /** Open a programme application: the programme's name and reference, state or EU, the day filed (not after today) and at least one evidence document (404 if not the entrance's). Refused with 409 unless an owners' association is agreed and registered with BULSTAT by that day. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_energy_programmes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/energy-programmes/{programmeId}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the next stage, once each and only in order — audit, then works, then monitoring (400 otherwise) — on a day between the last stage and today, with at least one evidence document (the audit report, the contract, the acceptance protocol, the monitoring report); the works may link the entrance's work orders (404 if not its). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_energy_programmes_programmeId_stages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/repair-plans": {
         parameters: {
             query?: never;
@@ -3674,6 +3709,25 @@ export interface components {
         EndStayRequest: {
             on: string;
         };
+        EnergyProgramme: {
+            applicant: components["schemas"]["ProgrammeApplicant"];
+            /** Format: date */
+            appliedOn: string;
+            basisHash: string;
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: uuid */
+            programmeId: string;
+            programmeName: string;
+            programmeRef: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            source: "STATE" | "EU";
+            /** @enum {string} */
+            stage: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            stages: components["schemas"]["ProgrammeStageEntry"][];
+        };
         EnforcementPacketRequest: {
             decisionId: string;
         };
@@ -4551,6 +4605,15 @@ export interface components {
         OpenPetitionRequest: {
             subject: string;
         };
+        OpenProgramme: {
+            /** Format: date */
+            appliedOn?: string;
+            documentIds?: string[];
+            programmeName?: string;
+            programmeRef?: string;
+            /** @enum {string} */
+            source?: "STATE" | "EU";
+        };
         OperatingAccountView: {
             /** Format: int64 */
             balanceMinor: number;
@@ -4877,6 +4940,23 @@ export interface components {
         ProfileRequest: {
             csv: string;
         };
+        ProgrammeApplicant: {
+            /** Format: uuid */
+            agreementId: string;
+            bulstatCode: string;
+            name: string;
+        };
+        ProgrammeStageEntry: {
+            documentIds: string[];
+            note?: string;
+            /** Format: date */
+            on: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            stage: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            workOrderIds: string[];
+        };
         ProposedMapping: {
             mapping: {
                 [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
@@ -5184,6 +5264,15 @@ export interface components {
             photoHash: string;
             /** Format: date-time */
             postedAt: string;
+        };
+        RecordProgrammeStage: {
+            documentIds?: string[];
+            note?: string;
+            /** Format: date */
+            on?: string;
+            /** @enum {string} */
+            stage?: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            workOrderIds?: string[];
         };
         RecordRefusal: {
             /** Format: date */
@@ -11703,6 +11792,213 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_energy_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_energy_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenProgramme"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_energy_programmes_programmeId_stages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                programmeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProgrammeStage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
