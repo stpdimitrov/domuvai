@@ -1498,7 +1498,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise) */
+        /** Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes, only for works under a standing authorisation (400 otherwise) — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise) */
         post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval"];
         delete?: never;
         options?: never;
