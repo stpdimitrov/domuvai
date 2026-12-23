@@ -631,6 +631,29 @@
         ],
         "type": "object"
       },
+      "ApproveTender": {
+        "properties": {
+          "body": {
+            "enum": [
+              "GENERAL_ASSEMBLY",
+              "BOARD"
+            ],
+            "type": "string"
+          },
+          "decisionDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decisionRef": {
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ArrearsByOwner": {
         "properties": {
           "on": {
@@ -1142,6 +1165,22 @@
           "idealPartsPct",
           "partyId"
         ],
+        "type": "object"
+      },
+      "AttachQuote": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "contractor": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AttendanceView": {
@@ -7442,6 +7481,37 @@
         ],
         "type": "object"
       },
+      "Quote": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "contractor": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "contractor",
+          "documentId",
+          "quoteId",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
       "RaiseWorkOrder": {
         "properties": {
           "defectOf": {
@@ -8305,6 +8375,23 @@
           "to": {
             "format": "date",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordTenderSetting": {
+        "properties": {
+          "effectiveFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "quotesRequired": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "thresholdMinor": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -9602,6 +9689,131 @@
         },
         "required": [
           "entryId"
+        ],
+        "type": "object"
+      },
+      "Tender": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/TenderApproval"
+          },
+          "lowestQuoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Quote"
+            },
+            "type": "array"
+          },
+          "quotesShort": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "setting": {
+            "$ref": "#/components/schemas/TenderSetting"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quotes",
+          "quotesShort",
+          "workOrderId"
+        ],
+        "type": "object"
+      },
+      "TenderApproval": {
+        "properties": {
+          "approvedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "body": {
+            "enum": [
+              "GENERAL_ASSEMBLY",
+              "BOARD"
+            ],
+            "type": "string"
+          },
+          "decisionDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decisionRef": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quotesAttached": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "settingId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvedOn",
+          "basisHash",
+          "body",
+          "decisionRef",
+          "engineVersion",
+          "lawVersion",
+          "quoteId",
+          "quotesAttached",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "TenderSetting": {
+        "properties": {
+          "effectiveFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "quotesRequired": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "settingId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "thresholdMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "effectiveFrom",
+          "quotesRequired",
+          "recordedAt",
+          "settingId",
+          "thresholdMinor"
         ],
         "type": "object"
       },
@@ -19812,6 +20024,191 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/tender-settings": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_tender_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TenderSetting"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's own tender settings, each dated: the amount in EUR minor units above which an approval needs quotes, and how many. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-013"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_tender_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTenderSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenderSetting"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a tender setting from a day: the threshold in EUR minor units (from 0) and the number of quotes needed above it (from 1; 400 otherwise). The latest effective on a day is in force; with none, no minimum applies. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-013"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/violations": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_violations",
@@ -20467,6 +20864,314 @@
         ],
         "x-rules": [
           "PM-MNT-016"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_work_orders_workOrderId_tender",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tender"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A work order's tender, for comparison: its quotes from the lowest amount up, the setting in force today, how many more quotes an approval of the lowest still needs, and the approval once recorded with its basis hash, catalogue and engine version. Read by the manager, the board and the controller (403 otherwise; 404 for an unknown order)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-013"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveTender"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tender"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-013"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_quotes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workOrderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachQuote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tender"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-013"
         ]
       }
     },
@@ -29034,7 +29739,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes. Owns MNT.",
       "name": "maintenance"
     },
     {

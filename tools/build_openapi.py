@@ -323,6 +323,16 @@ RUNNING = {
    ("Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
  ('post', '/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps'):
    ("Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
+ ('get', '/api/maintenance/entrances/{entranceId}/tender-settings'):
+   ("The entrance's own tender settings, each dated: the amount in EUR minor units above which an approval needs quotes, and how many. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/tender-settings'):
+   ("Record a tender setting from a day: the threshold in EUR minor units (from 0) and the number of quotes needed above it (from 1; 400 otherwise). The latest effective on a day is in force; with none, no minimum applies. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-013']),
+ ('get', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender'):
+   ("A work order's tender, for comparison: its quotes from the lowest amount up, the setting in force today, how many more quotes an approval of the lowest still needs, and the approval once recorded with its basis hash, catalogue and engine version. Read by the manager, the board and the controller (403 otherwise; 404 for an unknown order)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes'):
+   ("Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval'):
+   ("Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise)", ['PM-MNT-013']),
  ('get', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
    ("The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-012']),
  ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
@@ -571,7 +581,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 
