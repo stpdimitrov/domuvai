@@ -2147,6 +2147,23 @@
         ],
         "type": "object"
       },
+      "CitedHouseRules": {
+        "properties": {
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "versionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "versionId"
+        ],
+        "type": "object"
+      },
       "ClassMajority": {
         "properties": {
           "comparison": {
@@ -8091,6 +8108,62 @@
         },
         "type": "object"
       },
+      "RecordViolation": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "LOAD_BEARING_STRUCTURE",
+              "ARCHITECTURAL_APPEARANCE",
+              "SEIZURE_OF_COMMON_PARTS"
+            ],
+            "type": "string"
+          },
+          "observedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "photoDocumentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordViolationStep": {
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "protocolDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CONFIRMED",
+              "REMEDIED",
+              "REFERRED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordVoteRequest": {
         "properties": {
           "choice": {
@@ -9660,6 +9733,107 @@
         },
         "required": [
           "how"
+        ],
+        "type": "object"
+      },
+      "Violation": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "houseRules": {
+            "$ref": "#/components/schemas/CitedHouseRules"
+          },
+          "kind": {
+            "enum": [
+              "LOAD_BEARING_STRUCTURE",
+              "ARCHITECTURAL_APPEARANCE",
+              "SEIZURE_OF_COMMON_PARTS"
+            ],
+            "type": "string"
+          },
+          "observedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "photoDocumentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CONFIRMED",
+              "REMEDIED",
+              "REFERRED"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ViolationStep"
+            },
+            "type": "array"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "violationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "kind",
+          "observedOn",
+          "photoDocumentIds",
+          "recordedAt",
+          "status",
+          "steps",
+          "violationId"
+        ],
+        "type": "object"
+      },
+      "ViolationStep": {
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "protocolDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CONFIRMED",
+              "REMEDIED",
+              "REFERRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "recordedAt",
+          "status"
         ],
         "type": "object"
       },
@@ -19146,6 +19320,258 @@
         ]
       }
     },
+    "/api/maintenance/entrances/{entranceId}/violations": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_violations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Violation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The entrance's violation register: each record of works that impair the load-bearing structure or the architectural appearance, or seize common parts, with its unit if known, the day it was seen, its photos, the version of the internal rules in force that day (none when none was), and every change of its status — confirmed with the constative protocol, then remedied or referred. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-011"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_violations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordViolation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Violation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-011"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_violations_violationId_steps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "violationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordViolationStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Violation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-011"
+        ]
+      }
+    },
     "/api/maintenance/entrances/{entranceId}/work-orders": {
       "get": {
         "operationId": "get_maintenance_entrances_entranceId_work_orders",
@@ -28116,7 +28542,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register. Owns MNT.",
       "name": "maintenance"
     },
     {

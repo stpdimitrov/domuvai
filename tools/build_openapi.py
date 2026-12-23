@@ -317,6 +317,12 @@ RUNNING = {
    ("Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
  ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation'):
    ("Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('get', '/api/maintenance/entrances/{entranceId}/violations'):
+   ("The entrance's violation register: each record of works that impair the load-bearing structure or the architectural appearance, or seize common parts, with its unit if known, the day it was seen, its photos, the version of the internal rules in force that day (none when none was), and every change of its status — confirmed with the constative protocol, then remedied or referred. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-011']),
+ ('post', '/api/maintenance/entrances/{entranceId}/violations'):
+   ("Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
+ ('post', '/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps'):
+   ("Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts'):
    ("Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-007']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections'):
@@ -559,7 +565,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

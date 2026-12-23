@@ -1332,6 +1332,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/violations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's violation register: each record of works that impair the load-bearing structure or the architectural appearance, or seize common parts, with its unit if known, the day it was seen, its photos, the version of the internal rules in force that day (none when none was), and every change of its status — confirmed with the constative protocol, then remedied or referred. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_violations"];
+        put?: never;
+        /** Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_violations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_violations_violationId_steps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/work-orders": {
         parameters: {
             query?: never;
@@ -3315,6 +3350,12 @@ export interface components {
             /** @enum {string} */
             state: "MET" | "NOT_MET" | "UNKNOWN";
         };
+        CitedHouseRules: {
+            /** Format: int32 */
+            number: number;
+            /** Format: uuid */
+            versionId: string;
+        };
         ClassMajority: {
             /** @enum {string} */
             comparison: "MORE_THAN" | "AT_LEAST";
@@ -5202,6 +5243,25 @@ export interface components {
             /** Format: date */
             to?: string;
         };
+        RecordViolation: {
+            description?: string;
+            /** @enum {string} */
+            kind?: "LOAD_BEARING_STRUCTURE" | "ARCHITECTURAL_APPEARANCE" | "SEIZURE_OF_COMMON_PARTS";
+            /** Format: date */
+            observedOn?: string;
+            photoDocumentIds?: string[];
+            /** Format: uuid */
+            unitId?: string;
+        };
+        RecordViolationStep: {
+            note?: string;
+            /** Format: date */
+            on?: string;
+            /** Format: uuid */
+            protocolDocumentId?: string;
+            /** @enum {string} */
+            status?: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
+        };
         RecordVoteRequest: {
             choice: string;
             correction?: string;
@@ -5690,6 +5750,35 @@ export interface components {
         };
         VerifyIdentityRequest: {
             how: string;
+        };
+        Violation: {
+            description: string;
+            houseRules?: components["schemas"]["CitedHouseRules"];
+            /** @enum {string} */
+            kind: "LOAD_BEARING_STRUCTURE" | "ARCHITECTURAL_APPEARANCE" | "SEIZURE_OF_COMMON_PARTS";
+            /** Format: date */
+            observedOn: string;
+            photoDocumentIds: string[];
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            status: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
+            steps: components["schemas"]["ViolationStep"][];
+            /** Format: uuid */
+            unitId?: string;
+            /** Format: uuid */
+            violationId: string;
+        };
+        ViolationStep: {
+            note?: string;
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            protocolDocumentId?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            status: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
         };
         VoteView: {
             /** Format: date-time */
@@ -11886,6 +11975,180 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_violations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_violations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordViolation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_violations_violationId_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                violationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordViolationStep"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
