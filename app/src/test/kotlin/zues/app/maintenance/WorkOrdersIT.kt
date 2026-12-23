@@ -23,6 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.StandingAuthorisation
 import zues.app.identity_org.Logins
 import zues.app.registry.OwnershipService
 import zues.app.registry.RegisterEntrance
@@ -31,6 +32,7 @@ import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -121,6 +123,69 @@ class WorkOrdersIT {
         EntranceScope.within(EntranceScope.System("test: an edit is refused")) {
             assertThatThrownBy { jdbc.update("UPDATE maintenance.work_order_entry SET status = 'APPROVED' WHERE work_order_id = ?::uuid", id) }.hasMessageContaining("append-only")
             assertThatThrownBy { jdbc.update("DELETE FROM maintenance.work_order WHERE id = ?::uuid", id) }.hasMessageContaining("append-only")
+        }
+    }
+
+    private fun take(e: Entrance, id: String, decisionId: String) = mvc.perform(
+        post("/api/maintenance/entrances/${e.id}/work-orders/$id/urgent-take").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"decisionId":"$decisionId"}"""),
+    )
+
+    private fun convene(e: Entrance): String = mvc.perform(
+        post("/api/assembly/entrances/${e.id}/assemblies").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON).content(
+            """{"convenedAs":"BM","scheduledAt":"${Instant.now().plus(60, ChronoUnit.DAYS)}","place":"фоайето на вх. А","mode":"IN_PERSON","urgent":false}""",
+        ),
+    ).andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+
+    private fun agenda(e: Entrance, assemblyId: String) =
+        mvc.perform(get("/api/assembly/entrances/${e.id}/assemblies/$assemblyId").with(signed(e.manager))).andExpect(status().isOk)
+
+    @Test
+    fun `PM-MNT-003 urgent works without a standing authorisation in force are refused, and nothing waits for the assembly`() {
+        val e = entrance()
+        val id = orderId(e, "URGENT")
+        whenever(decisions.standingAuthorisations(e.id, today)).thenReturn(emptyList())
+        take(e, id, "GA-lapsed").andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-MNT-003"))
+        // a class the assembly decides is never taken by the manager, authorised or not
+        whenever(decisions.standingAuthorisations(e.id, today)).thenReturn(listOf(StandingAuthorisation(500_00, null, "GA-standing", today.minusDays(30))))
+        take(e, orderId(e, "USEFUL"), "GA-standing").andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-MNT-003"))
+        mvc.perform(post("/api/maintenance/entrances/${e.id}/work-orders/$id/urgent-take").with(signed(e.controller)).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"decisionId":"GA-standing"}""")).andExpect(status().isForbidden)
+        mvc.perform(get("/api/maintenance/entrances/${e.id}/work-orders").with(signed(e.manager)))
+            .andExpect(jsonPath("$[0].status").value("RAISED")).andExpect(jsonPath("$[0].ratification").doesNotExist())
+        val waiting = EntranceScope.within(EntranceScope.System("test: nothing pending")) {
+            jdbc.queryForObject("SELECT count(*) FROM assembly.pending_agenda_item WHERE entrance_id = ?", Long::class.java, e.id)
+        }
+        assertThat(waiting).isZero()
+    }
+
+    @Test
+    fun `PM-MNT-003 emergency work order auto-creates a ratification agenda item, carried onto the next assembly's agenda`() {
+        val e = entrance()
+        val id = orderId(e, "URGENT")
+        whenever(decisions.standingAuthorisations(e.id, today)).thenReturn(listOf(StandingAuthorisation(500_00, null, "GA-standing", today.minusDays(30))))
+        take(e, id, "GA-standing")
+            .andExpect(status().isOk).andExpect(jsonPath("$.status").value("TAKEN"))
+            .andExpect(jsonPath("$.history[1].rule").value("PM-MNT-003")).andExpect(jsonPath("$.history[1].decisionId").value("GA-standing"))
+            .andExpect(jsonPath("$.history[1].fundedFrom").value("REPAIR_FUND")).andExpect(jsonPath("$.history[1].actedBy").isNotEmpty)
+            .andExpect(jsonPath("$.ratification.rule").value("PM-MNT-003")).andExpect(jsonPath("$.ratification.agendaItemId").doesNotExist())
+        take(e, id, "GA-standing").andExpect(status().isConflict)   // taken once
+        // no assembly was convened: the item waits, and the next one convened carries it as its agenda's first item
+        val assemblyId = convene(e)
+        agenda(e, assemblyId).andExpect(jsonPath("$.agenda[0].text").value(org.hamcrest.Matchers.containsString("Покривът тече над ап. 12")))
+            .andExpect(jsonPath("$.agenda[0].itemType").value("GENERAL"))
+        mvc.perform(get("/api/maintenance/entrances/${e.id}/work-orders").with(signed(e.controller)))
+            .andExpect(jsonPath("$[0].ratification.assemblyId").value(assemblyId))
+        // an assembly already a draft gets the next one at once, and the ratification approves the taken order
+        val second = orderId(e, "URGENT")
+        take(e, second, "GA-standing").andExpect(jsonPath("$.ratification.assemblyId").value(assemblyId))
+        agenda(e, assemblyId).andExpect(jsonPath("$.agenda.length()").value(2))
+        whenever(decisions.passed(e.id, "GA-ratified")).thenReturn(true)
+        whenever(decisions.itemType(e.id, "GA-ratified")).thenReturn("GENERAL")
+        mvc.perform(post("/api/maintenance/entrances/${e.id}/work-orders/$id/assembly-decision").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"decisionId":"GA-ratified"}""")).andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.history[2].rule").value("PM-MNT-003"))
+        EntranceScope.within(EntranceScope.System("test: a pending item is kept")) {
+            assertThatThrownBy { jdbc.update("DELETE FROM assembly.pending_agenda_item WHERE entrance_id = ?", e.id) }.hasMessageContaining("append-only")
         }
     }
 

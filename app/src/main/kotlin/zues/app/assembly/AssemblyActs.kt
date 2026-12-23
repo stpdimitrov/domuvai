@@ -44,18 +44,22 @@ class AssemblyActs(
     private val proxies: ProxyService,
     private val attendance: AttendanceService,
     private val sittings: SittingService,
+    private val pending: PendingAgendaAdapter,
 ) {
     // Rule: PM-GA-002
     // Rule: PM-SEC-001
+    // Rule: PM-MNT-003
     @Transactional
     fun convene(who: Asking, entranceId: UUID, request: ConveneRequest): Assembly {
         // an office the policy does not know convenes nothing; one it knows must be this party's today
         val office = Role.entries.firstOrNull { it.name == request.convenedAs && it.name in OFFICES }
             ?: run { acting.actor(who, Action.CONVENE_ASSEMBLY, entranceId); throw IllegalArgumentException("an assembly is convened as MB, BM or CTL (PM-GA-002), not as \"${request.convenedAs}\"") }
         val by = acting.officeHolder(who, entranceId, office)
-        return convening.convene(
+        val convened = convening.convene(
             entranceId, Convene(by.party, office.name, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason, request.decidingBody), by,
         )
+        // what waits for the next assembly goes on its agenda (PM-MNT-003); the assembly then reads as it now stands
+        return if (pending.carry(entranceId)) assemblies.findById(convened.id).orElseThrow() else convened
     }
 
     // Rule: PM-GA-002
@@ -63,6 +67,7 @@ class AssemblyActs(
     // Rule: PM-GA-017
     // Rule: PM-VOTE-006
     // Rule: PM-VOTE-008
+    // Rule: PM-MNT-003
     @Transactional
     fun addAgendaItem(
         who: Asking, entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null,
@@ -70,6 +75,7 @@ class AssemblyActs(
     ): AgendaItemBound {
         running(who, entranceId, assemblyId)
         notOnceTheRegisterIsOpen(assemblyId)
+        pending.carry(entranceId)   // an assembly convened on a petition gets what waits as its agenda is built (PM-MNT-003)
         return convening.addAgendaItem(entranceId, assemblyId, text, itemType, absenteeEligible, respondentPartyId, necessaryReason)
     }
 
