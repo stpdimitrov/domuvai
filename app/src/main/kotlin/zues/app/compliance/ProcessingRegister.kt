@@ -122,6 +122,8 @@ object Register {
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
             "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
             "maintenance.repair_plan",   // names who recorded the version the assembly adopted (PM-MNT-015)
+            "maintenance.asset", "maintenance.asset_contract",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
+            "maintenance.asset_inspection",   // names who recorded it, and the inspector — an inspector may be a person (PM-MNT-009)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
