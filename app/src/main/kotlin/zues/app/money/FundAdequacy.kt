@@ -161,7 +161,14 @@ class FundAdequacies(
     /** Rule: PM-FUND-011 — the fund's adequacy against the planned measures, from this Sofia month on. One snapshot for every read. */
     // Rule: PM-FUND-011, PM-FUND-009, PM-FEE-012
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun project(entranceId: UUID, throughYear: Int? = null): FundAdequacy {
+    fun project(entranceId: UUID): FundAdequacy = projection(entranceId, null)
+
+    /** Rule: PM-FUND-011 — the same projection, reaching [throughYear] at least, so a repair plan reads each of its years (PM-MNT-015). */
+    // Rule: PM-FUND-011
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun projectThrough(entranceId: UUID, throughYear: Int): FundAdequacy = projection(entranceId, throughYear)
+
+    private fun projection(entranceId: UUID, throughYear: Int?): FundAdequacy {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))                       // a Sofia calendar day (PM-SYS-004)
         val from = YearMonth.from(today)
         val held = fund.view(entranceId)                                                 // no fund account → 404

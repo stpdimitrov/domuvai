@@ -171,7 +171,7 @@ class RepairPlans(
         val versions = store.versions(entranceId)
         val current = planInForce(versions, today) ?: return RepairPlanStanding(entranceId, today, null, emptyList(), versions)
         val contributions = try {
-            fund.project(entranceId, current.toYear).years.associate { it.year to it.inflowMinor }
+            fund.projectThrough(entranceId, current.toYear).years.associate { it.year to it.inflowMinor }
         } catch (_: NoSuchElementException) {
             emptyMap()                                                                    // no fund account: no projection
         }
