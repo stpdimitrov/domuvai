@@ -2554,6 +2554,20 @@
         ],
         "type": "object"
       },
+      "ConvertDefect": {
+        "properties": {
+          "workClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CorrectPaperDecision": {
         "properties": {
           "decision": {
@@ -2812,6 +2826,159 @@
           "state",
           "templateVersion",
           "unitId"
+        ],
+        "type": "object"
+      },
+      "DefectEntry": {
+        "properties": {
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "REPORTED",
+              "TRIAGED",
+              "CONVERTED",
+              "RESOLVED"
+            ],
+            "type": "string"
+          },
+          "urgency": {
+            "enum": [
+              "EMERGENCY",
+              "URGENT",
+              "ROUTINE"
+            ],
+            "type": "string"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordedAt",
+          "seq",
+          "status"
+        ],
+        "type": "object"
+      },
+      "DefectReport": {
+        "properties": {
+          "commonPart": {
+            "type": "string"
+          },
+          "defectReportId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/DefectEntry"
+            },
+            "type": "array"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "photoDocumentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reportedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reportedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REPORTED",
+              "TRIAGED",
+              "CONVERTED",
+              "RESOLVED"
+            ],
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "urgency": {
+            "enum": [
+              "EMERGENCY",
+              "URGENT",
+              "ROUTINE"
+            ],
+            "type": "string"
+          },
+          "workOrderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "defectReportId",
+          "description",
+          "history",
+          "overdue",
+          "photoDocumentIds",
+          "reportedBy",
+          "reportedOn",
+          "status"
+        ],
+        "type": "object"
+      },
+      "DefectSla": {
+        "properties": {
+          "days": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "effectiveFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "settingId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "urgency": {
+            "enum": [
+              "EMERGENCY",
+              "URGENT",
+              "ROUTINE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "effectiveFrom",
+          "recordedAt",
+          "settingId",
+          "urgency"
         ],
         "type": "object"
       },
@@ -7733,6 +7900,27 @@
         },
         "type": "object"
       },
+      "RecordDefectSla": {
+        "properties": {
+          "days": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "effectiveFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "urgency": {
+            "enum": [
+              "EMERGENCY",
+              "URGENT",
+              "ROUTINE"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordDelegatedPowers": {
         "properties": {
           "decisionRef": {
@@ -8918,6 +9106,28 @@
         },
         "type": "object"
       },
+      "ReportDefect": {
+        "properties": {
+          "commonPart": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "photoDocumentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReportLine": {
         "properties": {
           "account": {
@@ -9839,6 +10049,19 @@
         "required": [
           "titleId"
         ],
+        "type": "object"
+      },
+      "TriageDefect": {
+        "properties": {
+          "urgency": {
+            "enum": [
+              "EMERGENCY",
+              "URGENT",
+              "ROUTINE"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UnitArrears": {
@@ -19361,6 +19584,775 @@
           "PM-MNT-007",
           "PM-MNT-008",
           "PM-MNT-009"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-reports": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_defect_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DefectReport"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's defect reports, as the reporter sees theirs, with who reported each. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_defect_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDefect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Report a defect, as an owner or user of the entrance (403 otherwise): its location — a unit of the entrance (404 otherwise) or a named common part, one of the two — what it is, and at least one photograph (evidence's documents with a capture time; 400 otherwise, 404 if not the entrance's). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-reports/mine": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_defect_reports_mine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DefectReport"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The caller's own defect reports — nobody else's — each with its status, its urgency class once triaged, the work order raised from it, the day it is due under the entrance's SLA in force on the day reported, and whether it is overdue. Read by owners and users (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/resolution": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_defect_reports_reportId_resolution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Resolve a report, once (409 after): the SLA is measured to the day in Sofia it was resolved. By the manager or the board (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/triage": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_defect_reports_reportId_triage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriageDefect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Triage a report to an urgency class (EMERGENCY, URGENT or ROUTINE); the latest triage decides the SLA. By the manager or the board (403 otherwise); 409 once resolved",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/work-order": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_defect_reports_reportId_work_order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertDefect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Raise a work order from a report, once (409 after or once resolved), in the class given — the work order's own route follows (PM-MNT-001). By the manager or the board (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014",
+          "PM-MNT-001"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/defect-sla-settings": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_defect_sla_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DefectSla"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's own SLA settings per urgency class, each dated: Sofia calendar days from the day reported to resolve. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_defect_sla_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDefectSla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectSla"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record an SLA for an urgency class from a day, in calendar days (from 0; 400 otherwise). The latest effective on the day reported applies; with none, a report has no due day. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-014"
         ]
       }
     },
@@ -29739,7 +30731,7 @@
       "name": "law"
     },
     {
-      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes. Owns MNT.",
+      "description": "Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes; defect reports from residents and their SLA. Owns MNT.",
       "name": "maintenance"
     },
     {

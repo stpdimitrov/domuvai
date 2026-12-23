@@ -333,6 +333,22 @@ RUNNING = {
    ("Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-013']),
  ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval'):
    ("Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes, only for works under a standing authorisation (400 otherwise) — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports'):
+   ("Report a defect, as an owner or user of the entrance (403 otherwise): its location — a unit of the entrance (404 otherwise) or a named common part, one of the two — what it is, and at least one photograph (evidence's documents with a capture time; 400 otherwise, 404 if not the entrance's). Never changed", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-reports/mine'):
+   ("The caller's own defect reports — nobody else's — each with its status, its urgency class once triaged, the work order raised from it, the day it is due under the entrance's SLA in force on the day reported, and whether it is overdue. Read by owners and users (403 otherwise)", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-reports'):
+   ("The entrance's defect reports, as the reporter sees theirs, with who reported each. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/triage'):
+   ("Triage a report to an urgency class (EMERGENCY, URGENT or ROUTINE); the latest triage decides the SLA. By the manager or the board (403 otherwise); 409 once resolved", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/work-order'):
+   ("Raise a work order from a report, once (409 after or once resolved), in the class given — the work order's own route follows (PM-MNT-001). By the manager or the board (403 otherwise)", ['PM-MNT-014', 'PM-MNT-001']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/resolution'):
+   ("Resolve a report, once (409 after): the SLA is measured to the day in Sofia it was resolved. By the manager or the board (403 otherwise)", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-sla-settings'):
+   ("The entrance's own SLA settings per urgency class, each dated: Sofia calendar days from the day reported to resolve. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-sla-settings'):
+   ("Record an SLA for an urgency class from a day, in calendar days (from 0; 400 otherwise). The latest effective on the day reported applies; with none, a report has no due day. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-014']),
  ('get', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
    ("The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-012']),
  ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
@@ -581,7 +597,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
- 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes. Owns MNT.',
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes; defect reports from residents and their SLA. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 
