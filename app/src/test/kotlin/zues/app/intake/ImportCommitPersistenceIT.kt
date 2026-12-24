@@ -306,7 +306,7 @@ class ImportCommitPersistenceIT {
             "designation,ideal_parts,occupants,fee_minor,business\nоб. 1,60.0000,2,1000,\nоб. 2,40.0000,0,${1_000 * multiple},да",
         )
         // the dry-run reproduces the sheet: the business unit at the multiple, the other at the standard rate
-        assertThat(IntakeDryRun.of("e", "2026-05", "2026-05-01", multiple, lines, sheet).reproduced).isTrue()
+        assertThat(IntakeDryRun.of("e", "2026-05", "2026-05-01", multiple, lines, sheet, "GA-2026-7").reproduced).isTrue()
 
         // what the listener hands the registry for that sheet (ImportAdoption, proved by ImportAdoptionTest): business
         // use, no separate entrance. Called directly, as this class does throughout — the listener's delivery is async.
@@ -330,7 +330,7 @@ class ImportCommitPersistenceIT {
         ).andExpect(status().isCreated)
         val preview = mvc.perform(
             post("/api/money/entrances/$entranceId/charge-runs/preview").contentType(MediaType.APPLICATION_JSON).content(
-                """{"period":"2026-05","legalDate":"2026-05-01","businessMultiplier":$multiple}""",
+                """{"period":"2026-05","legalDate":"2026-05-01","businessMultiplier":$multiple,"businessMultiplierDecisionId":"$decision"}""",
             ),
         ).andExpect(status().isOk).andReturn().response.contentAsString
         val charged = json.readTree(preview).get("charges").associate { it.get("designation").asText() to it.get("totalMinor").asLong() }

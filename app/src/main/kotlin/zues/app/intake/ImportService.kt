@@ -51,6 +51,7 @@ class ImportService(
         // reproduce does not throw — it is a recorded NEEDS_REVIEW import, which is the point.
         val report = IntakeDryRun.of(
             entranceId.toString(), request.period, request.legalDate, request.businessMultiplier, request.lines, sheet,
+            request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         val id = aggregates.insert(
             ImportRow(
@@ -93,6 +94,7 @@ class ImportService(
         val sheet = FeeSheet.parse(request.csv, request.mapping)
         val report = IntakeDryRun.of(
             record.entranceId.toString(), request.period, request.legalDate, request.businessMultiplier, request.lines, sheet,
+            request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         if (!report.reproduced) {
             // What stopped it is said: figures that differ, or a rule the tariff breaks (e.g. PM-FEE-011) while the figures add up.

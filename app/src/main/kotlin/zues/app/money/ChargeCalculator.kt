@@ -15,7 +15,7 @@ import zues.law.CostStream
  * enforces the statutory guards (a tariff line needs a GA decision, the ideal parts sum
  * to a full share per PM-ORG-002, the business multiplier sits inside its range) and
  * throws when they fail. One guard is this edge's own: a run that would charge the multiple
- * carries the assembly's figure, or is refused (PM-FEE-010, [requireMultiple]).
+ * carries the assembly's figure and names the decision that chose it, or is refused (PM-FEE-010, [requireMultiple]).
  */
 object ChargeCalculator {
 
@@ -32,7 +32,7 @@ object ChargeCalculator {
             businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = request.consumption.orEmpty().map { it.toDomain() },
         )
-        requireMultiple(units, tariff.lines, tariff.businessMultiplier)
+        requireMultiple(units, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         return computeChargeRun(request.entranceId, units, tariff).toResponse()
     }
 

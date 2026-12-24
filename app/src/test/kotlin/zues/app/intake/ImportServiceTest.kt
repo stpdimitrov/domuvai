@@ -148,7 +148,7 @@ class ImportServiceTest {
     private val multiple = numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2026-05-01").toInt()   // read, never typed
     private fun commitRich(): Pair<CommitResult, ImportCommitted> {
         val req = FeeSheetDryRunRequest(
-            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple,
+            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple, businessMultiplierDecisionId = "GA-2026-7",
             lines = listOf(TariffInput("MAINTENANCE", "PER_UNIT", "GA-2026-1", rateMinor = 1_000)),
             csv = "designation,ideal_parts,occupants,fee_minor,area,owner,children,absent_days,animals,business\n" +
                 "ап. 1,60.0000,2,1000,72.50,Иван Петров,1,45,2,\n" +

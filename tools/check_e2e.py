@@ -585,7 +585,7 @@ SCREENS = {
         "Общо за начисляване €705,00",
     ],
     "/entrance/fund?entrance={e}&period=2026-09": [
-        "BG87 UNCR 7000 1512 9981 02 · титуляр Мария Иванова",                    # the fund's account
+        "BG87 UNCR 7000 1512 9981 02 · титуляр Етажна собственост ул. Шипка 14, вх. Б",   # the fund's account: the condominium's (PM-FUND-004)
         "BG44 UNCR 7000 1512 3456 78 · титуляр Мария Иванова",                    # the operating one
         # what was paid into the operating account — named so, never a balance, while outflows are not recorded (WEB-17)
         "Само постъпления", "Постъпления по сметката €70,00 Поети задължения — Разполагаемо —", "не салдото в банката",

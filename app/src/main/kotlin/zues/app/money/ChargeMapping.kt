@@ -39,13 +39,23 @@ internal fun ChargeRun.toResponse(): ChargeRunResponse = ChargeRunResponse(
  * where its share comes to nothing (no chargeable person on a per-person line): what a share weighs is the
  * engine's, and is not worked out twice. Whether the figure sits inside the statutory range stays the engine's
  * check, against the law at the legal date.
+ *
+ * The figure is chosen by a reasoned decision (чл. 51 ал. 5): a run that charges it to a unit names that decision in
+ * [decisionId], or is refused — a figure with no decision behind it is no figure the assembly set. Whether the decision
+ * passed is the caller's to ask where it can ([ChargeRunService]); this pure edge asks only that one is named.
  */
-internal fun requireMultiple(units: List<PropertyUnit>, lines: List<TariffLine>, multiplier: Int?) {
-    if (multiplier != null || lines.none { it.stream != CostStream.REPAIR_FUND }) return
+// Rule: PM-FEE-010
+internal fun requireMultiple(units: List<PropertyUnit>, lines: List<TariffLine>, multiplier: Int?, decisionId: String?) {
+    if (lines.none { it.stream != CostStream.REPAIR_FUND }) return
     val paying = units.filter { it.businessUse }
-    require(paying.isEmpty()) {
+    if (paying.isEmpty()) return
+    require(multiplier != null) {
         "the assembly sets the multiple for business use, and this run has none (PM-FEE-010) — it would be charged to: " +
             paying.joinToString { it.designation }
+    }
+    require(!decisionId.isNullOrBlank()) {
+        "the multiple for business use is chosen by a reasoned decision of the assembly, and this run names none " +
+            "(businessMultiplierDecisionId, PM-FEE-010) — it would be charged to: " + paying.joinToString { it.designation }
     }
 }
 

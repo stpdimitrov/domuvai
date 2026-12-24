@@ -140,11 +140,11 @@ class IntakeDryRunTest {
 
     @Test
     fun `PM-FEE-010 a unit the sheet marks as business use pays the assembly's multiple — a sheet that charged it the standard rate is named`() {
-        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple))
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple), "GA-2026-7")
         assertThat(report.violations).isEmpty()
         assertThat(report.reproduced).isTrue()
 
-        val standard = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000))
+        val standard = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000), "GA-2026-7")
         assertThat(standard.differences.single())
             .isEqualTo(UnitDiff("магазин", theirMinor = 1_000, ourMinor = 1_000L * multiple, deltaMinor = 1_000L * multiple - 1_000))
     }
@@ -162,6 +162,17 @@ class IntakeDryRunTest {
         val both = IntakeDryRun.of("e1", period, on, null, mixed, withShop(7_000, 4_000 + 1_000L * minimum))
         assertThat(both.reproduced).isFalse()
         assertThat(both.violations.single()).contains("PM-FEE-010")
+    }
+
+    @Test
+    fun `PM-FEE-010 a sheet that charges the multiple with no decision named for it is a violation, not reproduced`() {
+        for (none in listOf(null, " ")) {
+            val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple), none)
+            assertThat(report.reproduced).isFalse()
+            assertThat(report.violations.single()).contains("businessMultiplierDecisionId").contains("PM-FEE-010").contains("магазин").doesNotContain("ап. 1")
+        }
+        val fund = listOf(TariffInput("REPAIR_FUND", "BY_IDEAL_PARTS", "GA-2026-1", totalMinor = 10_000))   // charged to no one: none needed
+        assertThat(IntakeDryRun.of("e1", period, on, multiple, fund, withShop(6_000, 4_000)).reproduced).isTrue()
     }
 
     @Test

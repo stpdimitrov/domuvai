@@ -4181,6 +4181,7 @@ export interface components {
         FeeSheetDryRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             csv: string;
             legalDate: string;
             lines: components["schemas"]["TariffInput"][];

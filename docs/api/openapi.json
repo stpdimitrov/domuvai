@@ -3865,6 +3865,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "businessMultiplierDecisionId": {
+            "type": "string"
+          },
           "csv": {
             "type": "string"
           },

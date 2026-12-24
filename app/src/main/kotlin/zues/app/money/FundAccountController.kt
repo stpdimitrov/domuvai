@@ -18,7 +18,7 @@ data class RegisterFundAccountRequest(
     val iban: String,
     val purpose: String,        // REPAIR_RENEWAL | OPERATING
     val holderName: String,
-    val holderKind: String,     // MANAGER | ASSOCIATION
+    val holderKind: String,     // CONDOMINIUM | ASSOCIATION; MANAGER for an operating account only (PM-FUND-004)
     val holderPartyId: String? = null,
 )
 
@@ -67,7 +67,7 @@ class FundAccountController(private val fund: FundAccountService, private val ac
         }
     }
 
-    /** A malformed IBAN, an unknown purpose or holder kind, a blank holder, or a fund's manager with no mandate → 400. */
+    /** A malformed IBAN, an unknown purpose or holder kind, a blank holder, a fund in the chair's name, or a condominium's fund opened with no mandate → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: IllegalArgumentException): Map<String, String> =

@@ -8,6 +8,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.doReturn
+import zues.app.assembly.GaDecisions
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.law.numberOn
@@ -24,7 +26,8 @@ class ChargeRunServiceTest {
     private val u2 = UUID.randomUUID()
     private val units: Units = mock()
     private var rows: List<TariffVersionRow> = emptyList()
-    private val service = ChargeRunService(units, tariffVersionsOver { rows })
+    private val decisions: GaDecisions = mock { on { passed(any(), any()) } doReturn true }
+    private val service = ChargeRunService(units, tariffVersionsOver { rows }, decisions)
 
     /** A run of [period] after the assembly adopted [lines] and [consumption] in a version in force since January. */
     private fun adopted(
@@ -189,10 +192,23 @@ class ChargeRunServiceTest {
     private fun doorUnit() = UnitForCharging(door, "ап. 1", "20.0000", separateEntrance = true, businessUse = false)
     private fun flatUnit() = UnitForCharging(u2, "ап. 2", "10.0000", separateEntrance = false, businessUse = false)
 
-    private fun perUnit(multiplier: Int?, stream: String = "MAINTENANCE") = adopted(
+    private fun perUnit(multiplier: Int?, stream: String = "MAINTENANCE", decision: String? = multiplier?.let { "GA-2026-7" }) = adopted(
         period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiplier,
         lines = listOf(AdoptedLine(stream, "PER_UNIT", rateMinor = 1_000)),
-    )
+    ).copy(businessMultiplierDecisionId = decision)
+
+    @Test
+    fun `PM-FEE-010 a multiple charged with no decision named, or one this entrance's assembly did not pass, is refused`() {
+        business(shopUnit(), flatUnit().copy(idealParts = "60.0000"))
+        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = null)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("businessMultiplierDecisionId").hasMessageContaining("PM-FEE-010").hasMessageContaining("магазин 1")
+        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = " ")) }.hasMessageContaining("businessMultiplierDecisionId")
+        whenever(decisions.passed(entranceId, "GA-2026-8")).thenReturn(false)
+        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = "GA-2026-8")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no passed GA decision").hasMessageContaining("GA-2026-8")
+        assertThat(service.preview(entranceId, perUnit(multiple)).charges.single { it.unitId == shop.toString() }.totalMinor).isEqualTo(1_000L * multiple)
+    }
 
     @Test
     fun `PM-FEE-010 business through the common parts pays the assembly's multiple — with its own street entrance, or with no business, a unit pays the standard rate`() {

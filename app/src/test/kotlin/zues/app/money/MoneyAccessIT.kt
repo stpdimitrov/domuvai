@@ -351,7 +351,7 @@ class MoneyAccessIT {
         val base = "/api/money/entrances/$entrance"
         for ((iban, purpose) in listOf("BG26BNBG96611020345680" to "REPAIR_RENEWAL", "BG96BNBG96611020345681" to "OPERATING")) {
             mvc.perform(
-                send("$base/fund-accounts", """{"iban":"$iban","purpose":"$purpose","holderName":"Мария Иванова","holderKind":"MANAGER","holderPartyId":"$holder"}""").by("r-manager"),
+                send("$base/fund-accounts", """{"iban":"$iban","purpose":"$purpose","holderName":"Мария Иванова","holderKind":"${if (purpose == "OPERATING") "MANAGER" else "CONDOMINIUM"}","holderPartyId":"$holder"}""").by("r-manager"),
             ).andExpect(status().isCreated)
         }
         val works = """{"amountMinor":100,"purpose":"WORKS","decisionId":"GA-2026-1"}"""

@@ -28,6 +28,7 @@ data class FeeSheetDryRunRequest(
     val lines: List<TariffInput>,
     val csv: String,
     val mapping: Map<String, IntakeField>? = null,
+    val businessMultiplierDecisionId: String? = null,   // the reasoned GA decision that chose the multiple (PM-FEE-010)
 )
 
 /** Just the sheet: the profiler reads its header row and proposes a column → field mapping to confirm. */
@@ -63,6 +64,7 @@ class IntakeController(private val guard: ImportGuard, private val who: WhoAsks)
             businessMultiplier = request.businessMultiplier,
             lines = request.lines,
             sheet = FeeSheet.parse(request.csv, request.mapping),
+            businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
     }
 
