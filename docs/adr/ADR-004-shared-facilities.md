@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted — 2026-12-23, by the owner ("Accept now, counsel after"); counsel's answer on §4 is still sought (#963) and may amend it |
+| **Status** | Accepted — 2026-12-23, by the owner ("Accept now, counsel after"); counsel's answer on §4 is still sought (#963) and may amend it. **Amendment §7 (joint meeting, чл. 18): Proposed — 2026-12-24, awaiting the owner** |
 | **Date** | 2026-09-13 |
 | **Deciders** | Stoyan Dimitrov (accepted 2026-12-23) · counsel on the exposure in §4, after acceptance (#963) |
 | **Supersedes** | — |
@@ -83,3 +83,30 @@ The facility is a contract between entrances, and the system stores it as one.
 - Whether a closed complex under чл. 2 is modelled as a site of entrances or as a single large entrance. Decide with the first developer customer, not before.
 
 > **For counsel, with the four money rules** (asked in #963; the ADR was accepted before the answer, 2026-12-23 — an answer that changes it is an amendment): where a boiler serves three entrances and one entrance's assembly refuses to approve its share, what is the custodian entrance's position — and does an owners' association under чл. 25 change it?
+
+---
+
+## 7 Amendment — the joint meeting under чл. 18 (Proposed, 2026-12-24)
+
+**Why.** §1 says "no entrance's assembly can bind another" and §2 has every participating assembly decide separately. The recommended answer 8.2 (the project's counsel file `counsel/recommended-answers.md`, revision 2, read against the consolidated ЗУЕС to ДВ 49/2025, **not confirmed by counsel**) reads чл. 18 and чл. 48 ал. 4 otherwise: for repairs of parts shared by separate condominiums the **joint meeting takes the decision** — an equal number of representatives from each condominium, two thirds of those present; for other shared matters a joint meeting **may** be held. The owner wrote "Use the recommended answers" (2026-12-24 17:41, project chat).
+
+**What changes.**
+
+- A share agreement's decision basis is one of two kinds, stored with rule ID, `law_version` and `engine_version`:
+  - `SEPARATE` — each participating assembly's own decision, as in §2 (still the route for matters that are not repairs of shared parts, unless a joint meeting is chosen).
+  - `JOINT_MEETING` — one decision of a joint meeting: the participating entrances, each one's named representatives (equal in number per entrance), who was present, the votes, and the majority applied. The majority (two thirds of the representatives present) is a dated row in `zues.law`, `verified: false`, `TODO(legal): PM-ORG-010`.
+- For a **repair of a shared part** the joint meeting is the required basis; a `SEPARATE` basis is refused for that case.
+- Costs still post as N separate charges, one per participating entrance (§2), each citing the joint-meeting decision. **`entrance_id` stays the only tenant key; RLS is unchanged; no `site_id`.** The joint meeting is a record, not a tenant.
+- Each entrance's representatives are recorded as chosen by that entrance's own assembly (decision reference required). How many each sends is the agreement's figure, equal for all; the law gives no number, so none is typed.
+
+**What stays open (no recommended answer — built as a visible flag, never a guess).**
+
+- 8.3 — whether a joint-meeting decision binds an entrance whose representatives voted against. Its charges post, and the entrance is marked "voted against — binding effect unconfirmed (#963)".
+- 8.2 (second half) — whether two entrances of **one building** are "separate condominiums" for чл. 18. The agreement records the manager's statement either way; a joint meeting is required only where it says "separate".
+- 8.1 — the custodian's position if one entrance refuses: unchanged from §4, still for counsel (#963).
+
+**Enforced by.** The four checks in §4, plus: a `JOINT_MEETING` decision without an equal number of representatives per entrance, or below the dated majority, cannot be stored; a repair of a shared part cannot post on a `SEPARATE` basis.
+
+**What would reverse it.** Counsel confirms that чл. 18 does not apply to entrances of one condominium or that each assembly must still ratify — then `SEPARATE` becomes the only basis again and this section is withdrawn.
+
+**Build order once accepted.** (1) maintenance: shared facility, custodian, share agreement with both bases, joint-meeting record; (2) money: N charges from one agreement; (3) web screens. PM-MNT-010 and PM-ORG-010 are the rules.
