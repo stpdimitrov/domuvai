@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.7"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.20.0"   // 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.21.0"   // 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -360,7 +360,7 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         ACCESS_REFUSAL_SIGNING_OWNERS, "2", "2026-12-24", "чл. 54а ЗУЕС; recommended answer 2026-12-24, 12.4", false,
         rule = "PM-MNT-004", todoLegal = "Recommended answer, not confirmed by counsel: confirm that two owners sign the refusal record with the board, and the day чл. 54а came into force.",
     ),
-)
+) + penaltyFines()
 
 private fun warrantyMinimum(code: String, years: String, works: String) = Constant(
     code, years, "2003-07-31", "чл. 20 ал. 3 и 4 Наредба № 2/31.07.2003; recommended answer 2026-12-24, 11.6", false,
@@ -458,14 +458,43 @@ const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
 /** The share of all the ideal parts, in percent, that the owners founding an association must hold at least (PM-GOV-011). */
 const val ASSOCIATION_FOUNDING_PARTS_PCT: String = "ASSOCIATION_FOUNDING_PARTS_PCT"
 
+/** Who a fine falls on, where the paragraph sets one range for a natural person and another for a legal entity. */
+enum class Liable { ANY, PERSON, ENTITY }
+
 /**
- * The penalty provisions of ЗУЕС a fine range is read for (PM-SYS-009), each a lowest and a highest fine in EUR minor
- * units, as dated codes. чл. 57 is not one: it is the procedure — the constative protocol — and names no fine (RULES §6).
+ * The penalty paragraphs of чл. 55–56в ЗУЕС, one fine range each (PM-SYS-009): per paragraph, per natural person or legal
+ * entity where the paragraph splits it, and чл. 55 ал. 4's repeat breach as its own tier — the only repeat tier the act
+ * has. Each end is a dated code in EUR minor units. чл. 57 is not one: it is the procedure and names no fine (RULES §6).
+ * The paragraphs are the recommended answer of 2026-12-24 (5.3, "Read first" 5), not confirmed by counsel.
  */
 // Rule: PM-SYS-009
-enum class PenaltyProvision(val citation: String, val minCode: String, val maxCode: String) {
-    ART_55("чл. 55 ЗУЕС", "FINE_ART_55_MIN_EUR_MINOR", "FINE_ART_55_MAX_EUR_MINOR"),
-    ART_56("чл. 56 ЗУЕС", "FINE_ART_56_MIN_EUR_MINOR", "FINE_ART_56_MAX_EUR_MINOR"),
+enum class PenaltyProvision(val citation: String, val liable: Liable = Liable.ANY, val repeat: Boolean = false) {
+    ART_55_1_PERSON("чл. 55 ал. 1 ЗУЕС", Liable.PERSON),
+    ART_55_1_ENTITY("чл. 55 ал. 1 ЗУЕС", Liable.ENTITY),
+    ART_55_2_PERSON("чл. 55 ал. 2 ЗУЕС", Liable.PERSON),
+    ART_55_2_ENTITY("чл. 55 ал. 2 ЗУЕС", Liable.ENTITY),
+    ART_55_3_PERSON("чл. 55 ал. 3 ЗУЕС", Liable.PERSON),
+    ART_55_3_ENTITY("чл. 55 ал. 3 ЗУЕС", Liable.ENTITY),
+    ART_55_4("чл. 55 ал. 4 ЗУЕС"),
+    ART_55_4_REPEAT("чл. 55 ал. 4 ЗУЕС", repeat = true),
+    ART_56_1("чл. 56 ал. 1 ЗУЕС"),
+    ART_56_2("чл. 56 ал. 2 ЗУЕС"),
+    ART_56_3("чл. 56 ал. 3 ЗУЕС"),
+    ART_56_4("чл. 56 ал. 4 ЗУЕС"),
+    ART_56_5("чл. 56 ал. 5 ЗУЕС"),
+    ART_56V("чл. 56в ЗУЕС"),
+    ;
+
+    val minCode: String get() = "FINE_${name.removePrefix("ART_")}_MIN_EUR_MINOR"
+    val maxCode: String get() = "FINE_${name.removePrefix("ART_")}_MAX_EUR_MINOR"
+
+    /** The paragraph as a reader names it: its citation, who it falls on, and whether it is the repeat tier. */
+    val label: String get() = citation + when {
+        repeat -> " (повторно нарушение)"
+        liable == Liable.PERSON -> " (физическо лице)"
+        liable == Liable.ENTITY -> " (юридическо лице)"
+        else -> ""
+    }
 }
 
 /** The fine range of one provision in force on a legal date (PM-SYS-009): both ends, each with its source. */
@@ -473,7 +502,7 @@ data class FineRange(val provision: PenaltyProvision, val on: LegalDate, val min
 
 /** Rule: PM-SYS-009, PM-SYS-002 — the provision's range in force on [on], or none while either end has no value then. */
 // Rule: PM-SYS-009, PM-SYS-002
-// TODO(legal): PM-SYS-009 — no fine range is sourced: until one is, no range is in force on any day.
+// TODO(legal): PM-SYS-009 — every range is a recommended answer of 2026-12-24, not confirmed by counsel.
 fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant> = CONSTANTS): FineRange? {
     val min = constantInForce(provision.minCode, on, table) ?: return null
     val max = constantInForce(provision.maxCode, on, table) ?: return null
@@ -481,11 +510,42 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 }
 
 /**
+ * PM-SYS-009 — the fines of чл. 55–56в ЗУЕС in EUR minor units, the recommended answer of 2026-12-24 (5.3), not confirmed
+ * by counsel. The lev amounts were read in the consolidated text [Z]; the euro amounts are them divided by 1.95583, as an
+ * unofficial current copy shows. Each paragraph is dated the day its present wording came into force where the answer
+ * gives one (чл. 55 ал. 3 29.09.2023; чл. 55 ал. 4, чл. 56 ал. 2, 3, 5 and чл. 56в 31.12.2024); where it gives none, the
+ * act's own start, 1.05.2009 — earlier wordings and amounts of those paragraphs are not checked.
+ */
+private fun penaltyFines(): List<Constant> = listOf(
+    fine(PenaltyProvision.ART_55_1_PERSON, "1023", "5113", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_55_1_ENTITY, "7669", "17895", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_55_2_PERSON, "2556", "7669", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_55_2_ENTITY, "10226", "25565", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_55_3_PERSON, "2556", "12782", "2023-09-29", "O1"),
+    fine(PenaltyProvision.ART_55_3_ENTITY, "5113", "25565", "2023-09-29", "O1"),
+    fine(PenaltyProvision.ART_55_4, "25565", "51129", "2024-12-31", "O1"),
+    fine(PenaltyProvision.ART_55_4_REPEAT, "76694", "102258", "2024-12-31", "O1"),
+    fine(PenaltyProvision.ART_56_1, "15339", "51129", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_56_2, "5113", "25565", "2024-12-31", "O2"),
+    fine(PenaltyProvision.ART_56_3, "2556", "20452", "2024-12-31", "O2"),
+    fine(PenaltyProvision.ART_56_4, "25565", "51129", "2009-05-01", "O2"),
+    fine(PenaltyProvision.ART_56_5, "51129", "102258", "2024-12-31", "O1"),
+    fine(PenaltyProvision.ART_56V, "76694", "102258", "2024-12-31", "O1"),
+).flatten()
+
+private fun fine(p: PenaltyProvision, min: String, max: String, from: LegalDate, leva: String): List<Constant> {
+    val source = "${p.label}; lev amount first seen in $leva, read in [Z], in EUR at 1.95583; recommended answer 2026-12-24, 5.3"
+    val todo = "Recommended answer, not confirmed by counsel: confirm the EUR range of ${p.label} and the day it came into force."
+    return listOf(
+        Constant(p.minCode, min, from, source, false, rule = "PM-SYS-009", todoLegal = todo),
+        Constant(p.maxCode, max, from, source, false, rule = "PM-SYS-009", todoLegal = todo),
+    )
+}
+
+/**
  * Codes the law names whose value nobody has sourced yet: no dated row, so nothing is in force on any day and the
  * lookup answers none — never a plausible number standing in for it.
  */
-// TODO(legal): PM-SYS-009 — the euro fine ranges under чл. 55 and чл. 56 ЗУЕС (RULES §6, open question 5), by the day each
-// came into force, with the ДВ source, per liable subject (natural person, legal person, manager, trader): none is held here.
 // TODO(legal): PM-FUND-002 — the national minimum wage by the day each figure came into force, with its source (the
 // Council of Ministers' decree), in EUR minor units; a pre-2026 BGN figure keeps its original amount (ADR-006).
 // TODO(legal): PM-DEBT-006 — the statutory default interest rate by the day each figure came into force, with its source
@@ -499,8 +559,7 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 private val AWAITING_VALUE: Set<String> = setOf(
     ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS,
     FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, ACCESS_NOTICE_PERIOD_DAYS,
-) +
-    PenaltyProvision.entries.flatMap { listOf(it.minCode, it.maxCode) }
+)
 
 /**
  * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early, or no

@@ -17,8 +17,11 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.FineRange
 import zues.law.PenaltyProvision
-import zues.law.PenaltyProvision.ART_55
-import zues.law.PenaltyProvision.ART_56
+import zues.law.PenaltyProvision.ART_55_4
+import zues.law.PenaltyProvision.ART_55_4_REPEAT
+import zues.law.PenaltyProvision.ART_56_2
+import zues.law.PenaltyProvision.ART_56_3
+import zues.law.PenaltyProvision.ART_56V
 import zues.law.fineRangeOn
 import java.time.Clock
 import java.time.LocalDate
@@ -56,24 +59,34 @@ const val PENALTY_VERIFY_NOTE = "Размерите на глобите са к�
 
 private val NO_SANCTION = PenaltyMapping(emptyList(), "RULES §6 names no sanction for this obligation, so unmapped")
 
+private const val MUNICIPAL_REGISTER = "RULES §6: Failure to file/update data in the municipal register — manager/chair — чл. 55–56а ЗУЕС ⚠; " +
+    "per paragraph чл. 56 ал. 2 and ал. 3 (recommended answer 2026-12-24, 5.3)"
+
 /**
- * The obligations the sweep tracks, each to §6's provisions or to none. Only §6's own rows are read: the municipal
- * register's filing and its changes ("Failure to file/update data in the municipal register", чл. 55–56а), and the
- * firm's registration lapsing unrenewed ("Carrying out professional management without registration", чл. 55/56).
- * The firm's liability insurance is §6's чл. 56в — not a provision the law module holds — so it stays unmapped.
+ * The obligations the sweep tracks, each to §6's provisions or to none, read per paragraph (the recommended answer of
+ * 2026-12-24, 5.3, not confirmed by counsel). §6's own rows only: the municipal register's filing and its changes (§6
+ * "чл. 55–56а") fall on the chair under чл. 56 ал. 2 (registration changes) and ал. 3 (the required notice) — both, as the
+ * answer does not say which of the two a first filing is, so the exposure spans them; the firm's registration lapsing
+ * unrenewed is managing without registration, чл. 55 ал. 4, spanning its repeat tier — whether a breach is a repeat is
+ * the mayor's finding, not one the register holds; the firm's missing liability insurance is чл. 56в.
  */
 // Rule: PM-SYS-009
+// TODO(legal): PM-SYS-009 — a professional manager in breach of a filing may fall under чл. 56 ал. 5 instead of the chair's
+// ал. 2–3; the answer does not say, so the filings are mapped to the chair's paragraphs only.
 val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
     ComplianceSweep.GA_YEARLY to NO_SANCTION,
     ComplianceSweep.GOV_HANDOVER to NO_SANCTION,
     ComplianceSweep.REG_MONTHLY_REPORT to NO_SANCTION,
     ComplianceSweep.ORG_CONTRACT_ENTRY to NO_SANCTION,
-    ComplianceSweep.REG_FILING to PenaltyMapping(listOf(ART_55, ART_56), "RULES §6: Failure to file/update data in the municipal register — manager/chair — чл. 55–56а ЗУЕС ⚠"),
-    ComplianceSweep.REG_CHANGE to PenaltyMapping(listOf(ART_55, ART_56), "RULES §6: Failure to file/update data in the municipal register — manager/chair — чл. 55–56а ЗУЕС ⚠"),
-    ComplianceSweep.PMC_RENEWAL to PenaltyMapping(listOf(ART_55, ART_56), "RULES §6: Carrying out professional management without registration — trader — чл. 55/56 ЗУЕС ⚠"),
+    ComplianceSweep.REG_FILING to PenaltyMapping(listOf(ART_56_2, ART_56_3), MUNICIPAL_REGISTER),
+    ComplianceSweep.REG_CHANGE to PenaltyMapping(listOf(ART_56_2, ART_56_3), MUNICIPAL_REGISTER),
+    ComplianceSweep.PMC_RENEWAL to PenaltyMapping(
+        listOf(ART_55_4, ART_55_4_REPEAT),
+        "RULES §6: Carrying out professional management without registration — trader — чл. 55/56 ЗУЕС ⚠; per paragraph чл. 55 ал. 4, its repeat tier included (recommended answer 2026-12-24, 5.3)",
+    ),
     ComplianceSweep.PMC_INSURANCE to PenaltyMapping(
-        emptyList(),
-        "RULES §6: Professional manager without valid liability insurance — trader — чл. 56в ЗУЕС ⚠; чл. 56в is not a provision the law module holds, so unmapped",
+        listOf(ART_56V),
+        "RULES §6: Professional manager without valid liability insurance — trader — чл. 56в ЗУЕС ⚠ (recommended answer 2026-12-24, 5.3)",
     ),
 )
 
@@ -87,7 +100,7 @@ internal fun breached(t: TaskOnDay) =
  * provisions' ranges in force on [on]; while any end of any of them is unsourced it is AWAITING_VALUE — never zero.
  */
 // Rule: PM-SYS-009
-// TODO(legal): PM-SYS-009 — the fine ranges are read from zues.law and none is sourced yet.
+// TODO(legal): PM-SYS-009 — the fine ranges are read from zues.law: recommended answers, not confirmed by counsel.
 fun penaltyRisks(
     entranceId: UUID,
     on: LocalDate,
@@ -96,7 +109,7 @@ fun penaltyRisks(
 ): PenaltyRiskRegister {
     val rows = PENALTY_MAP.map { (ruleId, mapping) ->
         val subjects = tasks.filter { it.task.ruleId == ruleId && breached(it) }.map { it.task.subject }
-        val provisions = mapping.provisions.map { it.citation }
+        val provisions = mapping.provisions.map { it.label }
         val ranges = mapping.provisions.map { rangeOn(it, on.toString()) }
         val exposure = when {
             subjects.isEmpty() -> Exposure.NOT_OVERDUE
