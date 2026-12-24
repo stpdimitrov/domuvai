@@ -40,7 +40,9 @@ import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
 import zues.law.MUNICIPAL_FILING_TERM_MONTHS
 import zues.law.PMC_INSURANCE_CONCLUDE_DAYS
 import zues.law.PMC_INSURANCE_SUBMIT_DAYS
+import zues.law.REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS
 import zues.law.REGISTRATION_RENEWAL_REMINDER_DAYS
+import zues.law.awaitingStart
 import zues.law.constantInForce
 import zues.law.statutoryDeadline
 import zues.law.statutoryMonthDeadline
@@ -117,6 +119,26 @@ fun reminderStage(dueOn: LocalDate, on: LocalDate, reminders: List<Int>): Int? {
 // TODO(legal): PM-PMC-002 — REGISTRATION_RENEWAL_REMINDER_DAYS is the catalogue's 180/90/30, unconfirmed.
 internal fun renewalReminders(on: LocalDate): Pair<Constant, List<Int>>? =
     constantInForce(REGISTRATION_RENEWAL_REMINDER_DAYS, on.toString())?.let { c -> c to c.value.split(",").map { it.trim().toInt() } }
+
+/**
+ * The last day to apply for renewing a registration valid until [validUntil] (Rule: PM-PMC-002), with its basis: the
+ * term in force on [on], else the term of Наредба РД-02-20-1 чл. 15 ал. 6 still waiting for its start — the strictest
+ * reading, since the reminders only move earlier for it and the due day stays the expiry. None where neither is held.
+ * A reminder's anchor, not a deadline: it is counted back from the expiry, never rolled off a non-working day.
+ */
+// Rule: PM-PMC-002
+// TODO(legal): PM-PMC-002 — REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS waits for the day ЕИСЕС starts operating.
+internal fun renewalApplyBy(validUntil: LocalDate, on: LocalDate): Pair<LocalDate, String>? {
+    constantInForce(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, on.toString())?.let { c ->
+        return validUntil.minusMonths(c.value.toLong()) to "${c.code} ${c.value} (${c.source}${if (c.verified) "" else ", unconfirmed"})"
+    }
+    val w = awaitingStart(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS) ?: return null
+    return validUntil.minusMonths(w.value.toLong()) to "${w.code} ${w.value} (${w.source}; from ${w.startsWhen}; unconfirmed)"
+}
+
+/** The day the renewal's reminders count back to: the last day to apply where one is held, else the expiry. */
+// Rule: PM-PMC-002
+internal fun renewalAnchor(validUntil: LocalDate, on: LocalDate): LocalDate = renewalApplyBy(validUntil, on)?.first ?: validUntil
 
 // Rule: PM-SYS-011
 fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnDay = when {
@@ -359,7 +381,7 @@ class ComplianceSweep(
         firms.filter { it.validFrom <= today && (it.endsOn == null || today < it.endsOn) }.forEach { firm ->
             val entry = firm.entry ?: return@forEach
             if (renewalSubject(firm.mandateId, entry.validUntil) in subjects) return@forEach
-            if (reminderStage(entry.validUntil, today, offsets) == null) return@forEach
+            if (reminderStage(renewalAnchor(entry.validUntil, today), today, offsets) == null) return@forEach
             aggregates.insert(renewalTask(entranceId, firm, reminders, today, at))
             raised++
         }
@@ -454,7 +476,7 @@ class ComplianceSweep(
         val reminders by lazy { renewalReminders(on)?.second.orEmpty() }
         return all.map { task ->
             val day = stateOn(task, metById[task.id], on)
-            if (task.ruleId != PMC_RENEWAL || day.state == TaskState.MET) day else day.copy(reminderDays = reminderStage(task.dueOn, on, reminders))
+            if (task.ruleId != PMC_RENEWAL || day.state == TaskState.MET) day else day.copy(reminderDays = reminderStage(renewalAnchor(task.dueOn, on), on, reminders))
         }
     }
 
@@ -532,7 +554,8 @@ class ComplianceSweep(
             )
             val what = if (change) "change of the filed data: a manager or board elected on $on, with $inForceBefore manager or board mandate(s) in force the day before, notified"
             else "the condominium's data filed after the election of its manager or board on $on"
-            val basis = "$what to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on; " +
+            val coming = awaitingStart(term.code)?.let { w -> "; from ${w.startsWhen}: ${w.value} under ${w.source}, unconfirmed" }.orEmpty()
+            val basis = "$what to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on$coming; " +
                 "no acknowledgement as swept on $today; due $due"
             return StatutoryTask(UUID.randomUUID(), entranceId, if (change) REG_CHANGE else REG_FILING, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
@@ -550,7 +573,9 @@ class ComplianceSweep(
             val entry = requireNotNull(firm.entry) { "a renewal needs the register entry it renews" }
             val basis = "registration of the managing firm (EIK ${entry.traderEik}, register no. ${entry.registerNo}, entry ${entry.entryId}; " +
                 "mandate ${firm.mandateId}) valid until ${entry.validUntil}; renewal reminded ${reminders.code} ${reminders.value} days before " +
-                "(${reminders.source}${if (reminders.verified) "" else ", unconfirmed"}); no later entry as swept on $today; due ${entry.validUntil}"
+                "(${reminders.source}${if (reminders.verified) "" else ", unconfirmed"})" +
+                renewalApplyBy(entry.validUntil, today)?.let { (by, why) -> " of the last day to apply, $by: $why" }.orEmpty() +
+                "; no later entry as swept on $today; due ${entry.validUntil}"
             return StatutoryTask(UUID.randomUUID(), entranceId, PMC_RENEWAL, renewalSubject(firm.mandateId, entry.validUntil), entry.validUntil, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 

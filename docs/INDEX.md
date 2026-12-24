@@ -1,6 +1,6 @@
 # Index
 
-**domuvai · Stage 1 · rule catalogue v1.8 · legal baseline 2026-09-03**
+**domuvai · Stage 1 · rule catalogue v1.9 · legal baseline 2026-09-03**
 
 Boot from this file. Everything a session needs is in this repo; nothing needed to start work lives anywhere else.
 

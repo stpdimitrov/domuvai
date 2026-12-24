@@ -281,6 +281,37 @@ class LawTest {
     }
 
     @Test
+    fun `PM-REG-001 the ordinance's one month after an election waits for the day ЕИСЕС starts, and the old row stays in force`() {
+        val w = awaitingStart(MUNICIPAL_FILING_TERM_MONTHS)!!
+        assertEquals("1", w.value)
+        assertEquals("PM-REG-001", w.rule)
+        assertTrue(w.source.contains("чл. 21 ал. 1"))
+        assertTrue(w.startsWhen.contains("open"))
+        assertTrue(w.todoLegal.contains("not confirmed by counsel"))
+        assertEquals("чл. 46б ЗУЕС", constantOn(MUNICIPAL_FILING_TERM_MONTHS, "2099-12-31").source)   // no day resolves the waiting row
+        assertTrue(CONSTANTS.none { it.code == MUNICIPAL_FILING_TERM_MONTHS && it.source.contains("Наредба") })
+    }
+
+    @Test
+    fun `PM-REG-002 the ordinance's 14 days after a change wait for the day ЕИСЕС starts, and the old row stays in force`() {
+        val w = awaitingStart(MUNICIPAL_CHANGE_TERM_DAYS)!!
+        assertEquals("14", w.value)
+        assertEquals("PM-REG-002", w.rule)
+        assertTrue(w.source.contains("чл. 21 ал. 2 и 3"))
+        assertEquals("чл. 46б ЗУЕС", constantOn(MUNICIPAL_CHANGE_TERM_DAYS, "2099-12-31").source)
+    }
+
+    @Test
+    fun `PM-PMC-002 the renewal is applied for up to one month before expiry under the ordinance, its start open, so no day resolves it`() {
+        val w = awaitingStart(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS)!!
+        assertEquals("1", w.value)
+        assertEquals("PM-PMC-002", w.rule)
+        assertTrue(w.source.contains("чл. 15 ал. 6"))
+        assertNull(constantInForce(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, "2099-12-31"))   // a waiting code answers none, never an error
+        assertThrows(NoSuchElementException::class.java) { constantOn(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, on) }
+    }
+
+    @Test
     fun `PM-ORG-010 the joint meeting decides by two thirds of the representatives present, read from an unverified dated row`() {
         val m = jointMeetingMajorityOn("2026-12-24")!!
         assertFalse(m.row.verified)

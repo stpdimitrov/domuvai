@@ -8,6 +8,7 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.LegalDate
+import zues.law.PMC_SUCCESSOR_ELECTION_MONTHS
 import zues.law.numberOn
 import java.time.Clock
 import java.time.LocalDate
@@ -34,32 +35,51 @@ data class FirmContractStanding(
 )
 
 /**
- * The cap on the firm's contract term (Rule: PM-PMC-006 — a SHOULD): the law module's number in force on the contract's
- * first day (PM-SYS-002), in months, and a warning naming the rule where [to] runs past it — never a refusal. A day the
- * law holds no cap for is not judged on another day's: no cap, and no warning.
+ * The cap on the firm's contract term (Rule: PM-PMC-006): the law module's number in force on the contract's first day
+ * (PM-SYS-002), in months. Where [to] runs past it the term counts only to the cap (чл. 19 ал. 8 from 2023-09-29), and
+ * a warning names the rule — never a refusal. From [PMC_SUCCESSOR_ELECTION_MONTHS] before the counted end, a reminder
+ * that a new manager is to be elected (чл. 19 ал. 9) — again never a refusal. A day the law holds no number for is not
+ * judged on another day's: no cap and no warning, no reminder.
  */
 // Rule: PM-PMC-006
-// TODO(legal): PM-PMC-006 — PMC_CONTRACT_MAX_TERM_MONTHS is unconfirmed, and so is whether a longer term is void or only discouraged.
+// TODO(legal): PM-PMC-006 — PMC_CONTRACT_MAX_TERM_MONTHS and PMC_SUCCESSOR_ELECTION_MONTHS are unconfirmed, and so is which reading of "within up to three months before" holds.
 internal object FirmContractTerm {
     const val CAP = "PMC_CONTRACT_MAX_TERM_MONTHS"
+    const val SUCCESSOR = PMC_SUCCESSOR_ELECTION_MONTHS
     const val RULE = "PM-PMC-006"
     /** The legal note on every firm's contract: a renewal is a new mandate from a new decision, never a clause of this one. */
-    const val NO_AUTOMATIC_RENEWAL = "automatic renewal is not applied ($RULE): the contract ends on its last day, and a renewal is a new mandate recorded from a new decision"
+    const val NO_AUTOMATIC_RENEWAL = "automatic renewal is void ($RULE): the contract ends on its last day, and a renewal is a new mandate recorded from a new decision"
 
-    fun capMonths(from: LocalDate, lawOn: (String, LegalDate) -> Double = ::numberOn): Long? =
+    fun capMonths(from: LocalDate, lawOn: (String, LegalDate) -> Double = ::numberOn): Long? = months(CAP, from, lawOn)
+
+    private fun months(code: String, on: LocalDate, lawOn: (String, LegalDate) -> Double): Long? =
         try {
-            lawOn(CAP, from.toString()).also { check(it % 1.0 == 0.0) { "$CAP is not a whole number: $it" } }.toLong()
+            lawOn(code, on.toString()).also { check(it % 1.0 == 0.0) { "$code is not a whole number: $it" } }.toLong()
         } catch (e: NoSuchElementException) {
             null
         }
 
-    fun warnings(from: LocalDate, to: LocalDate, lawOn: (String, LegalDate) -> Double = ::numberOn): List<LegalWarning> {
-        val cap = capMonths(from, lawOn) ?: return emptyList()
-        return if (to.isAfter(from.plusMonths(cap))) {
-            listOf(LegalWarning(RULE, "the firm's contract runs to $to, past the cap of $cap months in force on $from (to ${from.plusMonths(cap)}): recorded, but the term SHOULD be no longer"))
+    /** The last day the term counts to: [to], or the cap's end where [to] runs past it. */
+    fun countsTo(from: LocalDate, to: LocalDate, lawOn: (String, LegalDate) -> Double = ::numberOn): LocalDate {
+        val cap = capMonths(from, lawOn) ?: return to
+        return minOf(to, from.plusMonths(cap))
+    }
+
+    fun warnings(from: LocalDate, to: LocalDate, on: LocalDate = from, lawOn: (String, LegalDate) -> Double = ::numberOn): List<LegalWarning> {
+        val cap = capMonths(from, lawOn)
+        val end = countsTo(from, to, lawOn)
+        val over = if (cap != null && to.isAfter(end)) {
+            LegalWarning(RULE, "the firm's contract runs to $to, past the cap of $cap months in force on $from: recorded, but the term counts only to $end")
         } else {
-            emptyList()
+            null
         }
+        val lead = months(SUCCESSOR, on, lawOn)
+        val remind = if (lead != null && !on.isBefore(end.minusMonths(lead)) && !on.isAfter(end)) {
+            LegalWarning(RULE, "the firm's contract ends on $end: a new manager is to be elected within the $lead months before it ends — a reminder, nothing is refused")
+        } else {
+            null
+        }
+        return listOfNotNull(over, remind)
     }
 }
 
@@ -90,7 +110,7 @@ class FirmContracts(
         return MandateAnswer.Done(
             FirmContractStanding(
                 day, firm.id, firm.partyId, firm.validFrom, firm.validTo, FirmContractTerm.capMonths(firm.validFrom),
-                FirmContractTerm.warnings(firm.validFrom, firm.validTo), FirmContractTerm.NO_AUTOMATIC_RENEWAL,
+                FirmContractTerm.warnings(firm.validFrom, firm.validTo, day), FirmContractTerm.NO_AUTOMATIC_RENEWAL,
             ),
         )
     }

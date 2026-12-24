@@ -83,7 +83,7 @@ class FirmContractTest {
     }
 
     @Test
-    fun `PM-PMC-006 the contract read gives its end date, the cap, any warning, and the legal note that automatic renewal is not applied`() {
+    fun `PM-PMC-006 the contract read gives its end date, the cap, any warning, and the legal note that automatic renewal is void`() {
         val firms = Mandate(UUID.randomUUID(), entrance, "PMC", firm, from, from.plusMonths(cap).plusMonths(1), null)
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(firms))
         val read = (reader.read(operator, entrance, null) as MandateAnswer.Done).value
@@ -92,7 +92,7 @@ class FirmContractTest {
         assertThat(read.validTo).isEqualTo(firms.validTo)
         assertThat(read.maxTermMonths).isEqualTo(cap)
         assertThat(read.warnings.map { it.rule }).containsExactly("PM-PMC-006")
-        assertThat(read.renewal).contains("automatic renewal is not applied (PM-PMC-006)")
+        assertThat(read.renewal).contains("automatic renewal is void (PM-PMC-006)")
         // past its last day there is no contract in force, so nothing to read: no renewal
         val after = (reader.read(operator, entrance, firms.validTo) as MandateAnswer.Done).value
         assertThat(after.mandateId).isNull()
@@ -106,6 +106,35 @@ class FirmContractTest {
         val selfManaged = (FirmContracts(store, policy, clock, Deployment.SELF_MANAGED).read(operator, entrance, null) as MandateAnswer.Done).value
         assertThat(selfManaged.mandateId).isNull()
         verifyNoInteractions(store)
+    }
+
+    @Test
+    fun `PM-PMC-006 from 2023-09-29 the cap is read from article 19(8), and a longer term counts only to the cap`() {
+        val c = zues.law.constantOn(FirmContractTerm.CAP, "2023-09-29")
+        assertThat(c.source).contains("чл. 19 ал. 8")
+        assertThat(c.verified).isFalse()
+        assertThat(zues.law.constantOn(FirmContractTerm.CAP, "2023-09-28").source).doesNotContain("чл. 19 ал. 8")   // the earlier row stays in force before
+        val end = from.plusMonths(cap)
+        assertThat(FirmContractTerm.countsTo(from, end.plusYears(3))).isEqualTo(end)
+        assertThat(FirmContractTerm.countsTo(from, end.minusDays(1))).isEqualTo(end.minusDays(1))
+        assertThat(FirmContractTerm.warnings(from, end.plusYears(3)).first().message).contains("counts only to $end")
+    }
+
+    @Test
+    fun `PM-PMC-006 a new manager is reminded of from the months before the counted end that the law holds — a reminder, nothing refused`() {
+        val lead = zues.law.numberOn(FirmContractTerm.SUCCESSOR, from.toString()).toLong()
+        val end = from.plusMonths(cap)
+        fun reminded(on: LocalDate) = FirmContractTerm.warnings(from, end, on).any { "new manager" in it.message }
+        assertThat(reminded(end.minusMonths(lead).minusDays(1))).isFalse()
+        assertThat(reminded(end.minusMonths(lead))).isTrue()
+        assertThat(reminded(end)).isTrue()
+        assertThat(reminded(end.plusDays(1))).isFalse()
+        // a term past the cap is reminded of before the cap's end, not before the recorded last day
+        assertThat(FirmContractTerm.warnings(from, end.plusYears(1), end.minusMonths(lead)).map { it.message }).anyMatch { "ends on $end" in it }
+        val row = zues.law.constantOn(FirmContractTerm.SUCCESSOR, from.toString())
+        assertThat(row.source).contains("чл. 19 ал. 9")
+        assertThat(row.verified).isFalse()
+        assertThat(row.todoLegal).isNotBlank()
     }
 
     @Test

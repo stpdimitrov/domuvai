@@ -1,6 +1,6 @@
 # Property Management Business Rules — Bulgaria (ЗУЕС + commercial layer)
 
-**Version:** 1.8 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
+**Version:** 1.9 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
 **Primary source:** Закон за управление на етажната собственост (ЗУЕС), обн. ДВ бр. 6/2009, in force 1.05.2009, materially rewritten by ДВ бр. 82/29.09.2023 (staged entry into force through 31.12.2024).
 **Supporting:** Закон за собствеността (ЗС), ЗУТ + Наредба № 5/2006 (технически паспорт), ГПК чл. 410, ЗАНН, ЗМДТ чл. 67, ЗЗЛД/GDPR, ЗЕДЕУУ, Наредба за ЕИСЕС (чл. 47а ал. 3 ЗУЕС).
 
@@ -282,9 +282,9 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 
 | ID | Mod. | Rule | Source | Scope | Acceptance / app behaviour |
 |---|---|---|---|---|---|
-| PM-REG-001 | MUST | The chair of the management board (manager) MUST file the condominium's data with the municipal or district administration's public register after election, within the statutory term. | чл. 46б ЗУЕС ⚠ (1 month; some administrations state 14 days) | BOTH | Election of a manager creates a filing task with a hard due date and evidence slot. |
-| PM-REG-002 | MUST | Changes in the filed data MUST be notified to the administration within the statutory term. | чл. 46б ЗУЕС ⚠ (commonly 14 days) | BOTH | Any change to manager, contact or form of management re-opens the filing task. |
-| PM-REG-003 | MUST | The filing MUST include the building identifier, form of management, the management body's members and contacts, the repair-fund contribution amount and a certified copy of the protocol. | чл. 46б ЗУЕС | BOTH | Filing packet generator assembles all elements. |
+| PM-REG-001 | MUST | The chair of the management board (manager) MUST file the condominium's data with the municipal or district administration's public register after election, within the statutory term: **one month** under Наредба РД-02-20-1/2026 чл. 21 ал. 1 from the day ЕИСЕС starts operating (that day is open); until then the earlier source stays in force. | чл. 23 ал. 1 т. 7, чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026 чл. 21 ал. 1 ⚠ (чл. 46б repealed from 31.12.2024; the start of ЕИСЕС open) | BOTH | Election of a manager creates a filing task with a hard due date and evidence slot; its basis names the ordinance's term still waiting for its start. |
+| PM-REG-002 | MUST | Changes in the filed data MUST be notified to the administration within the statutory term: **14 days** under Наредба РД-02-20-1/2026 чл. 21 ал. 2 и 3 from the day ЕИСЕС starts operating (that day is open). | чл. 23 ал. 1 т. 7, чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026 чл. 21 ал. 2–3 ⚠ (чл. 46б repealed from 31.12.2024; the start of ЕИСЕС open) | BOTH | Any change to manager, contact or form of management re-opens the filing task. |
+| PM-REG-003 | MUST | The filing MUST include the building identifier, form of management, the management body's members and contacts, the repair-fund contribution amount and a certified copy of the protocol. | чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026 ⚠ (чл. 46б repealed from 31.12.2024; the content under the ordinance not yet compared) | BOTH | Filing packet generator assembles all elements. |
 | PM-REG-004 | MUST | The system MUST integrate with, or at minimum produce filings for, the **Unified Information System of Condominium Ownership (ЕИСЕС)** — a central public electronic register comprising the register of professional managers and the register of condominiums. | чл. 47а ал. 3, чл. 47в, чл. 47д ЗУЕС; Наредба за ЕИСЕС | BOTH | Each entrance stores its unique EIS identification code once assigned. |
 | PM-REG-005 | MUST | The system MUST record the association's BULSTAT registration and keep its identifiers with the entity. | чл. 29 ЗУЕС | BOTH | Association without BULSTAT cannot be used as a grant applicant. |
 | PM-REG-006 | MUST | The GA MUST adopt the statement of the number of users of properties in the condominium required under **ЗМДТ чл. 67 ал. 15**, and the system MUST generate it. | чл. 11 ал. 1 т. 18 ЗУЕС, ЗМДТ | BOTH | Annual task before the municipal deadline; output matches the municipality's template. |
@@ -300,11 +300,11 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | ID | Mod. | Rule | Source | Scope | Acceptance / app behaviour |
 |---|---|---|---|---|---|
 | PM-PMC-001 | MUST | A professional manager MUST be a **trader** entered in the register of professional managers kept in the ЕИСЕС; the system MUST store the registration number and validity. | чл. 47а ЗУЕС | PMC | Company profile without a valid registration shows a blocking banner. |
-| PM-PMC-002 | MUST | Registration MUST be treated as time-limited (certificate valid **5 years**) with a renewal task raised well before expiry. | чл. 47а ЗУЕС ⚠ | PMC | 180/90/30-day renewal reminders. |
+| PM-PMC-002 | MUST | Registration MUST be treated as time-limited (certificate valid **5 years**) with a renewal task raised well before expiry; renewal is applied for **up to one month before expiry** (Наредба РД-02-20-1/2026 чл. 15 ал. 6, from the day ЕИСЕС starts operating — that day is open). | чл. 47в ал. 2 ЗУЕС; Наредба РД-02-20-1/2026 чл. 15 ал. 6 ⚠ | PMC | 180/90/30-day renewal reminders before the last day to apply; the task stays due on the expiry. |
 | PM-PMC-003 | MUST | The professional manager MUST hold **professional liability insurance**, concluded within **15 days** of receiving the registration certificate and submitted within **7 days** thereafter, then renewed without interruption. | Наредба за ЕИСЕС ⚠ | PMC | Insurance record with policy dates; a gap sets the company to `NON_COMPLIANT`. |
 | PM-PMC-004 | MUST | Delegation to a professional manager MUST rest on a GA decision taken by more than **50% of ideal parts**, and the system MUST store the protocol. | чл. 19 ЗУЕС | PMC | Building onboarding is blocked without it. |
 | PM-PMC-005 | MUST | The management contract MUST define the scope of delegated powers and their limits. | чл. 19 ЗУЕС | PMC | Powers are a checklist that drives in-app permissions for that building. |
-| PM-PMC-006 | SHOULD | The management contract term SHOULD be capped at **2 years**, and automatic-renewal clauses SHOULD be treated as void. | 2023 amendments ⚠ | PMC | Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note. |
+| PM-PMC-006 | SHOULD | The management contract term SHOULD be capped at **2 years**: from 29.09.2023 a longer term counts as 2 years and an automatic-renewal clause is void, for every professional manager's contract. A new manager SHOULD be elected **within up to three months before** the contract expires (from 31.12.2023). | чл. 19 ал. 8 и 9 ЗУЕС ⚠ | PMC | Contract end date is mandatory; a longer term is recorded with a warning and counted to the cap; no automatic renewal is applied, with a legal note; from 3 months before the counted end a reminder to elect a new manager — nothing is refused. |
 | PM-PMC-007 | MUST | The system MUST be multi-tenant at portfolio level with hard data isolation per building; staff access MUST be granted per building. | GDPR art. 32, fiduciary duty | PMC | A property officer assigned to Building A cannot read Building B. |
 | PM-PMC-008 | MUST | Each building's money MUST be held and reported separately; the system MUST NOT permit inter-building transfers. | чл. 50 ЗУЕС | PMC | Attempting a cross-building journal entry is rejected at the ledger layer. |
 | PM-PMC-009 | MUST | The company's own revenue (management fee) MUST be a distinct ledger from the buildings' funds, invoiced to the condominium or association. | accounting, ЗДДС | PMC | Two ledgers, two document series. |
@@ -427,13 +427,13 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 
 ## 7. Open questions to resolve with counsel before release
 
-1. Exact deadline in чл. 46б for the initial municipal filing (1 month vs 14 days) and for change notifications.
+1. Exact deadline in чл. 46б for the initial municipal filing (1 month vs 14 days) and for change notifications. *Recommended answer 2026-12-24 (unconfirmed): чл. 46б is repealed from 31.12.2024; one month and 14 days under Наредба РД-02-20-1 чл. 21 from the day ЕИСЕС starts operating — that day is still open.*
 2. Maximum number of principals one proxy may represent (чл. 14).
 3. Whether the repair-fund minimum of 1% of the minimum wage is per unit, per owner or per household.
 4. Precise majority for granting use rights over, or changing the purpose of, common parts.
 5. Current euro-denominated sanction ranges under чл. 55–56в and their entry-into-force dates.
 6. Status and deadlines of the ЕИСЕС ordinance and whether an API exists for machine filing.
-7. Whether the 2-year cap and the nullity of auto-renewal apply to all professional management contracts or only to closed complexes.
+7. Whether the 2-year cap and the nullity of auto-renewal apply to all professional management contracts or only to closed complexes. *Recommended answer 2026-12-24 (unconfirmed): to all, чл. 19 ал. 8.*
 8. Treatment of arrears on transfer of ownership — which obligations follow the unit and which follow the person.
 9. Whether an entrance may lawfully adopt a per-unit key for maintenance costs, and with what majority.
 10. Retention periods mandated for condominium documents versus GDPR minimisation.
