@@ -26,7 +26,11 @@ import java.util.UUID
 data class RaiseWorkOrder(val description: String? = null, val workClass: WorkClass? = null, val defectOf: UUID? = null)
 
 /** The works of an order are completed: by [contractor], on [completedOn], under the warranty its contract states, in months (PM-MNT-016). */
-data class RecordCompletion(val contractor: String? = null, val completedOn: LocalDate? = null, val warrantyMonths: Int? = null)
+data class RecordCompletion(
+    val contractor: String? = null, val completedOn: LocalDate? = null, val warrantyMonths: Int? = null,
+    /** The category of the works and the day they were commissioned: with both, the law's least warranty is warned of (PM-MNT-016). */
+    val worksCategory: WorksCategory? = null, val commissionedOn: LocalDate? = null,
+)
 
 /** The general assembly's decision on an order, by the id its published port knows it by. */
 data class RecordAssemblyDecision(val decisionId: String? = null)
@@ -65,8 +69,8 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
     }
 
     fun complete(entranceId: UUID, orderId: UUID, completion: Completion, at: Instant, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor, completed_on, warranty_months, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .params(orderId, entranceId, completion.contractor, completion.completedOn, completion.warrantyMonths, Timestamp.from(at), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor, completed_on, warranty_months, works_category, commissioned_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(orderId, entranceId, completion.contractor, completion.completedOn, completion.warrantyMonths, completion.worksCategory?.name, completion.commissionedOn, Timestamp.from(at), actedBy).update()
     }
 
     fun addEntry(entranceId: UUID, orderId: UUID, seq: Int, status: WorkStatus, decisionId: String?, rule: String, at: Instant, actedBy: UUID?, fundedFrom: Funding? = null) {
@@ -82,9 +86,10 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
                     WorkOrderEntry(rs.getInt("seq"), WorkStatus.valueOf(rs.getString("status")), rs.getString("decision_id"), rs.getString("rule_id"), rs.getTimestamp("recorded_at").toInstant(),
                         rs.getString("funded_from")?.let(Funding::valueOf), rs.getObject("acted_by", UUID::class.java))
             }.list().groupBy({ it.first }, { it.second })
-        val completions = jdbc.sql("SELECT work_order_id, contractor, completed_on, warranty_months FROM maintenance.work_completion WHERE entrance_id = ?")
+        val completions = jdbc.sql("SELECT work_order_id, contractor, completed_on, warranty_months, works_category, commissioned_on FROM maintenance.work_completion WHERE entrance_id = ?")
             .param(entranceId).query { rs, _ ->
-                rs.getObject("work_order_id", UUID::class.java) to Completion(rs.getString("contractor"), rs.getObject("completed_on", LocalDate::class.java), rs.getInt("warranty_months"))
+                rs.getObject("work_order_id", UUID::class.java) to Completion(rs.getString("contractor"), rs.getObject("completed_on", LocalDate::class.java), rs.getInt("warranty_months"),
+                    rs.getString("works_category")?.let(WorksCategory::valueOf), rs.getObject("commissioned_on", LocalDate::class.java))
             }.list().toMap()
         return jdbc.sql("SELECT id, description, work_class, raised_on, defect_of FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")
             .param(entranceId).query { rs, _ ->
@@ -174,7 +179,8 @@ class WorkOrders(
     /**
      * The works of an order are completed (Rule: PM-MNT-016): its contractor, the day — not after today in Sofia, not
      * before the order was raised — and the warranty its contract gives, recorded once and never changed. Only works the
-     * assembly approved, the manager took, or a contractor owes under warranty are completed.
+     * assembly approved, the manager took, or a contractor owes under warranty are completed. A contract's warranty
+     * shorter than the law's least for the works' category is recorded as stated and warned of on the order, never refused.
      */
     // Rule: PM-MNT-016
     @Transactional
@@ -187,10 +193,11 @@ class WorkOrders(
         require(!on.isAfter(today) && !on.isBefore(order.raisedOn)) { "works are completed on a day from the order's raising to today (PM-MNT-016)" }
         val months = requireNotNull(completion.warrantyMonths) { "the warranty the contract gives, in months, is required (PM-MNT-016)" }
         require(months in 1..1200) { "the contract's warranty is a whole number of months, from 1 (PM-MNT-016)" }   // not-legal: 1200 bounds the date arithmetic
+        val commissioned = completion.commissionedOn?.also { require(!it.isAfter(today) && !it.isBefore(on)) { "works are commissioned on a day from their completion to today (PM-MNT-016)" } }
         check(order.history.any { it.status in COMPLETABLE }) { "only works approved, taken under a standing authorisation or owed under warranty are completed (PM-MNT-016)" }
         check(order.completion == null) { "the works of this order are already completed" }
         try {
-            store.complete(entranceId, workOrderId, Completion(contractor, on, months), now(), by.party)
+            store.complete(entranceId, workOrderId, Completion(contractor, on, months, completion.worksCategory, commissioned), now(), by.party)
             store.addEntry(entranceId, workOrderId, order.history.size + 1, WorkStatus.COMPLETED, null, "PM-MNT-016", now(), by.party)
         } catch (e: DuplicateKeyException) {
             throw IllegalStateException("the order changed meanwhile; read it again")

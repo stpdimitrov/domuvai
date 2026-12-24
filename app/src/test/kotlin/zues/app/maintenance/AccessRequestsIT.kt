@@ -3,6 +3,7 @@ package zues.app.maintenance
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
@@ -22,6 +23,8 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
+import zues.app.evidence.Documents
+import zues.app.evidence.StoreDocument
 import zues.app.identity_org.Logins
 import zues.app.registry.AssignTitle
 import zues.app.registry.OwnershipService
@@ -64,6 +67,7 @@ class AccessRequestsIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var transactions: TransactionTemplate
+    @Autowired lateinit var documents: Documents
     @MockitoBean lateinit var decisions: GaDecisions
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
@@ -140,6 +144,65 @@ class AccessRequestsIT {
             assertThat(seen(EntranceScope.of(e.id), table)).isPositive()
             assertThat(seen(EntranceScope.of(other.id), table)).isZero()
             assertThat(seen(EntranceScope.None, table)).isZero()
+        }
+    }
+
+    @Test
+    fun `PM-MNT-004 a refusal of works the assembly approved goes to the mayor - a record signed by two owners, then the request, the order due a month on`() {
+        val e = entrance()
+        val base = "/api/maintenance/entrances/${e.id}/access-requests"
+        val (first, second) = listOf("Анна Тодорова", "Георги Николов").map { ownership.registerParty(RegisterParty(e.id, it)) }
+        for (party in listOf(first, second)) ownership.assignTitle(e.id, e.empty, AssignTitle(party, "OWN", validFrom = "2020-01-01"))
+        fun document(text: String) = documents.store(StoreDocument(e.id, "entrance:${e.id}", "CERTIFICATE", "application/pdf", text.toByteArray(), e.ownerParty)).id
+        val (record, order) = document("протокол за отказ") to document("заповед на кмета")
+        fun refusal(): String {
+            val id = id(ask(e, e.flat, today.minusDays(3), today.plusDays(4)).andExpect(status().isOk).andReturn().response.contentAsString)
+            json(e.manager, "$base/$id/answer", """{"answer":"REFUSED","refusalReason":"не","answeredOn":"$today"}""").andExpect(status().isOk)
+            return id
+        }
+        fun mayor(id: String, signers: List<UUID>) = json(
+            e.manager, "$base/$id/mayor-request",
+            """{"refusalRecordDocumentId":"$record","refusalRecordedOn":"$today","signingOwners":[${signers.joinToString { "\"$it\"" }}],"requestedOn":"$today"}""",
+        )
+        // the order of the first request's works is not approved: nothing goes to the mayor
+        val unapproved = refusal()
+        mayor(unapproved, listOf(first, second)).andExpect(status().isBadRequest)
+        whenever(decisions.passed(e.id, "GA-yes")).thenReturn(true)
+        whenever(decisions.itemType(e.id, "GA-yes")).thenReturn("GENERAL")
+        val works = json(e.manager, "/api/maintenance/entrances/${e.id}/work-orders", """{"description":"Ремонт на покрива","workClass":"NECESSARY"}""")
+            .andReturn().response.contentAsString.substringAfter("\"workOrderId\":\"").substringBefore('"')
+        json(e.manager, "/api/maintenance/entrances/${e.id}/work-orders/$works/assembly-decision", """{"decisionId":"GA-yes"}""").andExpect(jsonPath("$.status").value("APPROVED"))
+        val asked = id(
+            json(e.manager, base, """{"workOrderId":"$works","unitId":"${e.flat}","purpose":"CONSTRUCTION","noticeGivenOn":"$today","answerDueOn":"$today","accessOn":"${today.plusDays(5)}"}""")
+                .andExpect(status().isOk).andReturn().response.contentAsString,
+        )
+        mayor(asked, listOf(first, second)).andExpect(status().isBadRequest)   // not refused yet
+        json(e.manager, "$base/$asked/answer", """{"answer":"REFUSED","refusalReason":"не","answeredOn":"$today"}""").andExpect(status().isOk)
+        // two owners other than the unit's sign: one is too few, the refusing owner is not one of them
+        mayor(asked, listOf(first)).andExpect(status().isBadRequest)
+        mayor(asked, listOf(first, e.ownerParty)).andExpect(status().isBadRequest)
+        mayor(asked, listOf(first, second)).andExpect(status().isOk).andExpect(jsonPath("$.status").value("MAYOR_ORDER_DUE"))
+            .andExpect(jsonPath("$.mayorRequest.orderDueOn").value(mayorOrderDue(today).toString()))
+        mayor(asked, listOf(first, second)).andExpect(status().isBadRequest)   // once
+        json(e.manager, "$base/$asked/mayor-order", """{"orderedOn":"$today"}""").andExpect(status().isBadRequest)
+        json(e.manager, "$base/$asked/mayor-order", """{"orderedOn":"$today","documentId":"$order"}""").andExpect(status().isOk).andExpect(jsonPath("$.status").value("MAYOR_ORDERED"))
+        json(e.manager, "$base/$unapproved/mayor-order", """{"orderedOn":"$today","documentId":"$order"}""").andExpect(status().isBadRequest)
+        // a request past its due month, recorded so: overdue
+        val late = refusal()
+        EntranceScope.within(EntranceScope.System("test: a request to the mayor two months ago")) {
+            jdbc.update(
+                "INSERT INTO maintenance.access_mayor_request (request_id, entrance_id, refusal_record_document_id, refusal_recorded_on, signing_owners, requested_on, order_due_on, recorded_at) VALUES (?::uuid, ?, ?, ?, ARRAY[?, ?]::uuid[], ?, ?, now())",
+                late, e.id, record, today.minusDays(40), first, second, today.minusDays(40), today.minusDays(10),
+            )
+            assertThatThrownBy { jdbc.update("DELETE FROM maintenance.access_mayor_order WHERE request_id = ?::uuid", asked) }.hasMessageContaining("append-only")
+        }
+        mvc.perform(get(base).with(signed(e.controller))).andExpect(status().isOk)
+            .andExpect(jsonPath("$[?(@.requestId == '$late')].status").value("MAYOR_ORDER_OVERDUE"))
+            .andExpect(jsonPath("$[?(@.requestId == '$late')].mayorRequest.signingOwners[1]").value(second.toString()))
+        val other = entrance()
+        for (table in listOf("access_mayor_request", "access_mayor_order")) {
+            val seen = EntranceScope.within(EntranceScope.of(other.id)) { transactions.execute { jdbc.queryForObject("SELECT count(*) FROM maintenance.$table WHERE entrance_id = ?", Long::class.java, e.id) }!! }
+            assertThat(seen).isZero()
         }
     }
 }

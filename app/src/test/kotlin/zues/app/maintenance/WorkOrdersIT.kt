@@ -259,6 +259,27 @@ class WorkOrdersIT {
     }
 
     @Test
+    fun `PM-MNT-016 a completion under the law's least warranty for its category is recorded and warned of, never refused`() {
+        val e = entrance()
+        whenever(decisions.passed(e.id, "GA-yes")).thenReturn(true)
+        whenever(decisions.itemType(e.id, "GA-yes")).thenReturn("GENERAL")
+        val (roof, repair) = orderId(e, "NECESSARY") to orderId(e, "NECESSARY")
+        decide(e, roof, "GA-yes")
+        decide(e, repair, "GA-yes")
+        complete(e, roof, """{"contractor":"Строител ЕООД","completedOn":"$today","warrantyMonths":24,"worksCategory":"WATERPROOFING_INSULATION","commissionedOn":"${today.plusDays(1)}"}""").andExpect(status().isBadRequest)
+        complete(e, roof, """{"contractor":"Строител ЕООД","completedOn":"$today","warrantyMonths":24,"worksCategory":"WATERPROOFING_INSULATION","commissionedOn":"$today"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.completion.warrantyMonths").value(24))
+            .andExpect(jsonPath("$.completion.warrantyMinimum.minimumYears").value(5)).andExpect(jsonPath("$.completion.warrantyMinimum.short").value(true))
+            .andExpect(jsonPath("$.completion.warrantyMinimum.minimumEnds").value(today.plusYears(5).toString()))
+        // a repair with no commissioning day: the start is open, no warning is computed
+        complete(e, repair, """{"contractor":"Строител ЕООД","completedOn":"$today","warrantyMonths":24,"worksCategory":"CONSTRUCTION_AND_FINISHING"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.completion.warrantyMinimum.short").doesNotExist()).andExpect(jsonPath("$.completion.warrantyMinimum.open").isString)
+        mvc.perform(get("/api/maintenance/entrances/${e.id}/work-orders").with(signed(e.controller)))
+            .andExpect(jsonPath("$[?(@.workOrderId == '$roof')].completion.worksCategory").value("WATERPROOFING_INSULATION"))
+            .andExpect(jsonPath("$[?(@.workOrderId == '$roof')].completion.commissionedOn").value(today.toString()))
+    }
+
+    @Test
     fun `PM-PMC-007 every maintenance table is under a forced policy, and another entrance's scope reads none of its rows`() {
         val a = entrance()
         orderId(a, "LUXURY")

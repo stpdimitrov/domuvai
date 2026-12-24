@@ -14,6 +14,9 @@ import zues.app.registry.TitleRole
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import zues.law.ACCESS_NOTICE_PERIOD_DAYS
+import zues.law.ACCESS_REFUSAL_SIGNING_OWNERS
+import zues.law.MAYOR_ACCESS_ORDER_MONTHS
+import zues.law.statutoryMonthDeadline
 import zues.law.constantInForce
 import java.sql.Timestamp
 import java.time.Clock
@@ -27,8 +30,11 @@ enum class AccessPurpose { SURVEY, DESIGN, MEASUREMENT, CONSTRUCTION, INSTALLATI
 
 enum class AccessAnswer { GRANTED, REFUSED }
 
-/** Where a request stands on a day: refused, or unanswered past its due day, it is for escalation until escalated. */
-enum class AccessStatus { AWAITING_ANSWER, GRANTED, REFUSED, UNANSWERED, ESCALATED }
+/**
+ * Where a request stands on a day: refused, or unanswered past its due day, it is for escalation until escalated; a
+ * refusal of approved works taken to the mayor awaits the order, overdue past its due day, until the order is recorded.
+ */
+enum class AccessStatus { AWAITING_ANSWER, GRANTED, REFUSED, UNANSWERED, ESCALATED, MAYOR_ORDER_DUE, MAYOR_ORDER_OVERDUE, MAYOR_ORDERED }
 
 data class RequestAccess(
     val workOrderId: UUID? = null, val unitId: UUID? = null, val purpose: AccessPurpose? = null, val noticeGivenOn: LocalDate? = null,
@@ -36,20 +42,36 @@ data class RequestAccess(
 )
 data class RecordAccessAnswer(val answer: AccessAnswer? = null, val refusalReason: String? = null, val answeredOn: LocalDate? = null)
 data class RecordEscalation(val note: String? = null, val documentId: UUID? = null)
+/** The refusal record — its document, its day, the two owners who signed it with the board — and the request to the mayor on its day. */
+data class RequestMayorOrder(
+    val refusalRecordDocumentId: UUID? = null, val refusalRecordedOn: LocalDate? = null, val signingOwners: List<UUID>? = null,
+    val requestedOn: LocalDate? = null, val requestDocumentId: UUID? = null,
+)
+data class RecordMayorOrder(val orderedOn: LocalDate? = null, val documentId: UUID? = null)
 
 data class AccessAnswered(val answer: AccessAnswer, val refusalReason: String?, val answeredOn: LocalDate, val recordedAt: Instant)
 data class AccessEscalated(val escalatedOn: LocalDate, val note: String, val documentId: UUID?, val recordedAt: Instant)
+/** [orderDueOn]: one month (the law's) from [requestedOn], rolled off a non-working day; none while the law holds no term then. */
+data class MayorRequested(
+    val refusalRecordDocumentId: UUID, val refusalRecordedOn: LocalDate, val signingOwners: List<UUID>, val requestedOn: LocalDate,
+    val requestDocumentId: UUID?, val orderDueOn: LocalDate?, val recordedAt: Instant,
+)
+data class MayorOrdered(val orderedOn: LocalDate, val documentId: UUID, val recordedAt: Instant)
 
 /** A request as recorded; [owners] the unit's owners' party ids in force on the day read — ids only, no name. */
 data class AccessRequest(
     val requestId: UUID, val workOrderId: UUID, val unitId: UUID, val purpose: AccessPurpose, val noticeGivenOn: LocalDate, val noticeDocumentId: UUID?,
     val answerDueOn: LocalDate, val accessOn: LocalDate, val noticePeriodDays: Int?, val recordedAt: Instant,
     val answer: AccessAnswered? = null, val escalation: AccessEscalated? = null, val owners: List<UUID> = emptyList(), val status: AccessStatus? = null,
+    val mayorRequest: MayorRequested? = null, val mayorOrder: MayorOrdered? = null,
 )
 
 /** A request's standing on [on] (Rule: PM-MNT-004): an answer decides; none by the due day is UNANSWERED; an escalation closes either. */
 // Rule: PM-MNT-004
 fun accessStatus(r: AccessRequest, on: LocalDate): AccessStatus = when {
+    r.mayorOrder != null && !r.mayorOrder.orderedOn.isAfter(on) -> AccessStatus.MAYOR_ORDERED
+    r.mayorRequest != null && !r.mayorRequest.requestedOn.isAfter(on) ->
+        if (r.mayorRequest.orderDueOn != null && on.isAfter(r.mayorRequest.orderDueOn)) AccessStatus.MAYOR_ORDER_OVERDUE else AccessStatus.MAYOR_ORDER_DUE
     r.escalation != null && !r.escalation.escalatedOn.isAfter(on) -> AccessStatus.ESCALATED
     r.answer != null && !r.answer.answeredOn.isAfter(on) -> if (r.answer.answer == AccessAnswer.GRANTED) AccessStatus.GRANTED else AccessStatus.REFUSED
     on.isAfter(r.answerDueOn) -> AccessStatus.UNANSWERED
@@ -70,6 +92,15 @@ fun answerDue(noticeGivenOn: LocalDate, stated: LocalDate?): Pair<LocalDate?, In
     return (stated ?: earliest) to period
 }
 
+/**
+ * The day the mayor's order on a refused access is due (Rule: PM-MNT-004): the months the law holds on the request's
+ * day, from it, rolled off a weekend or holiday as every statutory term is; none while the law holds no such term then.
+ */
+// Rule: PM-MNT-004
+// TODO(legal): PM-MNT-004 — the one month for the mayor's order is the recommended answer of 2026-12-24 (12.4), not confirmed by counsel.
+fun mayorOrderDue(requestedOn: LocalDate): LocalDate? =
+    constantInForce(MAYOR_ACCESS_ORDER_MONTHS, requestedOn.toString())?.value?.toInt()?.let { LocalDate.parse(statutoryMonthDeadline(requestedOn.toString(), it, requestedOn.toString())) }
+
 /** The module's access-request tables, added to and read; all append-only — the database sees to that. */
 @Repository
 class AccessRequestStore(private val jdbc: JdbcClient) {
@@ -89,7 +120,28 @@ class AccessRequestStore(private val jdbc: JdbcClient) {
             .params(requestId, entranceId, e.escalatedOn, e.note, e.documentId, Timestamp.from(e.recordedAt), actedBy).update()
     }
 
+    fun requestMayor(entranceId: UUID, requestId: UUID, m: MayorRequested, actedBy: UUID?) {
+        jdbc.sql("INSERT INTO maintenance.access_mayor_request (request_id, entrance_id, refusal_record_document_id, refusal_recorded_on, signing_owners, requested_on, request_document_id, order_due_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?::uuid[], ?, ?, ?, ?, ?)")
+            .params(requestId, entranceId, m.refusalRecordDocumentId, m.refusalRecordedOn, m.signingOwners.joinToString(",", "{", "}"), m.requestedOn, m.requestDocumentId, m.orderDueOn, Timestamp.from(m.recordedAt), actedBy).update()
+    }
+
+    fun recordMayorOrder(entranceId: UUID, requestId: UUID, o: MayorOrdered, actedBy: UUID?) {
+        jdbc.sql("INSERT INTO maintenance.access_mayor_order (request_id, entrance_id, ordered_on, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?)")
+            .params(requestId, entranceId, o.orderedOn, o.documentId, Timestamp.from(o.recordedAt), actedBy).update()
+    }
+
     fun requests(entranceId: UUID): List<AccessRequest> {
+        val mayor = jdbc.sql("SELECT request_id, refusal_record_document_id, refusal_recorded_on, signing_owners, requested_on, request_document_id, order_due_on, recorded_at FROM maintenance.access_mayor_request WHERE entrance_id = ?").param(entranceId)
+            .query { rs, _ ->
+                rs.getObject("request_id", UUID::class.java) to MayorRequested(
+                    rs.getObject("refusal_record_document_id", UUID::class.java), rs.getObject("refusal_recorded_on", LocalDate::class.java),
+                    (rs.getArray("signing_owners").array as Array<*>).map { it as UUID }, rs.getObject("requested_on", LocalDate::class.java),
+                    rs.getObject("request_document_id", UUID::class.java), rs.getObject("order_due_on", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant(),
+                )
+            }.list().toMap()
+        val ordered = jdbc.sql("SELECT request_id, ordered_on, document_id, recorded_at FROM maintenance.access_mayor_order WHERE entrance_id = ?").param(entranceId)
+            .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to MayorOrdered(rs.getObject("ordered_on", LocalDate::class.java), rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant()) }
+            .list().toMap()
         val answers = jdbc.sql("SELECT request_id, answer, refusal_reason, answered_on, recorded_at FROM maintenance.access_answer WHERE entrance_id = ?").param(entranceId)
             .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to AccessAnswered(AccessAnswer.valueOf(rs.getString("answer")), rs.getString("refusal_reason"), rs.getObject("answered_on", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant()) }
             .list().toMap()
@@ -103,7 +155,7 @@ class AccessRequestStore(private val jdbc: JdbcClient) {
                     id, rs.getObject("work_order_id", UUID::class.java), rs.getObject("unit_id", UUID::class.java), AccessPurpose.valueOf(rs.getString("purpose")),
                     rs.getObject("notice_given_on", LocalDate::class.java), rs.getObject("notice_document_id", UUID::class.java), rs.getObject("answer_due_on", LocalDate::class.java),
                     rs.getObject("access_on", LocalDate::class.java), rs.getObject("notice_period_days", Integer::class.java)?.toInt(), rs.getTimestamp("recorded_at").toInstant(),
-                    answers[id], escalations[id],
+                    answers[id], escalations[id], mayorRequest = mayor[id], mayorOrder = ordered[id],
                 )
             }.list()
     }
@@ -170,6 +222,51 @@ class AccessRequests(
         }
         e.documentId?.let { documents.find(entranceId, it) ?: throw NoSuchElementException("no document $it in entrance $entranceId") }
         store.escalate(entranceId, requestId, AccessEscalated(today, clean(e.note, "how it is escalated"), e.documentId, now()), by.party)
+        return read(entranceId, requestId, today)
+    }
+
+    /**
+     * A refusal of access to works the assembly approved goes to the mayor (Rule: PM-MNT-004, чл. 54а ЗУЕС as the
+     * recommended answer reads it): a refusal record, a document, signed by the board and the law's count of the entrance's
+     * owners other than the unit's, then the request to the mayor on its day — once; the order is due a month on, the law's.
+     */
+    // Rule: PM-MNT-004
+    @Transactional
+    fun requestMayor(by: Asking, entranceId: UUID, requestId: UUID, m: RequestMayorOrder): AccessRequest {
+        val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val request = read(entranceId, requestId, today)
+        require(request.answer?.answer == AccessAnswer.REFUSED) { "only a refused access goes to the mayor (PM-MNT-004)" }
+        require(request.mayorRequest == null) { "the request to the mayor is recorded once: on ${request.mayorRequest?.requestedOn}" }
+        val order = orders.orders(entranceId).single { it.workOrderId == request.workOrderId }
+        require(order.history.any { it.status == WorkStatus.APPROVED }) { "only works the general assembly approved go to the mayor on a refusal (PM-MNT-004)" }
+        val record = requireNotNull(m.refusalRecordDocumentId) { "the refusal record, signed by the board and two owners, is required as a document (PM-MNT-004)" }
+        documents.find(entranceId, record) ?: throw NoSuchElementException("no document $record in entrance $entranceId")
+        val recordedOn = requireNotNull(m.refusalRecordedOn) { "the day of the refusal record is required (PM-MNT-004)" }
+        require(!recordedOn.isBefore(request.answer.answeredOn) && !recordedOn.isAfter(today)) { "the refusal record is drawn up between the refusal, ${request.answer.answeredOn}, and today" }
+        val signers = m.signingOwners.orEmpty().distinct()
+        val eligible = holdings.inForce(entranceId, recordedOn, TitleRole.OWN).holdings.filter { it.unitId != request.unitId }.map { it.partyId }.toSet()
+        val needed = requireNotNull(constantInForce(ACCESS_REFUSAL_SIGNING_OWNERS, recordedOn.toString())) { "the law holds no count of owners who sign a refusal record on $recordedOn (PM-MNT-004)" }.value.toInt()
+        require(signers.size == needed && eligible.containsAll(signers)) { "the refusal record is signed by $needed owners of the entrance, other than the unit's, on $recordedOn (PM-MNT-004)" }
+        val requestedOn = requireNotNull(m.requestedOn) { "the day of the request to the mayor is required (PM-MNT-004)" }
+        require(!requestedOn.isBefore(recordedOn) && !requestedOn.isAfter(today)) { "the mayor is asked between the refusal record, $recordedOn, and today" }
+        m.requestDocumentId?.let { documents.find(entranceId, it) ?: throw NoSuchElementException("no document $it in entrance $entranceId") }
+        store.requestMayor(entranceId, requestId, MayorRequested(record, recordedOn, signers, requestedOn, m.requestDocumentId, mayorOrderDue(requestedOn), now()), by.party)
+        return read(entranceId, requestId, today)
+    }
+
+    /** The mayor's order on a refused access, with its document, recorded once (Rule: PM-MNT-004). */
+    // Rule: PM-MNT-004
+    @Transactional
+    fun recordMayorOrder(by: Asking, entranceId: UUID, requestId: UUID, o: RecordMayorOrder): AccessRequest {
+        val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val request = read(entranceId, requestId, today)
+        val asked = requireNotNull(request.mayorRequest) { "the mayor's order follows a request to the mayor: none is recorded (PM-MNT-004)" }
+        require(request.mayorOrder == null) { "the mayor's order is recorded once: on ${request.mayorOrder?.orderedOn}" }
+        val on = requireNotNull(o.orderedOn) { "the day of the mayor's order is required (PM-MNT-004)" }
+        require(!on.isBefore(asked.requestedOn) && !on.isAfter(today)) { "the mayor's order comes between the request, ${asked.requestedOn}, and today" }
+        val document = requireNotNull(o.documentId) { "the mayor's order is kept as a document (PM-MNT-004)" }
+        documents.find(entranceId, document) ?: throw NoSuchElementException("no document $document in entrance $entranceId")
+        store.recordMayorOrder(entranceId, requestId, MayorOrdered(on, document, now()), by.party)
         return read(entranceId, requestId, today)
     }
 

@@ -1234,7 +1234,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer and escalation, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, or escalated. Read by the manager, the board and the controller (403 otherwise) */
+        /** The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer, escalation and any request to the mayor and the mayor's order, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, escalated, the mayor's order due, overdue past its due day, or made. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_access_requests"];
         put?: never;
         /** Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed */
@@ -1273,6 +1273,40 @@ export interface paths {
         put?: never;
         /** Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_escalation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the mayor's order on a refused access, once, after a request to the mayor (400 otherwise): its day, between the request and today, and its document. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_mayor_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a refusal of access to works the general assembly approved to the mayor, once (400 otherwise): the refusal record as a document, its day, the owners other than the unit's who signed it with the board — the count the law holds — and the day of the request with its document. The order is due the law's month from the request, rolled off a non-working day; a recommended answer, not confirmed by counsel. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_mayor_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1603,7 +1637,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months — once (409 otherwise), and only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed */
+        /** Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months, and, optionally, the category of the works and the day they were commissioned (from completion to today) — once (409 otherwise). A warranty shorter than the law's least for the category, from commissioning, is recorded and warned of, never refused; with no commissioning day none is computed, the start being open (a recommended answer, not confirmed by counsel). Completed only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_completion"];
         delete?: never;
         options?: never;
@@ -2986,6 +3020,8 @@ export interface components {
             /** Format: date */
             answerDueOn: string;
             escalation?: components["schemas"]["AccessEscalated"];
+            mayorOrder?: components["schemas"]["MayorOrdered"];
+            mayorRequest?: components["schemas"]["MayorRequested"];
             /** Format: uuid */
             noticeDocumentId?: string;
             /** Format: date */
@@ -3000,7 +3036,7 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             /** @enum {string} */
-            status?: "AWAITING_ANSWER" | "GRANTED" | "REFUSED" | "UNANSWERED" | "ESCALATED";
+            status?: "AWAITING_ANSWER" | "GRANTED" | "REFUSED" | "UNANSWERED" | "ESCALATED" | "MAYOR_ORDER_DUE" | "MAYOR_ORDER_OVERDUE" | "MAYOR_ORDERED";
             /** Format: uuid */
             unitId: string;
             /** Format: uuid */
@@ -3669,12 +3705,17 @@ export interface components {
         };
         Completion: {
             /** Format: date */
+            commissionedOn?: string;
+            /** Format: date */
             completedOn: string;
             contractor: string;
             /** Format: date */
             warrantyEnds: string;
+            warrantyMinimum?: components["schemas"]["WarrantyMinimum"];
             /** Format: int32 */
             warrantyMonths: number;
+            /** @enum {string} */
+            worksCategory?: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
         };
         CondominiumBook: {
             /** Format: date */
@@ -4646,6 +4687,29 @@ export interface components {
             rule: string;
             value: string;
         };
+        MayorOrdered: {
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            orderedOn: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        MayorRequested: {
+            /** Format: date */
+            orderDueOn?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            refusalRecordDocumentId: string;
+            /** Format: date */
+            refusalRecordedOn: string;
+            /** Format: uuid */
+            requestDocumentId?: string;
+            /** Format: date */
+            requestedOn: string;
+            signingOwners: string[];
+        };
         MeasureRemaining: {
             code: string;
             /** Format: int64 */
@@ -5403,10 +5467,14 @@ export interface components {
         };
         RecordCompletion: {
             /** Format: date */
+            commissionedOn?: string;
+            /** Format: date */
             completedOn?: string;
             contractor?: string;
             /** Format: int32 */
             warrantyMonths?: number;
+            /** @enum {string} */
+            worksCategory?: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
         };
         RecordDefectSla: {
             /** Format: int32 */
@@ -5493,6 +5561,12 @@ export interface components {
             validFrom?: string;
             /** Format: date */
             validTo?: string;
+        };
+        RecordMayorOrder: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            orderedOn?: string;
         };
         RecordMeasure: {
             code: string;
@@ -5848,6 +5922,17 @@ export interface components {
             unitId?: string;
             /** Format: uuid */
             workOrderId?: string;
+        };
+        RequestMayorOrder: {
+            /** Format: uuid */
+            refusalRecordDocumentId?: string;
+            /** Format: date */
+            refusalRecordedOn?: string;
+            /** Format: uuid */
+            requestDocumentId?: string;
+            /** Format: date */
+            requestedOn?: string;
+            signingOwners?: string[];
         };
         RescheduleRequest: {
             place: string;
@@ -6305,6 +6390,16 @@ export interface components {
             /** Format: uuid */
             unitId: string;
             weight: string;
+        };
+        WarrantyMinimum: {
+            /** @enum {string} */
+            category: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
+            /** Format: date */
+            minimumEnds?: string;
+            /** Format: int32 */
+            minimumYears?: number;
+            open?: string;
+            short?: boolean;
         };
         WhoIsAsking: {
             /** Format: uuid */
@@ -12184,6 +12279,126 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecordEscalation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_mayor_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMayorOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_mayor_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMayorOrder"];
             };
         };
         responses: {

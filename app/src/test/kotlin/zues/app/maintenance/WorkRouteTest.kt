@@ -119,4 +119,29 @@ class WorkRouteTest {
         assertThat(defectRouteOf(WorkClass.NECESSARY, LocalDate.parse(toSofiaDate(Instant.parse("2027-01-31T21:59:00Z"))), works).approval).isEqualTo(Approval.CONTRACTOR_WARRANTY)
         assertThatThrownBy { Completion("x", LocalDate.parse("2025-01-31"), 0) }.isInstanceOf(IllegalArgumentException::class.java)
     }
+
+    @Test
+    fun `PM-MNT-016 a contract warranty shorter than the law's least for its category, from commissioning, is a warning, never a refusal`() {
+        val done = LocalDate.parse("2026-03-10")
+        fun minimum(category: WorksCategory, months: Int, commissioned: LocalDate? = done.plusDays(20)) =
+            Completion("Строител ЕООД", done, months, category, commissioned).warrantyMinimum!!
+        // the law's rows, read on the commissioning day: 5 / 3 / 5 / 8 / 10 years
+        assertThat(WorksCategory.entries.map { minimum(it, 1).minimumYears }).containsExactly(5, 3, 5, 8, 10)
+        // 5 years of contract from completion end before 5 years from a later commissioning: short, still recorded
+        val roof = minimum(WorksCategory.WATERPROOFING_INSULATION, 60)
+        assertThat(roof.minimumEnds).isEqualTo(LocalDate.parse("2031-03-30"))
+        assertThat(roof.short).isTrue()
+        assertThat(minimum(WorksCategory.WATERPROOFING_INSULATION, 61).short).isFalse()
+        assertThat(minimum(WorksCategory.WATERPROOFING_INSULATION_AGGRESSIVE, 37).short).isFalse()
+        assertThat(minimum(WorksCategory.LOAD_BEARING_NEW, 96).short).isTrue()
+        // no commissioning day: from when it runs is open — nothing computed, nothing warned
+        val repair = minimum(WorksCategory.CONSTRUCTION_AND_FINISHING, 1, null)
+        assertThat(listOf(repair.minimumYears, repair.minimumEnds, repair.short)).containsOnlyNulls()
+        assertThat(repair.open).contains("open")
+        // no category named: no minimum is read; commissioned before completion is refused
+        assertThat(Completion("x", done, 1).warrantyMinimum).isNull()
+        assertThatThrownBy { Completion("x", done, 1, WorksCategory.LOAD_BEARING_NEW, done.minusDays(1)) }.isInstanceOf(IllegalArgumentException::class.java)
+        // before the ordinance's date the law holds no row: none is invented
+        assertThat(Completion("x", LocalDate.parse("2001-01-01"), 1, WorksCategory.LOAD_BEARING_NEW, LocalDate.parse("2001-01-01")).warrantyMinimum!!.short).isNull()
+    }
 }

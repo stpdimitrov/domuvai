@@ -34,4 +34,22 @@ class AccessRequestTest {
         assertThat(accessStatus(escalated, due)).isEqualTo(AccessStatus.ESCALATED)
         assertThat(AccessPurpose.entries.map { it.name }).containsExactly("SURVEY", "DESIGN", "MEASUREMENT", "CONSTRUCTION", "INSTALLATION")
     }
+
+    @Test
+    fun `PM-MNT-004 a refusal of approved works goes to the mayor, whose order is due a month on and overdue after`() {
+        // one month from the request, rolled off a non-working day: 2027-01-04 + 1 month = 2027-02-04 (Thursday)
+        val asked = LocalDate.of(2027, 1, 4)
+        assertThat(mayorOrderDue(asked)).isEqualTo(LocalDate.of(2027, 2, 4))
+        // 2027-01-06 + 1 month = Saturday 2027-02-06: rolled to Monday 2027-02-08
+        assertThat(mayorOrderDue(LocalDate.of(2027, 1, 6))).isEqualTo(LocalDate.of(2027, 2, 8))
+        // before the law holds the term, no due day is invented
+        assertThat(mayorOrderDue(LocalDate.of(2026, 1, 5))).isNull()
+        val refused = request.copy(answer = AccessAnswered(AccessAnswer.REFUSED, "не", noticed.plusDays(1), at), escalation = AccessEscalated(noticed.plusDays(2), "x", null, at))
+        val toMayor = refused.copy(mayorRequest = MayorRequested(UUID.randomUUID(), asked, listOf(UUID.randomUUID(), UUID.randomUUID()), asked, null, mayorOrderDue(asked), at))
+        assertThat(accessStatus(toMayor, asked.minusDays(1))).isEqualTo(AccessStatus.ESCALATED)
+        assertThat(accessStatus(toMayor, LocalDate.of(2027, 2, 4))).isEqualTo(AccessStatus.MAYOR_ORDER_DUE)
+        assertThat(accessStatus(toMayor, LocalDate.of(2027, 2, 5))).isEqualTo(AccessStatus.MAYOR_ORDER_OVERDUE)
+        val ordered = toMayor.copy(mayorOrder = MayorOrdered(LocalDate.of(2027, 2, 10), UUID.randomUUID(), at))
+        assertThat(accessStatus(ordered, LocalDate.of(2027, 2, 10))).isEqualTo(AccessStatus.MAYOR_ORDERED)
+    }
 }
