@@ -154,6 +154,48 @@ class DocumentUploadsIT {
             .andExpect(content().contentType("image/jpeg")).andExpect(content().bytes(photo))
     }
 
+    private fun protocol(login: String, e: Entrance, kind: String, breach: String?): ResultActions {
+        val request = multipart(e.base).file(MockMultipartFile("file", "f", "application/pdf", "протокол".toByteArray()))
+        breach?.let { request.file(MockMultipartFile("breach", "", "application/json", it.toByteArray())) }
+        return mvc.perform(request.param("kind", kind).with(signed(login)))
+    }
+
+    private fun breachBy(party: UUID) =
+        """{"partyId":"$party","description":"Преградено стълбище","occurredAt":"2026-12-20T18:00:00Z","location":"етаж 2"}"""
+
+    private fun partyIn(e: Entrance) = ownership.registerParty(RegisterParty(e.id, "Нарушител Тестов"))
+
+    @Test
+    fun `PM-DOC-004 a constative protocol is uploaded only with the person, the breach, the time and date and the place`() {
+        val e = entrance()
+        val complete = breachBy(partyIn(e))
+        protocol(e.manager, e, "CONSTATIVE_PROTOCOL", null).andExpect(status().isBadRequest)
+        for (element in listOf("partyId", "description", "occurredAt", "location")) {
+            val missing = complete.replace("\"$element\"", "\"x\"")
+            protocol(e.manager, e, "CONSTATIVE_PROTOCOL", missing).andExpect(status().isBadRequest)
+        }
+        protocol(e.manager, e, "NOTICE", complete).andExpect(status().isBadRequest)
+        protocol(e.owner, e, "CONSTATIVE_PROTOCOL", complete).andExpect(status().isForbidden)
+        protocol(e.manager, e, "CONSTATIVE_PROTOCOL", complete).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.breach.description").value("Преградено стълбище")).andExpect(jsonPath("$.breach.location").value("етаж 2"))
+    }
+
+    @Test
+    fun `PM-MNT-011 a violation is confirmed by a constative protocol uploaded over HTTP`() {
+        val e = entrance()
+        val photo = id(upload(e.manager, e, byteArrayOf(5), "image/png", "kind" to "DEFECT_PHOTO", "capturedAt" to "2026-12-20T08:30:00Z").andExpect(status().isCreated))
+        val protocol = id(protocol(e.manager, e, "CONSTATIVE_PROTOCOL", breachBy(partyIn(e))).andExpect(status().isCreated))
+        val violations = "/api/maintenance/entrances/${e.id}/violations"
+        val violation = mvc.perform(
+            post(violations).with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
+                .content("""{"kind":"SEIZURE_OF_COMMON_PARTS","description":"Преградено стълбище","observedOn":"${today.minusDays(1)}","photoDocumentIds":["$photo"]}"""),
+        ).andExpect(status().is2xxSuccessful).andReturn().response.contentAsString.substringAfter("\"violationId\":\"").substringBefore('"')
+        mvc.perform(
+            post("$violations/$violation/steps").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON)
+                .content("""{"status":"CONFIRMED","on":"$today","protocolDocumentId":"$protocol"}"""),
+        ).andExpect(status().is2xxSuccessful).andExpect(jsonPath("$.status").value("CONFIRMED"))
+    }
+
     @Test
     fun `PM-MNT-014 a resident uploads a defect photo, reads only their own, and reports a defect with it`() {
         val e = entrance()

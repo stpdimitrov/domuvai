@@ -60,7 +60,7 @@ class Documents internal constructor(
                 // A later slice will add a displayCopyContent parameter when photo capture is implemented
             }
         } catch (e: DataIntegrityViolationException) {
-            if (e.mostSpecificCause.message.orEmpty().contains("foreign key")) throw IllegalArgumentException("the entrance or the author is not registered", e)
+            if (e.mostSpecificCause.message.orEmpty().contains("foreign key")) throw IllegalArgumentException("the entrance, the author or the person named is not registered", e)
             throw e
         }
         events.publishEvent(DocumentStored(document.entranceId, document.id, kind.name, hash, document.storedAt, document.retentionUntil))
