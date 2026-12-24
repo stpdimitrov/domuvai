@@ -66,7 +66,7 @@ export interface paths {
         /** How each absent owner voted on an item, ballot by ballot in the order entered — their choice for each unit, its weight and the declaration it came from; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else, the owner whose ballot it is included, is a 403 naming PM-SEC-002, and every read is entered */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
         put?: never;
-        /** Enter an absent owner's ballot on an item tagged for them, after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
+        /** Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
         delete?: never;
         options?: never;
@@ -101,7 +101,7 @@ export interface paths {
         /** An item's stored decision — the majority applied, the tally on ideal parts, the represented share, the sitting, the result line to 2 decimals naming its denominator, the status on today's legal date — PROVISIONAL until day 7 after the sitting and the 30 days after the protocol's posting have closed, then FINAL — an item tagged for absentee ballots only once they are merged, then shown as the merged decision naming the one it supersedes — with each window's last day and the final day; never how each owner voted; for anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403, an item not closed a 404 */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         put?: never;
-        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request */
+        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request On an item tagged for absentee ballots it may state that the sitting decided to hold absentee voting on it (absenteeHeld), recorded in the minutes; only then are absent owners' ballots entered and merged, and stating it on any other item is a 409 naming PM-GA-017. */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         delete?: never;
         options?: never;
@@ -169,7 +169,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened */
+        /** What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened. Each decision says whether the sitting decided to hold absentee voting on its item (absenteeHeld) */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_minutes"];
         put?: never;
         post?: never;
@@ -3636,6 +3636,7 @@ export interface components {
             thresholdPct: string;
         };
         CloseItem: {
+            absenteeHeld?: boolean;
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
@@ -3762,6 +3763,7 @@ export interface components {
         };
         DecisionView: {
             absenteeCloses: string;
+            absenteeHeld: boolean;
             /** Format: uuid */
             agendaItemId: string;
             annulmentCloses?: string;
@@ -4683,6 +4685,7 @@ export interface components {
             represents: string[];
         };
         MinutesDecisionView: {
+            absenteeHeld: boolean;
             /** Format: uuid */
             id: string;
             majorityRuleId: string;

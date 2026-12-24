@@ -175,8 +175,11 @@ data class MinutesAttendanceView(
 /** How the sitting voted on an item, on ideal parts, and the represented share it was counted against. */
 data class MinutesVotesView(val represented: String, val tallyFor: String, val tallyAgainst: String, val tallyAbstain: String)
 
-/** What the sitting decided on an item: the majority applied, the result line and the outcome. Where it stands since is the decision's own read. */
-data class MinutesDecisionView(val id: UUID, val majorityRuleId: String, val result: String, val outcome: String)
+/**
+ * What the sitting decided on an item: the majority applied, the result line and the outcome, and whether it decided to
+ * hold absentee voting on it (PM-GA-017). Where it stands since is the decision's own read.
+ */
+data class MinutesDecisionView(val id: UUID, val majorityRuleId: String, val result: String, val outcome: String, val absenteeHeld: Boolean)
 
 data class MinutesItemView(val agendaItemId: UUID, val ordinal: Int, val text: String, val votes: MinutesVotesView?, val decision: MinutesDecisionView?)
 
@@ -204,6 +207,7 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     // Rule: PM-SEC-001
     // Rule: PM-SEC-002
     // Rule: PM-GOV-014
+    // Rule: PM-GA-017
     @GetMapping
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): MinutesView =
         minutes.read(who.of(signedIn), entranceId, assemblyId).let { m ->
@@ -235,7 +239,7 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     private fun view(line: MinutesItem) = MinutesItemView(
         line.item.id, line.item.ordinal, line.item.text,
         line.decision?.let { MinutesVotesView(it.represented.percent(), it.tallyFor.percent(), it.tallyAgainst.percent(), it.tallyAbstain.percent()) },
-        line.decision?.let { MinutesDecisionView(it.id, it.majorityRuleId, resultOf(it), it.outcome) },
+        line.decision?.let { MinutesDecisionView(it.id, it.majorityRuleId, resultOf(it), it.outcome, it.absenteeHeld) },
     )
 
     @ExceptionHandler(ActRefused::class)

@@ -45,12 +45,12 @@ class GaDecisionsTest {
         override fun instant(): Instant = at
     }
 
-    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null, at: Instant = Instant.EPOCH): Decision {
+    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null, at: Instant = Instant.EPOCH, held: Boolean = false): Decision {
         val none = UUID.randomUUID()
         val row = Decision(
             UUID.randomUUID(), of, none, none, 1, "PM-GA-012", "TOTAL", "MORE_THAN", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO,
             outcome, status, "basis", "hash", "v", "e", at, none, "issuer", "subject",
-            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
+            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor, absenteeHeld = held,
         )
         whenever(decisions.findById(row.id)).thenReturn(Optional.of(row))
         return row
@@ -248,8 +248,8 @@ class GaDecisionsTest {
 
     private fun standing(id: UUID) = port.standingAuthorisation(entrance, id.toString())
 
-    /** A sitting held on [sittingDay] — its protocol posted that day unless [posted] says none, its item eligible for absentee ballots if [eligible]. */
-    private fun sat(outcome: String = "PASSED", posted: Boolean = true, eligible: Boolean = false): Decision = taken(outcome, at = Instant.parse("${sittingDay}T08:00:00Z")).also {
+    /** A sitting held on [sittingDay] — its protocol posted that day unless [posted] says none, its item eligible for absentee ballots, and the sitting holding them, if [eligible]. */
+    private fun sat(outcome: String = "PASSED", posted: Boolean = true, eligible: Boolean = false): Decision = taken(outcome, at = Instant.parse("${sittingDay}T08:00:00Z"), held = eligible).also {
         if (posted) whenever(postings.findByAssemblyId(it.assemblyId))
             .thenReturn(ProtocolPosting(UUID.randomUUID(), entrance, it.assemblyId, sittingDay, UUID.randomUUID(), "issuer", "subject", Instant.EPOCH, place = "the board"))
         whenever(agendaItems.findById(it.agendaItemId)).thenReturn(Optional.of(AgendaItem(it.agendaItemId, entrance, it.assemblyId, 1, "Авария", "ORDINARY", "PM-GA-012", eligible)))
