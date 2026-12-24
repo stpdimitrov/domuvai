@@ -3714,6 +3714,8 @@ export interface components {
             submittedOn: string;
         };
         ConveneOnPetition: {
+            /** Format: date */
+            demandServedOn?: string;
             demandUnmet: string;
             mode: string;
             place: string;

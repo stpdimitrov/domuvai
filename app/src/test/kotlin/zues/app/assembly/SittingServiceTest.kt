@@ -14,6 +14,7 @@ import zues.app.registry.Resident
 import zues.app.registry.TitleRole
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import zues.law.constantInForce
 import zues.law.constantOn
 import zues.kernel.toSofiaDate
 import java.math.BigDecimal
@@ -43,9 +44,10 @@ class SittingServiceTest {
     private data class Titled(val party: UUID, val unit: UUID, val role: TitleRole, val parts: String, val share: String, val derived: Boolean, val from: LocalDate? = null, val until: LocalDate? = null)
     private val book = mutableListOf<Titled>()
     private val overHeld = mutableSetOf<UUID>()
+    private val days = mutableSetOf(noticeDay, sittingDay, sittingDay.plusDays(1))
     private val holdings = object : Holdings {
         override fun inForce(entranceId: UUID, on: LocalDate, role: TitleRole): HeldOn {
-            if (entranceId != this@SittingServiceTest.entranceId || on !in setOf(noticeDay, sittingDay, sittingDay.plusDays(1))) return HeldOn(emptyList(), emptyList())   // this entrance: the notice date, the days of its sittings
+            if (entranceId != this@SittingServiceTest.entranceId || on !in days) return HeldOn(emptyList(), emptyList())   // this entrance: the notice date, the days of its sittings
             val held = book.filter { it.role == role && (it.from == null || !on.isBefore(it.from)) && (it.until == null || on.isBefore(it.until)) }.map {
                 Holding(it.party, it.unit, role.name, it.share, it.parts, (BigDecimal(it.parts) * BigDecimal(it.share)).stripTrailingZeros().toPlainString(), if (it.derived) "DERIVED" else "DECLARED")
             }
@@ -90,8 +92,9 @@ class SittingServiceTest {
 
     @Test
     fun `PM-GA-012 at 50_99 percent the meeting cannot open, and at 51 it opens`() {
-        assertThat(threshold.verified).isTrue()
+        assertThat(threshold.verified).isFalse()                                     // TODO(legal): PM-GA-012 — a recommended answer
         assertThat(threshold.value).isEqualTo("51")
+        assertThat(threshold.inForceFrom).isEqualTo("2023-09-29")
         val (a, b, late) = listOf(owner("30.99"), owner("20"), owner("0.01"))
         owner("49")                                                                  // the rest of the entrance, absent
         present(a)
@@ -99,7 +102,7 @@ class SittingServiceTest {
         val short = meter()
         assertThat(short.representedPct).isEqualByComparingTo("50.99")
         assertThat(short.thresholdPct).isEqualByComparingTo(threshold.value)
-        assertThat(short.thresholdSource).isEqualTo("чл. 15 ал. 1 ЗУЕС")
+        assertThat(short.thresholdSource).isEqualTo(threshold.source)
         assertThat(short.on).isEqualTo(sittingDay)
         assertThat(short.met).isFalse()
 
@@ -272,12 +275,74 @@ class SittingServiceTest {
         assertThatThrownBy { service(meets.plusSeconds(900)).open(entranceId, assembly.id, keeper) }.isInstanceOf(IllegalStateException::class.java)   // it is open
     }
 
+    /** The assembly moved to 15 June 2023, its notice to 5 June: weighed under the law in force then (PM-SYS-002). */
+    private fun heldInJune2023(): Instant {
+        val at = Instant.parse("2023-06-15T15:00:00Z")                                // 18:00 in Sofia, summer time
+        assembly = assembly.copy(scheduledAt = at, noticePostedAt = Instant.parse("2023-06-05T07:00:00Z"))
+        days += listOf(LocalDate.parse("2023-06-05"), LocalDate.parse("2023-06-15"))
+        return at
+    }
+
+    @Test
+    fun `PM-GA-012 an assembly held in June 2023, before ДВ 82_2023, is weighed at 67 percent - at 66_99 it cannot open`() {
+        val then = constantOn("GA_QUORUM_PCT", "2023-06-15")
+        assertThat(listOf(then.value, then.inForceFrom, then.verified)).containsExactly("67", "2009-05-01", false)   // TODO(legal): PM-GA-012
+        assertThat(constantOn("GA_QUORUM_PCT", "2023-09-28").value).isEqualTo("67")
+        val at = heldInJune2023()
+        val (a, late) = listOf(owner("66.99"), owner("0.01"))
+        owner("33")
+        present(a)
+        val short = service(at).read(entranceId, assembly.id).quorum
+        assertThat(short.thresholdPct).isEqualByComparingTo("67")
+        assertThat(short.thresholdConstant).isEqualTo("GA_QUORUM_PCT@2009-05-01")
+        assertThat(short.met).isFalse()
+        present(late)
+        val sitting = service(at).open(entranceId, assembly.id, keeper)
+        assertThat(sitting.quorumMet).isTrue()
+        assertThat(sitting.thresholdPct).isEqualByComparingTo("67")
+        assertThat(sitting.basis.lines().first()).isEqualTo("sitting 1 on 2023-06-15 against GA_QUORUM_PCT@2009-05-01 67 (no concentration rule in force at the notice on 2023-06-05): 67")
+    }
+
+    @Test
+    fun `PM-GA-013 a sitting postponed in June 2023 is valid at 33 percent - at 32_99 it is not`() {
+        val then = constantOn("GA_REDUCED_QUORUM_PCT", "2023-06-15")
+        assertThat(listOf(then.value, then.verified)).containsExactly("33", false)                                       // TODO(legal): PM-GA-013
+        assertThat(constantOn("GA_REDUCED_QUORUM_PCT", "2023-12-30").value).isEqualTo("33")
+        assertThat(constantOn("GA_REDUCED_QUORUM_PCT", "2023-12-31").value).isEqualTo("26")
+        val at = heldInJune2023()
+        val (a, b) = listOf(owner("32.99"), owner("0.01"))
+        owner("67")
+        present(a)
+        assertThat(service(at).open(entranceId, assembly.id, keeper).quorumMet).isFalse()
+        val later = at.plusSeconds(postponed)
+        assertThat(service(later).read(entranceId, assembly.id).quorum.thresholdPct).isEqualByComparingTo("33")
+        present(b, sitting = 2)
+        val second = service(later).open(entranceId, assembly.id, keeper)
+        assertThat(second.quorumMet).isTrue()
+        assertThat(second.thresholdConstant).isEqualTo("GA_REDUCED_QUORUM_PCT@2009-05-01")
+    }
+
+    @Test
+    fun `PM-GA-015 a notice posted before 31 December 2023 raises no quorum - one owner of 70 percent opens the June 2023 assembly alone`() {
+        assertThat(constantInForce("GA_CONCENTRATION_PCT", "2023-12-30")).isNull()
+        assertThat(constantInForce("GA_CONCENTRATED_QUORUM_PCT", "2023-12-30")).isNull()
+        assertThat(constantOn("GA_CONCENTRATION_PCT", "2023-12-31").value).isEqualTo("51")
+        val at = heldInJune2023()
+        val big = owner("70")
+        owner("30")
+        present(big)
+        val sitting = service(at).open(entranceId, assembly.id, keeper)
+        assertThat(sitting.quorumMet).isTrue()
+        assertThat(sitting.thresholdPct).isEqualByComparingTo("67")                  // the ordinary quorum of the day, not 75
+        assertThat(sitting.thresholdConstant).isEqualTo("GA_QUORUM_PCT@2009-05-01")
+    }
+
     private val reduced = constantOn("GA_REDUCED_QUORUM_PCT", "2026-11-19")
     private val postponed = constantOn("GA_POSTPONE_MINUTES", "2026-11-19").value.toLong() * 60
 
     @Test
     fun `PM-GA-013 reconvened assembly is valid at 26 percent of ideal parts - an hour after the first sitting fell short, not before`() {
-        assertThat(listOf(reduced.value, reduced.verified, reduced.source)).containsExactly("26", true, "чл. 15 ал. 2 ЗУЕС")
+        assertThat(listOf(reduced.value, reduced.verified, reduced.source)).containsExactly("26", false, "чл. 15 ал. 2 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24")
         assertThat(postponed).isEqualTo(3600)
         val (a, b, c) = listOf(owner("25.99"), owner("0.01"), owner("10"))
         owner("31.99")
@@ -416,7 +481,7 @@ class SittingServiceTest {
 
     @Test
     fun `PM-GA-015 where one person owns more than 51 percent the quorum is 75 - at 74_99 the meeting cannot open, at 75 it does`() {
-        assertThat(listOf(concentration.value, concentrated.value, concentrated.verified, concentrated.source)).containsExactly("51", "75", true, "чл. 15 ал. 4 ЗУЕС")
+        assertThat(listOf(concentration.value, concentrated.value, concentrated.verified, concentrated.source)).containsExactly("51", "75", false, concentration.source)
         val big = owner("51.0001")                                                   // one ten-thousandth more than 51
         val (a, b) = listOf(owner("23.9899"), owner("0.0100"))
         owner("24.9900")
@@ -425,7 +490,7 @@ class SittingServiceTest {
         val short = meter()
         assertThat(short.thresholdPct).isEqualByComparingTo("75")
         assertThat(short.thresholdConstant).isEqualTo("GA_CONCENTRATED_QUORUM_PCT@${concentrated.inForceFrom}")
-        assertThat(short.thresholdSource).isEqualTo("чл. 15 ал. 4 ЗУЕС")
+        assertThat(short.thresholdSource).isEqualTo(concentrated.source)
         assertThat(short.concentratedBy).isEqualTo(big)
         assertThat(short.concentratedPct).isEqualByComparingTo("51.0001")
         assertThat(short.representedPct).isEqualByComparingTo("74.99")

@@ -14,6 +14,7 @@ import zues.kernel.CivilDate
 import zues.kernel.IdempotencyKey
 import zues.kernel.KeyDecision
 import zues.kernel.toSofiaDate
+import zues.law.absenteeVotingOn
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -130,6 +131,9 @@ class AbsenteeBallotService(
             .orElseThrow { NoSuchElementException("no item $itemId on the agenda of assembly $assemblyId") }
         check(item.absenteeEligible) { "this item is not tagged for absentee ballots (PM-GA-017)" }
         val decision = decisions.findByAgendaItemId(itemId) ?: throw IllegalStateException("absentee ballots are entered after the item is closed at its sitting")
+        check(absenteeVotingOn(item.itemType, toSofiaDate(decision.decidedAt)) != null) {   // a backstop for an item tagged before the type was checked
+            "absent owners vote in writing only on a decision under чл. 17 ал. 2 т. 3–6, from 2023-12-31 — not on an item of type ${item.itemType} (PM-GA-017)"
+        }
         withinAbsenteeWindow(toSofiaDate(decision.decidedAt), receivedOn.toString(), toSofiaDate(clock.instant()))
         val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.sessionNo == decision.sessionNo }
         val owner = request.ownerPartyId

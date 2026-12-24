@@ -214,7 +214,7 @@ class ProxyPersistenceIT {
         living(entranceId, unit, principal)
         val recorder = owner(entranceId)
         val petitions = "/api/assembly/entrances/$entranceId/petitions"
-        val meeting = """{"scheduledAt":"$meets","place":"фоайето на вх. А","mode":"IN_PERSON","demandUnmet":"Искането е връчено на управителя; събрание не е свикано."}"""
+        val meeting = """{"scheduledAt":"$meets","place":"фоайето на вх. А","mode":"IN_PERSON","demandUnmet":"Искането е връчено на управителя; събрание не е свикано.","demandServedOn":"${zues.kernel.addCalendarDays(toSofiaDate(Instant.now()), -30)}"}"""
         val convened = signedIn(recorder) {
             val petition = created(petitions, """{"subject":"Ремонт на покрива"}""").get("id").asText()
             created("$petitions/$petition/assembly", meeting).get("assemblyId").asText()

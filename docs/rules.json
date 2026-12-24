@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.3",
+    "version": "1.4",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -581,11 +581,11 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "Owners holding at least **20% of ideal parts** MUST be able to demand convening; if the demand is not met, they may convene it themselves.",
-      "source": "чл. 12 ЗУЕС",
+      "rule": "Owners holding at least **20% of ideal parts** MUST be able to demand convening; if the management board (manager) does not convene it within **10 days** of receiving the demand, they may convene it themselves.",
+      "source": "чл. 12 ал. 2–4 ЗУЕС",
       "verified": false,
       "scope": "BOTH",
-      "acceptance": "Petition feature accumulates signatures until the 20% threshold, then unlocks self-convening."
+      "acceptance": "Petition feature accumulates signatures until the 20% threshold, then unlocks self-convening once the 10 days from the day the demand was served have run."
     },
     {
       "id": "PM-GA-004",
@@ -680,22 +680,22 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "Quorum: the GA is held if owners representing at least **51% of ideal parts** are present in person or by proxy.",
-      "source": "чл. 15 ал. 1 ЗУЕС",
-      "verified": true,
+      "rule": "Quorum: the GA is held if owners representing at least **51% of ideal parts** are present in person or by proxy — from 29.09.2023; before that day, at least **67%**.",
+      "source": "чл. 15 ал. 1 ЗУЕС (ДВ 82/2023)",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Live quorum meter; at 50.99% the meeting cannot open."
+      "acceptance": "Live quorum meter; at 50.99% the meeting cannot open; an assembly held in June 2023 is weighed at 67%."
     },
     {
       "id": "PM-GA-013",
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "If quorum is not reached, the meeting MUST be postponed by **one hour** and is then valid with at least **26% of ideal parts**.",
-      "source": "чл. 15 ал. 2 ЗУЕС",
-      "verified": true,
+      "rule": "If quorum is not reached, the meeting MUST be postponed by **one hour** and is then valid with at least **26% of ideal parts** — from 31.12.2023; before that day, at least **33%**.",
+      "source": "чл. 15 ал. 2 ЗУЕС (ДВ 82/2023)",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Session 2 opens automatically 60 minutes later with the lowered threshold."
+      "acceptance": "Session 2 opens automatically 60 minutes later with the lowered threshold; a postponed sitting in June 2023 is weighed at 33%."
     },
     {
       "id": "PM-GA-014",
@@ -713,11 +713,11 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "Where one natural or legal person owns more than **51% of ideal parts**, the quorum MUST be at least **75%**.",
-      "source": "чл. 15 ал. 4 ЗУЕС",
-      "verified": true,
+      "rule": "From 31.12.2023, where one natural or legal person owns more than **51% of ideal parts**, the quorum MUST be at least **75%**; before that day no such rule applies.",
+      "source": "чл. 15 ал. 4 ЗУЕС (ДВ 82/2023)",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Quorum rule is selected from the ownership concentration at notice date."
+      "acceptance": "Quorum rule is selected from the ownership concentration at notice date; a notice posted before 31.12.2023 raises no quorum."
     },
     {
       "id": "PM-GA-016",
@@ -735,11 +735,11 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "Absentee (non-attending) voting MUST be available for the statutorily listed decisions within **7 days** after the meeting.",
-      "source": "чл. 17а ЗУЕС",
-      "verified": true,
+      "rule": "From 31.12.2023, absentee (non-attending) voting MUST be available within **7 days** after the meeting only for decisions under **чл. 17 ал. 2 т. 3–6**, only for owners who cannot attend, and only where the assembly decided to hold it and the minutes record that decision; every other item refuses it.",
+      "source": "чл. 17а, чл. 13 ал. 7 ЗУЕС",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Only agenda items tagged `ABSENTEE_ELIGIBLE` accept post-meeting ballots; the tally reopens until day 7."
+      "acceptance": "Only agenda items of a type under чл. 17 ал. 2 т. 3–6, tagged `ABSENTEE_ELIGIBLE`, accept post-meeting ballots; tagging any other item is refused; the tally reopens until day 7."
     },
     {
       "id": "PM-GA-018",

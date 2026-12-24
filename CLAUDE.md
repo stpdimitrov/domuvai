@@ -4,7 +4,7 @@ Bulgarian condominium management (етажна собственост) under З�
 
 ## Domain rules — read before writing any domain code
 
-All behaviour is governed by `docs/RULES.md` (machine-readable mirror `docs/rules.json`, **233 rules**, catalogue v1.3, legal baseline 2026-09-03).
+All behaviour is governed by `docs/RULES.md` (machine-readable mirror `docs/rules.json`, **233 rules**, catalogue v1.4, legal baseline 2026-09-03).
 
 ### Hard constraints
 

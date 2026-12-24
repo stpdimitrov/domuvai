@@ -9,6 +9,7 @@ import zues.kernel.toSofiaDate
 import zues.law.LegalDate
 import zues.law.MajorityNotInForce
 import zues.law.MajorityRule
+import zues.law.absenteeVotingOn
 import zues.law.majorityRuleOn
 import java.sql.SQLException
 import java.time.Clock
@@ -155,6 +156,10 @@ class AssemblyService(
         }
         require(majority.excludesRespondent == (respondentPartyId != null)) {
             if (majority.excludesRespondent) "an item of type $itemType names the person it concerns (${majority.rule})" else "only an item whose majority excludes the person concerned names one"
+        }
+        // TODO(legal): PM-GA-017 — only чл. 17 ал. 2 т. 3–6, from 31.12.2023: the recommended answer of 2026-12-24, not confirmed by counsel
+        require(!absenteeEligible || absenteeVotingOn(majority.itemType, toSofiaDate(assembly.scheduledAt)) != null) {
+            "absent owners vote in writing only on a decision under чл. 17 ал. 2 т. 3–6 (чл. 17а ЗУЕС), from 2023-12-31 — not on an item of type $itemType (PM-GA-017)"
         }
         require(necessaryReason == null || majority.itemType in NECESSARY_WORKS) {
             "only works on the common parts (${NECESSARY_WORKS.sorted().joinToString()}) are marked necessary and urgent (PM-VOTE-008), not $itemType"

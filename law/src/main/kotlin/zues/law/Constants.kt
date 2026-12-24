@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.3"
+const val CATALOGUE_VERSION: String = "1.4"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.15.0"   // 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.16.0"   // 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -140,24 +140,57 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     // PM-GA-003 — the share of ideal parts whose owners may demand an assembly, in percent. Unconfirmed.
     Constant(
         "GA_PETITION_MIN_PCT", "20", "2009-01-01", "чл. 12 ЗУЕС", false, rule = "PM-GA-003",
-        todoLegal = "Confirm the share; the period after which an unmet demand lets the owners convene (the catalogue " +
-            "gives none); and whose ideal parts count for a unit with both an owner and a holder of a right of use.",
+        todoLegal = "Confirm the share, and whose ideal parts count for a unit with both an owner and a holder of a right of use.",
     ),
-    // PM-GA-012 — the assembly is held if owners of at least 51% of the ideal parts are present, in person or by proxy.
-    // The statute states the figure; it is a share of all the ideal parts, not of those represented.
-    Constant("GA_QUORUM_PCT", "51", "2009-01-01", "чл. 15 ал. 1 ЗУЕС", true, rule = "PM-GA-012"),
+    // PM-GA-003 — the board (manager) convenes within 10 days of receiving the demand; once that term has run unmet, the
+    // petitioners convene themselves. The recommended answer of 2026-12-24 (counsel letter §13, "Term to convene"), not
+    // confirmed by counsel. Dated from the act's own start, 1.05.2009: the file names no later amendment of чл. 12 ал. 3–4.
+    Constant(
+        "GA_PETITION_CONVENE_DAYS", "10", "2009-05-01", "чл. 12 ал. 3 и 4 ЗУЕС; recommended answer 2026-12-24, §13", false, rule = "PM-GA-003",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm the 10 days the board has to convene on a demand, " +
+            "counted from the day the demand is received, after which the petitioners convene themselves.",
+    ),
+    // PM-GA-012 — the assembly is held if owners of at least this share of all the ideal parts (not of those represented)
+    // are present, in person or by proxy: 67% until ДВ 82/2023, 51% from 29.09.2023. The recommended answer of 2026-12-24
+    // ("Read first" 3, "Dates in force"), not confirmed by counsel. Corrected in place (CNS-02): the one row dated 2009-01-01
+    // said 51% for every day, so a past assembly was weighed under today's law; the first row now starts with the act, 1.05.2009.
+    Constant(
+        "GA_QUORUM_PCT", "67", "2009-05-01", "чл. 15 ал. 1 ЗУЕС, before ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-012",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm the 67% quorum before ДВ 82/2023 (read in ДВ 82/2023 and on mrrb.bg, not in the consolidated text).",
+    ),
+    Constant(
+        "GA_QUORUM_PCT", "51", "2023-09-29", "чл. 15 ал. 1 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-012",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm that the 51% quorum is in force from 29.09.2023.",
+    ),
     // PM-GA-013 — without that quorum the assembly is postponed by one hour and is then held with at least 26%.
     Constant("GA_POSTPONE_MINUTES", "60", "2009-01-01", "чл. 15 ал. 2 ЗУЕС", true, rule = "PM-GA-013"),
-    Constant("GA_REDUCED_QUORUM_PCT", "26", "2009-01-01", "чл. 15 ал. 2 ЗУЕС", true, rule = "PM-GA-013"),
+    // 33% until ДВ 82/2023's three months ran, 26% from 31.12.2023 (the same answer; corrected in place as GA_QUORUM_PCT is).
+    // TODO(legal): PM-GA-013 — an assembly held in the last days of December 2023 needs a person to look at it (§ 32 of the 2023 act).
+    Constant(
+        "GA_REDUCED_QUORUM_PCT", "33", "2009-05-01", "чл. 15 ал. 2 ЗУЕС, before ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-013",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm the 33% postponed quorum before ДВ 82/2023 (read in ДВ 82/2023 and on mrrb.bg).",
+    ),
+    Constant(
+        "GA_REDUCED_QUORUM_PCT", "26", "2023-12-31", "чл. 15 ал. 2 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-013",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm that the 26% postponed quorum is in force from 31.12.2023, " +
+            "the day the consolidated text gives for § 32's \"three months after publication\".",
+    ),
     // PM-GA-014 — without that either, it is held the following day, whatever the share represented: the last sitting.
     Constant("GA_LAST_SITTING_AFTER_DAYS", "1", "2009-01-01", "чл. 15 ал. 3 ЗУЕС", true, rule = "PM-GA-014"),
     Constant("GA_LAST_SITTING_QUORUM_PCT", "0", "2009-01-01", "чл. 15 ал. 3 ЗУЕС", true, rule = "PM-GA-014"),
     // How many sittings one assembly may have — the first, the postponed one, the following day's (#189: no longer in the schema).
     Constant("GA_SITTINGS", "3", "2009-01-01", "чл. 15 ал. 1–3 ЗУЕС", true, rule = "PM-GA-014"),
     // PM-GA-015 — where one person owns more than 51% of the ideal parts, the quorum is at least 75%; the concentration
-    // is the one at the date of the notice.
-    Constant("GA_CONCENTRATION_PCT", "51", "2009-01-01", "чл. 15 ал. 4 ЗУЕС", true, rule = "PM-GA-015"),
-    Constant("GA_CONCENTRATED_QUORUM_PCT", "75", "2009-01-01", "чл. 15 ал. 4 ЗУЕС", true, rule = "PM-GA-015"),
+    // is the one at the date of the notice. In force from 31.12.2023 only: before it no such rule applies, so no row is.
+    // The recommended answer of 2026-12-24 ("Read first" 3), not confirmed by counsel; re-dated in place from 2009-01-01.
+    Constant(
+        "GA_CONCENTRATION_PCT", "51", "2023-12-31", "чл. 15 ал. 4 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-015",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm that чл. 15 ал. 4 is in force from 31.12.2023 and had no earlier counterpart.",
+    ),
+    Constant(
+        "GA_CONCENTRATED_QUORUM_PCT", "75", "2023-12-31", "чл. 15 ал. 4 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false, rule = "PM-GA-015",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm that чл. 15 ал. 4 is in force from 31.12.2023 and had no earlier counterpart.",
+    ),
     // PM-GA-001 — a general assembly at least once in every calendar year.
     Constant("GA_ASSEMBLIES_PER_YEAR", "1", "2009-01-01", "чл. 12 ЗУЕС", true, rule = "PM-GA-001"),
     // PM-GA-017 — an absent owner may vote within 7 days after the meeting; PM-VOTE-013 keeps the result provisional
@@ -476,6 +509,35 @@ internal val MAJORITY_RULES: List<MajorityRule> = listOf(   // Rule: PM-LAW-007 
     sinceBaseline("PM_DELEGATION", "50", "PM-GOV-010", "чл. 19 ЗУЕС", comparison = Comparison.MORE_THAN,
         alsoAsk = " Confirm the base: all the ideal parts, or those represented at the meeting (owner-question #765)."),
 )
+
+/**
+ * An item type whose decision an owner who cannot attend may vote on in writing within the absentee term (чл. 17а ЗУЕС):
+ * only the decisions of чл. 17 ал. 2 т. 3–6, from 31.12.2023. [point] names the point of чл. 17 ал. 2 it falls under.
+ */
+data class AbsenteeItemType(
+    val itemType: String, val point: String, val inForceFrom: LegalDate, val source: String, val verified: Boolean, val rule: String, val todoLegal: String,
+)
+
+private fun absenteeFrom2023(itemType: String, point: String) = AbsenteeItemType(
+    itemType, point, "2023-12-31", "чл. 17а, чл. 17 ал. 2 $point ЗУЕС; recommended answer 2026-12-24, 9.5", false, "PM-GA-017",
+    "Recommended answer, not confirmed by counsel: confirm that $itemType falls under чл. 17 ал. 2 $point and that absentee voting " +
+        "on it is open from 31.12.2023 only.",
+)
+
+// TODO(legal): PM-GA-017 — the recommended answer of 2026-12-24 (9.5, "Read first" 4), not confirmed by counsel. Only types the
+// answer places in т. 3–6 are listed: т. 3 useful costs (§ 10), т. 5 the 51% works ("Dates in force"). CREDIT (PM-VOTE-005) is
+// not placed in т. 3 or т. 4 by the answer, so it stays out; т. 4 and т. 6 have no item type yet (CNS-03). Before 31.12.2023, none.
+internal val ABSENTEE_ITEM_TYPES: List<AbsenteeItemType> = listOf(   // Rule: PM-LAW-007 — append-only
+    absenteeFrom2023("USEFUL_EXPENSE", "т. 3"),
+    absenteeFrom2023("MAJOR_REPAIR", "т. 5"),
+    absenteeFrom2023("MAJOR_RENEWAL", "т. 5"),
+    absenteeFrom2023("ENERGY_EFFICIENCY", "т. 5"),
+)
+
+/** Whether absent owners may vote on an item of [itemType] decided on [on] — the row that says so, or none. Rule: PM-GA-017, PM-SYS-002 */
+// Rule: PM-GA-017
+fun absenteeVotingOn(itemType: String, on: LegalDate, table: List<AbsenteeItemType> = ABSENTEE_ITEM_TYPES): AbsenteeItemType? =
+    table.filter { it.itemType == itemType && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
 
 private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
     // TODO(legal): PM-VOTE-004 — the catalogue states no threshold and no denominator (RULES.md §7, question 4).
