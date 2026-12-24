@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted — 2026-12-23, by the owner ("Accept now, counsel after"); counsel's answer on §4 is still sought (#963) and may amend it. **Amendment §7 (joint meeting, чл. 18): Proposed — 2026-12-24, awaiting the owner** |
+| **Status** | Accepted — 2026-12-23, by the owner ("Accept now, counsel after"); counsel's answer on §4 is still sought (#963) and may amend it. **Amendment §7 (joint meeting, чл. 18): Accepted — 2026-12-24, by the owner (decision card "Accept it")** |
 | **Date** | 2026-09-13 |
 | **Deciders** | Stoyan Dimitrov (accepted 2026-12-23) · counsel on the exposure in §4, after acceptance (#963) |
 | **Supersedes** | — |
@@ -86,7 +86,7 @@ The facility is a contract between entrances, and the system stores it as one.
 
 ---
 
-## 7 Amendment — the joint meeting under чл. 18 (Proposed, 2026-12-24)
+## 7 Amendment — the joint meeting under чл. 18 (Accepted, 2026-12-24)
 
 **Why.** §1 says "no entrance's assembly can bind another" and §2 has every participating assembly decide separately. The recommended answer 8.2 (the project's counsel file `counsel/recommended-answers.md`, revision 2, read against the consolidated ЗУЕС to ДВ 49/2025, **not confirmed by counsel**) reads чл. 18 and чл. 48 ал. 4 otherwise: for repairs of parts shared by separate condominiums the **joint meeting takes the decision** — an equal number of representatives from each condominium, two thirds of those present; for other shared matters a joint meeting **may** be held. The owner wrote "Use the recommended answers" (2026-12-24 17:41, project chat).
 
