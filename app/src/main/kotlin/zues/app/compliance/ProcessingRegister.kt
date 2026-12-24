@@ -129,6 +129,7 @@ object Register {
             "maintenance.energy_programme", "maintenance.energy_programme_stage",   // name who recorded them (PM-MNT-012)
             "maintenance.tender_setting", "maintenance.work_quote", "maintenance.tender_approval",   // name who recorded them; a quote its contractor — a sole trader is a person (PM-MNT-013)
             "maintenance.defect_report", "maintenance.defect_report_entry", "maintenance.defect_sla_setting",   // name the resident who reported, the unit and who recorded each step (PM-MNT-014)
+            "maintenance.shared_facility", "maintenance.share_agreement", "maintenance.share_participant", "maintenance.joint_meeting_representative",   // name who recorded them, and each entrance's representatives at a joint meeting with their votes (PM-ORG-010)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
@@ -149,6 +150,7 @@ object Register {
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
             "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
+            "maintenance.shared_facility_disclosure",   // who of a participating entrance read the custodian's facility (PM-ORG-010, ADR-004 §4.4)
         ),
     )
 

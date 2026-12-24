@@ -908,6 +908,9 @@
               "ELECTRICAL",
               "WATER",
               "FIRE_SAFETY",
+              "PLAYGROUND",
+              "GREEN_AREA",
+              "PARKING",
               "OTHER"
             ],
             "type": "string"
@@ -6979,6 +6982,36 @@
         ],
         "type": "object"
       },
+      "Participant": {
+        "properties": {
+          "bindingEffect": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "representatives": {
+            "items": {
+              "$ref": "#/components/schemas/Representative"
+            },
+            "type": "array"
+          },
+          "sharePct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "decisionId",
+          "entranceId",
+          "representatives",
+          "sharePct"
+        ],
+        "type": "object"
+      },
       "PartyRegisteredResponse": {
         "properties": {
           "partyId": {
@@ -8477,6 +8510,27 @@
         },
         "type": "object"
       },
+      "RecordParticipant": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "representatives": {
+            "items": {
+              "$ref": "#/components/schemas/RecordRepresentative"
+            },
+            "type": "array"
+          },
+          "sharePct": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordPassport": {
         "properties": {
           "decisionId": {
@@ -8684,6 +8738,25 @@
         ],
         "type": "object"
       },
+      "RecordRepresentative": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "vote": {
+            "enum": [
+              "FOR",
+              "AGAINST",
+              "ABSTAINED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordServiceContract": {
         "properties": {
           "contractor": {
@@ -8698,6 +8771,50 @@
           },
           "validUntil": {
             "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordShareAgreement": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "SEPARATE",
+              "JOINT_MEETING"
+            ],
+            "type": "string"
+          },
+          "meetingHeldOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/RecordParticipant"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "SHARED_PART_REPAIR",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "separateCondominiums": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RecordSharedFacility": {
+        "properties": {
+          "assetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           }
         },
@@ -8938,6 +9055,9 @@
               "ELECTRICAL",
               "WATER",
               "FIRE_SAFETY",
+              "PLAYGROUND",
+              "GREEN_AREA",
+              "PARKING",
               "OTHER"
             ],
             "type": "string"
@@ -9401,6 +9521,29 @@
         ],
         "type": "object"
       },
+      "Representative": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "vote": {
+            "enum": [
+              "FOR",
+              "AGAINST",
+              "ABSTAINED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "present"
+        ],
+        "type": "object"
+      },
       "RequestAccess": {
         "properties": {
           "accessOn": {
@@ -9571,6 +9714,154 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ShareAgreement": {
+        "properties": {
+          "agreementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "SEPARATE",
+              "JOINT_MEETING"
+            ],
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "majority": {
+            "type": "string"
+          },
+          "meetingHeldOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "SHARED_PART_REPAIR",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "separateCondominiums": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agreementId",
+          "basis",
+          "basisHash",
+          "engineVersion",
+          "lawVersion",
+          "participants",
+          "purpose",
+          "recordedAt",
+          "ruleId",
+          "separateCondominiums"
+        ],
+        "type": "object"
+      },
+      "SharedFacilities": {
+        "properties": {
+          "custodianOf": {
+            "items": {
+              "$ref": "#/components/schemas/SharedFacility"
+            },
+            "type": "array"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "participatesIn": {
+            "items": {
+              "$ref": "#/components/schemas/SharedFacility"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "custodianOf",
+          "entranceId",
+          "participatesIn"
+        ],
+        "type": "object"
+      },
+      "SharedFacility": {
+        "properties": {
+          "agreements": {
+            "items": {
+              "$ref": "#/components/schemas/ShareAgreement"
+            },
+            "type": "array"
+          },
+          "assetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "assetType": {
+            "enum": [
+              "LIFT",
+              "BOILER",
+              "HEATING_APPLIANCE",
+              "GAS",
+              "ELECTRICAL",
+              "WATER",
+              "FIRE_SAFETY",
+              "PLAYGROUND",
+              "GREEN_AREA",
+              "PARKING",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "custodianEntranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "facilityId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreements",
+          "assetId",
+          "assetType",
+          "custodianEntranceId",
+          "facilityId",
+          "name",
+          "recordedAt"
+        ],
         "type": "object"
       },
       "SignHandoverRequest": {
@@ -21807,6 +22098,256 @@
         "x-rules": [
           "PM-MNT-015",
           "PM-MNT-001"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/shared-facilities": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_shared_facilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedFacilities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The facilities the entrance holds as custodian, and those of other custodians whose share agreements name it — read through the agreement's grant, each read logged as a disclosure in the custodian's book. Each agreement: its purpose, the manager's statement whether the entrances are separate condominiums, its basis (each assembly separately, or one joint meeting with every entrance's representatives, who was present, their votes and the majority applied — a recommended answer, not confirmed by counsel), every entrance's share and decision, and an entrance whose representatives voted against flagged: binding effect unconfirmed. Read by the manager, the board and the controller (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-ORG-010"
+        ]
+      },
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_shared_facilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSharedFacility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedFacility"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Hold a facility shared with other entrances as its custodian: an asset of the entrance's register (404 if not the entrance's) — a playground, green area or parking among them — and its name. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-010",
+          "PM-ORG-010"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/shared-facilities/{facilityId}/agreements": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_shared_facilities_facilityId_agreements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "facilityId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordShareAgreement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedFacility"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record a share agreement for a facility the entrance holds: two or more entrances, shares summing to exactly 100%, each entrance's own assembly decision. A repair of a shared part between separate condominiums is decided by the joint meeting only (400 on a separate basis); a joint meeting seats an equal number of representatives per entrance and stands on the law's majority of those present, in force on its day (400 otherwise). By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-ORG-010"
         ]
       }
     },

@@ -1522,6 +1522,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/shared-facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The facilities the entrance holds as custodian, and those of other custodians whose share agreements name it — read through the agreement's grant, each read logged as a disclosure in the custodian's book. Each agreement: its purpose, the manager's statement whether the entrances are separate condominiums, its basis (each assembly separately, or one joint meeting with every entrance's representatives, who was present, their votes and the majority applied — a recommended answer, not confirmed by counsel), every entrance's share and decision, and an entrance whose representatives voted against flagged: binding effect unconfirmed. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_shared_facilities"];
+        put?: never;
+        /** Hold a facility shared with other entrances as its custodian: an asset of the entrance's register (404 if not the entrance's) — a playground, green area or parking among them — and its name. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_shared_facilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/shared-facilities/{facilityId}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a share agreement for a facility the entrance holds: two or more entrances, shares summing to exactly 100%, each entrance's own assembly decision. A repair of a shared part between separate condominiums is decided by the joint meeting only (400 on a separate basis); a joint meeting seats an equal number of representatives per entrance and stands on the law's majority of those present, in force on its day (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_shared_facilities_facilityId_agreements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/technical-passports": {
         parameters: {
             query?: never;
@@ -3263,7 +3298,7 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
+            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
         };
         AssetRegister: {
             assets: components["schemas"]["AssetStanding"][];
@@ -5138,6 +5173,14 @@ export interface components {
             custodian: string;
             location: string;
         };
+        Participant: {
+            bindingEffect?: string;
+            decisionId: string;
+            /** Format: uuid */
+            entranceId: string;
+            representatives: components["schemas"]["Representative"][];
+            sharePct: number;
+        };
         PartyRegisteredResponse: {
             /** Format: uuid */
             partyId: string;
@@ -5621,6 +5664,13 @@ export interface components {
             /** Format: date */
             statedTerm?: string;
         };
+        RecordParticipant: {
+            decisionId?: string;
+            /** Format: uuid */
+            entranceId?: string;
+            representatives?: components["schemas"]["RecordRepresentative"][];
+            sharePct?: string;
+        };
         RecordPassport: {
             decisionId?: string;
             /** Format: uuid */
@@ -5695,6 +5745,12 @@ export interface components {
             unitId: string;
             valueDate: string;
         };
+        RecordRepresentative: {
+            name?: string;
+            present?: boolean;
+            /** @enum {string} */
+            vote?: "FOR" | "AGAINST" | "ABSTAINED";
+        };
         RecordServiceContract: {
             contractor?: string;
             licenceRef?: string;
@@ -5702,6 +5758,21 @@ export interface components {
             validFrom?: string;
             /** Format: date */
             validUntil?: string;
+        };
+        RecordShareAgreement: {
+            /** @enum {string} */
+            basis?: "SEPARATE" | "JOINT_MEETING";
+            /** Format: date */
+            meetingHeldOn?: string;
+            participants?: components["schemas"]["RecordParticipant"][];
+            /** @enum {string} */
+            purpose?: "SHARED_PART_REPAIR" | "OTHER";
+            separateCondominiums?: boolean;
+        };
+        RecordSharedFacility: {
+            /** Format: uuid */
+            assetId?: string;
+            name?: string;
         };
         RecordStaffAssignment: {
             assignmentRef?: string;
@@ -5781,7 +5852,7 @@ export interface components {
             /** Format: date */
             enteredServiceOn?: string;
             /** @enum {string} */
-            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
+            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;
@@ -5916,6 +5987,12 @@ export interface components {
             postedBy?: string;
             postedOn: string;
         };
+        Representative: {
+            name: string;
+            present: boolean;
+            /** @enum {string} */
+            vote?: "FOR" | "AGAINST" | "ABSTAINED";
+        };
         RequestAccess: {
             /** Format: date */
             accessOn?: string;
@@ -5979,6 +6056,45 @@ export interface components {
             decisionRef?: string;
             /** @enum {string} */
             period?: "MONTH" | "YEAR";
+        };
+        ShareAgreement: {
+            /** Format: uuid */
+            agreementId: string;
+            /** @enum {string} */
+            basis: "SEPARATE" | "JOINT_MEETING";
+            basisHash: string;
+            engineVersion: string;
+            lawVersion: string;
+            majority?: string;
+            /** Format: date */
+            meetingHeldOn?: string;
+            participants: components["schemas"]["Participant"][];
+            /** @enum {string} */
+            purpose: "SHARED_PART_REPAIR" | "OTHER";
+            /** Format: date-time */
+            recordedAt: string;
+            ruleId: string;
+            separateCondominiums: boolean;
+        };
+        SharedFacilities: {
+            custodianOf: components["schemas"]["SharedFacility"][];
+            /** Format: uuid */
+            entranceId: string;
+            participatesIn: components["schemas"]["SharedFacility"][];
+        };
+        SharedFacility: {
+            agreements: components["schemas"]["ShareAgreement"][];
+            /** Format: uuid */
+            assetId: string;
+            /** @enum {string} */
+            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            /** Format: uuid */
+            custodianEntranceId: string;
+            /** Format: uuid */
+            facilityId: string;
+            name: string;
+            /** Format: date-time */
+            recordedAt: string;
         };
         SignHandoverRequest: {
             /** @enum {string} */
@@ -13570,6 +13686,180 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_shared_facilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacilities"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_shared_facilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSharedFacility"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacility"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_shared_facilities_facilityId_agreements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                facilityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordShareAgreement"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacility"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

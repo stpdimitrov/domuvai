@@ -16,7 +16,8 @@ export const PASSPORT = { NONE: "няма технически паспорт", 
 export const TASK = { UPCOMING: "предстои", OVERDUE: "просрочено", MET: "изпълнено" };
 export const ASSET = {
   LIFT: "асансьор", BOILER: "котел", HEATING_APPLIANCE: "отоплителен уред", GAS: "газова инсталация", ELECTRICAL: "електрическа инсталация",
-  WATER: "водопроводна инсталация", FIRE_SAFETY: "пожарна безопасност", OTHER: "друго",
+  WATER: "водопроводна инсталация", FIRE_SAFETY: "пожарна безопасност", PLAYGROUND: "детска площадка", GREEN_AREA: "обща зелена площ",
+  PARKING: "паркинг", OTHER: "друго",
 };
 export const OUTCOME = { PASSED: "успешна", FAILED: "неуспешна" };
 /** A periodic inspection (a fire installation's servicing) or the routine check between them: a lift's function check, the extinguishers'. */
