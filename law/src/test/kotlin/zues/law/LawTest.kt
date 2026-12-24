@@ -279,4 +279,16 @@ class LawTest {
         assertFalse(c.verified)
         assertNotNull(c.todoLegal)
     }
+
+    @Test
+    fun `PM-ORG-010 the joint meeting decides by two thirds of the representatives present, read from an unverified dated row`() {
+        val m = jointMeetingMajorityOn("2026-12-24")!!
+        assertFalse(m.row.verified)
+        assertEquals("PM-ORG-010", m.row.rule)
+        assertTrue(m.reachedBy(2, 3))      // exactly two thirds passes
+        assertFalse(m.reachedBy(3, 5))     // 60% does not
+        assertTrue(m.reachedBy(4, 6))
+        assertFalse(m.reachedBy(0, 0))     // nobody present decides nothing
+        assertNull(jointMeetingMajorityOn("2026-12-23"))   // not before the row is in force
+    }
 }

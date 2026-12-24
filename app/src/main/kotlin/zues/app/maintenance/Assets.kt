@@ -47,6 +47,11 @@ enum class AssetType(
     ELECTRICAL(ScheduledTasks.MNT_INSTALLATION_INSPECTION, null),
     WATER(ScheduledTasks.MNT_INSTALLATION_INSPECTION, null),
     FIRE_SAFETY(ScheduledTasks.MNT_FIRE_SAFETY, FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, checkMaxCode = FIRE_EXTINGUISHER_CHECK_MAX_DAYS),
+    // Rule: PM-MNT-010 — where present, registered and inspected like any asset; no interval is sourced: the certificate's day.
+    // TODO(legal): PM-MNT-010 — the sectoral ordinances' inspection intervals for playgrounds, green areas and parking are not held.
+    PLAYGROUND(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
+    GREEN_AREA(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
+    PARKING(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
     OTHER(ScheduledTasks.MNT_INSTALLATION_INSPECTION, null);
 
     /** Whether the type owes routine checks between its periodic inspections: a lift's function checks, the extinguishers'. */

@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.7"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.21.0"   // 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.22.0"   // 0.22.0: a repair of a part shared by entrances is decided by their joint meeting — an equal number of representatives per entrance, at least two thirds of those present; a facility's cost is split across its participating entrances by the agreement's shares before any per-unit split (PM-ORG-010) · 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -49,7 +49,7 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     Constant(
         "ABSENCE_DECLARATION_GRACE_DAYS", "15", "2023-12-31", "чл. 7 ал. 3 с ал. 2 т. 5 и 6 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24",
         false, rule = "PM-FEE-007",
-        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 15-day term from 31.12.2023. The book still counts it from the end of the absence, not from the change.",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 15-day term from 31.12.2023. The book counts it from the change (REG-11, #1032).",
     ),
     // PM-FEE-006 — what a declared absence does to a unit's per-person share, by period (recommended answer of 2026-12-24,
     // "Read first" 1 and §4.2): EXEMPTION — more than ABSENCE_EXEMPTION_DAYS absent exempts (чл. 51 ал. 3, before ДВ 82/2023);
@@ -360,6 +360,13 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         ACCESS_REFUSAL_SIGNING_OWNERS, "2", "2026-12-24", "чл. 54а ЗУЕС; recommended answer 2026-12-24, 12.4", false,
         rule = "PM-MNT-004", todoLegal = "Recommended answer, not confirmed by counsel: confirm that two owners sign the refusal record with the board, and the day чл. 54а came into force.",
     ),
+    // PM-ORG-010 — a repair of parts shared by separate condominiums is decided by their joint meeting: an equal number of
+    // representatives from each, at least two thirds of those present (чл. 18, чл. 48 ал. 4 ЗУЕС). The recommended answer of
+    // 2026-12-24 (8.2), not confirmed by counsel; ADR-004 §7. Dated the day it was adopted: the day in force is not checked.
+    Constant(
+        JOINT_MEETING_MAJORITY, "2/3", "2026-12-24", "чл. 18, чл. 48 ал. 4 ЗУЕС; recommended answer 2026-12-24, 8.2", false,
+        rule = "PM-ORG-010", todoLegal = "Recommended answer, not confirmed by counsel: confirm two thirds of the representatives present at a joint meeting, whether it binds an entrance whose representatives voted against (8.3, #963), and the day чл. 18 came into force.",
+    ),
 ) + penaltyFines()
 
 private fun warrantyMinimum(code: String, years: String, works: String) = Constant(
@@ -451,6 +458,7 @@ const val FIRE_SAFETY_SERVICE_INTERVAL_MONTHS: String = "FIRE_SAFETY_SERVICE_INT
  * parts (PM-MNT-004). The rule states none and no value is sourced: until one is, the answer is due the day the manager states.
  */
 const val ACCESS_NOTICE_PERIOD_DAYS: String = "ACCESS_NOTICE_PERIOD_DAYS"
+const val JOINT_MEETING_MAJORITY: String = "JOINT_MEETING_MAJORITY"
 
 /** The share of the minimum wage below which no fund contribution is set, in percent (PM-FUND-002). */
 const val FUND_FLOOR_SHARE_PCT: String = "FUND_FLOOR_SHARE_PCT"
@@ -610,6 +618,24 @@ fun absenceRegimeOn(on: LegalDate): AbsenceRegime = AbsenceRegime.valueOf(consta
 // Rule: PM-GOV-011, PM-SYS-002
 fun associationFoundingReached(heldPct: BigDecimal, on: LegalDate): Boolean =
     heldPct >= BigDecimal(constantOn(ASSOCIATION_FOUNDING_PARTS_PCT, on).value)
+
+/** The joint meeting's majority under чл. 18 ЗУЕС: at least [numerator]/[denominator] of the representatives present (ADR-004 §7). */
+data class JointMeetingMajority(val numerator: Long, val denominator: Long, val row: Constant) {
+    /** Exact, in integers: [votesFor] of [present] reaches it. None present decides nothing. */
+    fun reachedBy(votesFor: Int, present: Int): Boolean = present > 0 && votesFor.toLong() * denominator >= present.toLong() * numerator
+}
+
+/**
+ * The joint meeting's majority in force on [on] (ADR-004 §7): the `JOINT_MEETING_MAJORITY` row, "n/d" of the representatives
+ * present, counted by head — a joint meeting holds no ideal parts. None before the row is in force.
+ */
+// Rule: PM-ORG-010, PM-SYS-002
+fun jointMeetingMajorityOn(on: LegalDate, table: List<Constant> = CONSTANTS): JointMeetingMajority? =
+    constantInForce(JOINT_MEETING_MAJORITY, on, table)?.let { c ->
+        val (n, d) = c.value.split('/').map { it.trim().toLong() }
+        require(n in 1..d) { "${c.code} is a fraction n/d of at most one: ${c.value}" }
+        JointMeetingMajority(n, d, c)
+    }
 
 /** Every constant whose number is not yet confirmed against the consolidated statute. */
 fun unverified(): List<Constant> = CONSTANTS.filter { !it.verified }
