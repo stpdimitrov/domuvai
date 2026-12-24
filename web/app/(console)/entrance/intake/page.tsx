@@ -3,6 +3,7 @@ import Link from "next/link";
 import { API_URL } from "@/lib/api/client";
 import { entranceAt } from "@/lib/console";
 import { unanswered } from "@/lib/refusal";
+import { passedDecisions } from "../charges/decisions";
 import IntakeForm from "./IntakeForm";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -15,6 +16,8 @@ export const metadata: Metadata = { title: "Внасяне на таблица �
  */
 export default async function IntakePage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const view = await entranceAt((await searchParams).entrance);
+  // Rule: PM-FEE-010 — the business multiple is sent with a decision the entrance passed, offered as the charges screen offers it
+  const offered = view.kind === "ok" ? await passedDecisions(view.entrance.id) : { passed: [] };
   return (
     <>
       <div className="topbar">
@@ -29,7 +32,7 @@ export default async function IntakePage({ searchParams }: { searchParams: Promi
       <div style={{ padding: "16px 24px" }}>
         <div style={{ background: "#FFFFFF", border: "1px solid #DEDDD9", padding: "16px 18px", font: "400 13px/1.6 'IBM Plex Sans'" }}>
           {view.kind === "ok" ? (
-            <IntakeForm entrance={view.entrance.id} />
+            <IntakeForm entrance={view.entrance.id} offered={offered} />
           ) : (
             <>
               {view.kind === "down" && <>Бекендът не отговаря на <code>{API_URL}</code>. Стартирайте го (<code>app/</code>) и опреснете страницата.</>}

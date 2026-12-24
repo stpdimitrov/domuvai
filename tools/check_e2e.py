@@ -287,7 +287,7 @@ ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registr
 # WEB-116 (PM-MNT-001..003, 013, 014): the maintenance reads, and the writes — each asked so that it is refused (an empty
 # body, or an id nothing has), nothing stored; maintenance_screen writes through the pages. All need a token.
 MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
-MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets")]
+MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets", "/shared-facilities")]
 MAINTENANCE_READS.append("/api/evidence/entrances/{entranceId}/documents")   # WEB-117: the certificate picker
 MAINTENANCE_READS += [MAINTENANCE + "/repair-plans", MAINTENANCE + "/access-requests"]   # WEB-118
 MAINTENANCE_READS += [MAINTENANCE + "/violations", MAINTENANCE + "/energy-programmes"]   # WEB-119
@@ -299,6 +299,7 @@ MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
     ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404),
     ("/access-requests/{requestId}/mayor-request", 404), ("/access-requests/{requestId}/mayor-order", 404),   # WEB-121
+    ("/shared-facilities", 400), ("/shared-facilities/{facilityId}/agreements", 404),   # WEB-123
     ("/violations", 400), ("/violations/{violationId}/steps", 404), ("/energy-programmes", 400), ("/energy-programmes/{programmeId}/stages", 404))}   # WEB-118, WEB-119
 KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
@@ -307,7 +308,7 @@ REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 
 
 def maintenance_call(path, body):
     """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
-    return lambda e: (re.sub(r"\{(workOrder|report|asset|request|violation|programme)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
+    return lambda e: (re.sub(r"\{(workOrder|report|asset|request|violation|programme|facility)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
 
 
 def a_unit(entrance):

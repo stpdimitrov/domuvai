@@ -5,6 +5,7 @@ import type { Schemas } from "@/lib/api/client";
 import { eur } from "@/lib/money";
 import { intake, type ProfileState } from "./actions";
 import { statusOf } from "./status";
+import type { Passed } from "../charges/decisions";
 
 type Field = Schemas["ProposedMapping"]["mapping"][string];
 
@@ -21,6 +22,7 @@ const FIELD: Record<Field, string> = {
   ABSENT_DAYS: "Дни отсъствие",
   BUSINESS_USE: "Стопанска дейност",
 };
+type Offered = { passed: Passed[] } | { refused: string };
 const named = (f: Field) => `${FIELD[f] ?? f} (${f})`;
 
 /** The law's streams, keys and named costs (PM-FEE-001, PM-FEE-011), the API's codes in words. */
@@ -38,8 +40,8 @@ const options = (words: Record<string, string>) => Object.entries(words).map(([c
  * the form as it was. The page proposes and compares nothing of its own: every column, every unplaced one, every
  * missing required field, and which bills reproduce to the cent and which do not, is the API's.
  */
-// Rule: PM-SEC-001, PM-FEE-014
-export default function IntakeForm({ entrance }: { entrance: string }) {
+// Rule: PM-SEC-001, PM-FEE-014, PM-FEE-010
+export default function IntakeForm({ entrance, offered }: { entrance: string; offered: Offered }) {
   const [state, act, pending] = useActionState<ProfileState, FormData>(intake, {});
   const { sheet, proposal, confirmed } = state;
   const columns = state.columns ?? (proposal ? [...Object.keys(proposal.mapping), ...proposal.unmappedColumns] : []);
@@ -115,6 +117,13 @@ export default function IntakeForm({ entrance }: { entrance: string }) {
           <label>Период (ГГГГ-ММ)<input name="period" required pattern="\d{4}-\d{2}" defaultValue={state.run?.period} /></label>
           <label>Юридическа дата<input name="legalDate" type="date" required defaultValue={state.run?.legalDate} /></label>
           <label>Множител за стопанска дейност (ако има)<input name="multiplier" inputMode="numeric" defaultValue={state.run?.multiplier} /></label>
+          <label>Решение на общото събрание за множителя
+            <select name="multiplierDecision" defaultValue={state.run?.decision ?? ""}>
+              <option value="">{"passed" in offered && offered.passed.length ? "— изберете решение на ОС" : "— няма прието решение на ОС"}</option>
+              {"passed" in offered && offered.passed.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            </select>
+          </label>
+          {"refused" in offered && <div className="wide as-refused" role="alert">{offered.refused}</div>}
           {Array.from({ length: LINES }, (_, j) => {
             const l = state.run?.lines[j];
             return (

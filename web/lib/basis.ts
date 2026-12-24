@@ -55,3 +55,8 @@ export const runKey = (versionId: string, request: RunRequest) => JSON.stringify
 /** Whether the run to issue is the one previewed: [previewed] is the key the preview's answer carried in the form. */
 // Rule: PM-FEE-015
 export const asPreviewed = (previewed: string, versionId: string, request: RunRequest) => previewed === runKey(versionId, request);
+
+/** The intake's multiple with the decision picked for it: what is empty is left out, for the API to judge. */
+// Rule: PM-FEE-010
+export const multipleFields = (multiple: string, decision: string): { businessMultiplier?: number; businessMultiplierDecisionId?: string } =>
+  multiple ? { businessMultiplier: Number(multiple), ...(decision && { businessMultiplierDecisionId: decision }) } : {};
