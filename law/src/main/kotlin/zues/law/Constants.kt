@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.4"
+const val CATALOGUE_VERSION: String = "1.5"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.16.0"   // 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.17.0"   // 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -489,6 +489,23 @@ private fun sinceBaseline(
     excludesRespondent = excludesRespondent,
 )
 
+/**
+ * A majority of чл. 17 ЗУЕС ([point] of ал. 2, or ал. 3) as the counsel letter's recommended answers of 2026-12-24 (revision 2,
+ * [answer]) read it, in force from [from]: the file's day, or the catalogue's baseline where the text prints none. Not
+ * confirmed by counsel, so unverified.
+ */
+// TODO(legal): PM-VOTE-004 — recommended answer, not confirmed by counsel.
+// TODO(legal): PM-VOTE-010 — recommended answer, not confirmed by counsel.
+private fun recommended(
+    itemType: String, thresholdPct: String, comparison: Comparison, denominator: Denominator, from: LegalDate, point: String, rule: String, answer: String,
+) = MajorityRule(
+    itemType, thresholdPct, comparison, denominator, from, "чл. 17 ${if (point.startsWith("т.")) "ал. 2 " else ""}$point ЗУЕС; recommended answer 2026-12-24, $answer",
+    false, rule,
+    todoLegal = "Recommended answer, not confirmed by counsel: confirm the majority and base of $itemType under чл. 17 " +
+        "${if (point.startsWith("т.")) "ал. 2 " else ""}$point and the day it is in force from, $from" +
+        (if (from == CATALOGUE_BASELINE) " (the catalogue's baseline: the text prints no start day)." else "."),
+)
+
 internal val MAJORITY_RULES: List<MajorityRule> = listOf(   // Rule: PM-LAW-007 — append-only: a new majority is a new dated row, never an edit
     // PM-VOTE-002 — the default: more than 50% of the ideal parts represented at the meeting.
     MajorityRule("GENERAL", "50", Comparison.MORE_THAN, Denominator.REPRESENTED, "2009-01-01", "чл. 17 ЗУЕС", true, "PM-VOTE-002"),
@@ -508,6 +525,25 @@ internal val MAJORITY_RULES: List<MajorityRule> = listOf(   // Rule: PM-LAW-007 
     // TODO(legal): PM-GOV-010 — counsel to confirm the base: all the ideal parts, or those represented (owner-question #765).
     sinceBaseline("PM_DELEGATION", "50", "PM-GOV-010", "чл. 19 ЗУЕС", comparison = Comparison.MORE_THAN,
         alsoAsk = " Confirm the base: all the ideal parts, or those represented at the meeting (owner-question #765)."),
+    // PM-VOTE-004 — a right of use over common parts, or a change of their purpose: 100% of all the ideal parts (т. 1). A lease
+    // is COMMON_PART_LETTING: the drafter chooses the type. т. 1 prints no start day (ДВ 57/2011), so from the baseline.
+    recommended("COMMON_PART_USE_RIGHT", "100", Comparison.AT_LEAST, Denominator.TOTAL, CATALOGUE_BASELINE, "т. 1", "PM-VOTE-004", "2.3, 13"),
+    // PM-VOTE-010 — remitting, deferring or rescheduling debts: at least 75% of all the ideal parts (т. 4); no start day printed.
+    recommended("DEBT_RELIEF", "75", Comparison.AT_LEAST, Denominator.TOTAL, CATALOGUE_BASELINE, "т. 4", "PM-VOTE-010", "\"What revision 2 changed\" 2"),
+    // PM-VOTE-010 — т. 6, from 29.09.2023: advertising or technical installations (letting for advertising too, 2.4); district
+    // heating or gas; water or electricity connection and EV charging points. More than 50% of all the ideal parts.
+    recommended("ADVERTISING", "50", Comparison.MORE_THAN, Denominator.TOTAL, "2023-09-29", "т. 6", "PM-VOTE-010", "2.1, 2.4, 2.5"),
+    recommended("DISTRICT_HEATING_OR_GAS", "50", Comparison.MORE_THAN, Denominator.TOTAL, "2023-09-29", "т. 6", "PM-VOTE-010", "2.1, 2.5"),
+    recommended("UTILITY_OR_EV_CHARGING", "50", Comparison.MORE_THAN, Denominator.TOTAL, "2023-09-29", "т. 6", "PM-VOTE-010", "\"What revision 2 changed\" 2"),
+    // PM-VOTE-010 — т. 7, from 29.09.2023: electing the management board (manager), and giving the maintenance of the common
+    // parts to outsiders. More than 50% of all the ideal parts. ал. 7 (the assembly switching to a count of units) is not built.
+    recommended("BOARD_ELECTION", "50", Comparison.MORE_THAN, Denominator.TOTAL, "2023-09-29", "т. 7", "PM-VOTE-010", "\"What revision 2 changed\" 1"),
+    recommended("MAINTENANCE_OUTSOURCING", "50", Comparison.MORE_THAN, Denominator.TOTAL, "2023-09-29", "т. 7", "PM-VOTE-010", "\"What revision 2 changed\" 2"),
+    // PM-VOTE-010 — т. 8, from 29.09.2023: the split of running costs, at least 51% of all the ideal parts.
+    recommended("RUNNING_COST_SPLIT", "51", Comparison.AT_LEAST, Denominator.TOTAL, "2023-09-29", "т. 8", "PM-VOTE-010", "\"What revision 2 changed\" 2"),
+    // PM-VOTE-010 — letting common parts: ал. 2 names no majority for it, so the general rule of ал. 3, from 1.05.2009 —
+    // more than 50% of the ideal parts represented.
+    recommended("COMMON_PART_LETTING", "50", Comparison.MORE_THAN, Denominator.REPRESENTED, "2009-05-01", "ал. 3", "PM-VOTE-010", "2.1–2.2, 2.5"),
 )
 
 /**
@@ -525,13 +561,18 @@ private fun absenteeFrom2023(itemType: String, point: String) = AbsenteeItemType
 )
 
 // TODO(legal): PM-GA-017 — the recommended answer of 2026-12-24 (9.5, "Read first" 4), not confirmed by counsel. Only types the
-// answer places in т. 3–6 are listed: т. 3 useful costs (§ 10), т. 5 the 51% works ("Dates in force"). CREDIT (PM-VOTE-005) is
-// not placed in т. 3 or т. 4 by the answer, so it stays out; т. 4 and т. 6 have no item type yet (CNS-03). Before 31.12.2023, none.
+// answer places in т. 3–6 are listed: т. 3 useful costs (§ 10), т. 4 remitting or rescheduling debts, т. 5 the 51% works
+// ("Dates in force"), т. 6 the installations and connections (2.1, revision 2's finding 2). CREDIT (PM-VOTE-005) is not placed
+// in т. 3 or т. 4 by the answer, so it stays out. Before 31.12.2023, none.
 internal val ABSENTEE_ITEM_TYPES: List<AbsenteeItemType> = listOf(   // Rule: PM-LAW-007 — append-only
     absenteeFrom2023("USEFUL_EXPENSE", "т. 3"),
     absenteeFrom2023("MAJOR_REPAIR", "т. 5"),
     absenteeFrom2023("MAJOR_RENEWAL", "т. 5"),
     absenteeFrom2023("ENERGY_EFFICIENCY", "т. 5"),
+    absenteeFrom2023("DEBT_RELIEF", "т. 4"),
+    absenteeFrom2023("ADVERTISING", "т. 6"),
+    absenteeFrom2023("DISTRICT_HEATING_OR_GAS", "т. 6"),
+    absenteeFrom2023("UTILITY_OR_EV_CHARGING", "т. 6"),
 )
 
 /** Whether absent owners may vote on an item of [itemType] decided on [on] — the row that says so, or none. Rule: PM-GA-017, PM-SYS-002 */
@@ -540,15 +581,6 @@ fun absenteeVotingOn(itemType: String, on: LegalDate, table: List<AbsenteeItemTy
     table.filter { it.itemType == itemType && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
 
 private val PENDING_MAJORITIES: List<PendingMajority> = listOf(
-    // TODO(legal): PM-VOTE-004 — the catalogue states no threshold and no denominator (RULES.md §7, question 4).
-    PendingMajority(
-        "COMMON_PART_USE_RIGHT", "чл. 17 ЗУЕС", "PM-VOTE-004",
-        "Confirm the majority, and its denominator, for granting rights of use over common parts or changing their purpose.",
-    ),
-    // TODO(legal): PM-VOTE-010 — each of the three has its own majority; the catalogue states none of them (owner-question).
-    PendingMajority("ADVERTISING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for placing advertising installations."),
-    PendingMajority("DISTRICT_HEATING_OR_GAS", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for connecting the building to district heating or gas."),
-    PendingMajority("COMMON_PART_LETTING", "чл. 11 ал. 1 т. 10 ЗУЕС", "PM-VOTE-010", "Confirm the majority, and its denominator, for letting common parts."),
     // TODO(legal): PM-MNT-001 — the class decides the majority, but the catalogue states none for luxury works (PM-VOTE-005 covers useful ones only).
     PendingMajority("LUXURY_EXPENSE", "чл. 11, 17, 48–50 ЗУЕС", "PM-MNT-001", "Confirm the majority, and its denominator, for luxury works and expenses on the common parts."),
 )

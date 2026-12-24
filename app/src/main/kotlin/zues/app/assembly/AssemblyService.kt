@@ -147,8 +147,8 @@ class AssemblyService(
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         check(assembly.status in AGENDA_OPEN) { "the agenda of an assembly that is ${assembly.status} is closed" }
         val majority = try {
-            // TODO(legal): PM-VOTE-010 — ADVERTISING, DISTRICT_HEATING_OR_GAS and COMMON_PART_LETTING have no dated majority in zues.law
-            // until counsel states them (#653); each is refused here as pending, and opens when its MajorityRule lands — no change here.
+            // TODO(legal): PM-VOTE-010 — each type's row in zues.law is the recommended answer of 2026-12-24, not confirmed by counsel;
+            // a type with no row (LUXURY_EXPENSE) is refused here as pending, and opens when its MajorityRule lands — no change here.
             majorities.on(itemType, toSofiaDate(assembly.scheduledAt))
         } catch (e: MajorityNotInForce) {
             if (e.known || e.pending != null) throw MajorityPending(e.message.orEmpty())

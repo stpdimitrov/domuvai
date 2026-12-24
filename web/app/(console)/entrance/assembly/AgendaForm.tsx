@@ -18,6 +18,11 @@ const TYPES = [
   { value: "ADVERTISING", label: "поставяне на рекламни съоръжения" },              // Rule: PM-VOTE-010
   { value: "DISTRICT_HEATING_OR_GAS", label: "присъединяване към топлоснабдяване или газоснабдяване" },   // Rule: PM-VOTE-010
   { value: "COMMON_PART_LETTING", label: "отдаване под наем на общи части" },       // Rule: PM-VOTE-010
+  { value: "UTILITY_OR_EV_CHARGING", label: "присъединяване към водоснабдяване или електроснабдяване, зарядни точки за електромобили" },   // Rule: PM-VOTE-010
+  { value: "DEBT_RELIEF", label: "опрощаване, отсрочване или разсрочване на задължения" },   // Rule: PM-VOTE-010
+  { value: "BOARD_ELECTION", label: "избор на управителен съвет (управител)" },     // Rule: PM-VOTE-010
+  { value: "MAINTENANCE_OUTSOURCING", label: "възлагане на поддържането на общите части на външни лица" },   // Rule: PM-VOTE-010
+  { value: "RUNNING_COST_SPLIT", label: "разпределяне на разходите за управление и поддържане" },   // Rule: PM-VOTE-010
   { value: "PM_DELEGATION", label: "възлагане на управлението на професионален управител" },   // Rule: PM-GOV-010
   { value: "LUXURY_EXPENSE", label: "луксозни разходи" },                         // Rule: PM-MNT-001 — no majority confirmed yet: the api refuses it, naming the question
 ];

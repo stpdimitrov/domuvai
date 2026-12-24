@@ -84,14 +84,17 @@ class AssemblyServiceTest {
     }
 
     @Test
-    fun `PM-GA-017 only an item under art 17 para 2 points 3–6 is tagged for absentee ballots - the general item, an expulsion and credit are refused`() {
+    fun `PM-GA-017 only an item under art 17 para 2 points 3–6 is tagged for absentee ballots - the general item, credit, letting and an election are refused`() {
         val assembly = draft()
         whenever(agenda.findByAssemblyIdOrderByOrdinal(assembly.id)).thenReturn(emptyList())
         for (type in listOf("USEFUL_EXPENSE", "MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY")) {
             assertThat(absenteeVotingOn(type, "2026-11-20")!!.verified).isFalse()                            // TODO(legal): PM-GA-017
             assertThat(service().addAgendaItem(entranceId, assembly.id, "Ремонт", type, absenteeEligible = true).item.absenteeEligible).isTrue()
         }
-        for (type in listOf("GENERAL", "CREDIT", "EXTENSION", "PM_DELEGATION")) {
+        for (type in listOf("DEBT_RELIEF", "ADVERTISING", "DISTRICT_HEATING_OR_GAS", "UTILITY_OR_EV_CHARGING")) {   // т. 4 and т. 6
+            assertThat(service().addAgendaItem(entranceId, assembly.id, "Решение", type, absenteeEligible = true).item.absenteeEligible).isTrue()
+        }
+        for (type in listOf("GENERAL", "CREDIT", "EXTENSION", "PM_DELEGATION", "COMMON_PART_LETTING", "COMMON_PART_USE_RIGHT", "BOARD_ELECTION", "RUNNING_COST_SPLIT")) {
             assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Решение", type, absenteeEligible = true) }
                 .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("т. 3–6").hasMessageContaining(type)
             assertThat(service().addAgendaItem(entranceId, assembly.id, "Решение", type).item.absenteeEligible).isFalse()   // untagged, it stands
@@ -156,12 +159,15 @@ class AssemblyServiceTest {
     }
 
     @Test
-    fun `PM-VOTE-004 with no threshold confirmed in law the item is refused, naming the rule and its source`() {
-        val assembly = draft()
-        assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Отдаване на покрива под наем", "COMMON_PART_USE_RIGHT") }
-            .isInstanceOf(MajorityPending::class.java)
-            .hasMessageContaining("PM-VOTE-004").hasMessageContaining("чл. 17 ЗУЕС").hasMessageContaining("TODO(legal)")
-        verify(agenda, never()).findByAssemblyIdOrderByOrdinal(any())
+    fun `PM-VOTE-004 the law's own row binds a right of use to all of the ideal parts, and a lease is the letting type`() {
+        val assembly = draft()                                   // meets on 2026-11-20 (Sofia)
+        val (item, majority) = service().addAgendaItem(entranceId, assembly.id, "Право на ползване върху покрива", "COMMON_PART_USE_RIGHT")
+        assertThat(item.majorityRuleId).isEqualTo("COMMON_PART_USE_RIGHT@2026-09-03")
+        assertThat(listOf(majority.thresholdPct, majority.denominator, majority.verified)).containsExactly("100", Denominator.TOTAL, false)   // TODO(legal): PM-VOTE-004
+        assertThat(majority.source).startsWith("чл. 17 ал. 2 т. 1 ЗУЕС")
+        val (lease, let) = service().addAgendaItem(entranceId, assembly.id, "Покривът под наем", "COMMON_PART_LETTING")
+        assertThat(lease.majorityRuleId).isEqualTo("COMMON_PART_LETTING@2009-05-01")
+        assertThat(let.denominator).isEqualTo(Denominator.REPRESENTED)
     }
 
     @Test
@@ -196,24 +202,28 @@ class AssemblyServiceTest {
     }
 
     @Test
-    fun `PM-VOTE-010 advertising, district heating or gas, and letting common parts are distinct item types, refused until their majorities are confirmed`() {
-        val assembly = draft()
-        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")) {
-            assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Точка", type) }
-                .isInstanceOf(MajorityPending::class.java)
-                .hasMessageContaining(type).hasMessageContaining("чл. 11 ал. 1 т. 10 ЗУЕС").hasMessageContaining("TODO(legal): PM-VOTE-010")
+    fun `PM-VOTE-010 each decision art 17 gives its own majority is a distinct item type, bound to the law's row in force on the meeting's day`() {
+        val assembly = draft()                                   // meets on 2026-11-20 (Sofia)
+        val expected = mapOf(
+            "DEBT_RELIEF" to "DEBT_RELIEF@2026-09-03", "ADVERTISING" to "ADVERTISING@2023-09-29", "DISTRICT_HEATING_OR_GAS" to "DISTRICT_HEATING_OR_GAS@2023-09-29",
+            "UTILITY_OR_EV_CHARGING" to "UTILITY_OR_EV_CHARGING@2023-09-29", "BOARD_ELECTION" to "BOARD_ELECTION@2023-09-29",
+            "MAINTENANCE_OUTSOURCING" to "MAINTENANCE_OUTSOURCING@2023-09-29", "RUNNING_COST_SPLIT" to "RUNNING_COST_SPLIT@2023-09-29",
+            "COMMON_PART_LETTING" to "COMMON_PART_LETTING@2009-05-01",
+        )
+        for ((type, id) in expected) {
+            val (item, majority) = service().addAgendaItem(entranceId, assembly.id, "Точка", type)
+            assertThat(item.majorityRuleId).describedAs(type).isEqualTo(id)
+            assertThat(majority.rule).describedAs(type).isEqualTo("PM-VOTE-010")
+            assertThat(majority.verified).describedAs(type).isFalse()                              // TODO(legal): PM-VOTE-010
         }
-        verify(aggregates, never()).insert(any<AgendaItem>())
     }
 
     @Test
-    fun `PM-VOTE-010 the law holds no majority for any of the three on any day, so none is bound before counsel's line lands`() {
-        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "COMMON_PART_LETTING")) {
-            for (day in listOf("2026-11-20", "2099-12-31")) {
-                assertThatThrownBy { majorityRuleOn(type, day) }.isInstanceOfSatisfying(MajorityNotInForce::class.java) {
-                    assertThat(it.pending?.rule).isEqualTo("PM-VOTE-010")
-                    assertThat(it.known).isFalse()
-                }
+    fun `PM-VOTE-010 before 29 September 2023 a type under art 17 para 2 points 6–8 binds no majority`() {
+        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "UTILITY_OR_EV_CHARGING", "BOARD_ELECTION", "MAINTENANCE_OUTSOURCING", "RUNNING_COST_SPLIT")) {
+            assertThatThrownBy { majorityRuleOn(type, "2023-09-28") }.isInstanceOfSatisfying(MajorityNotInForce::class.java) {
+                assertThat(it.known).isTrue()
+                assertThat(it.pending).isNull()
             }
         }
     }
