@@ -273,12 +273,14 @@ ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registr
 # WEB-116 (PM-MNT-001..003, 013, 014): the maintenance reads, and the writes — each asked so that it is refused (an empty
 # body, or an id nothing has), nothing stored; maintenance_screen writes through the pages. All need a token.
 MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
-MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings")]
+MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets")]
+MAINTENANCE_READS.append("/api/evidence/entrances/{entranceId}/documents")   # WEB-117: the certificate picker
 MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/work-orders", 400), ("/work-orders/{workOrderId}/urgent-take", 404), ("/work-orders/{workOrderId}/assembly-decision", 404),
     ("/work-orders/{workOrderId}/completion", 404), ("/work-orders/{workOrderId}/tender/quotes", 404), ("/work-orders/{workOrderId}/tender/approval", 404),
     ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
-    ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400))}
+    ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
+    ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404))}   # WEB-117
 KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
 REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 404   # no order of this id
@@ -286,7 +288,7 @@ REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 
 
 def maintenance_call(path, body):
     """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
-    return lambda e: (re.sub(r"\{(workOrder|report)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
+    return lambda e: (re.sub(r"\{(workOrder|report|asset)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
 
 
 def a_unit(entrance):
@@ -3168,6 +3170,49 @@ def maintenance_screen(api, web, entrance, signed_in):
     return failures
 
 
+def passport_assets_screen(web, entrance, signed_in):
+    """
+    WEB-117 (PM-MNT-005, PM-MNT-006, PM-MNT-007, PM-MNT-009) — `/entrance/passport` and `/entrance/assets`, signed in: a
+    lift registered through the page is not compliant and says why; its licensed contract and an inspection with an
+    uploaded certificate, each through the page, leave it compliant with its next-due day. A passport citing no passed
+    decision is refused in the API's words, none recorded.
+    """
+    assets, passport = f"/entrance/assets?entrance={entrance}", f"/entrance/passport?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/assets, /entrance/passport  NOT checked: no sign-in")
+        return []
+    failures = []
+
+    def shows(path, *wanted):
+        status, page = fetch(web, path)
+        text = visible_text(page)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in text])
+        return page
+
+    def sent(marker, fields, files=None):
+        status, location, body = submit_form(web, assets, fetch(web, assets)[1], marker, fields, files)
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{assets}: the form {marker!r} answers HTTP {status}, not recorded: {visible_text(body)[:200]}")
+
+    shows(assets, "Няма вписани съоръжения.")
+    what = f"e2e асансьор {uuid.uuid4().hex[:8]}"
+    sent('name="type"', {"type": "LIFT", "description": what})
+    shows(assets, what, "не съответства", "няма въведена проверка", "няма действащ договор за поддръжка с лицензирана фирма")
+    sent('name="licence"', {"contractor": "e2e поддръжка", "licence": "e2e-1", "validFrom": "2026-01-01", "validUntil": ""})
+    sent('name="inspector"', {"inspectedOn": "2026-01-02", "inspector": "e2e надзор", "outcome": "PASSED", "nextDueOn": "2099-01-02", "document": ""},
+         {"file": ("e2e.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+    if "не съответства" in visible_text(shows(assets, "e2e поддръжка, лиценз e2e-1", "e2e надзор, успешна; следваща до 02.01.2099", "съответства")):
+        failures.append(f"{assets}: a contracted, inspected lift is still shown not compliant")
+    page = shows(passport, "няма технически паспорт", "Нов технически паспорт")
+    status, _, body = submit_form(web, passport, page, 'name="measures"',
+                                  {"decision": "", "other": "e2e-none", "issuedOn": "2026-01-01", "issuer": "e2e", "validUntil": "", "document": "", "measures": "2099-01-01; 10; e2e мярка"},
+                                  files={"file": ("e2e.pdf", b"%PDF-1.4 passport " + what.encode(), "application/pdf")})
+    if status != 200 or "Системата не прие това" not in visible_text(body):
+        failures.append(f"{passport}: a passport citing no passed decision answers HTTP {status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-005 PM-MNT-007 PM-MNT-009 passport and assets: registered, inspected and refused through the pages")
+    return failures
+
+
 def my_statement_screen(web, owner):
     """
     WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
@@ -3798,6 +3843,7 @@ def main():
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_pack_screen(api, web, entrance, signed_in=bool(args.user))
     failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += passport_assets_screen(web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
