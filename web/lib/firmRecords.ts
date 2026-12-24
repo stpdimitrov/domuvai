@@ -46,10 +46,23 @@ export function contractShown(c: Contract): { none: string } | { term: string; c
   if (!c.mandateId || !c.validFrom || !c.validTo) return { none: `Към ${date(c.on)} няма договор на фирма в сила.` };
   return {
     term: `Договор от ${date(c.validFrom)} до ${date(c.validTo)} · мандат ${c.mandateId}`,
-    ...(c.maxTermMonths !== undefined && { cap: `Най-дълъг срок към началото му: ${c.maxTermMonths} месеца` }),
+    ...(c.maxTermMonths !== undefined && { cap: `Най-дълъг срок към началото му: ${c.maxTermMonths} месеца — по-дълъг се брои само дотам (чл. 19 ал. 8 ЗУЕС, непотвърдено)` }),
     warnings: c.warnings.map((w) => `${w.rule}: ${w.message}`),
-    renewal: `Автоматично подновяване: не се прилага${c.renewal ? ` (${c.renewal})` : ""}`,
+    renewal: `Автоматично подновяване: клаузата е нищожна и не се прилага${c.renewal ? ` (${c.renewal})` : ""}`,
   };
+}
+
+/**
+ * The renewal of the firm's valid register entry (WEB-124, Rule: PM-PMC-002): the last day it is valid, as stored, and
+ * that the renewal is applied for before it. The API serves no last day to apply and no reminder stage, so none is
+ * said or counted here. No valid entry is no line — the banner on the dashboard says that (PM-PMC-001).
+ */
+// Rule: PM-PMC-002
+export function renewalNote(s: { pmRegistration?: string; entry?: { registerNo: string; validUntil: string } }): string | null {
+  if (s.pmRegistration !== "VALID" || !s.entry) return null;
+  return `Вписване № ${s.entry.registerNo}, валидно до ${date(s.entry.validUntil)}. Подновяването се заявява преди изтичането: `
+    + "Наредба РД-02-20-1/2026 чл. 15 ал. 6 поставя краен ден за заявяване преди срока (в сила от деня, в който ЕИСЕС "
+    + "заработи, още неизвестен; непотвърдено) и напомнянията за подновяване вече се броят до него — по-строгият прочит.";
 }
 
 /** The request's `RecordPmInsurance`, as typed, and the firm's mandate it goes on. */

@@ -12,7 +12,7 @@ import NoEntrance from "@/app/(console)/NoEntrance";
 import { ASSOCIATION_FORMS, associationRead } from "@/lib/association";
 import { CLOSED_COMPLEX, contractLine } from "@/lib/managementContract";
 import { AssociationForm, BulstatForm, ContractForm, InsuranceForm } from "./AssociationForms";
-import { bulstatLine, contractShown, insuranceShown } from "@/lib/firmRecords";
+import { bulstatLine, contractShown, insuranceShown, renewalNote } from "@/lib/firmRecords";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
 
@@ -36,10 +36,10 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * delegation field and the register-entry form are not offered, and the register is not read; every statutory form stays.
  * WEB-106: the association's BULSTAT and whether it can apply for a grant, as stored, and the form that records it (Rule:
  * PM-REG-005); in a professional deployment, the firm's contract — its term, the cap and any warning as the API gives them,
- * and no automatic renewal (Rule: PM-PMC-006) — and the manager's liability insurance, its standing as the API judges it,
+ * and no automatic renewal (Rule: PM-PMC-006) — the register entry's renewal (WEB-124, Rule: PM-PMC-002) — and the manager's liability insurance, its standing as the API judges it,
  * and the form that records a policy (Rule: PM-PMC-003).
  */
-// Rule: PM-REG-005, PM-PMC-006, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
+// Rule: PM-REG-005, PM-PMC-006, PM-PMC-002, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const { entrance: asked } = await searchParams;
   const view = await entranceAt(asked);
@@ -50,6 +50,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
   const term = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/firm-contract", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const contractNow = term?.data ? contractShown(term.data) : null;
   const insurance = firm?.data?.insurance ? insuranceShown(firm.data.insurance) : null;
+  const renewal = firm?.data ? renewalNote(firm.data) : null;
   const form = view.kind === "ok" ? view.entrance.managementForm : undefined;
   const association = view.kind === "ok" && ASSOCIATION_FORMS.includes(form ?? "")
     ? associationRead(await reach(() => api.GET("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: view.entrance.id } } })))
@@ -146,6 +147,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
                   <li>{contractNow.renewal}</li>
                 </ul>
               )}
+              {renewal && <div data-renewal>{renewal}</div>}   {/* Rule: PM-PMC-002 */}
               {insurance && (
                 <ul data-insurance>
                   <li style={insurance.compliant ? undefined : { color: "#8E2318" }}>{insurance.status}</li>

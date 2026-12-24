@@ -20,7 +20,7 @@ export function IdentifiersForm({ entrance }: { entrance: string }) {
     <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
       <input type="hidden" name="entrance" value={entrance} />
       <div className="wide acct-title">Идентификатори на сградата</div>
-      <div className="wide as-hint">За регистрацията в общината (чл. 46б ЗУЕС). Вписват се и двата наведнъж: празно поле се записва като неизвестно. Всяко вписване остава в историята.</div>
+      <div className="wide as-hint">За регистрацията в общината (чл. 47е ал. 1 ЗУЕС). Вписват се и двата наведнъж: празно поле се записва като неизвестно. Всяко вписване остава в историята.</div>
       <label>Кадастрален идентификатор<input type="text" name="cadastralId" defaultValue={v.cadastralId} autoComplete="off" /></label>
       <label>Код в единния строителен регистър<input type="text" name="eisCode" defaultValue={v.eisCode} autoComplete="off" /></label>
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
@@ -45,7 +45,7 @@ export function ContactForm({ entrance, units }: { entrance: string; units: Sche
     <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
       <input type="hidden" name="entrance" value={entrance} />
       <div className="wide acct-title">Контакти на член на управителния орган</div>
-      <div className="wide as-hint">За регистрацията в общината (чл. 46б ЗУЕС). Телефонът и имейлът се вписват наведнъж — празно поле не остава вписано — и не се показват в никакъв списък.</div>
+      <div className="wide as-hint">За регистрацията в общината (чл. 47е ал. 1 ЗУЕС). Телефонът и имейлът се вписват наведнъж — празно поле не остава вписано — и не се показват в никакъв списък.</div>
       <label className="wide">Лице
         <select name="party" defaultValue={v.party ?? ""}>
           <option value="">— изберете —</option>

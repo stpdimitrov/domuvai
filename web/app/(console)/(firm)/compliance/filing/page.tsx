@@ -4,7 +4,7 @@ import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { packetRows } from "@/lib/complianceReads";
-import { filingRow } from "@/lib/filingTasks";
+import { FILING_TERMS, filingRow } from "@/lib/filingTasks";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Пакет за общината — Етаж" };
@@ -15,12 +15,12 @@ const ROW = { display: "grid", gridTemplateColumns: "1.2fr 2fr", gap: 12, paddin
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The packet of one open municipal filing task (WEB-105, чл. 46б ЗУЕС), as of its election day: each of the five elements
+ * The packet of one open municipal filing task (WEB-105, чл. 47е ал. 1 ЗУЕС), as of its election day: each of the five elements
  * present, or missing with the API's reason. The entrance's filing tasks are listed as the API serves them (WEB-106, Rule:
  * PM-REG-001: each election's task with its hard due day and its packet, the evidence slot), each linking to its packet
  * (`?task=`); a stored protocol is named by `?protocol=`. A 404 (no open filing task) or 403 is the API's words.
  */
-// Rule: PM-REG-003, PM-REG-001
+// Rule: PM-REG-003, PM-REG-001, PM-REG-002
 export default async function FilingPacketPage({ searchParams }: { searchParams: Promise<{ entrance?: string; task?: string; protocol?: string }> }) {
   const query = await searchParams;
   const view = await entranceAt(query.entrance);
@@ -57,6 +57,7 @@ export default async function FilingPacketPage({ searchParams }: { searchParams:
             {!tasks && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
             {tasks && !tasks.data && <div className="as-refused" role="alert">{unansweredBy(tasks, "задачите за подаване")}</div>}
             {tasks?.data?.length === 0 && <div>Няма задача за подаване.</div>}
+            <div data-terms style={DIM}>{FILING_TERMS.map((l) => <div key={l}>{l}</div>)}</div>
             <ul>
               {tasks?.data?.map((t) => filingRow(t, view.entrance.id)).map((r) => (
                 <li key={r.key} data-filing={r.key}>

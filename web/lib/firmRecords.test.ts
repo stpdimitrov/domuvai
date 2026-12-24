@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bulstatLine, bulstatOf, bulstatRefused, contractShown, insuranceShown, policyOf, policyRefused } from "./firmRecords.ts";
-import { filingRow } from "./filingTasks.ts";
+import { bulstatLine, bulstatOf, bulstatRefused, contractShown, insuranceShown, policyOf, policyRefused, renewalNote } from "./firmRecords.ts";
+import { FILING_TERMS, filingRow } from "./filingTasks.ts";
 
 const answer = (status: number, error?: unknown) => ({ error, response: { status } });
 const M = "11111111-2222-3333-4444-555555555555";
@@ -25,9 +25,9 @@ test("PM-PMC-006 the contract's end date is shown, the cap and any warning are t
     warnings: [{ rule: "PM-PMC-006", message: "runs past the cap" }], renewal: "automatic renewal is not applied (PM-PMC-006)" });
   assert.ok("term" in shown);
   assert.equal(shown.term, `Договор от 01.01.2026 до 01.01.2029 · мандат ${M}`);
-  assert.equal(shown.cap, "Най-дълъг срок към началото му: 7 месеца");    // the API's figure, whatever it is
+  assert.equal(shown.cap, "Най-дълъг срок към началото му: 7 месеца — по-дълъг се брои само дотам (чл. 19 ал. 8 ЗУЕС, непотвърдено)");    // the API's figure, whatever it is
   assert.deepEqual(shown.warnings, ["PM-PMC-006: runs past the cap"]);
-  assert.ok(shown.renewal.startsWith("Автоматично подновяване: не се прилага"));
+  assert.ok(shown.renewal.startsWith("Автоматично подновяване: клаузата е нищожна и не се прилага"));
   const uncapped = contractShown({ on: "2026-12-19", mandateId: M, validFrom: "2026-01-01", validTo: "2027-01-01", warnings: [] });
   assert.ok("term" in uncapped && uncapped.cap === undefined && uncapped.warnings.length === 0);
 });
@@ -54,4 +54,32 @@ test("PM-REG-001 each filing task shows its hard due date as stored and links to
   assert.equal(row.packet, "пакетът не е пълен");
   assert.equal(row.href, `/compliance/filing?entrance=${E}&task=${M}`);
   assert.equal(filingRow({ taskId: M, kind: "CHANGE_NOTICE", electedOn: "2026-11-02", dueOn: "2026-12-02", status: "FILED", ruleId: "PM-REG-001" }, E).packet, "");
+});
+
+test("PM-PMC-006 the API's new-manager reminder is shown beside the over-cap warning, each in its words", () => {
+  const shown = contractShown({ on: "2026-12-19", mandateId: M, validFrom: "2025-01-01", validTo: "2030-01-01", maxTermMonths: 7,
+    warnings: [{ rule: "PM-PMC-006", message: "counts only to 2027-01-01" }, { rule: "PM-PMC-006", message: "a new manager is to be elected" }] });
+  assert.ok("term" in shown);
+  assert.deepEqual(shown.warnings, ["PM-PMC-006: counts only to 2027-01-01", "PM-PMC-006: a new manager is to be elected"]);
+});
+
+test("PM-PMC-002 a valid entry says its last day and that renewal is applied for before it; no day to apply is counted", () => {
+  const entry = { registerNo: "R-1", validUntil: "2028-03-05" };
+  const said = renewalNote({ pmRegistration: "VALID", entry });
+  assert.ok(said?.startsWith("Вписване № R-1, валидно до 05.03.2028. Подновяването се заявява преди изтичането"));
+  assert.equal(said?.match(/\d{2}\.\d{2}\.\d{4}/g)?.length, 1);   // only the stored last day: the web counts none
+  assert.equal(renewalNote({ pmRegistration: "EXPIRED", entry }), null);
+  assert.equal(renewalNote({ pmRegistration: "MISSING" }), null);
+  assert.equal(renewalNote({}), null);
+});
+
+test("PM-REG-001 the term in force and the ordinance's coming term for the first filing are named, with no length", () => {
+  const said = FILING_TERMS.join(" ");
+  assert.match(said, /В сила: .*чл\. 46б ЗУЕС/);
+  assert.match(said, /Наредба РД-02-20-1\/2026 — чл\. 21 ал\. 1 .*ЕИСЕС заработи/);
+  assert.doesNotMatch(said, /месец|дни|дневен/);
+});
+
+test("PM-REG-002 the ordinance's coming term for a change is named, with no length", () => {
+  assert.match(FILING_TERMS.join(" "), /чл\. 21 ал\. 2–3 за промяна/);
 });
