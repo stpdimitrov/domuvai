@@ -9,6 +9,13 @@ const operating: Account = { id: "a-2", purpose: "OPERATING", iban: "BG18RZBB915
 const typed = (p: Partial<AccountInput>): AccountInput =>
   ({ purpose: "REPAIR_RENEWAL", iban: " BG80 BNBG 9661 1020 3456 78 ", holderName: " Иван Петров ", holderKind: "MANAGER", ...p });
 
+// Whether the fund's account may be in the chair's name is the API's (чл. 50 ал. 3: it refuses); the form offers the condominium first.
+test("PM-FUND-004 the fund's account is offered in the condominium's name, and the form opens on it", () => {
+  assert.deepEqual(accountOf(typed({ holderName: "ЕС ул. Шипка 14", holderKind: "CONDOMINIUM" })),
+    { purpose: "REPAIR_RENEWAL", iban: "BG80 BNBG 9661 1020 3456 78", holderName: "ЕС ул. Шипка 14", holderKind: "CONDOMINIUM" });
+  assert.match(readFileSync(new URL("../app/(console)/entrance/fund/accounts/AccountForm.tsx", import.meta.url), "utf8"), /holderKind \?\? "CONDOMINIUM"/);
+});
+
 // That the fund's account cannot be the operating account is the API's (one account per purpose, one IBAN anywhere: a 409);
 // the web offers no held purpose and shows the API's refusal (the PM-SEC-001 test below, and tools/check_e2e.py).
 test("PM-FUND-004 the account is in a named holder's name, one per purpose, the fund's apart from the operating account", () => {

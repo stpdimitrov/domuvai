@@ -239,7 +239,7 @@ class ChargeRunPersistenceIT {
                 tariffs.adopted(
                     entranceId, period = "2026-08", legalDate = "2026-08-01", businessMultiplier = multiplier,
                     lines = listOf(AdoptedLine("MAINTENANCE", "PER_UNIT", rateMinor = 1_000)),
-                ),
+                ).copy(businessMultiplierDecisionId = multiplier?.let { "GA-2026-7" }),
             ),
         )
 
@@ -255,5 +255,6 @@ class ChargeRunPersistenceIT {
         assertThat(basis.get("units").associate { it.get("unitId").asText() to it.get("businessUse").asBoolean() })
             .isEqualTo(mapOf(shop to true, corner to false, door to false))
         assertThat(basis.get("tariff").get("businessMultiplier").asInt()).isEqualTo(multiple)
+        assertThat(basis.get("tariff").get("businessMultiplierDecisionId").asText()).isEqualTo("GA-2026-7")   // and the decision that chose it (PM-FEE-010)
     }
 }

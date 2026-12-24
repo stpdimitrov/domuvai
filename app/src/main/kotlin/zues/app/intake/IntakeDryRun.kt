@@ -59,6 +59,7 @@ object IntakeDryRun {
         businessMultiplier: Int?,
         lines: List<TariffInput>,
         sheet: ParsedSheet,
+        businessMultiplierDecisionId: String? = null,
     ): DryRunReport {
         // The tariff is the caller's specification, not the sheet's: a malformed one — a stream, key or
         // cost the law does not know — is their error, whatever the sheet holds.
@@ -75,6 +76,7 @@ object IntakeDryRun {
                 )
             },
             businessMultiplier = businessMultiplier,
+            businessMultiplierDecisionId = businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         // Rule: PM-FEE-010 — the multiple is part of that specification: outside the law's range at the legal date it
         // is the caller's error too, whether or not a unit pays it. The numbers are the law's, read, never typed; a
@@ -101,6 +103,14 @@ object IntakeDryRun {
         if (business.isNotEmpty() && businessMultiplier == null && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
             val missing = "the assembly sets the multiple for business use, and this request has none (PM-FEE-010) — " +
                 "marked as business use: ${business.joinToString { it.designation }}"
+            return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false)
+        }
+        // Rule: PM-FEE-010 — and the figure is the reasoned decision's (чл. 51 ал. 5): a sheet that charges it names that
+        // decision in the request, or is not reproduced. Whether it passed is the assembly's record, which a dry run, storing
+        // nothing, does not read; the charge run that bills it does.
+        if (business.isNotEmpty() && businessMultiplierDecisionId.isNullOrBlank() && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
+            val missing = "the multiple for business use is chosen by a reasoned decision of the assembly, and this request names none " +
+                "(businessMultiplierDecisionId, PM-FEE-010) — marked as business use: ${business.joinToString { it.designation }}"
             return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false)
         }
 

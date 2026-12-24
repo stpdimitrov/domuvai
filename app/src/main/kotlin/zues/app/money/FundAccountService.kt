@@ -41,8 +41,8 @@ class FundAccountConflict(message: String) : RuntimeException(message)
  * holds no money (ADR-007), so only the account's identity is stored — never a balance. Uniqueness
  * is checked here and enforced again by the table: no two accounts share an IBAN, and an entrance
  * keeps at most one account per purpose, so the fund is always distinct from the operating account
- * (PM-FUND-004) and cannot be commingled (PM-FUND-005). The fund's account opened in the manager's
- * name also stores the mandate its holder held that day ([mandateFor]).
+ * (PM-FUND-004) and cannot be commingled (PM-FUND-005). The fund's account is the condominium's or the
+ * association's; the condominium's also stores the mandate of the manager or chair who opened it that day ([mandateFor]).
  */
 @Service
 class FundAccountService(
@@ -58,6 +58,13 @@ class FundAccountService(
         require(command.holderName.isNotBlank()) { "holderName must not be blank" }
         val holderParty = command.holderPartyId?.let { UUID.fromString(it) }   // malformed uuid -> 400
         val iban = Iban.normalize(command.iban)
+        // Rule: PM-FUND-004 — the fund's account is opened in the name of the condominium or the association (чл. 50 ал. 3),
+        // not of the chair or the manager. An account recorded in the chair's name before stays as recorded (PM-SEC-004).
+        // TODO(legal): PM-FUND-004 — recommended answer of 2026-12-24 (§4, "What revision 2 changed" 3), not confirmed by counsel.
+        // A registration is today's, after the day чл. 50 ал. 3 took force, so no date is read: none earlier can be recorded.
+        require(purpose != FundPurpose.REPAIR_RENEWAL || holderKind != HolderKind.MANAGER) {
+            "the fund's account is opened in the name of the condominium or the association (чл. 50 ал. 3), not of the chair of the board or the manager (PM-FUND-004)"
+        }
 
         // Rule: PM-FUND-005 — one IBAN across all entrances, so fund monies are never commingled.
         if (accounts.existsByIban(iban)) {
@@ -86,17 +93,17 @@ class FundAccountService(
     fun list(entranceId: UUID): List<FundAccountRow> = accounts.findByEntranceId(entranceId)
 
     /**
-     * Rule: PM-FUND-004 — the mandate the fund's account is opened under: the newest one of this entrance its holder
-     * stands on today in Sofia. No request names it, so none can cite the wrong one. It records the opening: nothing
+     * Rule: PM-FUND-004 — the mandate the condominium's fund account is opened under: the newest one of this entrance the
+     * party who opened it for the condominium stands on today in Sofia. No request names it, so none can cite the wrong one. It records the opening: nothing
      * re-tests it when the mandate ends, and a change of holder is the handover's (PM-FUND-010). An operating account
      * has none, and neither has an association, whose mandate nothing records yet (the owner, 2026-11-01).
      */
     // Rule: PM-FUND-004
     private fun mandateFor(entranceId: UUID, purpose: FundPurpose, kind: HolderKind, holder: UUID?): UUID? {
-        if (purpose != FundPurpose.REPAIR_RENEWAL || kind != HolderKind.MANAGER) return null
+        if (purpose != FundPurpose.REPAIR_RENEWAL || kind != HolderKind.CONDOMINIUM) return null
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         return standing.of(entranceId, today).lastOrNull { holder != null && it.partyId == holder && holdsTheFund(it) }?.mandateId
-            ?: throw IllegalArgumentException("the fund's account is opened in the name of this entrance's manager or the chair of its board on the day it is registered (PM-FUND-004)")
+            ?: throw IllegalArgumentException("the condominium's fund account is opened by this entrance's manager or the chair of its board on the day it is registered (PM-FUND-004)")
     }
 
     // Rule: PM-FUND-004 — the manager, or the board member the mandate marks as its chair (GOV-04).

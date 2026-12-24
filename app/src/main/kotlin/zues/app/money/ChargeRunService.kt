@@ -1,6 +1,7 @@
 package zues.app.money
 
 import org.springframework.stereotype.Service
+import zues.app.assembly.GaDecisions
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.charges.ChargeRun
@@ -42,7 +43,7 @@ data class ComputedRun(val run: ChargeRun, val units: List<UnitForCharging>, val
  * per-person run with no chargeable occupant is refused, not billed as a division by zero.
  */
 @Service
-class ChargeRunService(private val units: Units, private val tariffs: TariffVersions) {
+class ChargeRunService(private val units: Units, private val tariffs: TariffVersions, private val decisions: GaDecisions) {
 
     // Rule: PM-FEE-012
     fun compute(entranceId: UUID, request: StoredChargeRunRequest): ComputedRun {
@@ -95,7 +96,13 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
             businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
         )
-        requireMultiple(propertyUnits, tariff.lines, tariff.businessMultiplier)
+        requireMultiple(propertyUnits, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
+        // Rule: PM-FEE-010 — the decision named is one this entrance's assembly passed; a figure resting on none is refused.
+        request.businessMultiplierDecisionId?.takeIf { it.isNotBlank() }?.let { cited ->
+            require(decisions.passed(entranceId, cited)) {
+                "no passed GA decision of this entrance is $cited: the multiple for business use rests on the assembly's reasoned decision (PM-FEE-010)"
+            }
+        }
         return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version)
     }
 
