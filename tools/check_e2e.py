@@ -3275,7 +3275,7 @@ def violations_energy_screen(api, web, entrance, signed_in):
         print("—   /entrance/violations, /entrance/energy  NOT checked: no sign-in")
         return []
     failures, today, what = [], sofia_today(), f"e2e нарушение {uuid.uuid4().hex[:8]}"
-    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="description"',
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="observedOn"',
         {"kind": "SEIZURE_OF_COMMON_PARTS", "unit": "", "description": what, "observedOn": today, "document": "", "capturedAt": f"{today}T00:00"},
         files={"file": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
     if status != 303 or "done=1" not in location:
