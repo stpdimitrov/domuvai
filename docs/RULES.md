@@ -1,6 +1,6 @@
 # Property Management Business Rules — Bulgaria (ЗУЕС + commercial layer)
 
-**Version:** 1.7 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
+**Version:** 1.8 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
 **Primary source:** Закон за управление на етажната собственост (ЗУЕС), обн. ДВ бр. 6/2009, in force 1.05.2009, materially rewritten by ДВ бр. 82/29.09.2023 (staged entry into force through 31.12.2024).
 **Supporting:** Закон за собствеността (ЗС), ЗУТ + Наредба № 5/2006 (технически паспорт), ГПК чл. 410, ЗАНН, ЗМДТ чл. 67, ЗЗЛД/GDPR, ЗЕДЕУУ, Наредба за ЕИСЕС (чл. 47а ал. 3 ЗУЕС).
 
@@ -231,7 +231,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | PM-FUND-001 | MUST | The general assembly of owners or of the association MUST create and maintain a **"Ремонт и обновяване"** fund. | чл. 50 ал. 1 ЗУЕС | BOTH | An entrance without a fund raises a compliance flag. |
 | PM-FUND-002 | MUST | The fund MUST be financed by monthly contributions set by GA decision, **not less than 1% of the national minimum wage**. | чл. 50 ЗУЕС ⚠ (base per unit vs per owner to confirm) | BOTH | Minimum wage is a dated configuration value; a below-minimum tariff is rejected with the computed floor shown. |
 | PM-FUND-003 | MUST | Fund contributions MUST be allocated **by ideal parts**. | чл. 50 ЗУЕС | BOTH | A unit holding 4.20% of ideal parts is charged 4.20% of the period's fund contribution. |
-| PM-FUND-004 | MUST | Fund monies MUST be held in a **special-purpose bank account** opened in the name of the chair of the management board (manager) or of the association. | чл. 50 ЗУЕС | BOTH | The account record stores IBAN, holder and mandate; it cannot equal the operating account. |
+| PM-FUND-004 | MUST | Fund monies MUST be held in a **special-purpose bank account** opened in the name of the **condominium** or of the **association** (from 29.09.2023; before, in the name of the chair of the management board (manager) or of the association). | чл. 50 ал. 3 ЗУЕС ⚠ | BOTH | The account record stores IBAN, holder and mandate; it cannot equal the operating account; a fund account in the chair's or manager's name is refused. |
 | PM-FUND-005 | MUST NOT | Fund monies MUST NOT be commingled with a management company's own funds or with another building's funds. | чл. 50 ЗУЕС, fiduciary duty | PMC | Ledger enforces one fund per entrance; cross-entrance postings are impossible. |
 | PM-FUND-006 | MUST | Fund monies MAY be spent only on: works under чл. 48–49 and equipment, measures required by the building's technical passport, and other purposes decided by the GA. | чл. 50 ЗУЕС | BOTH | Every fund disbursement requires a purpose code and a linked decision or passport measure. |
 | PM-FUND-007 | MUST | Disbursement MUST be authorised by the chair of the management board (manager) on the basis of a GA decision. | чл. 50 ЗУЕС | BOTH | Two-factor approval: decision reference + authorised signatory. |
@@ -249,7 +249,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | PM-DEBT-003 | MUST | Where an owner, user or occupant fails to comply with a decision in the set term, the chair (manager) MUST be able to apply for a **payment order under чл. 410 ал. 1 т. 1 ГПК**. | чл. 38 ал. 2 ЗУЕС | BOTH | One-click generation of the чл. 410 application packet with the decision, tally and arrears statement attached. |
 | PM-DEBT-004 | MUST | The enforcement packet MUST include the decision, evidence of its announcement, the debtor's identification and the itemised claim. | ГПК чл. 410, ЗУЕС чл. 38 | BOTH | Packet validation refuses to export if the announcement act is missing. |
 | PM-DEBT-005 | MUST | For a writ of execution to remove an owner, user or occupant, the written warning under **чл. 45 ал. 2 ЗС** MUST be attached. | чл. 38 ал. 3 ЗУЕС | BOTH | The expulsion workflow enforces: GA decision at 75% → written warning → court filing. |
-| PM-DEBT-006 | SHOULD | Statutory default interest SHOULD be computed from the due date, with the rate held as dated configuration. | ЗЗД / ПМС rate | BOTH | Interest recalculates on partial payments. |
+| PM-DEBT-006 | SHOULD | Statutory default interest SHOULD be computed from the due date, with the rate held as dated configuration. From **1.01.2026** the annual rate is the ECB main refinancing rate on **1 January or 1 July** plus **8 points**, for that half-year, and one day bears **1/360** of it. | ЗЗД / ПМС 426/2014 as amended ⚠ | BOTH | Interest recalculates on partial payments; each half-year bears its own reference rate, and a half-year with none held bears no interest, never the previous one's. |
 | PM-DEBT-007 | MUST | The manager MUST be able to issue a **certificate of outstanding obligations** for a unit, dated and signed, for use on sale. | чл. 23 ЗУЕС | BOTH | Certificate generation is logged; the figure is frozen at issue. |
 | PM-DEBT-008 | MUST | Payments MUST be allocated to the oldest debt first unless the payer designates otherwise, and the rule applied MUST be visible. | ЗЗД чл. 76 | BOTH | Allocation is explainable per payment. |
 | PM-DEBT-009 | MUST | Dunning MUST be staged (reminder → formal notice → decision → чл. 410), with each step evidenced and timestamped. | practice + ЗУЕС чл. 38 | BOTH | The court packet shows a complete escalation history. |
@@ -409,15 +409,17 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 
 | Obligation breached | Liable | Indicative range | Source |
 |---|---|---|---|
-| Owner/occupant fails to comply with ЗУЕС duties or internal rules | natural person | lower band | чл. 55 ЗУЕС ⚠ |
-| Same, legal person | legal person | higher band | чл. 55 ЗУЕС ⚠ |
-| Failure to file the declaration for the book (чл. 7 ал. 3) | owner/user | mid band | чл. 55 ЗУЕС ⚠ |
-| Disturbing the internal order | natural/legal person | mid band | чл. 55 ЗУЕС ⚠ |
-| Failure to file/update data in the municipal register | manager/chair | higher band | чл. 55–56а ЗУЕС ⚠ |
-| Carrying out professional management without registration | trader | highest band | чл. 55/56 ЗУЕС ⚠ |
-| Professional manager without valid liability insurance | trader | highest band | чл. 56в ЗУЕС ⚠ |
+| Owner/occupant fails to comply with ЗУЕС duties or internal rules | natural person / legal person | per subject | чл. 55 ал. 1 ЗУЕС ⚠ |
+| Disturbing the internal order | natural person / legal person | per subject | чл. 55 ал. 2 ЗУЕС ⚠ |
+| Failure to file the declaration for the book (чл. 7 ал. 3) | natural person / legal person | per subject | чл. 55 ал. 3 ЗУЕС ⚠ |
+| Carrying out professional management without registration | trader | with a repeat tier | чл. 55 ал. 4 ЗУЕС ⚠ |
+| Breach by a member of the management or control board | board / control member | per paragraph | чл. 56 ал. 1 ЗУЕС ⚠ |
+| Failure to file registration changes / the required notice in the municipal register | chair / manager | per paragraph | чл. 56 ал. 2–3 ЗУЕС ⚠ |
+| Chair fails the duties of чл. 49 ал. 1–3 | chair | per paragraph | чл. 56 ал. 4 ЗУЕС ⚠ |
+| Breach by a professional manager | trader | per paragraph | чл. 56 ал. 5 ЗУЕС ⚠ |
+| Professional manager without valid liability insurance | trader | per paragraph | чл. 56в ЗУЕС ⚠ |
 
-> Published sources disagree on the exact figures and on which amounts were redenominated into euro on 1 January 2026. **Do not hard-code any figure in this table.** Model it as `SanctionRule { code, subject_type, min_amount, max_amount, repeat_multiplier, currency, in_force_from, source_ref }` and populate from a verified consolidated text.
+> Published sources disagree on the exact figures and on which amounts were redenominated into euro on 1 January 2026. **Do not hard-code any figure in this table.** Model it as `SanctionRule { code, subject_type, min_amount, max_amount, repeat_multiplier, currency, in_force_from, source_ref }`, populated from the recommended answer of 2026-12-24, unverified until counsel confirms (`zues.law.PenaltyProvision`).
 
 **Procedure to encode:** breach observed → constative protocol by the management board, or by the manager plus two owners/users (чл. 57) → act drawn by the municipal/district administration → penal decree issued by the mayor or an authorised official → appeal and enforcement under ЗАНН.
 

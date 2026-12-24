@@ -7,10 +7,10 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.Constant
 import zues.law.DEFAULT_INTEREST_DAY_BASIS
-import zues.law.DEFAULT_INTEREST_RATE_ANNUAL_PCT
 import zues.law.ENGINE_VERSION
 import zues.law.constantInForce
 import zues.law.defaultInterestOn
+import zues.law.defaultInterestRateOn
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -51,7 +51,7 @@ class DefaultInterestAwaitingValue(on: LocalDate) :
  * While the law holds no rate or no day basis for the asked day, or for any day a segment covers, the answer is
  * [DefaultInterestAwaitingValue] — even for a unit with nothing overdue, so a zero never stands in for a missing rate.
  *
- * [table] is the law's own when null; a test passes figures of its own (none of the law's are sourced).
+ * [table] is the law's own when null; a test passes figures of its own.
  */
 @Service
 class DefaultInterestService(
@@ -65,11 +65,13 @@ class DefaultInterestService(
 
     /** Rule: PM-SYS-004 — no day asked is the legal today: the Europe/Sofia date of the clock's instant, never the UTC one. */
     // Rule: PM-DEBT-006, PM-DEBT-002, PM-SYS-004
-    // TODO(legal): PM-DEBT-006 — the law holds no rate and no day basis yet: every read is awaiting value until it does.
+    // TODO(legal): PM-DEBT-006 — the rate from 2026 is a recommended answer, unverified; a day before 2026, or of a
+    // half-year with no ECB reference held, is awaiting value.
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, on: LocalDate?): UnitDefaultInterest {
         val day = on ?: LocalDate.parse(toSofiaDate(clock.instant()))
-        if (inForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, day) == null || inForce(DEFAULT_INTEREST_DAY_BASIS, day) == null) {
+        val rate = if (table == null) defaultInterestRateOn(day.toString()) else defaultInterestRateOn(day.toString(), table)
+        if (rate == null || inForce(DEFAULT_INTEREST_DAY_BASIS, day) == null) {
             throw DefaultInterestAwaitingValue(day)
         }
         val charges = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)

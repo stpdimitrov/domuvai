@@ -219,7 +219,6 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/cancel"): 409,  # the seeded cancelled one: cancelled once
                      ("POST", "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts"): 404,   # WEB-108 (PM-GA-024): no task of this id — nothing entered
                      ("POST", "/api/money/entrances/{entranceId}/fund/measures"): 400,   # WEB-107: a cost of nothing — refused, nothing planned; the seeded fund's plan stays as seeded
-                     ("GET", "/api/money/units/{unitId}/default-interest"): 409,          # WEB-107 (PM-DEBT-006): the law holds no confirmed rate — a 409 naming the rule, never a zero; statement_screen reads the page
                      ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): 400,                    # the seeded manager on both sides: the demo stays as seeded (PM-FUND-010)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household"): 404,                  # no unit of this id: the seeded book is not written (WEB-45; household_screen writes through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end"): 404,   # no resident of this id either (WEB-45)
@@ -2170,7 +2169,8 @@ def statement_screen(api, web, entrance):
         want.append("По потребление — отделно от законовите ключове")   # PM-FEE-017: consumption lines apart
     if arrears.get("oldestDebt"):
         want.append(".".join(reversed(arrears["oldestDebt"]["dueOn"].split("-"))))
-    # WEB-107 (PM-DEBT-006): while the API answers 409 for the rate, the page says it awaits counsel and shows no interest figure
+    # WEB-107 (PM-DEBT-006): while the API answers 409 for the rate, the page says it awaits counsel and shows no interest figure;
+    # CNS-06: 2026 holds the recommended answer's rate, so the seed's day reads a figure — the page shows the API's
     i_status, i_raw = fetch(api, f"/api/money/units/{unit}/default-interest?on={as_of}")
     if i_status == 409 and "PM-DEBT-006" in i_raw:
         want.append("Законната лихва за забава не се изчислява")

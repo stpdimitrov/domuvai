@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.7"
+const val CATALOGUE_VERSION: String = "1.8"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.22.0"   // 0.22.0: a repair of a part shared by entrances is decided by their joint meeting — an equal number of representatives per entrance, at least two thirds of those present; a facility's cost is split across its participating entrances by the agreement's shares before any per-unit split (PM-ORG-010) · 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.23.0"   // 0.23.0: from 2026-01-01 the default interest rate is the ECB main refinancing rate on the half-year's first day (1 January or 1 July) plus 8 points, 1/360 of it a day; a half-year with no reference rate bears none (PM-DEBT-006) · 0.22.00.22.0: a repair of a part shared by entrances is decided by their joint meeting — an equal number of representatives per entrance, at least two thirds of those present; a facility's cost is split across its participating entrances by the agreement's shares before any per-unit split (PM-ORG-010) · 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -367,7 +367,7 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         JOINT_MEETING_MAJORITY, "2/3", "2026-12-24", "чл. 18, чл. 48 ал. 4 ЗУЕС; recommended answer 2026-12-24, 8.2", false,
         rule = "PM-ORG-010", todoLegal = "Recommended answer, not confirmed by counsel: confirm two thirds of the representatives present at a joint meeting, whether it binds an entrance whose representatives voted against (8.3, #963), and the day чл. 18 came into force.",
     ),
-) + penaltyFines()
+) + penaltyFines() + defaultInterestRows()
 
 private fun warrantyMinimum(code: String, years: String, works: String) = Constant(
     code, years, "2003-07-31", "чл. 20 ал. 3 и 4 Наредба № 2/31.07.2003; recommended answer 2026-12-24, 11.6", false,
@@ -427,13 +427,24 @@ const val ZMDT_USERS_STATEMENT_DUE: String = "ZMDT_USERS_STATEMENT_DUE_MM_DD"
 const val MINIMUM_WAGE_MINOR: String = "MINIMUM_WAGE_MONTHLY_EUR_MINOR"
 
 /**
- * The statutory default interest rate (законна лихва за просрочие), in percent a year, as an exact decimal (PM-DEBT-006).
- * No value is sourced yet. tools/law-watch/sources.yml watches it under this code (PM-LAW-003).
+ * The statutory default interest rate (законна лихва за просрочие), in percent a year, as an exact decimal (PM-DEBT-006),
+ * for a day before the formula of ПМС 426/2014 as amended applies: no value is sourced for such a day. From the day
+ * [DEFAULT_INTEREST_MARGIN_PCT] is in force the rate is the formula's ([defaultInterestRateOn]), never this code.
+ * tools/law-watch/sources.yml watches it under this code (PM-LAW-003).
  */
 const val DEFAULT_INTEREST_RATE_ANNUAL_PCT: String = "DEFAULT_INTEREST_RATE_ANNUAL_PCT"
 
-/** How many days the annual default interest rate is divided by to give one day's interest (PM-DEBT-006). Not sourced. */
+/** How many days the annual default interest rate is divided by to give one day's interest (PM-DEBT-006). */
 const val DEFAULT_INTEREST_DAY_BASIS: String = "DEFAULT_INTEREST_DAY_BASIS"
+
+/**
+ * The ECB's main refinancing operations rate on the first day of a half-year — 1 January or 1 July — in percent a year
+ * (PM-DEBT-006). One row per half-year, dated that first day; it is that half-year's reference and no other's.
+ */
+const val ECB_MRO_REFERENCE_RATE_PCT: String = "ECB_MRO_REFERENCE_RATE_PCT"
+
+/** The points added to the half-year's reference rate to give the annual default interest rate (PM-DEBT-006). */
+const val DEFAULT_INTEREST_MARGIN_PCT: String = "DEFAULT_INTEREST_MARGIN_PCT"
 
 /** The months from a lift entering service to its first periodic technical-supervision inspection (PM-MNT-007). */
 const val LIFT_FIRST_INSPECTION_MONTHS: String = "LIFT_FIRST_INSPECTION_MONTHS"
@@ -551,13 +562,56 @@ private fun fine(p: PenaltyProvision, min: String, max: String, from: LegalDate,
 }
 
 /**
+ * PM-DEBT-006 — the default interest of ПМС 426/2014 as amended, from 2026-01-01 (recommended answer 2026-12-24, 4.6):
+ * the ECB main refinancing rate on 1 January or 1 July plus 8 points, for that half-year, 1/360 of it a day. The two
+ * reference rates of 2026 are secondary sources' 10.15% and 10.40% less the margin, not read from the ECB. Days before
+ * 2026 keep the awaiting [DEFAULT_INTEREST_RATE_ANNUAL_PCT]; a half-year with no reference row bears no interest.
+ */
+// TODO(legal): PM-DEBT-006 — confirm the formula, the 8 points and the 1/360 day basis against ПМС 426/2014 as
+// amended, and take each half-year's reference rate from the ECB itself.
+private fun defaultInterestRows(): List<Constant> {
+    val source = "ПМС 426/2014 as amended; recommended answer 2026-12-24, 4.6"
+    val todo = "Recommended answer, not confirmed by counsel: confirm against ПМС 426/2014 as amended."
+    val ecb = "secondary, ECB to confirm: the ECB main refinancing rate on the half-year's first day; recommended answer 2026-12-24, 4.6"
+    val ecbTodo = "Secondary source, not the ECB's: take the main refinancing rate on the half-year's first day from the ECB."
+    return listOf(
+        Constant(DEFAULT_INTEREST_MARGIN_PCT, "8", "2026-01-01", source, false, rule = "PM-DEBT-006", todoLegal = todo),
+        Constant(DEFAULT_INTEREST_DAY_BASIS, "360", "2026-01-01", source, false, rule = "PM-DEBT-006", todoLegal = todo),
+        Constant(ECB_MRO_REFERENCE_RATE_PCT, "2.15", "2026-01-01", ecb, false, rule = "PM-DEBT-006", todoLegal = ecbTodo),
+        Constant(ECB_MRO_REFERENCE_RATE_PCT, "2.40", "2026-07-01", ecb, false, rule = "PM-DEBT-006", todoLegal = ecbTodo),
+    )
+}
+
+/** The annual default interest rate on one day, in percent, and the rows it was read from (PM-DEBT-006). */
+data class DefaultInterestRate(val on: LegalDate, val annualPct: BigDecimal, val rows: List<Constant>)
+
+/**
+ * Rule: PM-DEBT-006, PM-SYS-002 — the annual default interest rate in force on [on], or none. While a margin row is in
+ * force the rate is the formula's: the reference row dated the first day of [on]'s half-year (1 January or 1 July) plus
+ * the margin — a half-year whose reference is not held has none, never the previous half-year's. Before any margin row,
+ * the [DEFAULT_INTEREST_RATE_ANNUAL_PCT] row in force. [table] is the law's own; a test passes another.
+ */
+// Rule: PM-DEBT-006, PM-SYS-002
+// TODO(legal): PM-DEBT-006 — every figure the formula reads is unverified (recommended answer 2026-12-24, 4.6).
+fun defaultInterestRateOn(on: LegalDate, table: List<Constant> = CONSTANTS): DefaultInterestRate? {
+    val margin = table.filter { it.code == DEFAULT_INTEREST_MARGIN_PCT && it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
+    if (margin == null) {
+        val rate = constantInForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, on, table) ?: return null
+        return DefaultInterestRate(on, BigDecimal(rate.value), listOf(rate))
+    }
+    val halfYear = on.substring(0, 4) + if (on.substring(5, 7).toInt() <= 6) "-01-01" else "-07-01"
+    val reference = table.singleOrNull { it.code == ECB_MRO_REFERENCE_RATE_PCT && it.inForceFrom == halfYear } ?: return null
+    return DefaultInterestRate(on, BigDecimal(reference.value) + BigDecimal(margin.value), listOf(reference, margin))
+}
+
+/**
  * Codes the law names whose value nobody has sourced yet: no dated row, so nothing is in force on any day and the
  * lookup answers none — never a plausible number standing in for it.
  */
 // TODO(legal): PM-FUND-002 — the national minimum wage by the day each figure came into force, with its source (the
 // Council of Ministers' decree), in EUR minor units; a pre-2026 BGN figure keeps its original amount (ADR-006).
-// TODO(legal): PM-DEBT-006 — the statutory default interest rate by the day each figure came into force, with its source
-// (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis it is applied on: neither is held here.
+// TODO(legal): PM-DEBT-006 — the statutory default interest rate for days before 2026-01-01, by the day each figure came
+// into force, with its source (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis then: neither is held here.
 // TODO(legal): PM-REG-006 — the municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users: whether one national
 // day or each municipality's own (its ordinance), and its source; none is held here, so the annual task has no due day.
 // TODO(legal): PM-MNT-008 — the fire-safety servicing interval of the common parts (Наредба № 8121з-647/2014): none was
@@ -565,7 +619,7 @@ private fun fine(p: PenaltyProvision, min: String, max: String, from: LegalDate,
 // TODO(legal): PM-MNT-004 — the notice period for a request for access to a unit (чл. 6 ал. 1 т. 12 ЗУЕС states none):
 // whether one exists — in the internal rules, another act, or none — with its source; none is held here.
 private val AWAITING_VALUE: Set<String> = setOf(
-    ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS,
+    ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT,
     FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, ACCESS_NOTICE_PERIOD_DAYS,
 )
 
