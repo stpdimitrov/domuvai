@@ -3189,7 +3189,7 @@ def maintenance_screen(api, web, entrance, signed_in):
 
 def access_on_order(web, path):
     """WEB-118 (PM-MNT-004): on an opened order — access asked of a unit with an owner, refused with a reason, escalated."""
-    failures, today = [], sofia_today().isoformat()
+    failures, today = [], sofia_today()
 
     def page(*wanted):
         status, body = fetch(web, path)
