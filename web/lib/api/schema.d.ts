@@ -632,7 +632,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else) */
+        /** The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it (also the last day to act), the term in force on the election day (length, unit, source, confirmed or not), the ordinance's coming term with its start not set, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_filings"];
         put?: never;
         post?: never;
@@ -926,7 +926,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
+        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. With an entry, its renewal on that day: due on the valid-until, the last day to apply, the reminder stage in days before it, the term in force or the ordinance's coming one with its start not set. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
         get: operations["get_identity_entrances_entranceId_mandates_pm_registration"];
         put?: never;
         post?: never;
@@ -3723,6 +3723,16 @@ export interface components {
             /** Format: date */
             statedTerm?: string;
         };
+        ComingTerm: {
+            /** Format: int32 */
+            length: number;
+            source: string;
+            /** @enum {string} */
+            start: "NOT_SET";
+            startsWhen: string;
+            /** @enum {string} */
+            unit: "MONTHS" | "DAYS";
+        };
         CommitDisbursementRequest: {
             /** Format: int64 */
             amountMinor: number;
@@ -4260,18 +4270,22 @@ export interface components {
             taskId: string;
         };
         FilingTaskEntry: {
+            coming?: components["schemas"]["ComingTerm"];
             /** Format: date */
             dueOn: string;
             /** Format: date */
             electedOn: string;
             /** @enum {string} */
             kind: "FIRST_FILING" | "CHANGE_NOTICE";
+            /** Format: date */
+            lastDay: string;
             packetComplete?: boolean;
             ruleId: string;
             /** @enum {string} */
             status: "DUE" | "OVERDUE" | "FILED";
             /** Format: uuid */
             taskId: string;
+            term?: components["schemas"]["StatedTerm"];
         };
         FirmContractStanding: {
             /** Format: uuid */
@@ -5335,6 +5349,7 @@ export interface components {
             on: string;
             /** @enum {string} */
             pmRegistration?: "VALID" | "EXPIRED" | "MISSING";
+            renewal?: components["schemas"]["RegistrationRenewal"];
         };
         PostProtocol: {
             place?: string;
@@ -5896,6 +5911,16 @@ export interface components {
         RegisterUnitsRequest: {
             units: components["schemas"]["NewUnitRequest"][];
         };
+        RegistrationRenewal: {
+            coming?: components["schemas"]["ComingTerm"];
+            /** Format: date */
+            dueOn: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: int32 */
+            reminderDays?: number;
+            term?: components["schemas"]["StatedTerm"];
+        };
         RemissionLine: {
             /** Format: int64 */
             amountMinor: number;
@@ -6202,6 +6227,14 @@ export interface components {
             validFrom: string;
             /** Format: date */
             validTo: string;
+        };
+        StatedTerm: {
+            confirmed: boolean;
+            /** Format: int32 */
+            length: number;
+            source: string;
+            /** @enum {string} */
+            unit: "MONTHS" | "DAYS";
         };
         StatementLine: {
             allocationKey: string;

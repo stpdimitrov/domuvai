@@ -40,20 +40,26 @@ class InterestTest {
         assertEquals(BigDecimal("10.40"), defaultInterestRateOn("2026-12-31")!!.annualPct)
         // 30.06 at 10.15% (28.194…) and 01.07 at 10.40% (28.888…): 57.08… → 57, split at the half-year's first day
         assertEquals(57L, defaultInterestOn(100_000, "2026-06-30", "2026-07-01"))
-        assertNull(defaultInterestRateOn("2027-01-01"))                                    // never 2026's second half carried on
-        assertNull(defaultInterestOn(100_000, "2026-12-31", "2027-01-01"))
+        assertNull(defaultInterestRateOn("2027-07-01"))                                    // never 2027's first half carried on
+        assertNull(defaultInterestOn(100_000, "2027-06-30", "2027-07-01"))
     }
 
     @Test
-    fun `PM-DEBT-006 every figure of the formula is unverified, with its TODO, and the reference names its secondary source`() {
-        val rows = listOf("2026-01-01", "2026-07-01").flatMap { defaultInterestRateOn(it)!!.rows } +
+    fun `PM-DEBT-006 for 2027-H1 the reference is 2_90, so the rate is 10_90`() {
+        assertEquals(BigDecimal("10.90"), defaultInterestRateOn("2027-01-01")!!.annualPct)   // 2.90 + 8
+        assertEquals(BigDecimal("10.90"), defaultInterestRateOn("2027-06-30")!!.annualPct)
+    }
+
+    @Test
+    fun `PM-DEBT-006 every figure of the formula is unverified, with its TODO, and the reference names the ECB page`() {
+        val rows = listOf("2026-01-01", "2026-07-01", "2027-01-01").flatMap { defaultInterestRateOn(it)!!.rows } +
             constantInForce(DEFAULT_INTEREST_DAY_BASIS, "2026-01-01")!!
         rows.forEach {
             assertEquals(false, it.verified, it.code)
             assertEquals("PM-DEBT-006", it.rule, it.code)
             assertTrue(!it.todoLegal.isNullOrBlank(), it.code)
         }
-        assertTrue(rows.filter { it.code == ECB_MRO_REFERENCE_RATE_PCT }.all { it.source.startsWith("secondary, ECB to confirm") })
+        assertTrue(rows.filter { it.code == ECB_MRO_REFERENCE_RATE_PCT }.all { it.source == "ECB key interest rates page" })
     }
 
     @Test

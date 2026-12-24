@@ -43,7 +43,7 @@ class DefaultInterestIT {
     @Test
     fun `PM-DEBT-006 the running read is a 409 on a day with no rate held, and a figure on a day of 2026`() {
         val unitId = UUID.randomUUID()
-        for (day in listOf("2025-12-31", "2027-01-01")) {
+        for (day in listOf("2025-12-31", "2027-07-01")) {
             mvc.perform(get("/api/money/units/$unitId/default-interest").param("on", day))
                 .andExpect(status().isConflict)
                 .andExpect(jsonPath("$.rule").value("PM-DEBT-006"))

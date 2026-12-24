@@ -42,7 +42,7 @@ class PmRegistrationTest {
     // 00:30 on 1 June 2026 in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val insurances: PmInsuranceStore = mock()
-    private val service = PmRegistrations(entries, mandates, policy, acts, clock, "", Deployment.PROFESSIONAL, insurances)
+    private val service = PmRegistrations(entries, mandates, policy, acts, clock, "", Deployment.PROFESSIONAL, insurances, mock())
     private fun day(iso: String) = LocalDate.parse(iso)
 
     private val firms = Mandate(UUID.randomUUID(), entrance, "PMC", null, day("2026-01-01"), day("2027-01-01"), null)

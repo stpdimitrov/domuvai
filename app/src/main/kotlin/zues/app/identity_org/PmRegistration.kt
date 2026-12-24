@@ -49,6 +49,8 @@ data class PmRegistrationStanding(
     val entry: PmRegistrationEntry? = null,
     /** The firm's liability insurance on [on] (Rule: PM-PMC-003); absent where no firm's mandate is in force. */
     val insurance: InsuranceStanding? = null,
+    /** The renewal of [entry] on [on] (Rule: PM-PMC-002); absent where no entry is recorded. */
+    val renewal: RegistrationRenewal? = null,
 )
 
 /** The firm's own mandate this entry was given to is some other office's: only a firm (PMC) is entered in the register. */
@@ -99,6 +101,8 @@ class PmRegistrations(
     private val deployment: Deployment = Deployment.SELF_MANAGED,
     /** The firm's liability insurance policies, judged beside the entry (Rule: PM-PMC-003). */
     private val insurances: PmInsuranceStore,
+    /** The renewal's last day to apply and reminder stage (Rule: PM-PMC-002), computed by compliance. */
+    private val renewals: RenewalDates,
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
@@ -137,6 +141,7 @@ class PmRegistrations(
      * self-managed deployment, which has no firm (PM-PMC-014).
      */
     // Rule: PM-PMC-001
+    // Rule: PM-PMC-002
     // Rule: PM-PMC-003
     // Rule: PM-PMC-014
     // Rule: PM-SEC-001
@@ -156,7 +161,7 @@ class PmRegistrations(
             else -> PmRegistrationStatus.VALID
         }
         val insurance = insuranceStandingOn(day, entry?.receivedOn, insurances.ofMandate(entranceId, firm.id))
-        return MandateAnswer.Done(PmRegistrationStanding(day, status, firm.id, entry, insurance))
+        return MandateAnswer.Done(PmRegistrationStanding(day, status, firm.id, entry, insurance, entry?.let { renewals.of(it.validUntil, day) }))
     }
 
     private companion object {

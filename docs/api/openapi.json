@@ -2330,6 +2330,41 @@
         },
         "type": "object"
       },
+      "ComingTerm": {
+        "properties": {
+          "length": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "start": {
+            "enum": [
+              "NOT_SET"
+            ],
+            "type": "string"
+          },
+          "startsWhen": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "MONTHS",
+              "DAYS"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "length",
+          "source",
+          "start",
+          "startsWhen",
+          "unit"
+        ],
+        "type": "object"
+      },
       "CommitDisbursementRequest": {
         "properties": {
           "amountMinor": {
@@ -4028,6 +4063,9 @@
       },
       "FilingTaskEntry": {
         "properties": {
+          "coming": {
+            "$ref": "#/components/schemas/ComingTerm"
+          },
           "dueOn": {
             "format": "date",
             "type": "string"
@@ -4041,6 +4079,10 @@
               "FIRST_FILING",
               "CHANGE_NOTICE"
             ],
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
             "type": "string"
           },
           "packetComplete": {
@@ -4060,12 +4102,16 @@
           "taskId": {
             "format": "uuid",
             "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/StatedTerm"
           }
         },
         "required": [
           "dueOn",
           "electedOn",
           "kind",
+          "lastDay",
           "ruleId",
           "status",
           "taskId"
@@ -7496,6 +7542,9 @@
               "MISSING"
             ],
             "type": "string"
+          },
+          "renewal": {
+            "$ref": "#/components/schemas/RegistrationRenewal"
           }
         },
         "required": [
@@ -9225,6 +9274,32 @@
         ],
         "type": "object"
       },
+      "RegistrationRenewal": {
+        "properties": {
+          "coming": {
+            "$ref": "#/components/schemas/ComingTerm"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "reminderDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "term": {
+            "$ref": "#/components/schemas/StatedTerm"
+          }
+        },
+        "required": [
+          "dueOn"
+        ],
+        "type": "object"
+      },
       "RemissionLine": {
         "properties": {
           "amountMinor": {
@@ -10183,6 +10258,34 @@
           "standing",
           "validFrom",
           "validTo"
+        ],
+        "type": "object"
+      },
+      "StatedTerm": {
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
+          },
+          "length": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "MONTHS",
+              "DAYS"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmed",
+          "length",
+          "source",
+          "unit"
         ],
         "type": "object"
       },
@@ -16400,7 +16503,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
+        "summary": "The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it (also the last day to act), the term in force on the election day (length, unit, source, confirmed or not), the ordinance's coming term with its start not set, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
         "tags": [
           "compliance"
         ],
@@ -18360,12 +18463,13 @@
             "description": "Conflict"
           }
         },
-        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
+        "summary": "How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. With an entry, its renewal on that day: due on the valid-until, the last day to apply, the reminder stage in days before it, the term in force or the ordinance's coming one with its start not set. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online",
         "tags": [
           "identity"
         ],
         "x-rules": [
           "PM-PMC-001",
+          "PM-PMC-002",
           "PM-PMC-003",
           "PM-PMC-014",
           "PM-SEC-001"
