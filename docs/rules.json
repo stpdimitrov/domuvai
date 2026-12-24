@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.7",
+    "version": "1.8",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -1274,11 +1274,11 @@
       "domain": "FUND",
       "domain_title": "Repair & renewal fund",
       "modality": "MUST",
-      "rule": "Fund monies MUST be held in a **special-purpose bank account** opened in the name of the chair of the management board (manager) or of the association.",
-      "source": "чл. 50 ЗУЕС",
-      "verified": true,
+      "rule": "Fund monies MUST be held in a **special-purpose bank account** opened in the name of the **condominium** or of the **association** (from 29.09.2023; before, in the name of the chair of the management board (manager) or of the association).",
+      "source": "чл. 50 ал. 3 ЗУЕС",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "The account record stores IBAN, holder and mandate; it cannot equal the operating account."
+      "acceptance": "The account record stores IBAN, holder and mandate; it cannot equal the operating account; a fund account in the chair's or manager's name is refused."
     },
     {
       "id": "PM-FUND-005",
@@ -1417,11 +1417,11 @@
       "domain": "DEBT",
       "domain_title": "Arrears & enforcement",
       "modality": "SHOULD",
-      "rule": "Statutory default interest SHOULD be computed from the due date, with the rate held as dated configuration.",
-      "source": "ЗЗД / ПМС rate",
-      "verified": true,
+      "rule": "Statutory default interest SHOULD be computed from the due date, with the rate held as dated configuration. From **1.01.2026** the annual rate is the ECB main refinancing rate on **1 January or 1 July** plus **8 points**, for that half-year, and one day bears **1/360** of it.",
+      "source": "ЗЗД / ПМС 426/2014 as amended",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Interest recalculates on partial payments."
+      "acceptance": "Interest recalculates on partial payments; each half-year bears its own reference rate, and a half-year with none held bears no interest, never the previous one's."
     },
     {
       "id": "PM-DEBT-007",

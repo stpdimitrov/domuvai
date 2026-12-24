@@ -15,8 +15,9 @@ import java.util.UUID
 import zues.app.SharedPostgres
 
 /**
- * The default-interest read in the running app, against real PostgreSQL: the law holds no statutory rate yet, so the
- * read is a 409 naming PM-DEBT-006 — never a zero (TODO(legal): PM-DEBT-006). Docker-gated — skips locally, runs in CI.
+ * The default-interest read in the running app, against real PostgreSQL, on the law's own rows: no statutory rate is
+ * held before 2026 or for 2027's first half, so those reads are a 409 naming PM-DEBT-006 — never a zero; a day of 2026
+ * bears the recommended answer's rate (TODO(legal): PM-DEBT-006). Docker-gated — skips locally, runs in CI.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
@@ -40,12 +41,18 @@ class DefaultInterestIT {
     @Autowired lateinit var mvc: MockMvc
 
     @Test
-    fun `PM-DEBT-006 while the law holds no rate the running read is a 409, on an asked day and on the Sofia today`() {
+    fun `PM-DEBT-006 the running read is a 409 on a day with no rate held, and a figure on a day of 2026`() {
         val unitId = UUID.randomUUID()
-        mvc.perform(get("/api/money/units/$unitId/default-interest").param("on", "2026-12-13"))
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.rule").value("PM-DEBT-006"))
-        mvc.perform(get("/api/money/units/$unitId/default-interest"))
-            .andExpect(status().isConflict)
+        for (day in listOf("2025-12-31", "2027-01-01")) {
+            mvc.perform(get("/api/money/units/$unitId/default-interest").param("on", day))
+                .andExpect(status().isConflict)
+                .andExpect(jsonPath("$.rule").value("PM-DEBT-006"))
+        }
+        for (day in listOf("2026-01-01", "2026-07-01")) {
+            mvc.perform(get("/api/money/units/$unitId/default-interest").param("on", day))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.totalMinor").value(0))          // nothing owed: no interest, a figure all the same
+                .andExpect(jsonPath("$.on").value(day))
+        }
     }
 }

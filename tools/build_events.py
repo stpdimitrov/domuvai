@@ -129,7 +129,7 @@ def main():
             {"event_id":str(uuid.uuid5(uuid.NAMESPACE_DNS,name)),"type":name,"version":1,
              "entrance_id":"9f1a2b3c-0000-4000-8000-000000000001","occurred_at":"2026-09-13T08:00:00Z",
              "causation_id":None,"correlation_id":"9f1a2b3c-0000-4000-8000-0000000000ff",
-             "law_version":"1.7","producer":producer,"payload":ex},indent=2,ensure_ascii=False)+"\n")
+             "law_version":"1.8","producer":producer,"payload":ex},indent=2,ensure_ascii=False)+"\n")
         written+=1
 
     # cross-check: every event in DEVBRIEF's "Publishes" column has a schema.

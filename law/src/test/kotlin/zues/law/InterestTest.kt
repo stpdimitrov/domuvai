@@ -5,18 +5,55 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 
 class InterestTest {
 
-    // Test figures, never the law's: no rate and no day basis are sourced (TODO(legal): PM-DEBT-006).
+    // Test figures, never the law's, for the walker's mechanics (a table without a margin row reads the annual rate row).
     private fun rate(pct: String, from: LegalDate) = Constant(DEFAULT_INTEREST_RATE_ANNUAL_PCT, pct, from, "a test figure", false, rule = "PM-DEBT-006")
     private fun basis(days: String, from: LegalDate) = Constant(DEFAULT_INTEREST_DAY_BASIS, days, from, "a test figure", false, rule = "PM-DEBT-006")
 
     @Test
-    fun `PM-DEBT-006 the rate and the day basis are dated values the law names, and none is held until one is sourced`() {
-        assertNull(constantInForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, "2026-12-13"))        // named: a none, never a throw
-        assertNull(constantInForce(DEFAULT_INTEREST_DAY_BASIS, "2026-12-13"))
-        assertNull(defaultInterestOn(100_000, "2026-12-01", "2026-12-13"))                 // so no interest on any day
+    fun `PM-DEBT-006 before 2026 no rate is held, so no day of 2025 bears interest`() {
+        assertNull(constantInForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, "2025-12-31"))        // named: a none, never a throw
+        assertNull(constantInForce(DEFAULT_INTEREST_DAY_BASIS, "2025-12-31"))
+        assertNull(defaultInterestRateOn("2025-12-31"))
+        assertNull(defaultInterestOn(100_000, "2025-12-31", "2025-12-31"))
+        assertNull(defaultInterestOn(100_000, "2025-12-31", "2026-01-01"))                 // a run reaching into 2025 has none
+    }
+
+    @Test
+    fun `PM-DEBT-006 from 2026-01-01 the rate is the ECB main refinancing rate on 1 January plus 8 points, 1 in 360 a day`() {
+        val h1 = defaultInterestRateOn("2026-01-01")!!
+        assertEquals(BigDecimal("10.15"), h1.annualPct)                                    // 2.15 + 8
+        assertEquals(h1.annualPct, defaultInterestRateOn("2026-06-30")!!.annualPct)        // the whole half-year
+        assertEquals(listOf(ECB_MRO_REFERENCE_RATE_PCT, DEFAULT_INTEREST_MARGIN_PCT), h1.rows.map { it.code })
+        assertEquals("360", constantInForce(DEFAULT_INTEREST_DAY_BASIS, "2026-01-01")!!.value)
+        // 1000.00 × 10.15% / 360 = 0.2819… a day → 28 cents; the 181 days of the half-year 5103.19… → 5103
+        assertEquals(28L, defaultInterestOn(100_000, "2026-01-01", "2026-01-01"))
+        assertEquals(5_103L, defaultInterestOn(100_000, "2026-01-01", "2026-06-30"))
+    }
+
+    @Test
+    fun `PM-DEBT-006 from 2026-07-01 the half-year's own reference applies, and a half-year with none held bears no interest`() {
+        assertEquals(BigDecimal("10.40"), defaultInterestRateOn("2026-07-01")!!.annualPct)   // 2.40 + 8
+        assertEquals(BigDecimal("10.40"), defaultInterestRateOn("2026-12-31")!!.annualPct)
+        // 30.06 at 10.15% (28.194…) and 01.07 at 10.40% (28.888…): 57.08… → 57, split at the half-year's first day
+        assertEquals(57L, defaultInterestOn(100_000, "2026-06-30", "2026-07-01"))
+        assertNull(defaultInterestRateOn("2027-01-01"))                                    // never 2026's second half carried on
+        assertNull(defaultInterestOn(100_000, "2026-12-31", "2027-01-01"))
+    }
+
+    @Test
+    fun `PM-DEBT-006 every figure of the formula is unverified, with its TODO, and the reference names its secondary source`() {
+        val rows = listOf("2026-01-01", "2026-07-01").flatMap { defaultInterestRateOn(it)!!.rows } +
+            constantInForce(DEFAULT_INTEREST_DAY_BASIS, "2026-01-01")!!
+        rows.forEach {
+            assertEquals(false, it.verified, it.code)
+            assertEquals("PM-DEBT-006", it.rule, it.code)
+            assertTrue(!it.todoLegal.isNullOrBlank(), it.code)
+        }
+        assertTrue(rows.filter { it.code == ECB_MRO_REFERENCE_RATE_PCT }.all { it.source.startsWith("secondary, ECB to confirm") })
     }
 
     @Test
@@ -33,7 +70,7 @@ class InterestTest {
     fun `PM-DEBT-006 a day with no rate or no basis in force answers none, never a guess`() {
         val table = listOf(rate("10", "2026-01-11"), basis("100", "2026-01-01"))
         assertNull(defaultInterestOn(100_000, "2026-01-10", "2026-01-12", table))            // 2026-01-10 has no rate
-        assertNull(defaultInterestOn(100_000, "2026-01-11", "2026-01-12", listOf(rate("10", "2026-01-11"))))   // no basis
+        assertNull(defaultInterestOn(100_000, "2026-01-11", "2026-01-12", listOf(rate("10", "2026-01-11"), basis("100", "2026-01-12"))))   // no basis on 2026-01-11
         assertEquals(200L, defaultInterestOn(100_000, "2026-01-11", "2026-01-12", table))
     }
 

@@ -68,18 +68,33 @@ class DefaultInterestTest {
 
     @Test
     fun `PM-DEBT-006 while the law holds no rate the answer is awaiting value, never zero`() {
-        whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(row(100_000, charged)))
-        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2026-01-31")) }
+        // the law's own table holds no rate before 2026, and none for a half-year whose ECB reference is not held
+        whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(row(100_000, LocalDate.parse("2025-11-01"))))
+        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2025-12-31")) }
             .isInstanceOf(DefaultInterestAwaitingValue::class.java).hasMessageContaining("PM-DEBT-006")
+        // a 2025 charge asked of in 2026 still covers days of 2025 without a rate: no figure either
+        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2026-01-31")) }
+            .isInstanceOf(DefaultInterestAwaitingValue::class.java)
         // nothing overdue still answers no figure: a zero never stands in for the missing rate
         whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(emptyList())
-        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2026-01-31")) }
+        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2025-12-31")) }
+            .isInstanceOf(DefaultInterestAwaitingValue::class.java)
+        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2027-01-01")) }
             .isInstanceOf(DefaultInterestAwaitingValue::class.java)
         // a rate that comes into force mid-delay leaves the days before it without one: no figure either
         val late = table.map { if (it.code == DEFAULT_INTEREST_RATE_ANNUAL_PCT) it.copy(inForceFrom = "2026-01-20") else it }
         whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(row(100_000, charged)))
         assertThatThrownBy { service(table = late).forUnit(unitId, LocalDate.parse("2026-01-31")) }
             .isInstanceOf(DefaultInterestAwaitingValue::class.java)
+    }
+
+    @Test
+    fun `PM-DEBT-006 from 2026-01-01 the law's rate is the half-year's ECB reference plus 8 points, 1 in 360 a day`() {
+        whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(row(100_000, charged)))
+        // 16 days, 16.01–31.01, at 10.15% / 360: 451.11… → 451
+        assertThat(service(table = null).forUnit(unitId, LocalDate.parse("2026-01-31")).totalMinor).isEqualTo(451)
+        // through 01.07: 166 days at 10.15% (4680.27…) and 01.07 at 10.40% (28.88…), rounded once per segment → 4709
+        assertThat(service(table = null).forUnit(unitId, LocalDate.parse("2026-07-01")).totalMinor).isEqualTo(4_709)
     }
 
     @Test
