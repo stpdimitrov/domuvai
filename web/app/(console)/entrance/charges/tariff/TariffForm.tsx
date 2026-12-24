@@ -9,8 +9,8 @@ import { recordTariff, type TariffState } from "./actions";
  * answers with the API's refusal and the form as typed. Amounts are typed in euro; the decision is one of the entrance's
  * passed ones, never typed. A recorded version is never edited here: a changed tariff is a new version (PM-FEE-015).
  */
-// Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001
-export default function TariffForm({ entrance, decisions, unread }: { entrance: string; decisions: { id: string; label: string }[]; unread?: string }) {
+// Rule: PM-FEE-012, PM-FEE-015, PM-FEE-002, PM-FEE-003, PM-SEC-001
+export default function TariffForm({ entrance, decisions, unread }: { entrance: string; decisions: { id: string; label: string; split: boolean }[]; unread?: string }) {
   const [state, act, pending] = useActionState<TariffState, FormData>(recordTariff, {});
   const input = state.input ?? {};
   return (
@@ -30,6 +30,16 @@ export default function TariffForm({ entrance, decisions, unread }: { entrance: 
       </label>
       <label>В сила от (ГГГГ-ММ)<input name="validFrom" defaultValue={input.validFrom} placeholder="2027-01" /></label>
       <label>До (ГГГГ-ММ, по желание)<input name="validTo" defaultValue={input.validTo} placeholder="" /></label>
+      <label className="wide">Решение за разпределянето на разходите (само ако ред за управление или поддръжка не е „на живущ“)
+        <select name="keyDecision" defaultValue={input.keyDecision ?? ""}>
+          <option value="">— решението на тарифата по-горе</option>
+          {decisions.filter((d) => d.split).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+        </select>
+      </label>
+      <div className="wide as-hint">
+        По закон разходите за управление и поддръжка се делят по равно на живущ; друг ключ се приема с решение на общото събрание (PM-FEE-002, PM-FEE-003).
+        {!decisions.some((d) => d.split) && " Входът няма прието решение за разпределянето на разходите."}
+      </div>
       <fieldset className="wide">
         <legend>Редове на тарифата</legend>
         {Array.from({ length: LINE_ROWS }, (_, n) => (
