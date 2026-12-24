@@ -10,7 +10,8 @@ test("PM-MNT-005 each passport measure goes with its deadline and fund estimate 
 
 test("PM-MNT-006 an inspection cites its certificate and sends no next-due day it was not given", () => {
   const typed = { inspectedOn: "2026-12-01", inspector: "Б", outcome: "PASSED", nextDueOn: "" };
-  assert.deepEqual(inspectionOf(typed, "doc"), { inspectedOn: "2026-12-01", inspector: "Б", outcome: "PASSED", documentId: "doc", nextDueOn: undefined });
+  assert.deepEqual(inspectionOf(typed, "doc"), { inspectedOn: "2026-12-01", inspector: "Б", outcome: "PASSED", documentId: "doc", nextDueOn: undefined, kind: undefined });
+  assert.equal((inspectionOf({ ...typed, kind: "CHECK" }, "doc") as { kind?: string }).kind, "CHECK");
   assert.ok("refused" in inspectionOf({ ...typed, outcome: "" }, "doc"));
 });
 
