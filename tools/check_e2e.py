@@ -261,6 +261,10 @@ ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-deci
 ON_HOUSE_RULES = {("POST", "/api/identity/entrances/{entranceId}/internal-rules")}
 # The handover pack's export answers with an archive, not JSON: handover_pack_screen makes it through the page's own form (WEB-115).
 ON_A_HANDOVER_PACK = {("POST", "/api/evidence/entrances/{entranceId}/handover-packs")}
+# A resident's defect report goes through the page, its photograph uploaded as multipart (WEB-116b): my_defects_screen
+# files one as the seeded owner and reads it back.
+ON_MY_DEFECTS = {("POST", "/api/evidence/entrances/{entranceId}/documents"), ("POST", "/api/maintenance/entrances/{entranceId}/defect-reports"),
+                 ("GET", "/api/maintenance/entrances/{entranceId}/defect-reports/mine")}
 # An entrance and a party are registered through the page (WEB-50): registry_screen checks them itself, against the API's own list.
 # Units are registered through the page (WEB-50b): units_screen and registry_screen check them against the API's own list.
 ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registry/parties"), ("POST", "/api/registry/entrances/{entranceId}/units")}
@@ -1248,7 +1252,7 @@ def submit_form(web, path, page, marker, fields, files=None):
     """
     A form posted as a browser with no script posts it: every hidden input the server rendered in the form that
     holds [marker] (a server action's own references among them), the visible fields given, multipart — signed in,
-    from this site's own page; [files], name → (filename, bytes), as a file input sends them. Answers status, Location, body.
+    from this site's own page; [files], name → (filename, bytes[, media type]), as a file input sends them. Answers status, Location, body.
     """
     forms = [f for f in re.findall(r"<form\b.*?</form>", page, re.S) if marker in f]
     if len(forms) != 1:
@@ -1261,9 +1265,9 @@ def submit_form(web, path, page, marker, fields, files=None):
     hidden = [(k, v) for k, v in hidden if v or k not in fields]    # an empty hidden field a script would fill (a picker's day) is the one given
     boundary = "----e2e" + uuid.uuid4().hex
     body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in hidden + list(fields.items()))
-    for name, (filename, content) in (files or {}).items():
+    for name, (filename, content, *kind) in (files or {}).items():
         body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-                 f"Content-Type: application/octet-stream\r\n\r\n").encode() + content + b"\r\n"
+                 f"Content-Type: {kind[0] if kind else 'application/octet-stream'}\r\n\r\n").encode() + content + b"\r\n"
     body += f"--{boundary}--\r\n".encode()
     target = urllib.parse.urlsplit(web)
     connection = http.client.HTTPConnection(target.hostname, target.port, timeout=60)
@@ -3241,6 +3245,35 @@ def my_building_screen(web, owner):
     return failures
 
 
+def my_defects_screen(web, owner):
+    """
+    WEB-116b (PM-MNT-014, PM-DOC-009) — `/my/building/{entranceId}/defects`: the seeded owner, signed in, follows the
+    links from Начало, reports a defect in a common part with a photograph and the time it was taken (the file carries
+    none), and reads it back among their own reports, as reported.
+    """
+    if not owner:
+        print("—   /my/building defects  NOT checked: no seeded owner signed in")
+        return []
+    link = re.search(r'href="(/my/building/[0-9a-f-]{36})"', fetch(web, "/my", headers=owner)[1])
+    if not link:
+        return ["/my: no link to the seeded owner's entrance"]
+    path, what = link.group(1) + "/defects", f"e2e дефект {uuid.uuid4().hex[:8]}"
+    failures = [] if f'href="{path}"' in fetch(web, link.group(1), headers=owner)[1] else [f"{link.group(1)}: no link to the defects page"]
+    before, carried = fetch(web, path, headers=owner)[1], CARRIED.get(web)
+    CARRIED[web] = owner                                       # submit_form posts with what is carried for web
+    try:
+        status, location, body = submit_form(web, path, before, 'name="description"', {"unit": "", "commonPart": "покрив", "description": what, "capturedAt": "2026-12-20T10:30"},
+                                             files={"photo": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
+    finally:
+        CARRIED[web] = carried
+    if status != 303:
+        return failures + [f"{path}: the report form answers HTTP {status}, not the page afresh: {visible_text(body)[:200]}"]
+    text = visible_text(fetch(web, path, headers=owner)[1])
+    failures += [f"{path}: does not show {w!r}" for w in ("Подайте сигнал", "Моите сигнали", what, "покрив", "подаден", "още не е класифициран") if w not in text]
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-014 PM-DOC-009 {path}  a resident's report with its photograph, filed and read back")
+    return failures
+
+
 def remission_screen(web, entrance):
     """
     WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
@@ -3696,8 +3729,8 @@ def main():
 
     (called, unreadable), checked = web_calls(), set(CALLS)
     failures += unreadable
-    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK)]
-    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK) - called)]
+    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK - ON_MY_DEFECTS)]
+    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK | ON_MY_DEFECTS) - called)]
 
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
@@ -3852,6 +3885,7 @@ def main():
     failures += my_statement_screen(web, owner)
     failures += my_declaration_screen(web, owner)
     failures += my_building_screen(web, owner)
+    failures += my_defects_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
