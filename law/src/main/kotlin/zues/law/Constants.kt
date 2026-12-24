@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.5"
+const val CATALOGUE_VERSION: String = "1.6"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.17.0"   // 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.18.0"   // 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -267,6 +267,29 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     Constant(SUBJECT_REQUEST_ANSWER_DAYS, "30", "2018-05-25", "GDPR art. 12(3)", true, rule = "PM-SEC-007"),
     // PM-SEC-008 — a personal-data breach is reportable within this many hours of its detection: elapsed hours, not days.
     Constant(BREACH_REPORT_HOURS, "72", "2018-05-25", "GDPR art. 33(1)", true, rule = "PM-SEC-008"),
+    // PM-MNT-007 — a lift's first periodic technical-supervision inspection 24 months after it enters service, then every
+    // 12 months; its function checks at the maker's interval, else at least every 30 days. The recommended answer of
+    // 2026-12-24 (11.1), not confirmed by counsel. Dated 2019-02-28: the last day of the month the official copy read was
+    // uploaded (damtn.government.bg, 2019/02) — the ordinance's own day in force, and any later amendment, are not checked.
+    Constant(
+        LIFT_FIRST_INSPECTION_MONTHS, "24", "2019-02-28", "чл. 24 ал. 1 т. 2 Наредба за безопасната експлоатация и техническия надзор на асансьори; recommended answer 2026-12-24, 11.1", false,
+        rule = "PM-MNT-007", todoLegal = "Recommended answer, not confirmed by counsel: confirm the 24 months to a lift's first periodic inspection, and the ordinance's day in force.",
+    ),
+    Constant(
+        LIFT_INSPECTION_INTERVAL_MONTHS, "12", "2019-02-28", "чл. 24 ал. 1 т. 2, чл. 27 Наредба за безопасната експлоатация и техническия надзор на асансьори; recommended answer 2026-12-24, 11.1", false,
+        rule = "PM-MNT-007", todoLegal = "Recommended answer, not confirmed by counsel: confirm the 12 months between a lift's periodic inspections, and the ordinance's day in force.",
+    ),
+    Constant(
+        LIFT_FUNCTION_CHECK_DEFAULT_DAYS, "30", "2019-02-28", "чл. 9 Наредба за безопасната експлоатация и техническия надзор на асансьори; recommended answer 2026-12-24, 11.1", false,
+        rule = "PM-MNT-007", todoLegal = "Recommended answer, not confirmed by counsel: confirm the 30 days between a lift's function checks where its maker states no interval.",
+    ),
+    // PM-MNT-008 — fire extinguishers are checked at most every 30 days; their servicing is the maker's (no statutory
+    // interval: FIRE_SAFETY_SERVICE_INTERVAL_MONTHS stays without a value). The recommended answer of 2026-12-24 (11.2),
+    // not confirmed by counsel. Dated the day the copy on mrrb.bg was read for it: that copy names no day in force.
+    Constant(
+        FIRE_EXTINGUISHER_CHECK_MAX_DAYS, "30", "2026-12-24", "чл. 21 ал. 2 и 3 Наредба № 8121з-647/2014; recommended answer 2026-12-24, 11.2", false,
+        rule = "PM-MNT-008", todoLegal = "Recommended answer, not confirmed by counsel: confirm the 30 days between extinguisher checks, and the ordinance's day in force.",
+    ),
 )
 
 /** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
@@ -309,15 +332,21 @@ const val DEFAULT_INTEREST_RATE_ANNUAL_PCT: String = "DEFAULT_INTEREST_RATE_ANNU
 /** How many days the annual default interest rate is divided by to give one day's interest (PM-DEBT-006). Not sourced. */
 const val DEFAULT_INTEREST_DAY_BASIS: String = "DEFAULT_INTEREST_DAY_BASIS"
 
-/**
- * The statutory interval, in months, between periodic technical-supervision inspections of a lift (PM-MNT-007). No value
- * is sourced yet: until one is, a lift's next inspection is the day its certificate states.
- */
+/** The months from a lift entering service to its first periodic technical-supervision inspection (PM-MNT-007). */
+const val LIFT_FIRST_INSPECTION_MONTHS: String = "LIFT_FIRST_INSPECTION_MONTHS"
+
+/** The months between a lift's periodic technical-supervision inspections (PM-MNT-007); the certificate's day prevails. */
 const val LIFT_INSPECTION_INTERVAL_MONTHS: String = "LIFT_INSPECTION_INTERVAL_MONTHS"
 
+/** The days between a lift's function checks where its maker states no interval (PM-MNT-007); the maker's prevails. */
+const val LIFT_FUNCTION_CHECK_DEFAULT_DAYS: String = "LIFT_FUNCTION_CHECK_DEFAULT_DAYS"
+
+/** The most days between checks of the fire extinguishers (PM-MNT-008): a stated later day is refused. */
+const val FIRE_EXTINGUISHER_CHECK_MAX_DAYS: String = "FIRE_EXTINGUISHER_CHECK_MAX_DAYS"
+
 /**
- * The statutory interval, in months, between fire-safety servicing of the common parts (PM-MNT-008). No value is sourced
- * yet: until one is, the next servicing is the day its certificate states.
+ * The statutory interval, in months, between fire-safety servicing of the common parts (PM-MNT-008). None is found: the
+ * servicing is the maker's (recommended answer 2026-12-24, 11.2), so the next servicing is the day its certificate states.
  */
 const val FIRE_SAFETY_SERVICE_INTERVAL_MONTHS: String = "FIRE_SAFETY_SERVICE_INTERVAL_MONTHS"
 
@@ -367,15 +396,13 @@ fun fineRangeOn(provision: PenaltyProvision, on: LegalDate, table: List<Constant
 // (ЗЗД / ПМС — the Council of Ministers' decree), and the day basis it is applied on: neither is held here.
 // TODO(legal): PM-REG-006 — the municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users: whether one national
 // day or each municipality's own (its ordinance), and its source; none is held here, so the annual task has no due day.
-// TODO(legal): PM-MNT-007 — the periodic technical-supervision interval for lifts (Наредба за безопасната експлоатация и
-// технически надзор на асансьори), by the day it came into force, with its source: none is held here.
-// TODO(legal): PM-MNT-008 — the fire-safety servicing interval of the common parts (Наредба № 8121з-647/2014; the
-// catalogue's acceptance says "annual", unconfirmed), by the day it came into force, with its source: none is held here.
+// TODO(legal): PM-MNT-008 — the fire-safety servicing interval of the common parts (Наредба № 8121з-647/2014): none was
+// found — the servicing is the maker's, and no annual interval is supported (recommended answer 2026-12-24, 11.2).
 // TODO(legal): PM-MNT-004 — the notice period for a request for access to a unit (чл. 6 ал. 1 т. 12 ЗУЕС states none):
 // whether one exists — in the internal rules, another act, or none — with its source; none is held here.
 private val AWAITING_VALUE: Set<String> = setOf(
     ZMDT_USERS_STATEMENT_DUE, MINIMUM_WAGE_MINOR, DEFAULT_INTEREST_RATE_ANNUAL_PCT, DEFAULT_INTEREST_DAY_BASIS,
-    LIFT_INSPECTION_INTERVAL_MONTHS, FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, ACCESS_NOTICE_PERIOD_DAYS,
+    FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, ACCESS_NOTICE_PERIOD_DAYS,
 ) +
     PenaltyProvision.entries.flatMap { listOf(it.minCode, it.maxCode) }
 

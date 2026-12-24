@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { api } from "@/lib/api/client";
-import { ASSET, LAPSE, OUTCOME, TASK } from "@/lib/assets";
+import { ASSET, KIND, LAPSE, OUTCOME, TASK } from "@/lib/assets";
 import { entranceAt, reach } from "@/lib/console";
 import { options } from "@/lib/maintenance";
 import { dayOf } from "@/lib/registers";
@@ -41,7 +41,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
               <div key={c.contractId}><span className="k">Договор</span>{c.contractor}{c.licenceRef ? `, лиценз ${c.licenceRef}` : ""}, от {dayOf(c.validFrom)}{c.validUntil ? ` до ${dayOf(c.validUntil)}` : ""}</div>
             ))}
             <ul>{asset.inspections.map((i) => (
-              <li key={i.inspectionId}>{dayOf(i.inspectedOn)} — {i.inspector}, {OUTCOME[i.outcome]}; следваща до {dayOf(i.nextDueOn)}; удостоверение {i.documentId.slice(0, 8)}{i.owner === "BM" ? "; отговорник: управителят" : `; отговорник: ${i.owner}`}
+              <li key={i.inspectionId}>{dayOf(i.inspectedOn)} — {i.kind === "CHECK" ? `${KIND.CHECK}, ` : ""}{i.inspector}, {OUTCOME[i.outcome]}; следваща до {dayOf(i.nextDueOn)}; удостоверение {i.documentId.slice(0, 8)}{i.owner === "BM" ? "; отговорник: управителят" : `; отговорник: ${i.owner}`}
                 {i.taskState && <> · <span className={`badge ${i.taskState === "OVERDUE" ? "crit" : "calm"}`}>{TASK[i.taskState]}</span></>}</li>
             ))}</ul>
             <ActForm act={recordContract} hidden={hidden} title="Договор за поддръжка" button="Впиши договора"
@@ -52,6 +52,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
             <ActForm act={recordInspection} hidden={hidden} title="Проверка" button="Впиши проверката"
               hint="Датата за следваща проверка се пише такава, каквато е в удостоверението."
               fields={[
+                { name: "kind", label: "Вид", options: options(KIND) },
                 { name: "inspectedOn", label: "Извършена на", type: "date" }, { name: "inspector", label: "Проверяващ орган или лице" },
                 { name: "outcome", label: "Резултат", options: options(OUTCOME) }, { name: "nextDueOn", label: "Следваща проверка до", type: "date" },
                 ...(certificate?.fields ?? []),

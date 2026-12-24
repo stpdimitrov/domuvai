@@ -872,6 +872,10 @@
           "description": {
             "type": "string"
           },
+          "enteredServiceOn": {
+            "format": "date",
+            "type": "string"
+          },
           "firstInspectionTaskId": {
             "format": "uuid",
             "type": "string"
@@ -890,6 +894,7 @@
             "enum": [
               "LIFT",
               "BOILER",
+              "HEATING_APPLIANCE",
               "GAS",
               "ELECTRICAL",
               "WATER",
@@ -947,7 +952,10 @@
                 "NEVER_INSPECTED",
                 "INSPECTION_FAILED",
                 "INSPECTION_LAPSED",
-                "NO_SERVICE_CONTRACT"
+                "NO_SERVICE_CONTRACT",
+                "NEVER_CHECKED",
+                "CHECK_FAILED",
+                "CHECK_LAPSED"
               ],
               "type": "string"
             },
@@ -4817,6 +4825,13 @@
           "inspector": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "PERIODIC",
+              "CHECK"
+            ],
+            "type": "string"
+          },
           "nextDueOn": {
             "format": "date",
             "type": "string"
@@ -4865,6 +4880,7 @@
           "inspectedOn",
           "inspectionId",
           "inspector",
+          "kind",
           "nextDueOn",
           "outcome",
           "owner",
@@ -8123,6 +8139,13 @@
           "inspector": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "PERIODIC",
+              "CHECK"
+            ],
+            "type": "string"
+          },
           "nextDueOn": {
             "format": "date",
             "type": "string"
@@ -8762,10 +8785,15 @@
           "description": {
             "type": "string"
           },
+          "enteredServiceOn": {
+            "format": "date",
+            "type": "string"
+          },
           "type": {
             "enum": [
               "LIFT",
               "BOILER",
+              "HEATING_APPLIANCE",
               "GAS",
               "ELECTRICAL",
               "WATER",

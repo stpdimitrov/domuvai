@@ -3282,7 +3282,7 @@ def passport_assets_screen(web, entrance, signed_in):
     """
     WEB-117 (PM-MNT-005, PM-MNT-006, PM-MNT-007, PM-MNT-009) — `/entrance/passport` and `/entrance/assets`, signed in: a
     lift registered through the page is not compliant and says why; its licensed contract and an inspection with an
-    uploaded certificate, each through the page, leave it compliant with its next-due day. A passport citing no passed
+    uploaded certificate, and a function check (CNS-04), each through the page, leave it compliant with its next-due day. A passport citing no passed
     decision is refused in the API's words, none recorded.
     """
     assets, passport = f"/entrance/assets?entrance={entrance}", f"/entrance/passport?entrance={entrance}"
@@ -3309,7 +3309,10 @@ def passport_assets_screen(web, entrance, signed_in):
     sent('name="licence"', {"contractor": "e2e поддръжка", "licence": "e2e-1", "validFrom": "2026-01-01", "validUntil": ""})
     sent('name="inspector"', {"inspectedOn": "2026-01-02", "inspector": "e2e надзор", "outcome": "PASSED", "nextDueOn": "2099-01-02", "document": ""},
          {"file": ("e2e.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
-    if "не съответства" in visible_text(shows(assets, "e2e поддръжка, лиценз e2e-1", "e2e надзор, успешна; следваща до 02.01.2099", "съответства")):
+    shows(assets, "не съответства", "няма въведен текущ преглед")   # CNS-04: a lift owes function checks too (PM-MNT-007)
+    sent('name="inspector"', {"kind": "CHECK", "inspectedOn": "2026-01-02", "inspector": "e2e сервиз", "outcome": "PASSED", "nextDueOn": "2099-01-02", "document": ""},
+         {"file": ("e2e.pdf", b"%PDF-1.4 check " + what.encode(), "application/pdf")})
+    if "не съответства" in visible_text(shows(assets, "e2e поддръжка, лиценз e2e-1", "e2e надзор, успешна; следваща до 02.01.2099", "текущ преглед, e2e сервиз", "съответства")):
         failures.append(f"{assets}: a contracted, inspected lift is still shown not compliant")
     page = shows(passport, "няма технически паспорт", "Нов технически паспорт")
     status, _, body = submit_form(web, passport, page, 'name="measures"',

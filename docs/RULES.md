@@ -1,6 +1,6 @@
 # Property Management Business Rules — Bulgaria (ЗУЕС + commercial layer)
 
-**Version:** 1.5 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
+**Version:** 1.6 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
 **Primary source:** Закон за управление на етажната собственост (ЗУЕС), обн. ДВ бр. 6/2009, in force 1.05.2009, materially rewritten by ДВ бр. 82/29.09.2023 (staged entry into force through 31.12.2024).
 **Supporting:** Закон за собствеността (ЗС), ЗУТ + Наредба № 5/2006 (технически паспорт), ГПК чл. 410, ЗАНН, ЗМДТ чл. 67, ЗЗЛД/GDPR, ЗЕДЕУУ, Наредба за ЕИСЕС (чл. 47а ал. 3 ЗУЕС).
 
@@ -268,7 +268,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | PM-MNT-005 | MUST | The GA MUST be able to commission a **technical passport** for existing buildings, and the system MUST track passport existence, validity and the remedial measures it prescribes. | чл. 11 ал. 1 т. 15 ЗУЕС, Наредба № 5/2006 | BOTH | Each passport measure becomes a scheduled compliance task with a fund estimate. |
 | PM-MNT-006 | MUST | The system MUST maintain a compliance calendar of statutory periodic obligations per building, each with an owner, due date and evidence document. | ЗУТ, ЗУЕС, sectoral ordinances | BOTH | Overdue obligations appear on the portfolio risk board. |
 | PM-MNT-007 | MUST | Lifts MUST be under a maintenance contract with a licensed service body and undergo periodic technical supervision inspections at the statutory interval. | Наредба за безопасната експлоатация и технически надзор на асансьори ⚠ | BOTH | Lift asset carries next-inspection date; a lapse blocks "compliant" status. |
-| PM-MNT-008 | MUST | Fire-safety obligations for the common parts MUST be tracked: extinguisher servicing, evacuation signage and plans, clear escape routes. | Наредба № 8121з-647/2014 ⚠ | BOTH | Annual fire-safety task with certificate upload. |
+| PM-MNT-008 | MUST | Fire-safety obligations for the common parts MUST be tracked: extinguisher servicing, evacuation signage and plans, clear escape routes. | Наредба № 8121з-647/2014, чл. 9 ал. 4, чл. 21 ал. 2–3, чл. 34 ал. 1 ⚠ | BOTH | Fire-safety asset with an extinguisher check at most every 30 days and servicing at the maker's interval, each a task with certificate upload; no annual interval is assumed; no evacuation plan is required of a residential building of class Ф1.3 or Ф1.4. |
 | PM-MNT-009 | MUST | Owners MUST ensure the safe operation of installations and equipment in the building; the system MUST record inspections of boilers, gas, electrical and water installations. | чл. 6 ал. 1 т. 18 ЗУЕС | BOTH | Asset register with inspection cadence per asset type. |
 | PM-MNT-010 | MUST | Playgrounds, common green areas and parking within the condominium MUST be included in the asset and inspection register where present. | sectoral ordinances ⚠ | BOTH | Optional asset types enabled per building profile. |
 | PM-MNT-011 | MUST NOT | Owners MUST NOT carry out works that impair the load-bearing structure or the architectural appearance, or that seize common parts; the system MUST provide a violation register. | чл. 6 ал. 1 т. 3, 5, 19 ЗУЕС | BOTH | Violation record links photos, the internal-rules version and the constative protocol. |
