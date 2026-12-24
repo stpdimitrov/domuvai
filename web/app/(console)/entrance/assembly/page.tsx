@@ -108,11 +108,11 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
     });
     const expulsions = await Promise.all(expelled.map(({ decisionId }) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion", { params: { path: { ...path, decisionId } } }))));
-    const tagged = items.filter((i, n) => i.absenteeEligible && decisions[n]?.data);   // Rule: PM-GA-017 — ballots come after the item is closed
-    const ballots = await Promise.all(tagged.map((i) =>
+    const held = items.filter((i, n) => decisions[n]?.data?.absenteeHeld);   // Rule: PM-GA-017 — ballots only where the sitting decided to hold them
+    const ballots = await Promise.all(held.map((i) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots", ofItem(i.id)))));
     return {
-      ballots: Object.fromEntries(tagged.map((i, n) => [i.id, part(ballots[n])])),
+      ballots: Object.fromEntries(held.map((i, n) => [i.id, part(ballots[n])])),
       expulsions: Object.fromEntries(expelled.map(({ item }, n) => [item, part(expulsions[n])])),
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
@@ -525,7 +525,7 @@ function Votes({ item, ballots, votes, decision, entrance, assembly, myself, uni
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-vote-${item.id}`} entrance={entrance} role="OWN" myself={myself} />
           <VoteForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-vote-${item.id}`} mintedKey={randomUUID()} by={myself} />
-          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} units={book} unread={unread} />
+          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} eligible={item.absenteeEligible} units={book} unread={unread} />
         </div>
       )}
       {decision && !open && <Decided decision={decision} designation={(id) => book?.find((u) => u.id === id)?.designation} />}
@@ -538,7 +538,7 @@ function Votes({ item, ballots, votes, decision, entrance, assembly, myself, uni
           {ballots.ok && <ul>{ballots.data.map((b) => <li key={b.id}><Party id={b.ownerPartyId} /> · {ballotLine(b)}</li>)}</ul>}
         </div>
       )}
-      {item.absenteeEligible && decision?.ok && !decision.data.supersedes && (   // closed, tagged, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
+      {decision?.ok && decision.data.absenteeHeld && !decision.data.supersedes && (   // held at the sitting, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />
           <BallotForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-ballot-${item.id}`} mintedKey={randomUUID()} />
@@ -567,6 +567,7 @@ function Expulsion({ expulsion, entrance, assembly, decision }: { expulsion: Par
 // Rule: PM-VOTE-012
 // Rule: PM-VOTE-013
 // Rule: PM-VOTE-016
+// Rule: PM-GA-017
 // Rule: PM-GA-023
 // Rule: PM-FUND-006
 // Rule: PM-DEBT-010
@@ -587,7 +588,9 @@ function Decided({ decision, designation }: { decision: Part<Schemas["DecisionVi
         <div><span className="k">Представени</span><span className="num">{d.represented}%</span> · заседание {d.sessionNo}</div>
         <div><span className="k">За · против · възд.</span><span className="num">{d.tallyFor}% · {d.tallyAgainst}% · {d.tallyAbstain}%</span></div>
         <div><span className="k">Приключено</span>{sofiaTime(d.decidedAt)} · <Party id={d.closedBy} /></div>
-        <div><span className="k">Гласуване неприсъствено до</span>{date(d.absenteeCloses)}</div>
+        {d.absenteeHeld   // Rule: PM-GA-017
+          ? <div><span className="k">Гласуване неприсъствено до</span>{date(d.absenteeCloses)}</div>
+          : <div><span className="k">Неприсъствено гласуване</span>няма — събранието не е решило да се проведе</div>}
         <div><span className="k">Протокол обявен</span>{d.protocolPostedOn ? date(d.protocolPostedOn) : <span style={DIM}>не е обявен — срокът за обжалване не тече</span>}</div>
         {d.annulmentCloses && <div><span className="k">Обжалване до</span>{date(d.annulmentCloses)}</div>}
         {d.finalOn && <div><span className="k">Окончателно от</span>{date(d.finalOn)}</div>}

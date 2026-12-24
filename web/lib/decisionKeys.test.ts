@@ -10,7 +10,7 @@ const act = (name: string) => actions.slice(actions.indexOf(`export async functi
 test("PM-SYS-014 an item's close goes under the form's key: kept when the answer is lost or a 5xx, renewed after a refusal", () => {
   const close = act("closeItem");
   assert.match(close, /\/agenda\/\{itemId\}\/decision", \{\s*params: \{ path: \{[^}]*\}, header: \{ "Idempotency-Key": key \} \}/);
-  assert.match(close, /refused: undoneBy\(answer, "приключите точката"\), values, key: randomUUID\(\)/);
+  assert.match(close, /refused: notHeld\(answer\) \?\? undoneBy\(answer, "приключите точката"\), values, key: randomUUID\(\)/);
   assert.match(close, /unknownOutcome\("приключването на точката"\), values, key \}/);
   assert.match(code(closeForm), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
   assert.match(page, /<CloseForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\}[ />]/);
@@ -20,7 +20,7 @@ test("PM-SYS-014 an item's close goes under the form's key: kept when the answer
 test("PM-SYS-014 the absentee merge goes under the form's key: kept when the answer is lost or a 5xx, renewed after a refusal", () => {
   const merge = act("mergeBallots");
   assert.match(merge, /\/absentee-merge", \{\s*params: \{ path: \{[^}]*\}, header: \{ "Idempotency-Key": key \} \}/);
-  assert.match(merge, /refused: undoneBy\(answer, "слеете неприсъствените бюлетини"\), key: randomUUID\(\)/);
+  assert.match(merge, /refused: notHeld\(answer\) \?\? undoneBy\(answer, "слеете неприсъствените бюлетини"\), key: randomUUID\(\)/);
   assert.match(merge, /unknownOutcome\("сливането на бюлетините"\), key \}/);
   assert.match(code(mergeForm), /<input type="hidden" name="key" value=\{state\.key \?\? mintedKey\} \/>/);
   assert.match(page, /<MergeForm entrance=\{entrance\} assembly=\{assembly\} item=\{item\.id\} mintedKey=\{randomUUID\(\)\}[ />]/);
