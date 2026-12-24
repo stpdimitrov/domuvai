@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -138,7 +139,7 @@ class VotePersistenceIT {
             sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, current_date - 30, current_date + 300)"),
             entranceId, manager,
         )
-        val meets = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+        val meets = ordinaryMeetingAt()
         val base = "/api/assembly/entrances/$entranceId/assemblies"
         val id = signedIn(manager) {
             created(base, """{"convenedAs":"BM","scheduledAt":"$meets","place":"фоайето","mode":"IN_PERSON","urgent":false}""").get("id").asText()
@@ -233,7 +234,7 @@ class VotePersistenceIT {
         val other = opened()
         signedIn(m.manager) {
             // an item of another assembly of the same entrance, convened by the same manager
-            val later = Instant.now().plus(60, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+            val later = ordinaryMeetingAt(60)
             val sibling = created(m.base.substringBeforeLast("/"), """{"convenedAs":"BM","scheduledAt":"$later","place":"двора","mode":"IN_PERSON","urgent":false}""").get("id").asText()
             val itsItem = created("${m.base.substringBeforeLast("/")}/$sibling/agenda", """{"text":"Друго","itemType":"GENERAL"}""").get("id").asText()
             vote(m, m.owners[0], "FOR", item = itsItem).andExpect(status().isNotFound)

@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.3"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.14.0"   // 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.15.0"   // 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -86,6 +86,14 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     // PM-GA-004 — the notice is posted at least 7 days before the meeting. The statute states the figure. How the
     // days are counted — whether the day of posting counts — is the caller's reading, stated where it is applied.
     Constant("GA_NOTICE_DAYS", "7", "2009-01-01", "чл. 13 ал. 1 ЗУЕС", true, rule = "PM-GA-004"),
+    // PM-GA-004 — the day an ordinary assembly may meet at the earliest, in Sofia calendar days after the day of posting:
+    // the 7 days read as whole days between the two, so the eighth day after posting. The recommended answer of 2026-12-24
+    // (counsel letter §13, "Earliest ordinary assembly"), not confirmed by counsel. One row: the catalogue dates no other count.
+    Constant(
+        "GA_NOTICE_EARLIEST_DAY", "8", "2009-01-01", "чл. 13 ал. 1 ЗУЕС; recommended answer 2026-12-24, §13", false, rule = "PM-GA-004",
+        todoLegal = "Recommended answer, not confirmed by counsel: confirm that neither the day of posting nor the day of the " +
+            "meeting counts towards the 7 days, so that the earliest ordinary meeting day is the day of posting + 8.",
+    ),
     // PM-GA-005 — in urgent cases the notice may be posted as late as 24 hours before. Unconfirmed.
     Constant(
         "GA_URGENT_NOTICE_HOURS", "24", "2009-01-01", "чл. 13 ЗУЕС", false, rule = "PM-GA-005",

@@ -133,7 +133,7 @@ class WorkOrdersIT {
 
     private fun convene(e: Entrance): String = mvc.perform(
         post("/api/assembly/entrances/${e.id}/assemblies").with(signed(e.manager)).contentType(MediaType.APPLICATION_JSON).content(
-            """{"convenedAs":"BM","scheduledAt":"${Instant.now().plus(60, ChronoUnit.DAYS)}","place":"фоайето на вх. А","mode":"IN_PERSON","urgent":false}""",
+            """{"convenedAs":"BM","scheduledAt":"${zues.app.ordinaryMeetingAt(60)}","place":"фоайето на вх. А","mode":"IN_PERSON","urgent":false}""",
         ),
     ).andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
 

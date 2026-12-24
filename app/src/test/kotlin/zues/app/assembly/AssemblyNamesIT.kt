@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -113,7 +114,7 @@ class AssemblyNamesIT {
                     created("/api/registry/entrances/$entranceId/units/$unit/titles", """{"partyId":"$owner","titleRole":"OWN","share":"$share","validFrom":"2025-01-01"}""")
                 }
             }
-            val meets = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+            val meets = ordinaryMeetingAt()
             val assemblies = "/api/assembly/entrances/$entranceId/assemblies"
             val id = signedIn(manager) {
                 created(assemblies, """{"convenedAs":"BM","scheduledAt":"$meets","place":"фоайето","mode":"IN_PERSON","urgent":false}""").get("id").asText()
