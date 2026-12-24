@@ -266,6 +266,25 @@ ON_A_HANDOVER_PACK = {("POST", "/api/evidence/entrances/{entranceId}/handover-pa
 ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registry/parties"), ("POST", "/api/registry/entrances/{entranceId}/units")}
 
 
+# WEB-116 (PM-MNT-001..003, 013, 014): the maintenance reads, and the writes — each asked so that it is refused (an empty
+# body, or an id nothing has), nothing stored; maintenance_screen writes through the pages. All need a token.
+MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
+MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings")]
+MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
+    ("/work-orders", 400), ("/work-orders/{workOrderId}/urgent-take", 404), ("/work-orders/{workOrderId}/assembly-decision", 404),
+    ("/work-orders/{workOrderId}/completion", 404), ("/work-orders/{workOrderId}/tender/quotes", 404), ("/work-orders/{workOrderId}/tender/approval", 404),
+    ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
+    ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400))}
+KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
+REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
+REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 404   # no order of this id
+
+
+def maintenance_call(path, body):
+    """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
+    return lambda e: (re.sub(r"\{(workOrder|report)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
+
+
 def a_unit(entrance):
     """The entrance's first unit by designation, as the registry lists it — the one the payment checks pay for."""
     status, raw = fetch(API[0], f"/api/registry/entrances/{entrance}/units")
@@ -512,6 +531,9 @@ CALLS = {
         f"/api/money/entrances/{e}/fund/disbursements/{seeded(e, 'CANCELLED')}/cancel",
         {"reason": "e2e: cancelled once"}, {"Idempotency-Key": str(uuid.uuid4())}),
 }
+CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})
+CALLS.update({("POST", path): maintenance_call(path, {"decisionId": "e2e-none", "urgency": "ROUTINE", "workClass": "USEFUL"}
+                                               if "{" in path.replace("{entranceId}", "") else {}) for path in MAINTENANCE_WRITES})
 
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
@@ -3098,6 +3120,50 @@ def handover_pack_screen(api, web, entrance, signed_in):
     return failures
 
 
+def maintenance_screen(api, web, entrance, signed_in):
+    """
+    WEB-116 (PM-MNT-001, PM-MNT-013, PM-MNT-014) — `/entrance/work-orders` and `/entrance/defects`, signed in (a board
+    member): an order raised through the page is listed and opened with its class, state and tender; a quote naming a
+    document nothing stored is refused in the API's words; a tender rule and an SLA recorded through the page are shown.
+    """
+    orders, defects = f"/entrance/work-orders?entrance={entrance}", f"/entrance/defects?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/work-orders, /entrance/defects  NOT checked: no sign-in")
+        return []
+    failures = []
+
+    def shows(path, *wanted):
+        status, page = fetch(web, path)
+        text = visible_text(page)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in text])
+        return page
+
+    def sent(path, marker, fields):
+        status, location, body = submit_form(web, path, fetch(web, path)[1], marker, fields)
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{path}: the form {marker!r} answers HTTP {status} {location!r}, not recorded")
+        return location
+
+    what = f"e2e ремонт {uuid.uuid4().hex[:8]}"
+    sent(orders, 'name="description"', {"workClass": "USEFUL", "description": what})
+    listed = shows(orders, what, "полезен", "заявена", "Правило за офертите")
+    opened = re.search(r'href="(/entrance/work-orders\?entrance=[^"]*order=[0-9a-f-]{36})"[^>]*>' + what, listed)
+    if opened:
+        path = html.unescape(opened.group(1))
+        page = shows(path, what, "с мнозинство на общото събрание", "Няма приложени оферти.")
+        status, _, body = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e", "amount": "10", "document": NO_ONE})
+        if status != 200 or "Системата не прие това" not in visible_text(body):
+            failures.append(f"{path}: a quote naming no stored document answers HTTP {status}, not the API's refusal")
+    else:
+        failures.append(f"{orders}: no link opens the order just raised")
+    sent(orders, 'name="threshold"', {"threshold": "500", "quotes": "3", "from": "2026-01-01"})
+    shows(orders, "над €500,00 — 3 оферти")
+    sent(defects, 'name="days"', {"urgency": "EMERGENCY", "days": "1", "from": "2026-01-01"})
+    shows(defects, "авария — 1 календарни дни", "Няма подадени сигнали.")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-013 PM-MNT-014 work orders and defects: raised, opened and set through the pages")
+    return failures
+
+
 def my_statement_screen(web, owner):
     """
     WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
@@ -3638,7 +3704,7 @@ def main():
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
                     "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
-                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
@@ -3698,6 +3764,7 @@ def main():
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_pack_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
