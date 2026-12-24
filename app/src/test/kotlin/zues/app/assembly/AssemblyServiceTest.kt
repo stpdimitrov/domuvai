@@ -14,6 +14,7 @@ import zues.law.Comparison
 import zues.law.Denominator
 import zues.law.MajorityNotInForce
 import zues.law.MajorityRule
+import zues.law.absenteeVotingOn
 import zues.law.majorityRuleOn
 import java.time.Clock
 import java.time.Instant
@@ -80,6 +81,29 @@ class AssemblyServiceTest {
         assertThatThrownBy { service().convene(entranceId, convening(urgent = false, reason = "бързаме"), by) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-005")
         verify(aggregates, never()).insert(any<Any>())
+    }
+
+    @Test
+    fun `PM-GA-017 only an item under art 17 para 2 points 3–6 is tagged for absentee ballots - the general item, an expulsion and credit are refused`() {
+        val assembly = draft()
+        whenever(agenda.findByAssemblyIdOrderByOrdinal(assembly.id)).thenReturn(emptyList())
+        for (type in listOf("USEFUL_EXPENSE", "MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY")) {
+            assertThat(absenteeVotingOn(type, "2026-11-20")!!.verified).isFalse()                            // TODO(legal): PM-GA-017
+            assertThat(service().addAgendaItem(entranceId, assembly.id, "Ремонт", type, absenteeEligible = true).item.absenteeEligible).isTrue()
+        }
+        for (type in listOf("GENERAL", "CREDIT", "EXTENSION", "PM_DELEGATION")) {
+            assertThatThrownBy { service().addAgendaItem(entranceId, assembly.id, "Решение", type, absenteeEligible = true) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("т. 3–6").hasMessageContaining(type)
+            assertThat(service().addAgendaItem(entranceId, assembly.id, "Решение", type).item.absenteeEligible).isFalse()   // untagged, it stands
+        }
+    }
+
+    @Test
+    fun `PM-GA-017 before 31 December 2023 no item accepts absentee ballots`() {
+        assertThat(absenteeVotingOn("MAJOR_REPAIR", "2023-12-30")).isNull()
+        assertThat(absenteeVotingOn("MAJOR_REPAIR", "2023-12-31")!!.point).isEqualTo("т. 5")
+        assertThat(absenteeVotingOn("USEFUL_EXPENSE", "2023-12-31")!!.point).isEqualTo("т. 3")
+        assertThat(absenteeVotingOn("GENERAL", "2026-11-20")).isNull()
     }
 
     @Test

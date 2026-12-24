@@ -1394,21 +1394,22 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
 
     # WEB-27 (PM-GA-006, PM-VOTE-004): an item put on the agenda through the page's own form, bound to the majority the
     # API has in force for its type and shown as stored; a type whose majority waits on counsel, refused in the API's words.
-    # WEB-33 (PM-GA-017): the item is tagged for absentee ballots through the form's own checkbox, and the API keeps it.
+    # WEB-33 (PM-GA-017): a general item is not tagged for absentee ballots — CNS-02: only a decision under чл. 17 ал. 2 т. 3–6
+    # is; the useful-expenses item below is tagged through the form's own checkbox, and a tagged general item is refused.
     here = location.removeprefix(web)
     _, assembly_page = fetch(web, here)
     item = f"Отчет на управителя — проверката {uuid.uuid4().hex[:6]}"
-    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": item, "itemType": "GENERAL", "absenteeEligible": "on"})
+    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": item, "itemType": "GENERAL"})
     if status != 303 or back.removeprefix(web) != here:
         failures.append(f"{here}: adding an agenda item answers HTTP {status} → {back or 'nowhere'} — expected the assembly's page")
     else:
         status, raw = fetch(api, of)
         agenda = json.loads(raw).get("agenda", []) if status == 200 else []
         put = [i for i in agenda if i["text"] == item]
-        if len(put) != 1 or put[0]["itemType"] != "GENERAL" or put[0].get("absenteeEligible") is not True:
-            failures.append(f"{here}: the API stored the agenda {agenda or status} — not the item the form asked for, tagged for absentee ballots (PM-GA-017)")
+        if len(put) != 1 or put[0]["itemType"] != "GENERAL" or put[0].get("absenteeEligible") is not False:
+            failures.append(f"{here}: the API stored the agenda {agenda or status} — not the item the form asked for, untagged (PM-GA-017)")
         else:
-            row = f"{put[0]['ordinal']} {item} GENERAL · и неприсъствено {put[0]['majorityRuleId']}"
+            row = f"{put[0]['ordinal']} {item} GENERAL {put[0]['majorityRuleId']}"
             failures += [] if row in visible_text(fetch(web, here)[1]) else [f"{here}: the agenda does not show {row!r}"]
             # WEB-97 (PM-GA-026): the papers print the item the form stored — on the notice, the ballot and the extract —
             # and the place the form convened at, with nothing typed again
@@ -1430,13 +1431,18 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
     # WEB-66 (PM-VOTE-005): a type with its own majority, offered by the form's list and bound by the API to that type's.
     # Added second: the checks below vote on and close the first item.
     useful = item + " (полезен разход)"
-    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": useful, "itemType": "USEFUL_EXPENSE"})
+    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": useful, "itemType": "USEFUL_EXPENSE", "absenteeEligible": "on"})
     s, raw = fetch(api, of)
     put = [i for i in (json.loads(raw).get("agenda", []) if s == 200 else []) if i["text"] == useful]
     bound = put[0]["majorityRuleId"] if len(put) == 1 else ""
-    row = f"{put[0]['ordinal']} {useful} USEFUL_EXPENSE {bound}" if bound.startswith("USEFUL_EXPENSE@") else ""
+    row = f"{put[0]['ordinal']} {useful} USEFUL_EXPENSE · и неприсъствено {bound}" if bound.startswith("USEFUL_EXPENSE@") and put[0].get("absenteeEligible") is True else ""
     if status != 303 or not row or 'value="USEFUL_EXPENSE"' not in assembly_page or row not in visible_text(fetch(web, here)[1]):
-        failures.append(f"{here}: a useful-expenses item answers HTTP {status}, bound by the API to {bound or 'nothing'} — expected it offered, stored and shown with that type's majority")
+        failures.append(f"{here}: a useful-expenses item answers HTTP {status}, bound by the API to {bound or 'nothing'} — expected it offered, stored and shown with that type's majority, tagged for absentee ballots (PM-GA-017)")
+    general = item + " (неприсъствено)"
+    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": general, "itemType": "GENERAL", "absenteeEligible": "on"})
+    said = visible_text(refused_page)
+    if status != 200 or back or "Системата не прие това:" not in said or "PM-GA-017" not in said:
+        failures.append(f"{here}: a general item tagged for absentee ballots answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-GA-017), the form kept")
     pending = item + " (чака юрист)"
     status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "COMMON_PART_USE_RIGHT"})
     said = visible_text(refused_page)

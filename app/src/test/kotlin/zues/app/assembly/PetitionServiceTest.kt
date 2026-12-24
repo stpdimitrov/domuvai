@@ -83,8 +83,8 @@ class PetitionServiceTest {
 
     private fun unitOf(party: UUID) = book.first { it.party == party }.unit
 
-    private fun meeting(demandUnmet: String = "Искането е връчено на управителя на 1 септември; събрание не е свикано.") =
-        ConveneOnPetition(Instant.parse("2026-11-20T16:00:00Z"), "фоайето на вх. А", "IN_PERSON", demandUnmet)
+    private fun meeting(demandUnmet: String = "Искането е връчено на управителя на 1 септември; събрание не е свикано.", served: String? = "2026-09-01") =
+        ConveneOnPetition(Instant.parse("2026-11-20T16:00:00Z"), "фоайето на вх. А", "IN_PERSON", demandUnmet, demandServedOn = served?.let(LocalDate::parse))
 
     private fun actor(party: UUID) = Actor(party, "https://id.example.test/realms/domuvai", "login-$party")
 
@@ -128,6 +128,7 @@ class PetitionServiceTest {
         assertThat(assembly.convenedLoginSubject).isEqualTo("login-$b")                         // the sign-in that convened, on the record
         assertThat(signed.map { it.partyId to it.loginSubject }).containsExactly(a to "login-$a", b to "login-$b", c to "login-$c")
         assertThat(unlock.demandUnmetNote).startsWith("Искането е връчено")
+        assertThat(unlock.demandServedOn).isEqualTo(LocalDate.parse("2026-09-01"))
         assertThat(unlock.heldPct).isEqualByComparingTo("20")
         assertThat(unlock.thresholdPct).isEqualByComparingTo("20")
         assertThat(unlock.weighedOn).isEqualTo(today)
@@ -156,6 +157,27 @@ class PetitionServiceTest {
         assertThatThrownBy { service.convene(entranceId, petition.id, actor(b), meeting()) }.isInstanceOf(IllegalStateException::class.java)   // once
         assertThatThrownBy { service.sign(entranceId, petition.id, actor(outsider)) }.isInstanceOf(IllegalStateException::class.java)        // and it is closed
         assertThat(convened).hasSize(1)
+    }
+
+    @Test
+    fun `PM-GA-003 the petitioners convene only after the board's 10 days from the demand's service have run`() {
+        val term = constantOn("GA_PETITION_CONVENE_DAYS", "2026-09-30")
+        assertThat(term.verified).isFalse()                                          // TODO(legal): PM-GA-003 — a recommended answer
+        assertThat(term.value).isEqualTo("10")
+        val (a, b) = listOf(owner("15"), owner("10"))
+        val petition = service.open(entranceId, actor(a), "Ремонт на покрива").also { service.sign(entranceId, it.id, actor(b)) }
+
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = null)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("the day the demand reached it")
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-10-11")) }   // tomorrow in Sofia
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("up to today")
+        // served on 30 September: the 10 days end on Saturday 10 October, today, rolled to Monday the 12th (PM-SYS-005) — the board may still convene
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-09-30")) }
+            .isInstanceOf(PetitionLocked::class.java).hasMessageContaining("until 2026-10-12").hasMessageContaining("чл. 12 ал. 3 и 4 ЗУЕС")
+        assertThat(unlocks).isEmpty()
+        // served on 29 September: the 10 days ended on Friday the 9th — today, the day after, the petitioners convene
+        val (_, unlock) = service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-09-29"))
+        assertThat(unlock.demandServedOn).isEqualTo(LocalDate.parse("2026-09-29"))
     }
 
     @Test

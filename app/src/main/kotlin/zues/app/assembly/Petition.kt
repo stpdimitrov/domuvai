@@ -14,6 +14,7 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import zues.law.constantOn
+import zues.law.statutoryDeadline
 import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.Clock
@@ -63,6 +64,8 @@ data class PetitionUnlock(
     val loginSubject: String,
     val basis: String,
     val basisHash: String,
+    /** The day the demand reached the board (manager), from which its 10 days ran (PM-GA-003); none on an unlock stored before CNS-02. */
+    val demandServedOn: LocalDate? = null,
 )
 
 interface PetitionRepository : ListCrudRepository<Petition, UUID> {
@@ -109,6 +112,8 @@ data class ConveneOnPetition(
     val demandUnmet: String,
     val urgent: Boolean = false,
     val urgencyReason: String? = null,
+    /** The Sofia day the demand reached the board (manager): the owners convene only once its term has run (PM-GA-003). */
+    val demandServedOn: LocalDate? = null,
 )
 
 /** The petition does not unlock self-convening: it cannot be weighed, or it holds too little. */
@@ -159,19 +164,20 @@ class PetitionService(
 
     /**
      * The owners convene on their petition: one of its signatories, once, when it is unlocked today, stating
-     * that the demand was made and not met. The catalogue gives no period after which a demand is unmet, so
-     * the statement is recorded and no clock is run.
+     * that the demand was made and not met, and the day it reached the board (manager). The board had the term in force
+     * on that day to convene (10 days, the one deadline utility's last day): the owners convene from the day after it.
      */
     // Rule: PM-GA-003
-    // TODO(legal): PM-GA-003 — the period after which an unmet demand lets the owners convene
+    // TODO(legal): PM-GA-003 — the 10 days are the recommended answer of 2026-12-24 (§13), not confirmed by counsel
     @Transactional
     fun convene(entranceId: UUID, petitionId: UUID, by: Actor, request: ConveneOnPetition): Pair<Assembly, PetitionUnlock> {
         val petition = petitions.lock(petitionId, entranceId) ?: throw NoSuchElementException("no petition $petitionId in entrance $entranceId")
         check(assemblies.findByPetitionId(petition.id) == null) { "an assembly is already convened on this petition" }
         require(request.demandUnmet.isNotBlank()) { "the owners convene only when their demand was not met: say how it was made and that it was not (PM-GA-003)" }
+        val today = today()
         val signed = signatures.findByPetitionIdOrderBySignedAt(petitionId).map { it.partyId }.toSet()
         require(by.party in signed) { "the owners' assembly is convened by one of the petition's signatories (PM-GA-003)" }
-        val weight = weigh(entranceId, signed, today())
+        val weight = weigh(entranceId, signed, today)
         require(by.party in weight.owners) { "the convening signatory no longer owns in the entrance (PM-GA-003)" }
         if (weight.cannotWeigh.isNotEmpty()) throw PetitionLocked("the petition cannot be weighed: " + weight.cannotWeigh.joinToString("; "))
         if (!weight.unlocked) {
@@ -180,6 +186,13 @@ class PetitionService(
                     "${weight.thresholdPct.percent()}% are needed (${weight.thresholdSource}) — PM-GA-003",
             )
         }
+        val served = request.demandServedOn ?: throw IllegalArgumentException("the owners convene only once the board's term has run: say the day the demand reached it (PM-GA-003)")
+        require(served <= today) { "the demand reached the board on a day up to today, $today; not $served (PM-GA-003)" }
+        val term = constantOn("GA_PETITION_CONVENE_DAYS", served.toString())
+        val runsTo = statutoryDeadline(served.toString(), term.value.toInt(), served.toString())
+        if (today.toString() <= runsTo) {
+            throw PetitionLocked("the board has until $runsTo to convene on the demand served on $served (${term.value} days, ${term.source}); the owners convene from the day after — PM-GA-003")
+        }
         val unlock = aggregates.insert(
             PetitionUnlock(
                 petitionId = petition.id, entranceId = entranceId, convenedBy = by.party, demandUnmetNote = request.demandUnmet.trim(),
@@ -187,6 +200,7 @@ class PetitionService(
                 thresholdConstant = weight.thresholdConstant, thresholdVerified = weight.thresholdVerified,
                 lawVersion = CATALOGUE_VERSION, engineVersion = ENGINE_VERSION, recordedAt = clock.instant(),
                 loginIssuer = by.loginIssuer, loginSubject = by.loginSubject, basis = weight.basis, basisHash = weight.basisHash,
+                demandServedOn = served,
             ),
         )
         // a meeting the notice period forbids, or an unknown mode, fails here and takes the unlock record with it

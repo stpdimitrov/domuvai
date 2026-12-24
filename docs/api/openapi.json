@@ -2516,6 +2516,10 @@
       },
       "ConveneOnPetition": {
         "properties": {
+          "demandServedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "demandUnmet": {
             "type": "string"
           },

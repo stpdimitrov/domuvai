@@ -12,6 +12,7 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.Constant
 import zues.law.ENGINE_VERSION
+import zues.law.constantInForce
 import zues.law.constantOn
 import zues.law.statutoryDeadline
 import java.math.BigDecimal
@@ -304,7 +305,10 @@ class SittingService(
             return Concentration(null, null, null, "not yet noticed: the concentration is chosen at the notice date")
         }
         val day = toSofiaDate(posted)                                                       // a Sofia calendar day (PM-SYS-004)
-        val more = constantOn("GA_CONCENTRATION_PCT", day)
+        // the rule is read on the notice date: before чл. 15 ал. 4 came into force (31.12.2023) there is none, and nothing raises the quorum
+        // TODO(legal): PM-GA-015 — the day чл. 15 ал. 4 came into force is the recommended answer of 2026-12-24, not confirmed by counsel
+        val more = constantInForce("GA_CONCENTRATION_PCT", day)
+            ?: return Concentration(null, null, null, "no concentration rule in force at the notice on $day")
         val book = holdings.inForce(assembly.entranceId, LocalDate.parse(day), TitleRole.OWN)
         val byParty = book.holdings.groupBy { it.partyId }.mapValues { (_, held) -> represented(held.map(::part), book.holdings) }
         val over = byParty.filterValues { it.total > BigDecimal(more.value) }                     // "more than"
