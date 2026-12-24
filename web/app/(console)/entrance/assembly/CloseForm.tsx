@@ -15,8 +15,9 @@ import RemissionFields, { type BookUnit } from "@/app/(console)/RemissionFields"
 // Rule: PM-SYS-014 (the key the action sends)
 // Rule: PM-FUND-006 (the spending mark the decision may carry)
 // Rule: PM-DEBT-010 (the remission mark: the units it remits, picked from the book)
-export default function CloseForm({ entrance, assembly, item, mintedKey, units, unread }: {
-  entrance: string; assembly: string; item: string; mintedKey: string; units: BookUnit[] | null; unread?: string;
+// Rule: PM-GA-017 (on an item tagged for absentee ballots: whether the sitting decided to hold them, asked, never assumed)
+export default function CloseForm({ entrance, assembly, item, mintedKey, eligible, units, unread }: {
+  entrance: string; assembly: string; item: string; mintedKey: string; eligible: boolean; units: BookUnit[] | null; unread?: string;
 }) {
   const [state, act, pending] = useActionState<CloseState, FormData>(closeItem, {});
   return (
@@ -27,6 +28,16 @@ export default function CloseForm({ entrance, assembly, item, mintedKey, units, 
       <input type="hidden" name="key" value={state.key ?? mintedKey} />
       <SpendingFields values={state.values} />
       <RemissionFields units={units} unread={unread} values={state.values} />
+      {eligible && (   // Rule: PM-GA-017 — neither answer is filled in: the person says which the minutes record
+        <fieldset className="wide">
+          <legend>Реши ли общото събрание по точката да се проведе неприсъствено гласуване и записано ли е в протокола?</legend>
+          {[["yes", "Да — решено е и е записано в протокола"], ["no", "Не — без неприсъствено гласуване"]].map(([value, label]) => (
+            <label key={value} className="check">
+              <input type="radio" name="absenteeHeld" value={value} defaultChecked={state.values?.absenteeHeld === value} required /> {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label className="check wide">
         <input type="checkbox" name="final" required /> Приключвам точката — гласовете се преброяват и по нея повече не се гласува
       </label>

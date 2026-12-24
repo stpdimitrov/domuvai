@@ -8,6 +8,7 @@ import { reach } from "@/lib/console";
 import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { refused, undoneBy, unknownOutcome } from "@/lib/refusal";
+import { notHeld } from "@/lib/assemblyRecords";
 import { expulsionRefused, filingOf, warningOf } from "@/lib/expulsion";
 import { sofiaInstant } from "@/lib/sofia";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
@@ -321,6 +322,7 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
  * Rule: PM-FUND-006 — the decision may carry a fund spending mark, its ceiling typed in euros and sent as minor units;
  * with none the close sends no body. A mark the web cannot send is refused before the call, the key and form kept.
  * Rule: PM-DEBT-010 — it may carry a remission mark too: the units picked, each with a ceiling only where one was voted.
+ * Rule: PM-GA-017 — `absenteeHeld` is sent only when the person answered that the sitting decided to hold absentee voting.
  */
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-014
@@ -329,10 +331,11 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
 // Rule: PM-SYS-014
 // Rule: PM-FUND-006
 // Rule: PM-DEBT-010
+// Rule: PM-GA-017
 export async function closeItem(_: CloseState, form: FormData): Promise<CloseState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
   const remit = [...form.keys()].filter((n) => n.startsWith("remit"));
-  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling", ...remit].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling", "absenteeHeld", ...remit].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly) || !UUID.test(values.item) || !UUID.test(key)) return { refused: "Точката от дневния ред не е посочена.", values, key: randomUUID() };
   if (form.get("final") !== "on") return { refused: "Потвърдете, че приключвате точката — след това по нея не се гласува.", values, key };
@@ -340,18 +343,18 @@ export async function closeItem(_: CloseState, form: FormData): Promise<CloseSta
   if ("refused" in spending) return { refused: spending.refused, values, key };
   const remission = remissionMarkOf(remitRowsOf(text));
   if ("refused" in remission) return { refused: remission.refused, values, key };
-  const marks = { ...(spending.mark && { spending: spending.mark }), ...(remission.mark && { remission: remission.mark }) };
+  const marks = { ...(spending.mark && { spending: spending.mark }), ...(remission.mark && { remission: remission.mark }), ...(values.absenteeHeld === "yes" && { absenteeHeld: true }) };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
-      ...((spending.mark || remission.mark) && { body: marks }),
+      ...((spending.mark || remission.mark || values.absenteeHeld === "yes") && { body: marks }),
     }),
   );
   if (!answer?.data) {
     // the item may be closed before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "приключите точката"), values, key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "приключите точката"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "приключите точката") : unknownOutcome("приключването на точката"), values, key };
   }
   redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
@@ -393,7 +396,7 @@ export async function enterBallot(_: BallotState, form: FormData): Promise<Ballo
   if (!answer?.data) {
     // the ballot may be entered before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "впишете бюлетината"), values, key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "впишете бюлетината"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "впишете бюлетината") : unknownOutcome("вписването на бюлетината"), values, key };
   }
   return { entered: true, key: randomUUID() };
@@ -426,7 +429,7 @@ export async function mergeBallots(_: MergeState, form: FormData): Promise<Merge
   if (!answer?.data) {
     // the merge may be entered before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "слеете неприсъствените бюлетини"), key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "слеете неприсъствените бюлетини"), key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "слеете неприсъствените бюлетини") : unknownOutcome("сливането на бюлетините"), key };
   }
   redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);

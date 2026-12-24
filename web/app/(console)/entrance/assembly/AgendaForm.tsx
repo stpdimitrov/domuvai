@@ -59,7 +59,7 @@ export default function AgendaForm({ entrance, assembly, parties }: { entrance: 
         <input type="text" name="necessaryReason" defaultValue={v.necessaryReason} maxLength={2000} placeholder="напр. течащ покрив над общото стълбище" />
       </label>
       <label className="check wide">   {/* Rule: PM-GA-017 — the drafter tags the item; the platform keeps no statutory list */}
-        <input type="checkbox" name="absenteeEligible" defaultChecked={v.absenteeEligible === "on"} /> Допуска неприсъствено гласуване до 7 дни след заседанието
+        <input type="checkbox" name="absenteeEligible" defaultChecked={v.absenteeEligible === "on"} /> Допуска неприсъствено гласуване след заседанието, ако събранието реши да се проведе
       </label>
       {state.refused && <div className="as-refused" role="alert">{state.refused}</div>}
       <div className="wide">
