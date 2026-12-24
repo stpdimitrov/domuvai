@@ -44,3 +44,13 @@ test("PM-VOTE-003 PM-VOTE-005 PM-VOTE-007 the agenda form offers each item type 
 test("PM-GOV-010 the agenda form offers delegation to a professional manager as an item type", () => {
   labelled({ PM_DELEGATION: "възлагане на управлението на професионален управител" });
 });
+
+test("PM-VOTE-010 the agenda form offers each decision art. 17 gives its own majority as an item type", () => {
+  labelled({
+    DEBT_RELIEF: "опрощаване, отсрочване или разсрочване на задължения",
+    BOARD_ELECTION: "избор на управителен съвет (управител)",
+    MAINTENANCE_OUTSOURCING: "възлагане на поддържането на общите части на външни лица",
+    RUNNING_COST_SPLIT: "разпределяне на разходите за управление и поддържане",
+    COMMON_PART_LETTING: "отдаване под наем на общи части",
+  });
+});
