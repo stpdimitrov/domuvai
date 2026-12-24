@@ -434,7 +434,8 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/tariff-versions'):
    ("Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of "
     "the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — "
-    "for the manager and the board", ['PM-FEE-012', 'PM-SEC-001']),
+    "for the manager and the board. A management or maintenance key other than per person rests on a passed "
+    "running-cost split decision shown to meet the law's majority (keyDecisionId, else the version's own), or 409", ['PM-FEE-012', 'PM-FEE-002', 'PM-FEE-003', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/tariff-versions'):
    ("The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the "
     "one in force then: the latest begun by that month unless its own last month has passed", ['PM-FEE-012', 'PM-SEC-001']),

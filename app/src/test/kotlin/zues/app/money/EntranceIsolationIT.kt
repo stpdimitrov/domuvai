@@ -58,7 +58,7 @@ class EntranceIsolationIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     /** An entrance with two flats, its September billed and a payment taken: rows in charge_run, charge_line, posting, payment, tariff_version. */
     private fun billedEntrance(): Pair<UUID, UUID> {

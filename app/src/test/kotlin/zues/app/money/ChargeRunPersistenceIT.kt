@@ -58,7 +58,7 @@ class ChargeRunPersistenceIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     private fun runRequest(entranceId: UUID) = tariffs.adopted(
         entranceId, period = "2026-05", legalDate = "2026-05-01",

@@ -28,6 +28,10 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
 import zues.law.CostStream
 import zues.law.ENGINE_VERSION
+import zues.law.MajorityNotInForce
+import zues.law.defaultKey
+import zues.law.keyIsChangeableByAssembly
+import zues.law.majorityRuleOn
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -50,6 +54,8 @@ data class RecordTariffVersion(
     val validTo: String? = null,   // YYYY-MM, the last month in force; open when absent
     val lines: List<AdoptedLine> = emptyList(),
     val consumption: List<MeteredPrice> = emptyList(),
+    /** The decision that adopted a split key other than per person (PM-FEE-003); the version's own [decisionId] when absent. */
+    val keyDecisionId: String? = null,
 )
 
 data class TariffVersionView(
@@ -91,6 +97,12 @@ interface TariffVersionRepository : ListCrudRepository<TariffVersionRow, UUID> {
 
 class TariffVersionConflict(message: String) : RuntimeException(message)
 
+/** A management or maintenance key other than per person with no decision that carried it → 409 naming PM-FEE-003. */
+class SplitKeyNotCarried(message: String) : RuntimeException(message)
+
+/** The item type under which the assembly splits running costs (чл. 17 ал. 2 т. 8), as an agenda item names it. */
+internal const val RUNNING_COST_SPLIT = "RUNNING_COST_SPLIT"
+
 /**
  * Rule: PM-FEE-012 — the version in force for [period]: the one begun latest on or before it, unless its own
  * `validTo` has passed. A later version ends an earlier one; nothing falls back to it (ADR-001, dated data).
@@ -127,6 +139,7 @@ class TariffVersions(
         if (versions.findByEntranceId(entranceId).any { it.validFrom == from }) {
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
+        val splitKey = splitKeyBasis(entranceId, request, from)                            // Rule: PM-FEE-002, PM-FEE-003
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
             entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
@@ -136,7 +149,7 @@ class TariffVersions(
                 "entranceId" to entranceId.toString(), "decisionId" to request.decisionId, "legalDate" to from.toString(),
                 "validFrom" to request.validFrom, "validTo" to request.validTo,
                 "lines" to request.lines, "consumption" to request.consumption, "fundFloor" to fundFloor,
-            ),
+            ).apply { if (splitKey != null) put("splitKey", splitKey) },                    // only where one is needed: older bases unchanged
         )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
@@ -145,6 +158,47 @@ class TariffVersions(
         )
         aggregates.insert(row)
         return row.view()
+    }
+
+    /**
+     * A version in force once the law binds the running-cost split to a majority (чл. 17 ал. 2 т. 8, the law row's own
+     * date) whose management or maintenance line takes a key other than per person (PM-FEE-002's default) rests on a
+     * passed decision of type [RUNNING_COST_SPLIT] that is shown to have met that majority — a sitting's counted tally, or
+     * a paper protocol's stated parts in favour; a typed paper record without them does not show it. That decision is
+     * [RecordTariffVersion.keyDecisionId], else the version's own. Before that date, or with per-person keys only, none
+     * is asked and none is kept. Otherwise a [SplitKeyNotCarried]; what it rests on is kept in the basis.
+     */
+    // Rule: PM-FEE-002
+    // Rule: PM-FEE-003
+    private fun splitKeyBasis(entranceId: UUID, request: RecordTariffVersion, from: LocalDate): Map<String, String>? {
+        val keyed = request.lines.filter { line ->
+            val stream = CostStream.valueOf(line.stream)
+            keyIsChangeableByAssembly(stream) && line.key != defaultKey(stream).name
+        }
+        if (keyed.isEmpty()) {
+            require(request.keyDecisionId == null) { "every management and maintenance line keys per person: a key decision is not cited (PM-FEE-002)" }
+            return null
+        }
+        val rule = try {
+            majorityRuleOn(RUNNING_COST_SPLIT, from.toString())
+        } catch (e: MajorityNotInForce) {
+            if (request.keyDecisionId != null) throw IllegalArgumentException("no majority binds a split key on ${request.validFrom}: a key decision is not cited (PM-FEE-003)")
+            return null                                                                    // earlier versions as they were
+        }
+        val keyDecision = request.keyDecisionId ?: request.decisionId
+        decisions.supersededBy(entranceId, keyDecision)?.let { correction ->
+            throw IllegalArgumentException("decision $keyDecision is superseded by its correction $correction: cite $correction (PM-FEE-003)")
+        }
+        val met = if (decisions.itemType(entranceId, keyDecision) == RUNNING_COST_SPLIT) decisions.itemMajority(entranceId, keyDecision) else null
+        if (met?.substringBefore('@') != RUNNING_COST_SPLIT) {
+            val lines = keyed.joinToString { "${it.stream} ${it.key}" }
+            throw SplitKeyNotCarried(
+                "$lines: a key other than per person rests on a passed $RUNNING_COST_SPLIT decision shown to meet ${rule.id} " +
+                    "(${rule.comparison.name.lowercase().replace('_', ' ')} ${rule.thresholdPct}% of ${rule.denominator.name.lowercase()} ideal parts) — " +
+                    "a sitting's counted result, or a paper protocol stating the parts in favour; $keyDecision is not one (PM-FEE-003)",
+            )
+        }
+        return sortedMapOf("decisionId" to keyDecision, "majorityRuleId" to met)
     }
 
     /** The entrance's versions, the latest begun first — or, for a [period], only the one in force then; each says whether its decision was corrected. */
@@ -216,4 +270,10 @@ class TariffVersionController(private val tariffs: TariffVersions, private val a
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> =
         mapOf("error" to ((e as? TariffVersionConflict)?.message ?: "a tariff version of this entrance already begins that month"))
+
+    /** A split key other than per person with no decision that carried it → 409 naming PM-FEE-003. */
+    // Rule: PM-FEE-003
+    @ExceptionHandler(SplitKeyNotCarried::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onKeyNotCarried(e: SplitKeyNotCarried): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-FEE-003")
 }

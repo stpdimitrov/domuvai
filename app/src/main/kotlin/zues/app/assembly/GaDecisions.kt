@@ -74,6 +74,14 @@ interface GaDecisions {
     fun itemType(entranceId: UUID, decisionId: String): String?
 
     /**
+     * The law's majority [decisionId] is shown to have met for its [itemType] (Rule: PM-FEE-003), as its row's id such
+     * as `RUNNING_COST_SPLIT@2023-09-29`: a sitting decision's, as its tally was counted against it; a paper decision's
+     * only where the protocol states the ideal parts in favour — a typed record without them shows no majority met. None
+     * for anything [itemType] answers none for, under either id of a merged decision (PM-VOTE-013).
+     */
+    fun itemMajority(entranceId: UUID, decisionId: String): String?
+
+    /**
      * The agenda item a sitting of [entranceId] took [decisionId] on (Rule: PM-MNT-003) — passed or not, so a vote against
      * an item is told from an id the assembly does not know; under either id of a merged decision (PM-VOTE-013). None for
      * a paper decision (it claims no item, DEC-01), an annulled one, another entrance's or an unknown id.
@@ -269,6 +277,17 @@ class GaDecisionsAdapter(
             // a paper decision: the type it states or its delegation mark, or none — a correction's in its place
             ?: return paper.latest(paper.findById(id).orElseThrow()).let { it.itemType ?: it.delegationMajorityRuleId?.let { DELEGATION_ITEM } }
         return agenda.findById(taken.agendaItemId).map { it.itemType }.orElse(null)
+    }
+
+    // Rule: PM-FEE-003
+    // Rule: PM-VOTE-013
+    override fun itemMajority(entranceId: UUID, decisionId: String): String? {
+        if (itemType(entranceId, decisionId) == null) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+            // a paper decision: the type's majority only where the protocol states the parts that met it
+            ?: return paper.latest(paper.findById(id).orElseThrow()).let { it.itemMajorityRuleId?.takeIf { _ -> it.itemForParts != null } }
+        return taken.majorityRuleId
     }
 
     // Rule: PM-MNT-003

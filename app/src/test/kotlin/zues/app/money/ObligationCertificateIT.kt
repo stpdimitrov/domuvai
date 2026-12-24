@@ -57,7 +57,7 @@ class ObligationCertificateIT {
     @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port: the tariff a run bills cites a decision it answers as passed (PM-FEE-012)
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     private fun created(path: String, body: String, field: String) = UUID.fromString(
         json.readTree(

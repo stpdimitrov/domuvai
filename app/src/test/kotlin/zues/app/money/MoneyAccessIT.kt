@@ -73,6 +73,7 @@ class MoneyAccessIT {
     @BeforeEach
     fun everyCitedDecisionPassed() {
         whenever(decisions.passed(any(), any())).thenReturn(true)
+        decisions.carriesSplitKeys()
         whenever(decisions.spending(any(), any())).thenReturn(SpendingMark(SpendingPurpose.WORKS))    // a decision that lets works be paid for (PM-FUND-006)
     }
 

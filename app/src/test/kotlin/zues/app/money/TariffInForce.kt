@@ -4,6 +4,9 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import zues.app.assembly.GaDecisions
+import zues.law.majorityRuleOn
 import java.time.YearMonth
 import java.util.UUID
 
@@ -46,4 +49,14 @@ fun TariffVersions.adopted(
 ): StoredChargeRunRequest {
     if (list(entranceId, period).isEmpty()) record(entranceId, RecordTariffVersion(decisionId, period, lines = lines, consumption = consumption))
     return StoredChargeRunRequest(period, legalDate, businessMultiplier, readings)
+}
+
+/**
+ * An IT's mocked port: every decision it is asked about carried the running-cost split at the law's majority (PM-FEE-003),
+ * so a version whose management or maintenance line keys other than per person is recorded. The majority's id is read
+ * from the law row, never typed.
+ */
+fun GaDecisions.carriesSplitKeys() {
+    whenever(itemType(any(), any())).thenReturn(RUNNING_COST_SPLIT)
+    whenever(itemMajority(any(), any())).thenReturn(majorityRuleOn(RUNNING_COST_SPLIT, "2026-01-01").id)
 }
