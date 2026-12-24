@@ -298,6 +298,7 @@ MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
     ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
     ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404),
+    ("/access-requests/{requestId}/mayor-request", 404), ("/access-requests/{requestId}/mayor-order", 404),   # WEB-121
     ("/violations", 400), ("/violations/{violationId}/steps", 404), ("/energy-programmes", 400), ("/energy-programmes/{programmeId}/stages", 404))}   # WEB-118, WEB-119
 KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
@@ -3244,7 +3245,26 @@ def repair_plan_screen(web, entrance, signed_in):
     return failures
 
 
-def violations_energy_screen(web, entrance, signed_in):
+def protocol_confirms(api, web, entrance, violations, today, what):
+    """WEB-121 (PM-DOC-004, PM-MNT-011): a constative protocol uploaded through the page confirms the newest violation."""
+    owners = json.loads(fetch(api, f"/api/registry/entrances/{entrance}/owners?on={today}")[1])
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="location"',
+        {"party": owners[0]["partyId"], "description": what, "occurredAt": f"{today}T00:00", "location": "e2e коридор",
+         "paperLocation": "", "paperCustodian": ""}, files={"file": ("akt.pdf", b"%PDF-1.4 akt " + what.encode(), "application/pdf")})
+    if status != 303 or "done=1" not in location:
+        return [f"{violations}: a constative protocol answers HTTP {status} {location!r}, not stored"]
+    page = fetch(web, violations)[1]
+    # the violation just recorded is the one whose section names it; its step form offers the protocol
+    section = [s for s in re.findall(r"<section\b.*?</section>", page, re.S) if what in s]
+    offered = re.search(r'<option value="([0-9a-f-]{36})"[^>]*>констативен протокол', section[0]) if section else None
+    if not offered:
+        return [f"{violations}: the stored protocol is not offered to the violation's step"]
+    violation = re.search(r'name="violation" value="([0-9a-f-]{36})"', section[0]).group(1)
+    status, location, _ = submit_form(web, violations, section[0], 'name="note"', {"status": "CONFIRMED", "on": today, "document": offered.group(1), "note": "", "violation": violation})
+    return [] if status == 303 else [f"{violations}: confirming with the protocol answers HTTP {status}, not recorded"]
+
+
+def violations_energy_screen(api, web, entrance, signed_in):
     """
     WEB-119 (PM-MNT-011, PM-MNT-012) — `/entrance/violations` and `/entrance/energy`, signed in (a board member): a violation
     recorded with an uploaded photo is listed, and confirming it without a protocol is the API's refusal; an application
@@ -3255,7 +3275,7 @@ def violations_energy_screen(web, entrance, signed_in):
         print("—   /entrance/violations, /entrance/energy  NOT checked: no sign-in")
         return []
     failures, today, what = [], sofia_today(), f"e2e нарушение {uuid.uuid4().hex[:8]}"
-    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="description"',
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="observedOn"',
         {"kind": "SEIZURE_OF_COMMON_PARTS", "unit": "", "description": what, "observedOn": today, "document": "", "capturedAt": f"{today}T00:00"},
         files={"file": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
     if status != 303 or "done=1" not in location:
@@ -3267,6 +3287,7 @@ def violations_energy_screen(web, entrance, signed_in):
         status, _, body = submit_form(web, violations, form[-1], 'name="note"', {"status": "CONFIRMED", "on": today, "document": "", "note": ""})
         if status != 200 or "Системата не прие това" not in visible_text(body):
             failures.append(f"{violations}: confirming with no protocol answers HTTP {status}, not the API's refusal")
+    failures += protocol_confirms(api, web, entrance, violations, today, what)
     status, page = fetch(web, energy)
     failures += [f"{energy}: does not show {w!r}" for w in ("изисква сдружение на собствениците", "Ново кандидатстване") if w not in visible_text(page)]
     status, _, body = submit_form(web, energy, page, 'name="appliedOn"',
@@ -3956,7 +3977,7 @@ def main():
     failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
     failures += passport_assets_screen(web, entrance, signed_in=bool(args.user))
     failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
-    failures += violations_energy_screen(web, entrance, signed_in=bool(args.user))
+    failures += violations_energy_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))

@@ -5,7 +5,7 @@ import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { approvalOf, completionOf, decisionOf, orderOf, quoteOf, tenderSettingOf } from "@/lib/maintenance";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
-import { accessOf, answerOf, escalationOf } from "@/lib/repairAccess";
+import { accessOf, answerOf, escalationOf, mayorOrderOf, mayorRequestOf } from "@/lib/repairAccess";
 import type { FormState } from "@/app/(console)/ActForm";
 import { citedDocument } from "../documents";
 
@@ -129,4 +129,31 @@ export async function escalateAccess(_: FormState, form: FormData): Promise<Form
   if ("refused" in body) return { input, refused: body.refused };
   return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation", { params: { path: { entranceId, requestId: input.request ?? "" } }, body }),
     "впишете ескалацията", "вписването на ескалацията");
+}
+
+/** The refusal record and the request to the mayor; a new file is stored first and cited. */
+// Rule: PM-MNT-004, PM-SEC-001
+export async function requestMayor(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const early = mayorRequestOf({ ...input, document: ANY });
+  if ("refused" in early) return { input, refused: early.refused };
+  const cited = await citedDocument(entranceId, input, form, { kind: "FILING" }, "/entrance/work-orders");
+  if ("refused" in cited) return { input, refused: cited.refused };
+  const body = mayorRequestOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-request", { params: { path: { entranceId, requestId: input.request ?? "" } }, body }),
+    "впишете искането до кмета", "вписването на искането");
+}
+
+// Rule: PM-MNT-004, PM-SEC-001
+export async function recordMayorOrder(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const early = mayorOrderOf({ ...input, document: ANY });
+  if ("refused" in early) return { input, refused: early.refused };
+  const cited = await citedDocument(entranceId, input, form, { kind: "FILING" }, "/entrance/work-orders");
+  if ("refused" in cited) return { input, refused: cited.refused };
+  const body = mayorOrderOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-order", { params: { path: { entranceId, requestId: input.request ?? "" } }, body }),
+    "впишете заповедта на кмета", "вписването на заповедта");
 }
