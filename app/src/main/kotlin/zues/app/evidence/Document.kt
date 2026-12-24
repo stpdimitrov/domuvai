@@ -6,10 +6,11 @@ import java.util.UUID
 
 /**
  * The kinds of document (Rule: PM-DOC-002): the six statutory kinds the rule names, and a resident's photograph of a
- * defect (Rule: PM-MNT-014, PM-DOC-009) — a typed kind too, with its own mandatory fields. A document of no kind is not
- * stored — there is deliberately no "other".
+ * defect (Rule: PM-MNT-014, PM-DOC-009), a contractor's quote, an energy programme's evidence and a photograph of a
+ * violation (Rule: PM-MNT-011) — typed kinds too, with their own mandatory fields. A document of no kind is not stored —
+ * there is deliberately no "other".
  */
-enum class DocumentKind { PROTOCOL, NOTICE, POSTING_ACT, CONSTATIVE_PROTOCOL, FILING, CERTIFICATE, DEFECT_PHOTO }
+enum class DocumentKind { PROTOCOL, NOTICE, POSTING_ACT, CONSTATIVE_PROTOCOL, FILING, CERTIFICATE, DEFECT_PHOTO, QUOTE, PROGRAMME_EVIDENCE, VIOLATION_PHOTO }
 
 /**
  * A breach recorded in a constative protocol (Rule: PM-DOC-003, PM-DOC-004): who, what, when, where. Required when
@@ -137,10 +138,12 @@ fun admit(request: StoreDocument): DocumentKind {
         require(request.breach.description.isNotBlank()) { "a constative protocol records what the breach was (PM-DOC-004)" }
         require(request.breach.location.isNotBlank()) { "a constative protocol records where the breach occurred (PM-DOC-004)" }
     }
-    // Rule: PM-DOC-009, PM-MNT-014 — a defect photo is a photograph: an image, with the moment it was captured
-    if (kind == DocumentKind.DEFECT_PHOTO) {
-        require(request.photoMetadata != null) { "a defect photo keeps the moment it was captured (PM-DOC-009)" }
-        require(request.mediaType.startsWith("image/")) { "a defect photo is an image, not ${request.mediaType} (PM-MNT-014)" }
+    // Rule: PM-DOC-009, PM-MNT-014, PM-MNT-011 — a defect's or a violation's photo is a photograph: an image, with the
+    // moment it was captured
+    if (kind == DocumentKind.DEFECT_PHOTO || kind == DocumentKind.VIOLATION_PHOTO) {
+        val (what, rule) = if (kind == DocumentKind.DEFECT_PHOTO) "defect" to "PM-MNT-014" else "violation" to "PM-MNT-011"
+        require(request.photoMetadata != null) { "a $what photo keeps the moment it was captured (PM-DOC-009)" }
+        require(request.mediaType.startsWith("image/")) { "a $what photo is an image, not ${request.mediaType} ($rule)" }
     }
     // Rule: PM-DOC-009
     request.photoMetadata?.let {

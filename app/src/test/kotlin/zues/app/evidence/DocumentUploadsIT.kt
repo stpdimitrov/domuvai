@@ -131,6 +131,16 @@ class DocumentUploadsIT {
     }
 
     @Test
+    fun `PM-MNT-011 a violation photo, a quote and programme evidence are stored under their own kinds`() {
+        val e = entrance()
+        upload(e.manager, e, byteArrayOf(3), "image/png", "kind" to "VIOLATION_PHOTO").andExpect(status().isBadRequest)
+        upload(e.manager, e, byteArrayOf(3), "image/png", "kind" to "VIOLATION_PHOTO", "capturedAt" to "2026-12-20T08:30:00Z").andExpect(status().isCreated)
+        upload(e.manager, e, byteArrayOf(4), "application/pdf", "kind" to "QUOTE").andExpect(status().isCreated)
+        upload(e.manager, e, byteArrayOf(6), "application/pdf", "kind" to "PROGRAMME_EVIDENCE").andExpect(status().isCreated)
+        upload(e.owner, e, byteArrayOf(4), "application/pdf", "kind" to "QUOTE").andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `PM-DOC-007 a protocol is uploaded only with its archive location and custodian`() {
         val e = entrance()
         val ref = "assembly:${UUID.randomUUID()}"
