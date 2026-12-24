@@ -7,6 +7,10 @@ import { approvalOf, completionOf, decisionOf, orderOf, quoteOf, tenderSettingOf
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import { accessOf, answerOf, escalationOf } from "@/lib/repairAccess";
 import type { FormState } from "@/app/(console)/ActForm";
+import { citedDocument } from "../documents";
+
+/** A stand-in for the document not yet stored, while the other fields are judged. */
+const ANY = "00000000-0000-0000-0000-000000000000";
 
 type Answer = { data?: unknown; error?: unknown; response: Response };
 
@@ -63,6 +67,12 @@ export async function complete(_: FormState, form: FormData): Promise<FormState>
 // Rule: PM-MNT-013, PM-SEC-001
 export async function attachQuote(_: FormState, form: FormData): Promise<FormState> {
   const { input, entranceId, workOrderId } = read(form);
+  // the rest of the form is judged before a file is stored
+  const early = quoteOf({ ...input, document: ANY });
+  if ("refused" in early) return { input, refused: early.refused };
+  // no kind names a quote: it is stored as a paper received (see the issue on evidence)
+  const cited = await citedDocument(entranceId, input, form, { kind: "FILING" }, "/entrance/work-orders");
+  if ("refused" in cited) return { input, refused: cited.refused };
   const body = quoteOf(input);
   if ("refused" in body) return { input, refused: body.refused };
   return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes", { params: { path: { entranceId, workOrderId } }, body }),
@@ -72,6 +82,13 @@ export async function attachQuote(_: FormState, form: FormData): Promise<FormSta
 // Rule: PM-MNT-013, PM-SEC-001
 export async function approveTender(_: FormState, form: FormData): Promise<FormState> {
   const { input, entranceId, workOrderId } = read(form);
+  if (input.body === "BOARD") {
+    const early = approvalOf({ ...input, document: ANY });
+    if ("refused" in early) return { input, refused: early.refused };
+    const { paperLocation, paperCustodian } = input;
+    const cited = await citedDocument(entranceId, input, form, { kind: "PROTOCOL", paperLocation, paperCustodian }, "/entrance/work-orders");
+    if ("refused" in cited) return { input, refused: cited.refused };
+  }
   const body = approvalOf(input);
   if ("refused" in body) return { input, refused: body.refused };
   return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval", { params: { path: { entranceId, workOrderId } }, body }),

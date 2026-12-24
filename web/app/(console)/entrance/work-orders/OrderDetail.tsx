@@ -6,6 +6,7 @@ import { unansweredBy } from "@/lib/refusal";
 import { sofiaLocal } from "@/lib/sofia";
 import { ActForm } from "@/app/(console)/ActForm";
 import Access from "./Access";
+import { documentsOf } from "../documents";
 import { passedDecisions } from "../charges/decisions";
 import { approveTender, attachQuote, complete, recordDecision, takeUrgent } from "./actions";
 
@@ -13,9 +14,11 @@ import { approveTender, attachQuote, complete, recordDecision, takeUrgent } from
 // Rule: PM-MNT-001, PM-MNT-002, PM-MNT-003, PM-MNT-013
 export default async function OrderDetail({ entrance, order }: { entrance: string; order: Schemas["WorkOrder"] }) {
   const path = { entranceId: entrance, workOrderId: order.workOrderId };
-  const [tender, decisions] = await Promise.all([
+  const [tender, decisions, quotesDocs, minutesDocs] = await Promise.all([
     reach(() => api.GET("/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender", { params: { path } })),
     passedDecisions(entrance),
+    documentsOf(entrance, "FILING"),
+    documentsOf(entrance, "PROTOCOL"),
   ]);
   const offers = "passed" in decisions ? decisions.passed.map((d) => ({ value: d.id, label: d.label })) : [];
   const hidden = { entrance, order: order.workOrderId };
@@ -41,6 +44,7 @@ export default async function OrderDetail({ entrance, order }: { entrance: strin
 
       <div className="acct-title">Оферти</div>
       {!t && <div className="as-refused" role="alert">{unansweredBy(tender, "офертите по поръчката")}</div>}
+      {(quotesDocs.refused ?? minutesDocs.refused) && <div className="as-refused" role="alert">{quotesDocs.refused ?? minutesDocs.refused}</div>}
       {t && (
         <>
           {t.quotes.length === 0 && <div>Няма приложени оферти.</div>}
@@ -54,14 +58,17 @@ export default async function OrderDetail({ entrance, order }: { entrance: strin
           ) : (
             <>
               <ActForm act={attachQuote} hidden={hidden} title="Нова оферта" button="Приложи офертата"
-                fields={[{ name: "contractor", label: "Изпълнител" }, { name: "amount", label: "Сума, €" }, { name: "document", label: "Документ — идентификатор на съхранения документ" }]} />
+                fields={[{ name: "contractor", label: "Изпълнител" }, { name: "amount", label: "Сума, €" }, { name: "document", label: "Офертата — съхранен документ", options: quotesDocs.offers }, { name: "file", label: "или качете нова (PDF или снимка)", type: "file" }]} />
               {t.quotes.length > 0 && <ActForm act={approveTender} hidden={hidden} title="Одобряване" button="Одобри офертата"
                 fields={[
                   { name: "body", label: "Орган", options: options(BODY) },
                   { name: "quote", label: "Оферта", options: t.quotes.map((q) => ({ value: q.quoteId, label: `${q.contractor} — ${eur(q.amountMinor)}` })) },
                   { name: "decision", label: "Решение на общото събрание (за ОС)", options: offers },
                   { name: "reference", label: "Номер на протокола на УС (за УС)" },
-                  { name: "document", label: "Протокол на УС — идентификатор на документа (за УС)" },
+                  { name: "document", label: "Протокол на УС — съхранен документ (за УС)", options: minutesDocs.offers },
+                  { name: "file", label: "или качете протокола (за УС)", type: "file" },
+                  { name: "paperLocation", label: "Къде се пази оригиналът на качения протокол" },
+                  { name: "paperCustodian", label: "Кой пази оригинала" },
                 ]} />}
             </>
           )}

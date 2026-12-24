@@ -49,6 +49,8 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Съоръжения и проверки", href: "/entrance/assets" },
   { label: "Технически паспорт", href: "/entrance/passport" },
   { label: "План за ремонти", href: "/entrance/repair-plan" },
+  { label: "Нарушения", href: "/entrance/violations" },
+  { label: "Енергийни програми", href: "/entrance/energy" },
 ];
 
 function Item({ label, href, due, active }: { label: string; href: string; due?: string; active: boolean }) {
