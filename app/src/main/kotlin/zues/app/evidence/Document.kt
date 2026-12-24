@@ -5,10 +5,11 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * The kinds of statutory document (Rule: PM-DOC-002): the six the rule names, and no other. A document of no kind is
- * not stored — there is deliberately no "other".
+ * The kinds of document (Rule: PM-DOC-002): the six statutory kinds the rule names, and a resident's photograph of a
+ * defect (Rule: PM-MNT-014, PM-DOC-009) — a typed kind too, with its own mandatory fields. A document of no kind is not
+ * stored — there is deliberately no "other".
  */
-enum class DocumentKind { PROTOCOL, NOTICE, POSTING_ACT, CONSTATIVE_PROTOCOL, FILING, CERTIFICATE }
+enum class DocumentKind { PROTOCOL, NOTICE, POSTING_ACT, CONSTATIVE_PROTOCOL, FILING, CERTIFICATE, DEFECT_PHOTO }
 
 /**
  * A breach recorded in a constative protocol (Rule: PM-DOC-003, PM-DOC-004): who, what, when, where. Required when
@@ -135,6 +136,11 @@ fun admit(request: StoreDocument): DocumentKind {
         require(request.breach != null) { "a constative protocol records the breach: who, what, when, where (PM-DOC-003, PM-DOC-004)" }
         require(request.breach.description.isNotBlank()) { "a constative protocol records what the breach was (PM-DOC-004)" }
         require(request.breach.location.isNotBlank()) { "a constative protocol records where the breach occurred (PM-DOC-004)" }
+    }
+    // Rule: PM-DOC-009, PM-MNT-014 — a defect photo is a photograph: an image, with the moment it was captured
+    if (kind == DocumentKind.DEFECT_PHOTO) {
+        require(request.photoMetadata != null) { "a defect photo keeps the moment it was captured (PM-DOC-009)" }
+        require(request.mediaType.startsWith("image/")) { "a defect photo is an image, not ${request.mediaType} (PM-MNT-014)" }
     }
     // Rule: PM-DOC-009
     request.photoMetadata?.let {

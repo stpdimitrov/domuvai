@@ -1,0 +1,198 @@
+package zues.app.evidence
+
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.ContentDisposition
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RequestPart
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
+import zues.app.policy.Action
+import zues.app.policy.Asking
+import zues.app.policy.Policy
+import zues.app.policy.Resource
+import zues.app.policy.WhoIsAsking
+import zues.kernel.toSofiaDate
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** A file as uploaded, with what its kind wants: where its paper is (PM-DOC-007), when it was captured (PM-DOC-009). */
+class Upload(
+    val kind: String?, val entityRef: String?, val mediaType: String, val content: ByteArray,
+    val capturedAt: Instant? = null, val paperLocation: String? = null, val paperCustodian: String? = null, val supersedes: UUID? = null,
+)
+
+/** The policy refused → 403 naming the rule. */
+class DocumentRefused(val ruleId: String) : RuntimeException("refused by $ruleId")
+
+/** Larger than the deployment's upload limit → 413. */
+class DocumentTooLarge(maxBytes: Long) : RuntimeException("a document is uploaded in at most $maxBytes bytes")
+
+/**
+ * Documents over HTTP (EVD-01): uploaded, listed and read back as stored. Who may is the matrix's, through lines it
+ * already has (none of evidence's own): the manager and the board store any kind — as they record work orders — and
+ * read every document of the entrance, as do those who read its work orders (the controller too); an owner or user
+ * stores only a photograph of a defect — as they report one — and reads only what they uploaded themselves, as they
+ * read only their own reports (Rule: PM-MNT-014). The size and the media types accepted are the deployment's product
+ * settings, not law. Serves BOTH modes.
+ */
+@Service
+class DocumentUploads internal constructor(
+    private val documents: Documents,
+    private val store: DocumentStore,
+    private val policy: Policy,
+    private val clock: Clock,
+    @Value("\${domuvai.evidence.upload.max-bytes}") private val maxBytes: Long,
+    @Value("\${domuvai.evidence.upload.media-types}") private val mediaTypes: Set<String>,
+) {
+
+    // Rule: PM-DOC-001
+    // Rule: PM-DOC-002
+    // Rule: PM-DOC-007
+    // Rule: PM-DOC-009
+    // Rule: PM-MNT-014
+    fun upload(who: Asking, entranceId: UUID, u: Upload): StoredDocument {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val entrance = "entrance:$entranceId"
+        if (!allowed(who, Action.RECORD_WORK_ORDER, entranceId, today)) {
+            if (u.kind != DocumentKind.DEFECT_PHOTO.name) throw DocumentRefused(Action.RECORD_WORK_ORDER.governedBy)
+            if (!allowed(who, Action.REPORT_DEFECT, entranceId, today)) throw DocumentRefused(Action.REPORT_DEFECT.governedBy)
+            require(u.entityRef == null || u.entityRef == entrance) { "a resident's defect photo belongs to the entrance, $entrance, until a report cites it (PM-MNT-014)" }
+            require(u.supersedes == null) { "a resident's photo is not replaced: another photo is a document of its own (PM-DOC-001)" }
+        }
+        val author = who.party ?: throw DocumentRefused(Action.RECORD_WORK_ORDER.governedBy)
+        if (u.content.size > maxBytes) throw DocumentTooLarge(maxBytes)
+        require(u.mediaType in mediaTypes) { "a document is uploaded as one of ${mediaTypes.joinToString()} — not ${u.mediaType}" }
+        val paper = if (u.paperLocation != null || u.paperCustodian != null) PaperOriginal(u.paperLocation.orEmpty(), u.paperCustodian.orEmpty()) else null
+        return documents.store(
+            StoreDocument(
+                entranceId, u.entityRef ?: entrance, u.kind, u.mediaType, u.content, author, paper, u.supersedes,
+                photoMetadata = u.capturedAt?.let { PhotoMetadata(it, null) },
+            ),
+        )
+    }
+
+    /** The entrance's documents the caller may read, every version, oldest first — metadata, never bytes. */
+    // Rule: PM-DOC-001
+    // Rule: PM-MNT-014
+    @Transactional(readOnly = true)
+    fun list(who: Asking, entranceId: UUID, entityRef: String?, kind: String?): List<StoredDocument> {
+        val kindOf = kind?.let { k -> DocumentKind.entries.firstOrNull { it.name == k } ?: throw IllegalArgumentException("no document kind \"$k\" (PM-DOC-002)") }
+        val mine = readsOnlyOwn(who, entranceId)
+        return store.allOf(entranceId).filter {
+            (entityRef == null || it.entityRef == entityRef) && (kindOf == null || it.kind == kindOf) && (!mine || it.authorPartyId == who.party)
+        }
+    }
+
+    /** A document's bytes exactly as stored — the original a court sees, never a re-encoded copy (Rule: PM-DOC-009). */
+    // Rule: PM-DOC-009
+    // Rule: PM-MNT-014
+    @Transactional(readOnly = true)
+    fun content(who: Asking, entranceId: UUID, documentId: UUID): Pair<StoredDocument, ByteArray> {
+        val mine = readsOnlyOwn(who, entranceId)
+        val document = store.find(entranceId, documentId)?.takeIf { !mine || it.authorPartyId == who.party }
+            ?: throw NoSuchElementException("no document $documentId in entrance $entranceId")
+        return document to checkNotNull(store.bytes(document.contentHash)) { "the bytes of document $documentId are missing" }
+    }
+
+    /** False for whoever reads every document of the entrance, true for one who reads only their own; refused otherwise. */
+    private fun readsOnlyOwn(who: Asking, entranceId: UUID): Boolean {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        return when {
+            allowed(who, Action.READ_WORK_ORDERS, entranceId, today) -> false
+            allowed(who, Action.READ_OWN_DEFECTS, entranceId, today) && who.party != null -> true
+            else -> throw DocumentRefused(Action.READ_WORK_ORDERS.governedBy)
+        }
+    }
+
+    private fun allowed(who: Asking, action: Action, entranceId: UUID, today: LocalDate) =
+        policy.decide(who, action, Resource.OfEntrance(entranceId), today).allowed
+}
+
+/** Who is asking is the request's token, never a parameter. */
+@RestController
+@RequestMapping("/api/evidence/entrances/{entranceId}/documents")
+class DocumentController(private val uploads: DocumentUploads, private val who: WhoIsAsking) {
+
+    // Rule: PM-DOC-001
+    // Rule: PM-DOC-002
+    // Rule: PM-DOC-007
+    // Rule: PM-DOC-009
+    // Rule: PM-MNT-014
+    @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    @ResponseStatus(HttpStatus.CREATED)
+    fun upload(
+        @PathVariable entranceId: UUID,
+        @RequestPart("file") file: MultipartFile,
+        @RequestParam(required = false) kind: String?,
+        @RequestParam(required = false) entityRef: String?,
+        @RequestParam(required = false) capturedAt: Instant?,
+        @RequestParam(required = false) paperLocation: String?,
+        @RequestParam(required = false) paperCustodian: String?,
+        @RequestParam(required = false) supersedes: UUID?,
+        signedIn: JwtAuthenticationToken?,
+    ): StoredDocument {
+        val mediaType = file.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+        return uploads.upload(who.of(signedIn), entranceId, Upload(kind, entityRef, mediaType, file.bytes, capturedAt, paperLocation, paperCustodian, supersedes))
+    }
+
+    // Rule: PM-DOC-001
+    // Rule: PM-MNT-014
+    @GetMapping
+    fun list(
+        @PathVariable entranceId: UUID,
+        @RequestParam(required = false) entityRef: String?,
+        @RequestParam(required = false) kind: String?,
+        signedIn: JwtAuthenticationToken?,
+    ): List<StoredDocument> = uploads.list(who.of(signedIn), entranceId, entityRef, kind)
+
+    // Rule: PM-DOC-009
+    // Rule: PM-MNT-014
+    @GetMapping("/{documentId}/content", produces = [MediaType.ALL_VALUE])
+    fun content(@PathVariable entranceId: UUID, @PathVariable documentId: UUID, signedIn: JwtAuthenticationToken?): ResponseEntity<ByteArray> {
+        val (document, bytes) = uploads.content(who.of(signedIn), entranceId, documentId)
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(document.mediaType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("${document.id}").build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .eTag("\"${document.contentHash}\"")
+            .body(bytes)
+    }
+
+    @ExceptionHandler(DocumentRefused::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onRefused(e: DocumentRefused): Map<String, String> = mapOf(
+        "error" to "stored and read by the entrance's manager and board (read by its controller too); an owner or user stores a defect photo and reads their own",
+        "rule" to e.ruleId,
+    )
+
+    @ExceptionHandler(DocumentTooLarge::class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    fun onTooLarge(e: DocumentTooLarge): Map<String, String> = mapOf("error" to e.message.orEmpty())
+
+    @ExceptionHandler(NoSuchElementException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
+
+    @ExceptionHandler(IllegalStateException::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onConflict(e: IllegalStateException): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
+}

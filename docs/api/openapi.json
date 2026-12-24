@@ -1821,6 +1821,31 @@
         ],
         "type": "object"
       },
+      "BreachRecord": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "location",
+          "occurredAt",
+          "partyId"
+        ],
+        "type": "object"
+      },
       "BudgetLine": {
         "properties": {
           "expenseMinor": {
@@ -6795,6 +6820,21 @@
         ],
         "type": "object"
       },
+      "PaperOriginal": {
+        "properties": {
+          "custodian": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "custodian",
+          "location"
+        ],
+        "type": "object"
+      },
       "PartyRegisteredResponse": {
         "properties": {
           "partyId": {
@@ -7112,6 +7152,21 @@
           "thresholdVerified",
           "unlocked",
           "weighedOn"
+        ],
+        "type": "object"
+      },
+      "PhotoMetadata": {
+        "properties": {
+          "capturedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayCopyHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "capturedAt"
         ],
         "type": "object"
       },
@@ -9685,6 +9740,88 @@
         "required": [
           "legalDate",
           "period"
+        ],
+        "type": "object"
+      },
+      "StoredDocument": {
+        "properties": {
+          "authorPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "breach": {
+            "$ref": "#/components/schemas/BreachRecord"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "documentKey": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entityRef": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "PROTOCOL",
+              "NOTICE",
+              "POSTING_ACT",
+              "CONSTATIVE_PROTOCOL",
+              "FILING",
+              "CERTIFICATE",
+              "DEFECT_PHOTO"
+            ],
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "paperOriginal": {
+            "$ref": "#/components/schemas/PaperOriginal"
+          },
+          "photoMetadata": {
+            "$ref": "#/components/schemas/PhotoMetadata"
+          },
+          "retentionUntil": {
+            "format": "date",
+            "type": "string"
+          },
+          "signatureValidationReport": {
+            "type": "string"
+          },
+          "storedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "versionNo": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "authorPartyId",
+          "contentHash",
+          "documentKey",
+          "entityRef",
+          "entranceId",
+          "id",
+          "kind",
+          "mediaType",
+          "storedAt",
+          "versionNo"
         ],
         "type": "object"
       },
@@ -15939,6 +16076,407 @@
         "x-rules": [
           "PM-SEC-005",
           "PM-SYS-006"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/documents": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_documents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entityRef",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoredDocument"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          }
+        },
+        "summary": "The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else)",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-001",
+          "PM-MNT-014"
+        ]
+      },
+      "post": {
+        "operationId": "post_evidence_entrances_entranceId_documents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entityRef",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "capturedAt",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paperLocation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paperCustodian",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supersedes",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredDocument"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          }
+        },
+        "summary": "Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time. By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-001",
+          "PM-DOC-002",
+          "PM-DOC-007",
+          "PM-DOC-009",
+          "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/content": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_documents_documentId_content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          }
+        },
+        "summary": "A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; read as the list is (404 for one not among those the caller reads)",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-009",
+          "PM-MNT-014"
         ]
       }
     },
