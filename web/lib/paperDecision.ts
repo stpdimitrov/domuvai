@@ -1,9 +1,10 @@
 /**
  * A decision the general assembly took on paper (WEB-54): recorded from its protocol, shown as the API answers it, and
- * offered to the forms that cite a decision. Pure: no import but the refusal's words and the protocol posting's, so it
+ * offered to the forms that cite a decision. Pure: no import but the item types, the refusal's words and the protocol posting's, so it
  * is tested on Node's own runner. The web decides nothing here: what is missing from a record, who may record one and who is told the
  * custodian are the API's (Rule: PM-SEC-001, PM-SEC-002, enforced there).
  */
+import { TYPES } from "./itemTypes.ts";
 import { postingRead, type Posted } from "./protocol.ts";
 import { refused, undoneBy } from "./refusal.ts";
 
@@ -22,6 +23,26 @@ export const CUSTODIAN_NOT_SHOWN = "не се показва на вашата �
 
 /** The read named as a refusal names it, in the accusative, definite: both the screen and the forms read it. */
 export const PAPER_DECISIONS = "решенията от хартиени протоколи";
+
+/**
+ * The item types a paper record may state: an agenda item's, less those the API always refuses here — an expulsion (a
+ * paper record names no respondent), a delegation (it has its own mark) and luxury works (no majority confirmed).
+ */
+// Rule: PM-FEE-003, PM-VOTE-004
+export const PAPER_TYPES = TYPES.filter((t) => !["EXPULSION", "PM_DELEGATION", "LUXURY_EXPENSE"].includes(t.value));
+
+/** The stated item as the API takes it: none chosen, nothing sent — the record's type stays unknown. */
+// Rule: PM-FEE-003, PM-VOTE-004
+export const itemOf = (itemType: string, forParts: string): { item?: { itemType: string; forParts?: string } } | { refused: string } => {
+  const parts = forParts.replace(",", ".");
+  if (!itemType) return parts ? { refused: "Изберете вида на решението или изтрийте идеалните части „за“." } : {};
+  return { item: { itemType, ...(parts && { forParts: parts }) } };
+};
+
+/** The stated type of a record shown, in words, with the parts in favour where the record states them. */
+// Rule: PM-FEE-003
+export const itemLine = (item: { itemType: string; forParts?: string }) =>
+  `Вид: ${TYPES.find((t) => t.value === item.itemType)?.label ?? item.itemType}${item.forParts ? ` · „за“: ${item.forParts}% ид.ч.` : ""}`;
 
 /**
  * The body the API takes: only what was typed. A field left empty is not sent, so what is missing is the API's to
