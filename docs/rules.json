@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.5",
+    "version": "1.6",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -1572,10 +1572,10 @@
       "domain_title": "Maintenance & compliance",
       "modality": "MUST",
       "rule": "Fire-safety obligations for the common parts MUST be tracked: extinguisher servicing, evacuation signage and plans, clear escape routes.",
-      "source": "Наредба № 8121з-647/2014",
+      "source": "Наредба № 8121з-647/2014, чл. 9 ал. 4, чл. 21 ал. 2–3, чл. 34 ал. 1",
       "verified": false,
       "scope": "BOTH",
-      "acceptance": "Annual fire-safety task with certificate upload."
+      "acceptance": "Fire-safety asset with an extinguisher check at most every 30 days and servicing at the maker's interval, each a task with certificate upload; no annual interval is assumed; no evacuation plan is required of a residential building of class Ф1.3 or Ф1.4."
     },
     {
       "id": "PM-MNT-009",

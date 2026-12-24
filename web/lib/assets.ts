@@ -15,7 +15,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const PASSPORT = { NONE: "няма технически паспорт", VALID: "действащ", EXPIRED: "с изтекъл срок" };
 export const TASK = { UPCOMING: "предстои", OVERDUE: "просрочено", MET: "изпълнено" };
 export const ASSET = {
-  LIFT: "асансьор", BOILER: "котел", GAS: "газова инсталация", ELECTRICAL: "електрическа инсталация",
+  LIFT: "асансьор", BOILER: "котел", HEATING_APPLIANCE: "отоплителен уред", GAS: "газова инсталация", ELECTRICAL: "електрическа инсталация",
   WATER: "водопроводна инсталация", FIRE_SAFETY: "пожарна безопасност", OTHER: "друго",
 };
 export const OUTCOME = { PASSED: "успешна", FAILED: "неуспешна" };
@@ -24,6 +24,9 @@ export const LAPSE = {
   INSPECTION_FAILED: "последната проверка е неуспешна",
   INSPECTION_LAPSED: "срокът за следваща проверка е изтекъл",
   NO_SERVICE_CONTRACT: "няма действащ договор за поддръжка с лицензирана фирма",
+  NEVER_CHECKED: "няма въведен текущ преглед",
+  CHECK_FAILED: "последният текущ преглед е неуспешен",
+  CHECK_LAPSED: "срокът за следващ текущ преглед е изтекъл",
 };
 
 const text = (input: Input, name: string) => (input[name] ?? "").trim();

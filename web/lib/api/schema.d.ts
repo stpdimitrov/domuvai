@@ -3219,13 +3219,15 @@ export interface components {
             assetId: string;
             contracts: components["schemas"]["ServiceContract"][];
             description: string;
+            /** Format: date */
+            enteredServiceOn?: string;
             /** Format: uuid */
             firstInspectionTaskId?: string;
             inspections: components["schemas"]["Inspection"][];
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            type: "LIFT" | "BOILER" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
+            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
         };
         AssetRegister: {
             assets: components["schemas"]["AssetStanding"][];
@@ -3237,7 +3239,7 @@ export interface components {
         AssetStanding: {
             asset: components["schemas"]["Asset"];
             compliant: boolean;
-            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT")[];
+            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT" | "NEVER_CHECKED" | "CHECK_FAILED" | "CHECK_LAPSED")[];
             /** Format: date */
             nextDueOn?: string;
             /** Format: date */
@@ -4450,6 +4452,8 @@ export interface components {
             /** Format: uuid */
             inspectionId: string;
             inspector: string;
+            /** @enum {string} */
+            kind: "PERIODIC" | "CHECK";
             /** Format: date */
             nextDueOn: string;
             /** @enum {string} */
@@ -5457,6 +5461,8 @@ export interface components {
             /** Format: date */
             inspectedOn?: string;
             inspector?: string;
+            /** @enum {string} */
+            kind?: "PERIODIC" | "CHECK";
             /** Format: date */
             nextDueOn?: string;
             /** @enum {string} */
@@ -5686,8 +5692,10 @@ export interface components {
         };
         RegisterAsset: {
             description?: string;
+            /** Format: date */
+            enteredServiceOn?: string;
             /** @enum {string} */
-            type?: "LIFT" | "BOILER" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
+            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;

@@ -1,6 +1,7 @@
 package zues.app.maintenance
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import zues.app.compliance.CheckState
 import zues.app.compliance.ScheduledTasks
@@ -10,7 +11,10 @@ import zues.app.compliance.overdueFilings
 import zues.app.compliance.stateOn
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import zues.law.FIRE_EXTINGUISHER_CHECK_MAX_DAYS
 import zues.law.FIRE_SAFETY_SERVICE_INTERVAL_MONTHS
+import zues.law.LIFT_FIRST_INSPECTION_MONTHS
+import zues.law.LIFT_FUNCTION_CHECK_DEFAULT_DAYS
 import zues.law.LIFT_INSPECTION_INTERVAL_MONTHS
 import zues.law.constantInForce
 import java.time.Instant
@@ -22,8 +26,10 @@ class AssetStandingTest {
     private val at = Instant.parse("2026-03-02T10:00:00Z")
     private val inspected = LocalDate.of(2026, 3, 1)
 
-    private fun inspection(on: LocalDate, due: LocalDate, outcome: InspectionOutcome = InspectionOutcome.PASSED) =
-        Inspection(UUID.randomUUID(), on, "Агенция за технически надзор", UUID.randomUUID(), outcome, due, UUID.randomUUID(), at)
+    private fun inspection(on: LocalDate, due: LocalDate, outcome: InspectionOutcome = InspectionOutcome.PASSED, kind: InspectionKind = InspectionKind.PERIODIC) =
+        Inspection(UUID.randomUUID(), on, "Агенция за технически надзор", UUID.randomUUID(), outcome, due, UUID.randomUUID(), at, kind = kind)
+
+    private fun check(on: LocalDate, due: LocalDate = on.plusDays(30)) = inspection(on, due, kind = InspectionKind.CHECK)
 
     private fun asset(type: AssetType, inspections: List<Inspection> = emptyList(), contracts: List<ServiceContract> = emptyList()) =
         Asset(UUID.randomUUID(), type, "описание", at, contracts, inspections)
@@ -33,18 +39,19 @@ class AssetStandingTest {
     @Test
     fun `PM-MNT-007 lift asset carries next-inspection date and a lapse blocks compliant status`() {
         val due = LocalDate.of(2027, 3, 1)
-        val lift = asset(AssetType.LIFT, listOf(inspection(inspected, due)), listOf(contract("ДАМТН-123")))
+        val lift = asset(AssetType.LIFT, listOf(inspection(inspected, due), check(due.minusDays(10))), listOf(contract("ДАМТН-123")))
         assertThat(assetStanding(lift, due).let { it.compliant to it.nextDueOn }).isEqualTo(true to due)
         assertThat(assetStanding(lift, due.plusDays(1)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED)
+        // its function checks are judged apart: none by then, or past due, is a lapse of its own
+        assertThat(assetStanding(lift, inspected).lapses).containsExactly(AssetLapse.NEVER_CHECKED)
+        assertThat(assetStanding(lift, due.plusDays(21)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED, AssetLapse.CHECK_LAPSED)
         // no service contract with a licensed body in force: not compliant, whatever the inspection says
-        assertThat(assetStanding(lift.copy(contracts = emptyList()), inspected).lapses).containsExactly(AssetLapse.NO_SERVICE_CONTRACT)
-        assertThat(assetStanding(lift.copy(contracts = listOf(contract(null))), inspected).compliant).isFalse()
-        assertThat(assetStanding(lift.copy(contracts = listOf(contract("ДАМТН-123", inspected))), inspected.plusDays(1)).lapses).containsExactly(AssetLapse.NO_SERVICE_CONTRACT)
-        assertThat(assetStanding(asset(AssetType.LIFT, contracts = listOf(contract("ДАМТН-123"))), inspected).lapses).containsExactly(AssetLapse.NEVER_INSPECTED)
-        assertThat(assetStanding(lift.copy(inspections = listOf(inspection(inspected, due, InspectionOutcome.FAILED))), inspected).lapses).containsExactly(AssetLapse.INSPECTION_FAILED)
-        // no statutory interval is held: the next inspection is the certificate's day, or none
-        assertThat(constantInForce(LIFT_INSPECTION_INTERVAL_MONTHS, "2026-12-23")).isNull()
-        assertThat(nextDue(AssetType.LIFT, inspected, null)).isNull()
+        val checked = due.minusDays(10)
+        assertThat(assetStanding(lift.copy(contracts = emptyList()), checked).lapses).containsExactly(AssetLapse.NO_SERVICE_CONTRACT)
+        assertThat(assetStanding(lift.copy(contracts = listOf(contract(null))), checked).compliant).isFalse()
+        assertThat(assetStanding(lift.copy(contracts = listOf(contract("ДАМТН-123", checked.minusDays(1)))), checked).lapses).containsExactly(AssetLapse.NO_SERVICE_CONTRACT)
+        assertThat(assetStanding(asset(AssetType.LIFT, contracts = listOf(contract("ДАМТН-123"))), inspected).lapses).containsExactly(AssetLapse.NEVER_INSPECTED, AssetLapse.NEVER_CHECKED)
+        assertThat(assetStanding(lift.copy(inspections = listOf(inspection(inspected, due, InspectionOutcome.FAILED), check(checked))), checked).lapses).containsExactly(AssetLapse.INSPECTION_FAILED)
         assertThat(nextDue(AssetType.LIFT, inspected, due)).isEqualTo(due)
         assertThat(inspectionTask(lift, lift.inspections[0]).let { it.ruleId to it.dueOn }).isEqualTo("PM-MNT-007" to due)
     }
@@ -57,16 +64,73 @@ class AssetStandingTest {
         assertThat(task.ruleId).isEqualTo(ScheduledTasks.MNT_FIRE_SAFETY)
         assertThat(task.dueOn).isEqualTo(due)
         assertThat(task.basis).contains("certificate ${fire.inspections[0].documentId}", "owed by the entrance's manager")
-        // the cadence is the law's and none is sourced: never a typed "annual"
-        assertThat(constantInForce(FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, "2026-12-23")).isNull()
+        // the servicing is the maker's: no statutory interval, never a typed "annual" — the certificate's day, or none
+        assertThat(constantInForce(FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, "2026-12-24")).isNull()
         assertThat(nextDue(AssetType.FIRE_SAFETY, inspected, null)).isNull()
-        assertThat(assetStanding(fire, due).compliant).isTrue()
-        assertThat(assetStanding(fire, due.plusDays(1)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED)
+        assertThat(assetStanding(fire, inspected).lapses).containsExactly(AssetLapse.NEVER_CHECKED)
+        val checkedFire = fire.copy(inspections = fire.inspections + check(due.minusDays(5)))
+        assertThat(assetStanding(checkedFire, due).compliant).isTrue()
+        assertThat(assetStanding(checkedFire, due.plusDays(1)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED)
+    }
+
+    @Test
+    fun `PM-MNT-007 a lift is first inspected 24 months after entering service, then every 12 months, the certificate's day prevailing`() {
+        val entered = LocalDate.of(2026, 1, 15)
+        val lift = asset(AssetType.LIFT, contracts = listOf(contract("ДАМТН-123"))).copy(enteredServiceOn = entered)
+        assertThat(constantInForce(LIFT_FIRST_INSPECTION_MONTHS, "2026-12-24")!!.let { it.value to it.verified }).isEqualTo("24" to false)
+        assertThat(firstInspectionDue(AssetType.LIFT, entered)).isEqualTo(LocalDate.of(2028, 1, 15))
+        assertThat(firstInspectionTask(lift, inspected).dueOn).isEqualTo(LocalDate.of(2028, 1, 15))
+        // within its first 24 months a lift never inspected is not lapsed for it; the day after, it is
+        val withCheck = lift.copy(inspections = listOf(check(LocalDate.of(2028, 1, 1))))
+        assertThat(assetStanding(withCheck, LocalDate.of(2028, 1, 15)).compliant).isTrue()
+        assertThat(assetStanding(withCheck, LocalDate.of(2028, 1, 16)).lapses).containsExactly(AssetLapse.NEVER_INSPECTED)
+        // no day of entering service stated, or a type with no first-inspection term: owed from registration
+        assertThat(firstInspectionTask(lift.copy(enteredServiceOn = null), inspected).dueOn).isEqualTo(inspected)
+        assertThat(firstInspectionDue(AssetType.GAS, entered)).isNull()
+        assertThat(nextDue(AssetType.LIFT, inspected, null)).isEqualTo(LocalDate.of(2027, 3, 1))
+        assertThat(nextDue(AssetType.LIFT, inspected, LocalDate.of(2027, 2, 1))).isEqualTo(LocalDate.of(2027, 2, 1))
+        // before the row is in force no interval is read: the certificate's day, or none
+        assertThat(nextDue(AssetType.LIFT, LocalDate.of(2019, 2, 27), null)).isNull()
+        assertThat(constantInForce(LIFT_INSPECTION_INTERVAL_MONTHS, "2026-12-24")!!.todoLegal).contains("not confirmed by counsel")
+    }
+
+    @Test
+    fun `PM-MNT-007 a lift's function checks are at its maker's interval, else every 30 days`() {
+        assertThat(nextDue(AssetType.LIFT, inspected, null, InspectionKind.CHECK)).isEqualTo(inspected.plusDays(30))
+        assertThat(nextDue(AssetType.LIFT, inspected, inspected.plusDays(45), InspectionKind.CHECK)).isEqualTo(inspected.plusDays(45))
+        assertThat(constantInForce(LIFT_FUNCTION_CHECK_DEFAULT_DAYS, "2026-12-24")!!.verified).isFalse()
+        val lift = asset(AssetType.LIFT)
+        val c = check(inspected)
+        assertThat(inspectionTask(lift, c).basis).contains("next routine check")
+        assertThatThrownBy { nextDue(AssetType.GAS, inspected, null, InspectionKind.CHECK) }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `PM-MNT-008 fire extinguishers are checked at most every 30 days, and no annual interval is read`() {
+        val on = LocalDate.of(2026, 12, 24)
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on, null, InspectionKind.CHECK)).isEqualTo(on.plusDays(30))
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on, on.plusDays(20), InspectionKind.CHECK)).isEqualTo(on.plusDays(20))
+        assertThatThrownBy { nextDue(AssetType.FIRE_SAFETY, on, on.plusDays(31), InspectionKind.CHECK) }.hasMessageContaining("at most on ${on.plusDays(30)}")
+        // the row is held from the day its copy was read: before it no most is read, so the stated day is required
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on.minusDays(1), null, InspectionKind.CHECK)).isNull()
+        assertThat(constantInForce(FIRE_EXTINGUISHER_CHECK_MAX_DAYS, "2026-12-24")!!.todoLegal).contains("not confirmed by counsel")
+        // no evacuation plan is required of a residential building of class Ф1.3 or Ф1.4: no lapse is ever raised for one
+        assertThat(AssetLapse.entries.map { it.name }).noneMatch { it.contains("EVACUATION") || it.contains("PLAN") }
+    }
+
+    @Test
+    fun `PM-MNT-009 a heating appliance is its own type, checked on its certificate's day before each heating season`() {
+        assertThat(AssetType.HEATING_APPLIANCE.ruleId).isEqualTo(ScheduledTasks.MNT_INSTALLATION_INSPECTION)
+        assertThat(AssetType.HEATING_APPLIANCE.checked).isFalse()
+        // no season's start is sourced: the next check is the day the certificate states, or none
+        assertThat(nextDue(AssetType.HEATING_APPLIANCE, inspected, null)).isNull()
+        assertThat(nextDue(AssetType.HEATING_APPLIANCE, inspected, LocalDate.of(2026, 10, 1))).isEqualTo(LocalDate.of(2026, 10, 1))
+        assertThat(assetStanding(asset(AssetType.HEATING_APPLIANCE), inspected).lapses).containsExactly(AssetLapse.NEVER_INSPECTED)
     }
 
     @Test
     fun `PM-MNT-009 asset register with inspection cadence per asset type`() {
-        for (type in listOf(AssetType.BOILER, AssetType.GAS, AssetType.ELECTRICAL, AssetType.WATER, AssetType.OTHER)) {
+        for (type in listOf(AssetType.BOILER, AssetType.HEATING_APPLIANCE, AssetType.GAS, AssetType.ELECTRICAL, AssetType.WATER, AssetType.OTHER)) {
             assertThat(type.ruleId).isEqualTo(ScheduledTasks.MNT_INSTALLATION_INSPECTION)
             assertThat(type.intervalCode).isNull()
             val boiler = asset(type, listOf(inspection(inspected, LocalDate.of(2026, 9, 1)), inspection(LocalDate.of(2026, 9, 1), LocalDate.of(2027, 9, 1))))

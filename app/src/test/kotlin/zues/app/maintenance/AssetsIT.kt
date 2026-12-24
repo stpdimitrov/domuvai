@@ -93,9 +93,9 @@ class AssetsIT {
     private fun json(login: String, path: String, body: String) =
         mvc.perform(post(path).with(signed(login)).contentType(MediaType.APPLICATION_JSON).content(body))
 
-    private fun inspect(e: Entrance, asset: String, on: LocalDate, due: LocalDate?) = json(
+    private fun inspect(e: Entrance, asset: String, on: LocalDate, due: LocalDate?, kind: String = "PERIODIC") = json(
         e.manager, "/api/maintenance/entrances/${e.id}/assets/$asset/inspections",
-        """{"inspectedOn":"$on","inspector":"ИДТН","documentId":"${e.document}","outcome":"PASSED"${due?.let { ",\"nextDueOn\":\"$it\"" } ?: ""}}""",
+        """{"inspectedOn":"$on","inspector":"ИДТН","documentId":"${e.document}","outcome":"PASSED","kind":"$kind"${due?.let { ",\"nextDueOn\":\"$it\"" } ?: ""}}""",
     )
 
     @Test
@@ -108,15 +108,19 @@ class AssetsIT {
             .andReturn().response.contentAsString.substringAfter("\"assetId\":\"").substringBefore('"')
         json(e.manager, "$base/$lift/contracts", """{"contractor":"Асансьор Сервиз ООД","validFrom":"${today.minusYears(2)}"}""").andExpect(status().isBadRequest)
         json(e.manager, "$base/$lift/contracts", """{"contractor":"Асансьор Сервиз ООД","licenceRef":"ДАМТН-123","validFrom":"${today.minusYears(2)}"}""").andExpect(status().isOk)
-        // no statutory interval is held: without the certificate's next-due day the inspection is refused
-        inspect(e, lift, today.minusDays(400), null).andExpect(status().isBadRequest)
-        inspect(e, lift, today.minusDays(400), today.minusDays(35))
-            .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(false)).andExpect(jsonPath("$.lapses[0]").value("INSPECTION_LAPSED"))
+        // without the certificate's next-due day the law's 12 months are read (CNS-04)
+        inspect(e, lift, today.minusDays(400), null)
+            .andExpect(status().isOk).andExpect(jsonPath("$.asset.inspections[0].nextDueOn").value(today.minusDays(400).plusMonths(12).toString()))
+            .andExpect(jsonPath("$.compliant").value(false)).andExpect(jsonPath("$.lapses[0]").value("INSPECTION_LAPSED"))
             .andExpect(jsonPath("$.asset.inspections[0].taskState").value("OVERDUE")).andExpect(jsonPath("$.asset.inspections[0].owner").value("BM"))
         inspect(e, lift, today.minusDays(500), today).andExpect(status().isBadRequest)
         inspect(e, lift, today.minusDays(30), today.plusDays(335))
-            .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(true))
+            .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(false)).andExpect(jsonPath("$.lapses[0]").value("NEVER_CHECKED"))
             .andExpect(jsonPath("$.asset.inspections[0].taskState").value("MET")).andExpect(jsonPath("$.asset.inspections[1].taskState").value("UPCOMING"))
+        // Rule: PM-MNT-007 — a function check, with no maker's interval stated, is due 30 days on
+        inspect(e, lift, today.minusDays(1), null, "CHECK")
+            .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(true))
+            .andExpect(jsonPath("$.asset.inspections[2].kind").value("CHECK")).andExpect(jsonPath("$.asset.inspections[2].nextDueOn").value(today.plusDays(29).toString()))
         mvc.perform(get(base).with(signed(e.controller))).andExpect(status().isOk)
             .andExpect(jsonPath("$.assets[0].nextDueOn").value(today.plusDays(335).toString()))
         mvc.perform(get(base).with(signed(e.stranger))).andExpect(status().isForbidden)
@@ -124,12 +128,21 @@ class AssetsIT {
             jdbc.queryForList("SELECT t.due_on, t.basis, t.basis_hash, t.law_version, t.engine_version, m.basis AS met FROM compliance.statutory_task t LEFT JOIN compliance.statutory_task_met m ON m.task_id = t.id WHERE t.entrance_id = ? AND t.rule_id = 'PM-MNT-007' ORDER BY t.due_on", e.id)
         }
         // Rule: PM-MNT-009 — the first inspection owed from registration (due today), met by the first one recorded
-        assertThat(tasks).hasSize(3)
+        assertThat(tasks).hasSize(4)
         val first = tasks.single { it["due_on"] == java.sql.Date.valueOf(today) && (it["basis"] as String).contains("first inspection") }
         assertThat(first["met"] as String).contains("inspection of ${today.minusDays(400)}")
-        val periodic = tasks - first
+        val periodic = tasks.filter { (it["basis"] as String).startsWith("next periodic") }
         assertThat(periodic[0]["met"] as String).contains("certificate ${e.document}")
         assertThat(periodic[1]["met"]).isNull()
+        assertThat(tasks.single { (it["basis"] as String).startsWith("next routine check") }["met"]).isNull()
+        // Rule: PM-MNT-007 — a lift that states the day it entered service owes its first inspection 24 months after it, not lapsed till then
+        json(e.manager, base, """{"type":"LIFT","description":"Асансьор, вход Б","enteredServiceOn":"${today.minusMonths(1)}"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.lapses.length()").value(2))
+            .andExpect(jsonPath("$.lapses[0]").value("NEVER_CHECKED")).andExpect(jsonPath("$.lapses[1]").value("NO_SERVICE_CONTRACT"))
+            .andExpect(jsonPath("$.asset.enteredServiceOn").value(today.minusMonths(1).toString()))
+        json(e.manager, base, """{"type":"LIFT","description":"Асансьор, вход В","enteredServiceOn":"${today.plusDays(1)}"}""").andExpect(status().isBadRequest)
+        // Rule: PM-MNT-009 — a heating appliance is a type of its own
+        json(e.manager, base, """{"type":"HEATING_APPLIANCE","description":"Конвектор, стълбище"}""").andExpect(status().isOk)
         for (t in tasks) {
             val basis = t["basis"] as String
             assertThat(basis).contains("owed by the entrance's manager")
