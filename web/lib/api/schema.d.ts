@@ -710,6 +710,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence/entrances/{entranceId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else) */
+        get: operations["get_evidence_entrances_entranceId_documents"];
+        put?: never;
+        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time. By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400 */
+        post: operations["post_evidence_entrances_entranceId_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; read as the list is (404 for one not among those the caller reads) */
+        get: operations["get_evidence_entrances_entranceId_documents_documentId_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evidence/entrances/{entranceId}/handover-packs": {
         parameters: {
             query?: never;
@@ -3469,6 +3504,14 @@ export interface components {
             reportedAt?: string;
             rule: string;
         };
+        BreachRecord: {
+            description: string;
+            location: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            partyId: string;
+        };
         BudgetLine: {
             /** Format: int64 */
             expenseMinor: number;
@@ -5009,6 +5052,10 @@ export interface components {
             /** Format: uuid */
             supersedes?: string;
         };
+        PaperOriginal: {
+            custodian: string;
+            location: string;
+        };
         PartyRegisteredResponse: {
             /** Format: uuid */
             partyId: string;
@@ -5106,6 +5153,11 @@ export interface components {
             unlocked: boolean;
             /** Format: date */
             weighedOn: string;
+        };
+        PhotoMetadata: {
+            /** Format: date-time */
+            capturedAt: string;
+            displayCopyHash?: string;
         };
         PlanItem: {
             commonPart?: string;
@@ -5946,6 +5998,33 @@ export interface components {
             legalDate: string;
             period: string;
             readings?: components["schemas"]["ReadingRequest"][];
+        };
+        StoredDocument: {
+            /** Format: uuid */
+            authorPartyId: string;
+            breach?: components["schemas"]["BreachRecord"];
+            contentHash: string;
+            /** Format: uuid */
+            documentKey: string;
+            entityRef: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PROTOCOL" | "NOTICE" | "POSTING_ACT" | "CONSTATIVE_PROTOCOL" | "FILING" | "CERTIFICATE" | "DEFECT_PHOTO";
+            mediaType: string;
+            paperOriginal?: components["schemas"]["PaperOriginal"];
+            photoMetadata?: components["schemas"]["PhotoMetadata"];
+            /** Format: date */
+            retentionUntil?: string;
+            signatureValidationReport?: string;
+            /** Format: date-time */
+            storedAt: string;
+            /** Format: uuid */
+            supersedes?: string;
+            /** Format: int32 */
+            versionNo: number;
         };
         SubjectRequest: {
             /** Format: date */
@@ -9595,6 +9674,255 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents: {
+        parameters: {
+            query?: {
+                entityRef?: string;
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredDocument"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_documents: {
+        parameters: {
+            query?: {
+                kind?: string;
+                entityRef?: string;
+                capturedAt?: string;
+                paperLocation?: string;
+                paperCustodian?: string;
+                supersedes?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredDocument"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents_documentId_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

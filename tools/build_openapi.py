@@ -543,6 +543,21 @@ RUNNING = {
  ('get', '/api/evidence/entrances/{entranceId}/handover-packs'):
    ("The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and "
     "hashes: the audit trail of what was handed over; read by whoever may export one", ['PM-PMC-010', 'PM-SEC-001']),
+ ('post', '/api/evidence/entrances/{entranceId}/documents'):
+   ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "
+    "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "
+    "and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 "
+    "otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture "
+    "time. By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 "
+    "otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400",
+    ['PM-DOC-001', 'PM-DOC-002', 'PM-DOC-007', 'PM-DOC-009', 'PM-MNT-014']),
+ ('get', '/api/evidence/entrances/{entranceId}/documents'):
+   ("The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for "
+    "the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else)",
+    ['PM-DOC-001', 'PM-MNT-014']),
+ ('get', '/api/evidence/entrances/{entranceId}/documents/{documentId}/content'):
+   ("A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; "
+    "read as the list is (404 for one not among those the caller reads)", ['PM-DOC-009', 'PM-MNT-014']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

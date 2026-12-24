@@ -10,6 +10,12 @@ spring:
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:postgres}
 
+  # Uploads (EVD-01): the servlet takes files up to domuvai.evidence.upload.max-bytes — product settings, not law.
+  servlet:
+    multipart:
+      max-file-size: ${DOMUVAI_UPLOAD_MAX_BYTES:20971520}
+      max-request-size: ${DOMUVAI_UPLOAD_MAX_REQUEST_BYTES:22020096}
+
   # Flyway owns the schema. V1 is the hand-reviewed DDL; it creates its own schemas and
   # keeps its history table in public, where the unqualified DOMAINs (money_minor, …) live.
   flyway:
@@ -55,6 +61,13 @@ domuvai:
     law-watch: ${DOMUVAI_WORKER_LAW_WATCH:off}
   law-watch:
     dead-after: ${DOMUVAI_LAW_WATCH_DEAD_AFTER:3}
+
+  # Documents uploaded over HTTP (EVD-01): the largest file accepted, in bytes, and the media types accepted — product
+  # settings of the deployment, not law. The servlet's own multipart limits below follow the first.
+  evidence:
+    upload:
+      max-bytes: ${DOMUVAI_UPLOAD_MAX_BYTES:20971520}
+      media-types: ${DOMUVAI_UPLOAD_MEDIA_TYPES:image/jpeg,image/png,image/heic,image/webp,application/pdf}
 
 management:
   endpoints:

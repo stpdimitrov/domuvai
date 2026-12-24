@@ -21,16 +21,28 @@ class AdmitTest {
         StoreDocument(UUID.randomUUID(), entityRef, kind, "application/pdf", content, UUID.randomUUID(), paperOriginal, null, null, null, photoMetadata, breach)
 
     @Test
-    fun `PM-DOC-002 untyped uploads are not accepted for statutory slots - each of the six kinds the rule names is, and nothing else`() {
+    fun `PM-DOC-002 untyped uploads are not accepted for statutory slots - each of the six kinds the rule names is, a defect photo is, and nothing else`() {
         val breach = BreachRecord(UUID.randomUUID(), "test breach", java.time.Instant.now(), "test location")
         assertThat(DocumentKind.entries.map { kind ->
-            admit(request(kind.name, breach = if (kind == DocumentKind.CONSTATIVE_PROTOCOL) breach else null))
+            if (kind == DocumentKind.DEFECT_PHOTO) admit(photo(PhotoMetadata(java.time.Instant.now(), null)))
+            else admit(request(kind.name, breach = if (kind == DocumentKind.CONSTATIVE_PROTOCOL) breach else null))
         }).containsExactlyElementsOf(DocumentKind.entries)
         assertThat(DocumentKind.entries.map { it.name })
-            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE")
+            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO")
         for (untyped in listOf(null, "", "OTHER", "protocol", "SCAN")) {
             assertThatThrownBy { admit(request(untyped)) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-DOC-002")
         }
+    }
+
+    private fun photo(metadata: PhotoMetadata?, mediaType: String = "image/jpeg") =
+        StoreDocument(UUID.randomUUID(), "entrance:${UUID.randomUUID()}", "DEFECT_PHOTO", mediaType, byteArrayOf(1), UUID.randomUUID(), photoMetadata = metadata)
+
+    @Test
+    fun `PM-MNT-014 PM-DOC-009 a defect photo is an image that keeps the moment it was captured`() {
+        val captured = PhotoMetadata(java.time.Instant.parse("2026-12-24T09:15:00Z"), null)
+        assertThat(admit(photo(captured))).isEqualTo(DocumentKind.DEFECT_PHOTO)
+        assertThatThrownBy { admit(photo(null)) }.hasMessageContaining("PM-DOC-009")
+        assertThatThrownBy { admit(photo(captured, "application/pdf")) }.hasMessageContaining("PM-MNT-014")
     }
 
     @Test
