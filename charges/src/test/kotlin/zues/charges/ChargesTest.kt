@@ -10,6 +10,10 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
 import zues.law.CostStream
 import zues.law.defaultKey
+import zues.law.AbsenceRegime
+import zues.law.absenceRegimeOn
+import zues.law.constantInForce
+import zues.law.constantOn
 import zues.law.numberOn
 
 class ChargesTest {
@@ -111,7 +115,7 @@ class ChargesTest {
     fun `PM-FEE-011 a concierge line uses maintenance's key and inherits its exemptions and multiplier`() {
         val units = listOf(
             unit("A", "40", occupants = 3, childrenUnder6 = 1),              // two chargeable persons
-            unit("B", "30", occupants = 2, absentDays = 40),                 // absent past the window: none
+            unit("B", "30", occupants = 2, absentDays = 340),                // used 25 days of 2026: as one person (PM-FEE-006)
             unit("C", "30", occupants = 1, businessUse = true),              // business use: a multiple
         )
         val lines = listOf(
@@ -124,7 +128,7 @@ class ChargesTest {
             assertEquals(maintenance.single().amount.amountMinor / 300, concierge.single().amount.amountMinor / 200)  // the same weight
             assertEquals(CostStream.MAINTENANCE, concierge.single().stream)    // a maintenance line: still three streams (PM-FEE-001)
         }
-        assertEquals(listOf(400L, 0L, 600L), run.charges.map { c -> c.lines.single { it.item == CostItem.CONCIERGE }.amount.amountMinor })
+        assertEquals(listOf(400L, 200L, 600L), run.charges.map { c -> c.lines.single { it.item == CostItem.CONCIERGE }.amount.amountMinor })
         assertTrue(run.charges.all { c -> c.lines.single { it.item == CostItem.CONCIERGE }.derivation.startsWith("concierge · ") })
         val alone = listOf(TariffLine(CostStream.MAINTENANCE, AllocationKey.PER_PERSON, "d3", rateMinor = 200L, item = CostItem.CONCIERGE))
         assertEquals(400L, computeChargeRun("e1", units, tariff(alone, businessMultiplier = 3)).charges[0].total.amountMinor)  // on maintenance's default key
@@ -189,10 +193,65 @@ class ChargesTest {
     }
 
     @Test
-    fun `PM-FEE-006 absence beyond the statutory window exempts the unit`() {
-        val days = numberOn("ABSENCE_EXEMPTION_DAYS", on).toInt()
-        assertEquals(2, chargeablePersons(unit("1", "100", occupants = 2, absentDays = days), on))
-        assertEquals(0, chargeablePersons(unit("1", "100", occupants = 2, absentDays = days + 1), on))
+    fun `PM-FEE-006 a 2023-06 period keeps the old exemption for absence beyond the window`() {
+        val june = "2023-06-15"
+        val days = numberOn("ABSENCE_EXEMPTION_DAYS", june).toInt()
+        assertEquals(AbsenceRegime.EXEMPTION, absenceRegimeOn(june))
+        assertEquals(2, chargeablePersons(unit("1", "100", occupants = 2, absentDays = days), june))
+        assertEquals(0, chargeablePersons(unit("1", "100", occupants = 2, absentDays = days + 1), june))
+    }
+
+    @Test
+    fun `PM-FEE-006 from 2023-09-29 no absence exempts or reduces, until the one-person rule of 2023-12-31`() {
+        for (day in listOf("2023-09-29", "2023-12-30")) {
+            assertEquals(AbsenceRegime.NONE, absenceRegimeOn(day))
+            assertEquals(2, chargeablePersons(unit("1", "100", occupants = 2, absentDays = 300), day))
+        }
+        assertEquals(AbsenceRegime.ONE_PERSON, absenceRegimeOn("2023-12-31"))
+        assertTrue(constantInForce("ONE_PERSON_USE_DAYS", "2023-12-30") == null)
+    }
+
+    @Test
+    fun `PM-FEE-006 from 2023-12-31 a unit used up to the law's days in the calendar year pays as for one person`() {
+        val year = java.time.LocalDate.parse(on).lengthOfYear()
+        val used = numberOn("ONE_PERSON_USE_DAYS", on).toInt()
+        assertEquals(1, chargeablePersons(unit("1", "100", occupants = 4, animals = 1, absentDays = year - used), on))
+        assertEquals(1, chargeablePersons(unit("1", "100", occupants = 0, absentDays = year), on))       // declared unused all year
+        assertEquals(4, chargeablePersons(unit("1", "100", occupants = 4, absentDays = year - used - 1), on))   // one day more: no exemption
+        val run = computeChargeRun("e1", listOf(unit("A", "50", occupants = 3, absentDays = year - used), unit("B", "50", occupants = 1)), tariff())
+        assertEquals(1, run.charges[0].chargeablePersons)
+        assertEquals(800L, run.charges[0].lines.filter { it.stream != CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor })
+    }
+
+    @Test
+    fun `PM-FEE-007 the declaration term is 15 days from 2023-12-31, and earlier periods keep the configured window`() {
+        val term = constantOn("ABSENCE_DECLARATION_GRACE_DAYS", "2023-12-31")
+        assertEquals("15", term.value)
+        assertTrue(term.source.contains("чл. 7 ал. 3") && !term.verified && term.todoLegal != null)
+        assertEquals("2009-01-01", constantOn("ABSENCE_DECLARATION_GRACE_DAYS", "2023-12-30").inForceFrom)
+    }
+
+    @Test
+    fun `PM-FEE-010 a business unit with nobody registered pays as for one person times the multiple, never zero`() {
+        val units = listOf(unit("A", "50", occupants = 0, businessUse = true), unit("B", "50", occupants = 2))
+        val run = computeChargeRun("e1", units, tariff(businessMultiplier = 4).copy(businessMultiplierDecisionId = "GA-2026-7"))
+        assertEquals(1, run.charges[0].chargeablePersons)
+        assertEquals(4 * 800L, run.charges[0].lines.filter { it.stream != CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor })
+        assertTrue(run.charges[0].lines[0].derivation.endsWith("business ×4 (GA-2026-7)"))
+        // with its own street entrance it pays the standard rate: nobody registered is nobody charged
+        assertEquals(0, chargeablePersons(unit("A", "50", occupants = 0), on))
+        // before the row is in force the count stands
+        assertEquals(0, chargeablePersons(unit("A", "50", occupants = 0, businessUse = true), "2023-12-30"))
+    }
+
+    @Test
+    fun `PM-FEE-010 from 2023-09-29 the range cites чл 51 ал 5 и 6, and the repealed ал 3 only before`() {
+        for (code in listOf("BUSINESS_USE_MULTIPLIER_MIN", "BUSINESS_USE_MULTIPLIER_MAX")) {
+            assertTrue(constantOn(code, "2023-09-29").source.startsWith("чл. 51 ал. 5 и 6"))
+            assertTrue(constantOn(code, "2023-09-28").source.contains("ал. 3"))
+        }
+        assertEquals(3.0, numberOn("BUSINESS_USE_MULTIPLIER_MIN", on))
+        assertEquals(5.0, numberOn("BUSINESS_USE_MULTIPLIER_MAX", on))
     }
 
     // Rule: PM-FEE-017 — consumption lines: each unit billed for what its own meter read.

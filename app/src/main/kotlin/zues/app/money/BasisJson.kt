@@ -63,6 +63,8 @@ object BasisJson {
                 ).apply { it.item?.let { item -> put("item", item.name) } }   // absent, not null: older bases hash as before
             },
         ).apply {
+            // Rule: PM-FEE-010 — the decision that chose the multiple; absent when none, so older bases hash as before
+            basis.tariff.businessMultiplierDecisionId?.let { put("businessMultiplierDecisionId", it) }
             if (basis.tariff.consumption.isNotEmpty()) {
                 put("consumption", basis.tariff.consumption.map {
                     sortedMapOf("item" to it.item.name, "priceMinor" to it.priceMinor, "decisionId" to it.decisionId)

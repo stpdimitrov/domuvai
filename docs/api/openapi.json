@@ -2122,6 +2122,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "businessMultiplierDecisionId": {
+            "type": "string"
+          },
           "consumption": {
             "items": {
               "$ref": "#/components/schemas/ConsumptionLineRequest"
@@ -9931,6 +9934,9 @@
           "businessMultiplier": {
             "format": "int32",
             "type": "integer"
+          },
+          "businessMultiplierDecisionId": {
+            "type": "string"
           },
           "legalDate": {
             "type": "string"

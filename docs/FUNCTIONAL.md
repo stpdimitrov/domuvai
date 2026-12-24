@@ -1,7 +1,7 @@
 # What the application does
 
 **ЗУЕС condominium platform · functional specification · business level**
-Rule catalogue v1.6 · legal baseline 2026-09-03 · 233 rules · 13 modules + 3 platform guarantees
+Rule catalogue v1.7 · legal baseline 2026-09-03 · 233 rules · 13 modules + 3 platform guarantees
 
 This document is for people who do not read code: the pilot firm, a домоуправител, a lawyer, an investor, a new joiner. It says what the product does, who does it, and what it refuses to do. It does not say how it is built — that is the Developer Brief and the Architecture Detail.
 
@@ -50,7 +50,7 @@ A building can move from one mode to the other without losing its history, becau
 | M03 | Governance and mandates | Who holds office, and until when | 18 | 1 |
 | M04 | General assembly | Calling, holding and minuting the meeting | 26 | 11 |
 | M05 | Voting and decisions | Turning attendance into a lawful decision | 16 | 2 |
-| M06 | Charges and billing | Turning decisions into money owed | 20 | 1 |
+| M06 | Charges and billing | Turning decisions into money owed | 20 | 3 |
 | M07 | Repair and renewal fund | The repair fund the building owns | 11 | 1 |
 | M08 | Arrears and enforcement | Turning money owed into money collected | 12 | 1 |
 | M09 | Maintenance and compliance | Keeping the building legal and safe | 16 | 3 |
@@ -61,7 +61,7 @@ A building can move from one mode to the other without losing its history, becau
 | P1 | Access, privacy and audit | Who may see and do what | 12 | 1 |
 | P2 | Platform behaviour | Money, time and truth | 15 | 2 |
 | P3 | Law watch | Noticing when the law moves | 10 | — |
-| | **16 modules** | | **233** | **31** |
+| | **16 modules** | | **233** | **33** |
 
 ```mermaid
 flowchart TB
@@ -210,7 +210,7 @@ Every charge run stores a snapshot — headcount, ideal parts, multipliers, tari
 
 **It does not.** Set the amount. The assembly sets it; a tariff with no decision behind it cannot be billed. It does not rewrite an issued bill — corrections are credit or debit notes.
 
-**Rules:** 20 (`PM-FEE-001 – PM-FEE-020`) · 1 carries an unconfirmed number, held in configuration
+**Rules:** 20 (`PM-FEE-001 – PM-FEE-020`) · 3 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -372,7 +372,7 @@ Each of these is a deliberate boundary, not a missing feature.
 
 These are business decisions, not engineering ones, and the build is blocked on them.
 
-1. **31 rules carry an unconfirmed number** — a deadline, a threshold or a multiplier that must be checked against the consolidated statute. The mechanism is built; the number sits in configuration with a `TODO(legal)` marker.
+1. **33 rules carry an unconfirmed number** — a deadline, a threshold or a multiplier that must be checked against the consolidated statute. The mechanism is built; the number sits in configuration with a `TODO(legal)` marker.
 2. **Four money rules need counsel's sign-off** before release: the fund account arrangement, the business-use multiplier range, the absence exemption window, and default-interest computation.
 3. **Payments licensing** — confirmed as avoidable only while the product never takes custody. Any change to that design changes the regulatory answer.
 4. **The pilot firm's actual fee spreadsheet** — needed to prove the two allocation keys reproduce what they bill today, before anyone is asked to switch.

@@ -28,6 +28,7 @@ data class StoredChargeRunRequest(
     val legalDate: String,
     val businessMultiplier: Int? = null,
     val readings: List<ReadingRequest>? = null,
+    val businessMultiplierDecisionId: String? = null,   // the reasoned GA decision that chose the multiple (PM-FEE-010); recorded in the basis
 )
 
 /** A computed run together with the registry units and the tariff version it was computed from (the store needs all three). */
@@ -91,6 +92,7 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
                 )
             },
             businessMultiplier = request.businessMultiplier,
+            businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
         )
         requireMultiple(propertyUnits, tariff.lines, tariff.businessMultiplier)
