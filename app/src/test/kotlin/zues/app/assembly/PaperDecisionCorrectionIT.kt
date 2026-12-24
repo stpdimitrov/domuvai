@@ -51,7 +51,7 @@ class PaperDecisionCorrectionIT {
     private fun idOf(path: String, body: String, field: String = "id"): String =
         json.readTree(send(path, body).andExpect(status().isCreated).andReturn().response.contentAsString).get(field).asText()
 
-    private val protocol = """{"decisionText":"Вноска за поддръжка 100 евро","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""
+    private val protocol = """{"item":{"itemType":"RUNNING_COST_SPLIT","forParts":"60"},"decisionText":"Вноска за поддръжка 100 евро","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""
 
     @Test
     fun `PM-FEE-012 a correction leaves an issued charge run as issued, and the tariff basis read follows it`() {

@@ -489,6 +489,19 @@ class GaDecisionsTest {
     }
 
     @Test
+    fun `PM-FEE-003 the majority a decision met for its item type is a sitting's as counted, and a paper record's only with its parts stated`() {
+        val split = underItem(taken("PASSED"), "RUNNING_COST_SPLIT")
+        assertThat(port.itemMajority(entrance, split.id.toString())).isEqualTo(split.majorityRuleId)
+        assertThat(port.itemMajority(entrance, underItem(taken("NOT_PASSED"), "RUNNING_COST_SPLIT").id.toString())).isNull()
+        fun typed(parts: String?) = recorded().copy(itemType = "RUNNING_COST_SPLIT", itemForParts = parts?.let(::BigDecimal), itemMajorityRuleId = "RUNNING_COST_SPLIT@x")
+            .also { whenever(paper.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(port.itemMajority(entrance, typed("60").id.toString())).isEqualTo("RUNNING_COST_SPLIT@x")
+        assertThat(port.itemMajority(entrance, typed(null).id.toString())).isNull()                 // a type with no parts shows no majority met
+        assertThat(port.itemMajority(entrance, recorded().id.toString())).isNull()
+        assertThat(port.itemMajority(entrance, "GA-7")).isNull()
+    }
+
+    @Test
     fun `PM-MNT-003 the agenda item a sitting decision was taken on is told passed or not, under either id of a merged one`() {
         val against = taken("NOT_PASSED")
         assertThat(port.agendaItem(entrance, against.id.toString())).isEqualTo(against.agendaItemId)

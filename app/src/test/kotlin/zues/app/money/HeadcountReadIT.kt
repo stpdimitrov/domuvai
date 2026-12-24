@@ -71,7 +71,7 @@ class HeadcountReadIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))

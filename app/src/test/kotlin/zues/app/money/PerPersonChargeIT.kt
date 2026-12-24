@@ -52,7 +52,7 @@ class PerPersonChargeIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     private fun post(path: String, body: String) =
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))

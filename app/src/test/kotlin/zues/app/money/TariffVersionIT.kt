@@ -52,18 +52,47 @@ class TariffVersionIT {
         return UUID.fromString(json.readTree(made).get("entranceId").asText())
     }
 
-    private fun paperDecision(entrance: UUID): String {
+    /** A paper decision stating [item] — by default the running-cost split, carried by the parts it states (PM-FEE-003). */
+    private fun paperDecision(entrance: UUID, item: String? = """{"itemType":"RUNNING_COST_SPLIT","forParts":"60"}"""): String {
         val recorded = send(
             "/api/assembly/entrances/$entrance/paper-decisions",
-            """{"decisionText":"Вноска за поддръжка","protocolDate":"2026-12-10","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
+            """{${item?.let { "\"item\":$it," }.orEmpty()}"decisionText":"Вноска за поддръжка","protocolDate":"2026-12-10","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
         ).andExpect(status().isCreated).andReturn().response.contentAsString
         return json.readTree(recorded).get("id").asText()
     }
 
-    private fun record(entrance: UUID, decisionId: String, from: String) = send(
+    private fun record(entrance: UUID, decisionId: String, from: String, key: String = "BY_IDEAL_PARTS", keyDecisionId: String? = null) = send(
         "/api/money/entrances/$entrance/tariff-versions",
-        """{"decisionId":"$decisionId","validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"BY_IDEAL_PARTS","totalMinor":10000}]}""",
+        """{"decisionId":"$decisionId",${keyDecisionId?.let { "\"keyDecisionId\":\"$it\"," }.orEmpty()}"validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"$key","totalMinor":10000}]}""",
     )
+
+    @Test
+    fun `PM-FEE-003 a key other than per person rests on a running-cost split decision that states the parts that carried it`() {
+        val entrance = entrance()
+        val untyped = paperDecision(entrance, item = null)
+        val typedOnly = paperDecision(entrance, item = """{"itemType":"RUNNING_COST_SPLIT"}""")
+        for ((cited, from) in listOf(untyped to "2027-01", typedOnly to "2027-02")) {
+            val refused = record(entrance, cited, from).andExpect(status().isConflict).andReturn().response.contentAsString
+            assertThat(refused).contains("PM-FEE-003").contains(cited)
+        }
+        record(entrance, untyped, "2027-03", key = "PER_UNIT").andExpect(status().isConflict)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM money.tariff_version WHERE entrance_id = ?", Int::class.java, entrance)).isEqualTo(0)
+
+        val carried = paperDecision(entrance)
+        record(entrance, untyped, "2027-04", keyDecisionId = carried).andExpect(status().isCreated)   // the tariff on one decision, the key on another
+        val basis = jdbc.queryForObject("SELECT basis::text FROM money.tariff_version WHERE entrance_id = ?", String::class.java, entrance)
+        assertThat(basis).contains("\"splitKey\"").contains(carried).contains("RUNNING_COST_SPLIT@")
+    }
+
+    @Test
+    fun `PM-FEE-002 per person needs no key decision, and a version before the law bound the split to a majority is recorded as before`() {
+        val entrance = entrance()
+        val untyped = paperDecision(entrance, item = null)
+        record(entrance, untyped, "2027-01", key = "PER_PERSON").andExpect(status().isCreated)
+        record(entrance, untyped, "2023-01").andExpect(status().isCreated)
+        val bases = jdbc.queryForList("SELECT basis::text FROM money.tariff_version WHERE entrance_id = ?", String::class.java, entrance)
+        assertThat(bases).hasSize(2).noneMatch { it.contains("splitKey") }
+    }
 
     @Test
     fun `PM-FEE-012 a version recorded on a paper decision is read back with its decision and months, the later ending the earlier`() {

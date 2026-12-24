@@ -8903,6 +8903,9 @@
           "decisionId": {
             "type": "string"
           },
+          "keyDecisionId": {
+            "type": "string"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/AdoptedLine"
@@ -27234,12 +27237,14 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — for the manager and the board",
+        "summary": "Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — for the manager and the board. A management or maintenance key other than per person rests on a passed running-cost split decision shown to meet the law's majority (keyDecisionId, else the version's own), or 409",
         "tags": [
           "money"
         ],
         "x-rules": [
           "PM-FEE-012",
+          "PM-FEE-002",
+          "PM-FEE-003",
           "PM-SEC-001"
         ]
       }

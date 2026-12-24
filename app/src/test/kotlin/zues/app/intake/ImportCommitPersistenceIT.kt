@@ -321,7 +321,7 @@ class ImportCommitPersistenceIT {
             mvc.perform(
                 post("/api/assembly/entrances/$entranceId/paper-decisions").header("Idempotency-Key", UUID.randomUUID().toString())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""),
+                    .content("""{"item":{"itemType":"RUNNING_COST_SPLIT","forParts":"60"},"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""),
             ).andExpect(status().isCreated).andReturn().response.contentAsString,
         ).get("id").asText()
         mvc.perform(
