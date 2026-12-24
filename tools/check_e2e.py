@@ -1444,10 +1444,10 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
     if status != 200 or back or "Системата не прие това:" not in said or "PM-GA-017" not in said:
         failures.append(f"{here}: a general item tagged for absentee ballots answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-GA-017), the form kept")
     pending = item + " (чака юрист)"
-    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "COMMON_PART_USE_RIGHT"})
+    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "LUXURY_EXPENSE"})
     said = visible_text(refused_page)
-    if status != 200 or back or "Системата не прие това:" not in said or "PM-VOTE-004" not in said or f'value="{html.escape(pending, quote=True)}"' not in refused_page:
-        failures.append(f"{here}: an item whose majority waits on counsel answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-VOTE-004), the form kept")
+    if status != 200 or back or "Системата не прие това:" not in said or "PM-MNT-001" not in said or f'value="{html.escape(pending, quote=True)}"' not in refused_page:
+        failures.append(f"{here}: an item whose majority waits on counsel answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-MNT-001), the form kept")
 
     failures += proxies_on(api, web, entrance, here, of, owner, owner_party)
     failures += notice_picker(api, web, entrance, here)

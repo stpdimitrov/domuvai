@@ -242,14 +242,16 @@ class AssemblyPersistenceIT {
     }
 
     @Test
-    fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT is refused while no threshold is confirmed, and nothing is stored`() {
+    fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT is stored bound to all of the ideal parts, a luxury work refused and nothing stored`() {
         val entranceId = entrance()
         val base = "/api/assembly/entrances/$entranceId/assemblies"
         val id = created(base, convening(manager(entranceId))).get("id").asText()
+        val bound = created("$base/$id/agenda", """{"text":"Право на ползване върху покрива","itemType":"COMMON_PART_USE_RIGHT"}""")
+        assertThat(bound.toString()).contains("COMMON_PART_USE_RIGHT@2026-09-03").contains("чл. 17 ал. 2 т. 1 ЗУЕС")   // TODO(legal): PM-VOTE-004
         mvc.perform(
-            post("$base/$id/agenda").contentType(MediaType.APPLICATION_JSON).content("""{"text":"Покривът под наем","itemType":"COMMON_PART_USE_RIGHT"}"""),
+            post("$base/$id/agenda").contentType(MediaType.APPLICATION_JSON).content("""{"text":"Фонтан","itemType":"LUXURY_EXPENSE"}"""),
         ).andExpect(status().isUnprocessableEntity)
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.agenda_item WHERE assembly_id = ?::uuid", Int::class.java, id)).isZero()
+        assertThat(jdbc.queryForList("SELECT item_type FROM assembly.agenda_item WHERE assembly_id = ?::uuid", String::class.java, id)).containsExactly("COMMON_PART_USE_RIGHT")
     }
 
     @Test

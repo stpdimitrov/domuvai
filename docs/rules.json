@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.4",
+    "version": "1.5",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -878,11 +878,11 @@
       "domain": "VOTE",
       "domain_title": "Majorities & decision routing",
       "modality": "MUST",
-      "rule": "Granting rights of use over common parts or changing their designated purpose MUST require the highest statutory majority for that act.",
-      "source": "чл. 17 ЗУЕС",
+      "rule": "Granting a right of use over common parts or changing their designated purpose MUST require **100%** of all ideal parts; a lease of common parts is letting (PM-VOTE-010), and the drafter MUST choose which of the two an item is.",
+      "source": "чл. 17 ал. 2 т. 1 ЗУЕС",
       "verified": false,
       "scope": "BOTH",
-      "acceptance": "Item type `COMMON_PART_USE_RIGHT` uses the configured threshold with source citation."
+      "acceptance": "Item type `COMMON_PART_USE_RIGHT` fails at 99.99% of all ideal parts and passes at 100%; a lease is typed `COMMON_PART_LETTING`."
     },
     {
       "id": "PM-VOTE-005",
@@ -944,11 +944,11 @@
       "domain": "VOTE",
       "domain_title": "Majorities & decision routing",
       "modality": "MUST",
-      "rule": "Decisions on advertising installations, connection to district heating or gas, and letting of common parts MUST use their own configured majorities.",
-      "source": "чл. 11 ал. 1 т. 10 ЗУЕС",
-      "verified": true,
+      "rule": "Each decision for which чл. 17 sets its own majority MUST be a distinct agenda item type with its own dated majority and denominator: remitting, deferring or rescheduling debts — at least **75%** of all ideal parts (ал. 2 т. 4); advertising or technical installations, and connection to district heating, gas, water, electricity or EV charging points — more than **50%** of all ideal parts (ал. 2 т. 6, from 29.09.2023); electing the management board (manager) and giving the maintenance of the common parts to outsiders — more than **50%** of all ideal parts (ал. 2 т. 7, from 29.09.2023); the split of running costs — at least **51%** of all ideal parts (ал. 2 т. 8, from 29.09.2023); letting common parts — more than **50%** of the ideal parts represented (ал. 3).",
+      "source": "чл. 17 ал. 2 т. 4, 6–8, ал. 3; чл. 11 ал. 1 т. 10 ЗУЕС",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Each is a distinct agenda item type."
+      "acceptance": "Each is a distinct agenda item type bound to its own majority; `BOARD_ELECTION` fails at 50% of all ideal parts and passes above it; `COMMON_PART_LETTING` is counted on the represented parts; before 29.09.2023 a type under т. 6–8 binds no majority."
     },
     {
       "id": "PM-VOTE-011",

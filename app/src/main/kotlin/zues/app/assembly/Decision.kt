@@ -226,7 +226,7 @@ class DecisionService(
         check(inEffect.all { (it.partyId.toString() to it.unitId.toString()) in weighed }) {
             "a vote comes from an owner the register does not make present at the close: the represented share does not hold it"
         }
-        // TODO(legal): PM-VOTE-010 — a PM-VOTE-010 item reaches here only once counsel's MajorityRule for its type is in zues.law (#653).
+        // TODO(legal): PM-VOTE-010 — a PM-VOTE-010 item is decided on the recommended answer's row (2026-12-24), not confirmed by counsel.
         val rule = majorities.on(item.itemType, item.majorityRuleId.substringAfter('@'))
         check(rule.id == item.majorityRuleId) { "the item was bound to ${item.majorityRuleId}, the law now names ${rule.id}" }
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
