@@ -8,6 +8,18 @@ import { eur } from "./money.ts";
 
 type Schemas = components["schemas"];
 
+export const NO_DECISION = "Посочете решението на общото събрание, с което е определена кратността (PM-FEE-010).";
+
+/**
+ * Why the request's decision cannot be sent, if it cannot: only a decision the entrance passed, as the API lists them,
+ * is offered and accepted (PM-FEE-010). A request with no multiple cites none.
+ */
+// Rule: PM-FEE-010
+export const notOffered = (request: RunRequest, passed: { id: string }[]): string | undefined =>
+  request.businessMultiplierDecisionId && !passed.some((d) => d.id === request.businessMultiplierDecisionId)
+    ? "Посоченото решение не е сред приетите от общото събрание на входа — изберете от списъка (PM-FEE-010)."
+    : undefined;
+
 /** The body of both the preview and the issue: only what the API's `StoredChargeRunRequest` holds — an extra field fails the build. */
 export type RunRequest = Schemas["StoredChargeRunRequest"];
 
@@ -24,10 +36,11 @@ export const lineWords = (l: Schemas["AdoptedLine"]): string =>
  * is passed on as given — a whole number, as the API takes no other. No tariff travels with it.
  */
 // Rule: PM-FEE-012, PM-FEE-010
-export function runRequest(period: string, multiple: string): RunRequest | { refused: string } {
+export function runRequest(period: string, multiple: string, decision = ""): RunRequest | { refused: string } {
   const typed = multiple.trim();
   if (typed && !/^\d{1,9}$/.test(typed)) return { refused: `Кратността „${typed}“ не е цяло число.` };
-  return { period, legalDate: `${period}-01`, ...(typed && { businessMultiplier: Number(typed) }) };
+  if (typed && !decision) return { refused: NO_DECISION };   // Rule: PM-FEE-010 — a multiple goes only with the decision that chose it
+  return { period, legalDate: `${period}-01`, ...(typed && { businessMultiplier: Number(typed), businessMultiplierDecisionId: decision }) };
 }
 
 /**
@@ -37,7 +50,7 @@ export function runRequest(period: string, multiple: string): RunRequest | { ref
  * in between is the API's to bill, and its immutability is the backstop.
  */
 // Rule: PM-FEE-015
-export const runKey = (versionId: string, request: RunRequest) => JSON.stringify([versionId, request.period, request.businessMultiplier ?? null]);
+export const runKey = (versionId: string, request: RunRequest) => JSON.stringify([versionId, request.period, request.businessMultiplier ?? null, request.businessMultiplierDecisionId ?? null]);
 
 /** Whether the run to issue is the one previewed: [previewed] is the key the preview's answer carried in the form. */
 // Rule: PM-FEE-015
