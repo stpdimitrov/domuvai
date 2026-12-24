@@ -6,7 +6,7 @@ import { useActionState } from "react";
 export type FormState = { refused?: string; input?: Record<string, string> };
 
 /** One field; with `options` a select, led by an empty choice. */
-export type Field = { name: string; label: string; type?: "date" | "textarea" | "file"; options?: { value: string; label: string }[] };
+export type Field = { name: string; label: string; type?: "date" | "textarea" | "file"; multiple?: boolean; options?: { value: string; label: string }[] };
 
 /** One act asked of the API from a screen: its fields, its button, the refusal in the API's words. Works without a script. */
 export function ActForm({ act, hidden, title, hint, fields = [], button }: {
@@ -28,7 +28,7 @@ export function ActForm({ act, hidden, title, hint, fields = [], button }: {
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ) : f.type === "textarea" ? <textarea name={f.name} rows={3} defaultValue={input[f.name]} />
-            : f.type === "file" ? <input type="file" name={f.name} accept="application/pdf,image/*" />
+            : f.type === "file" ? <input type="file" name={f.name} multiple={f.multiple} accept="application/pdf,image/*" />
             : <input type={f.type ?? "text"} name={f.name} defaultValue={input[f.name]} />}
         </label>
       ))}

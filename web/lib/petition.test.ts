@@ -15,10 +15,10 @@ test("PM-GA-003 a petition is opened on a subject, found by its id, and convened
   assert.ok("refused" in subjectOf("   "));
   assert.equal(petitionIdOf(` ${ID} `), ID);
   for (const typed of ["", undefined, "1", "ап. 1"]) assert.equal(petitionIdOf(typed), null, String(typed));
-  const typed = { demandUnmet: " не отговориха ", mode: "HYBRID", place: " входът ", scheduledAt: "2026-12-01T18:30", urgent: false, urgencyReason: " " };
-  assert.deepEqual(conveningOf(typed), { demandUnmet: "не отговориха", mode: "HYBRID", place: "входът", scheduledAt: "2026-12-01T16:30:00Z", urgent: false });
-  assert.deepEqual(conveningOf({ ...typed, urgent: true, urgencyReason: "авария" }), { demandUnmet: "не отговориха", mode: "HYBRID", place: "входът", scheduledAt: "2026-12-01T16:30:00Z", urgent: true, urgencyReason: "авария" });
-  for (const bad of [{ demandUnmet: "" }, { place: "" }, { mode: "PHONE" }, { scheduledAt: "" }, { scheduledAt: "2026-02-30T10:00" }]) assert.ok("refused" in conveningOf({ ...typed, ...bad }), JSON.stringify(bad));
+  const typed = { demandServedOn: "2026-11-02", demandUnmet: " не отговориха ", mode: "HYBRID", place: " входът ", scheduledAt: "2026-12-01T18:30", urgent: false, urgencyReason: " " };
+  assert.deepEqual(conveningOf(typed), { demandUnmet: "не отговориха", demandServedOn: "2026-11-02", mode: "HYBRID", place: "входът", scheduledAt: "2026-12-01T16:30:00Z", urgent: false });
+  assert.deepEqual(conveningOf({ ...typed, urgent: true, urgencyReason: "авария" }), { demandUnmet: "не отговориха", demandServedOn: "2026-11-02", mode: "HYBRID", place: "входът", scheduledAt: "2026-12-01T16:30:00Z", urgent: true, urgencyReason: "авария" });
+  for (const bad of [{ demandUnmet: "" }, { demandServedOn: "" }, { place: "" }, { mode: "PHONE" }, { scheduledAt: "" }, { scheduledAt: "2026-02-30T10:00" }]) assert.ok("refused" in conveningOf({ ...typed, ...bad }), JSON.stringify(bad));
   assert.deepEqual(Object.keys(MODE), ["IN_PERSON", "VIDEO", "HYBRID"]);
   // the share and the threshold are the API's (PM-GA-003 ⚠): no percentage, no sum and no comparison in the page's code
   for (const s of [library, actions, forms, page].map(code)) assert.doesNotMatch(s, /\b20\b|0\.2\b|parseFloat|Number\(|heldPct\s*[<>]|reduce\(/);
