@@ -289,12 +289,14 @@ ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registr
 MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
 MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets")]
 MAINTENANCE_READS.append("/api/evidence/entrances/{entranceId}/documents")   # WEB-117: the certificate picker
+MAINTENANCE_READS += [MAINTENANCE + "/repair-plans", MAINTENANCE + "/access-requests"]   # WEB-118
 MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/work-orders", 400), ("/work-orders/{workOrderId}/urgent-take", 404), ("/work-orders/{workOrderId}/assembly-decision", 404),
     ("/work-orders/{workOrderId}/completion", 404), ("/work-orders/{workOrderId}/tender/quotes", 404), ("/work-orders/{workOrderId}/tender/approval", 404),
     ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
     ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
-    ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404))}   # WEB-117
+    ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
+    ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404))}   # WEB-118
 KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
 REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 404   # no order of this id
@@ -302,7 +304,7 @@ REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 
 
 def maintenance_call(path, body):
     """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
-    return lambda e: (re.sub(r"\{(workOrder|report|asset)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
+    return lambda e: (re.sub(r"\{(workOrder|report|asset|request)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
 
 
 def a_unit(entrance):
@@ -3174,6 +3176,7 @@ def maintenance_screen(api, web, entrance, signed_in):
         status, _, body = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e", "amount": "10", "document": NO_ONE})
         if status != 200 or "Системата не прие това" not in visible_text(body):
             failures.append(f"{path}: a quote naming no stored document answers HTTP {status}, not the API's refusal")
+        failures.extend(access_on_order(web, path))
     else:
         failures.append(f"{orders}: no link opens the order just raised")
     sent(orders, 'name="threshold"', {"threshold": "500", "quotes": "3", "from": "2026-01-01"})
@@ -3181,6 +3184,50 @@ def maintenance_screen(api, web, entrance, signed_in):
     sent(defects, 'name="days"', {"urgency": "EMERGENCY", "days": "1", "from": "2026-01-01"})
     shows(defects, "авария — 1 календарни дни", "Няма подадени сигнали.")
     print(f"{'ok ' if not failures else 'BAD'} PM-MNT-013 PM-MNT-014 work orders and defects: raised, opened and set through the pages")
+    return failures
+
+
+def access_on_order(web, path):
+    """WEB-118 (PM-MNT-004): on an opened order — access asked of a unit with an owner, refused with a reason, escalated."""
+    failures, today = [], sofia_today().isoformat()
+
+    def page(*wanted):
+        status, body = fetch(web, path)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in visible_text(body)])
+        return body
+
+    def sent(marker, fields):
+        return submit_form(web, path, fetch(web, path)[1], marker, fields)[0] == 303
+
+    listed = page("Достъп до обекти", "Няма искания за достъп.")
+    offered = re.search(r'<select name="unit".*?</select>', listed, re.S)
+    units = re.findall(r'value="([0-9a-f-]{36})"', offered.group(0)) if offered else []
+    asked = {"purpose": "SURVEY", "noticeGivenOn": today, "answerDueOn": "2099-01-01", "accessOn": "2099-01-01", "noticeDocument": ""}
+    if not any(sent('name="purpose"', {**asked, "unit": unit}) for unit in units):
+        return failures + [f"{path}: access is recorded for none of {len(units)} units"]
+    page("обследване", "чака отговор")
+    if not sent('name="refusalReason"', {"answer": "REFUSED", "answeredOn": today, "refusalReason": "e2e отсъства"}):
+        failures.append(f"{path}: the owner's refusal is not recorded")
+    page("отказан достъп", "e2e отсъства")
+    if not sent('name="note"', {"note": "e2e покана", "evidence": ""}):
+        failures.append(f"{path}: the escalation is not recorded")
+    page("ескалирано", "e2e покана")
+    return failures
+
+
+def repair_plan_screen(web, entrance, signed_in):
+    """WEB-118 (PM-MNT-015) — `/entrance/repair-plan`, signed in: no plan yet; one citing no passed decision is refused."""
+    path = f"/entrance/repair-plan?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/repair-plan  NOT checked: no sign-in")
+        return []
+    status, page = fetch(web, path)
+    failures = [f"{path}: does not show {w!r}" for w in ("Няма приет план за ремонти.", "Приета нова редакция на плана") if w not in visible_text(page)]
+    a_status, _, body = submit_form(web, path, page, 'name="items"', {"decision": "", "other": "e2e-none", "adoptedOn": "2026-01-05", "fromYear": "2027",
+                                                                     "toYear": "2028", "items": "2027; ремонт; необходим; 100; e2e покрив"})
+    if status != 200 or a_status != 200 or "Системата не прие това" not in visible_text(body):
+        failures.append(f"{path}: a plan citing no passed decision answers HTTP {a_status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-015 repair plan: read and refused through the page")
     return failures
 
 
@@ -3858,6 +3905,7 @@ def main():
     failures += handover_pack_screen(api, web, entrance, signed_in=bool(args.user))
     failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
     failures += passport_assets_screen(web, entrance, signed_in=bool(args.user))
+    failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
