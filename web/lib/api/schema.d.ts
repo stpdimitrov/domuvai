@@ -720,7 +720,7 @@ export interface paths {
         /** The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else) */
         get: operations["get_evidence_entrances_entranceId_documents"];
         put?: never;
-        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time. By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400 */
+        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400 */
         post: operations["post_evidence_entrances_entranceId_documents"];
         delete?: never;
         options?: never;
@@ -3513,6 +3513,14 @@ export interface components {
             occurredAt: string;
             /** Format: uuid */
             partyId: string;
+        };
+        BreachUpload: {
+            description?: string;
+            location?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            /** Format: uuid */
+            partyId?: string;
         };
         BudgetLine: {
             /** Format: int64 */
@@ -9797,6 +9805,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "multipart/form-data": {
+                    breach?: components["schemas"]["BreachUpload"];
                     /** Format: binary */
                     file: string;
                 };

@@ -34,7 +34,11 @@ import java.util.UUID
 class Upload(
     val kind: String?, val entityRef: String?, val mediaType: String, val content: ByteArray,
     val capturedAt: Instant? = null, val paperLocation: String? = null, val paperCustodian: String? = null, val supersedes: UUID? = null,
+    val breach: BreachUpload? = null,
 )
+
+/** The breach of a constative protocol as sent: a JSON part of the body, so who and what never stand in a URL. */
+data class BreachUpload(val partyId: UUID? = null, val description: String? = null, val occurredAt: Instant? = null, val location: String? = null)
 
 /** The policy refused → 403 naming the rule. */
 class DocumentRefused(val ruleId: String) : RuntimeException("refused by $ruleId")
@@ -62,8 +66,10 @@ class DocumentUploads internal constructor(
 
     // Rule: PM-DOC-001
     // Rule: PM-DOC-002
+    // Rule: PM-DOC-004
     // Rule: PM-DOC-007
     // Rule: PM-DOC-009
+    // Rule: PM-MNT-011
     // Rule: PM-MNT-014
     fun upload(who: Asking, entranceId: UUID, u: Upload): StoredDocument {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -78,10 +84,19 @@ class DocumentUploads internal constructor(
         if (u.content.size > maxBytes) throw DocumentTooLarge(maxBytes)
         require(u.mediaType in mediaTypes) { "a document is uploaded as one of ${mediaTypes.joinToString()} — not ${u.mediaType}" }
         val paper = if (u.paperLocation != null || u.paperCustodian != null) PaperOriginal(u.paperLocation.orEmpty(), u.paperCustodian.orEmpty()) else null
+        // Rule: PM-DOC-004 — the person, the breach, the time and date, the place: all of them or nothing is stored
+        val breach = u.breach?.let { b ->
+            require(u.kind == DocumentKind.CONSTATIVE_PROTOCOL.name) { "a breach is recorded on a constative protocol (PM-DOC-004)" }
+            val complete = "a constative protocol records the person, the breach, its time and date, and the place (PM-DOC-004)"
+            BreachRecord(
+                requireNotNull(b.partyId) { complete }, b.description.orEmpty(), requireNotNull(b.occurredAt) { complete }, b.location.orEmpty(),
+            )
+        }
         return documents.store(
             StoreDocument(
                 entranceId, u.entityRef ?: entrance, u.kind, u.mediaType, u.content, author, paper, u.supersedes,
                 photoMetadata = u.capturedAt?.let { PhotoMetadata(it, null) },
+                breach = breach,
             ),
         )
     }
@@ -130,8 +145,10 @@ class DocumentController(private val uploads: DocumentUploads, private val who: 
 
     // Rule: PM-DOC-001
     // Rule: PM-DOC-002
+    // Rule: PM-DOC-004
     // Rule: PM-DOC-007
     // Rule: PM-DOC-009
+    // Rule: PM-MNT-011
     // Rule: PM-MNT-014
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
@@ -144,10 +161,11 @@ class DocumentController(private val uploads: DocumentUploads, private val who: 
         @RequestParam(required = false) paperLocation: String?,
         @RequestParam(required = false) paperCustodian: String?,
         @RequestParam(required = false) supersedes: UUID?,
+        @RequestPart("breach", required = false) breach: BreachUpload?,
         signedIn: JwtAuthenticationToken?,
     ): StoredDocument {
         val mediaType = file.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-        return uploads.upload(who.of(signedIn), entranceId, Upload(kind, entityRef, mediaType, file.bytes, capturedAt, paperLocation, paperCustodian, supersedes))
+        return uploads.upload(who.of(signedIn), entranceId, Upload(kind, entityRef, mediaType, file.bytes, capturedAt, paperLocation, paperCustodian, supersedes, breach))
     }
 
     // Rule: PM-DOC-001
