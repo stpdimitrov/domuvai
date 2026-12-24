@@ -5,6 +5,7 @@ import { dayOf } from "@/lib/registers";
 import { unansweredBy } from "@/lib/refusal";
 import { sofiaLocal } from "@/lib/sofia";
 import { ActForm } from "@/app/(console)/ActForm";
+import Access from "./Access";
 import { passedDecisions } from "../charges/decisions";
 import { approveTender, attachQuote, complete, recordDecision, takeUrgent } from "./actions";
 
@@ -66,6 +67,7 @@ export default async function OrderDetail({ entrance, order }: { entrance: strin
           )}
         </>
       )}
+      <Access entrance={entrance} order={order} />
     </section>
   );
 }

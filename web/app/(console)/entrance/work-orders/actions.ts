@@ -5,6 +5,7 @@ import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { approvalOf, completionOf, decisionOf, orderOf, quoteOf, tenderSettingOf } from "@/lib/maintenance";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
+import { accessOf, answerOf, escalationOf } from "@/lib/repairAccess";
 import type { FormState } from "@/app/(console)/ActForm";
 
 type Answer = { data?: unknown; error?: unknown; response: Response };
@@ -84,4 +85,31 @@ export async function recordTenderSetting(_: FormState, form: FormData): Promise
   if ("refused" in body) return { input, refused: body.refused };
   return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/tender-settings", { params: { path: { entranceId } }, body }),
     "запишете правилото за офертите", "записването");
+}
+
+// Rule: PM-MNT-004, PM-SEC-001
+export async function requestAccess(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const body = accessOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests", { params: { path: { entranceId } }, body }),
+    "впишете искане за достъп", "вписването на искането");
+}
+
+// Rule: PM-MNT-004, PM-SEC-001
+export async function answerAccess(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const body = answerOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer", { params: { path: { entranceId, requestId: input.request ?? "" } }, body }),
+    "впишете отговора", "вписването на отговора");
+}
+
+// Rule: PM-MNT-004, PM-SEC-001
+export async function escalateAccess(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const body = escalationOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation", { params: { path: { entranceId, requestId: input.request ?? "" } }, body }),
+    "впишете ескалацията", "вписването на ескалацията");
 }
