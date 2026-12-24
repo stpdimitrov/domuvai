@@ -205,15 +205,16 @@ class GaDecisionsAdapter(
 
     /**
      * The day a sitting's [decision] stands FINAL, as the decision's own view says it ([standing]): after the absentee
-     * window and the time to seek annulment, and on an eligible item only once its ballots are merged; none while that
+     * window and the time to seek annulment, and on an item whose sitting held absentee voting only once its ballots are merged; none while that
      * day is not known — no protocol posted, or an eligible item not merged.
      */
     // Rule: PM-VOTE-013
     // Rule: PM-GA-023
+    // Rule: PM-GA-017
     private fun finalOn(decision: Decision): LocalDate? {
         val decidedOn = toSofiaDate(decision.decidedAt)
         val posted = postings.findByAssemblyId(decision.assemblyId)?.postedOn
-        val eligible = agenda.findById(decision.agendaItemId).map { it.absenteeEligible }.orElse(false)
+        val eligible = decision.absenteeHeld   // ballots await their merge only where the sitting held absentee voting (PM-GA-017)
         val mergedOn = if (eligible) merged.findBySupersedes(decision.id)?.let { toSofiaDate(it.mergedAt) } else null
         return standing(decidedOn, posted?.toString(), decidedOn, eligible, mergedOn).finalOn?.let(LocalDate::parse)
     }

@@ -140,11 +140,12 @@ class ExecutionTasks(
      * the act that called it: the posting itself, or an item closed or merged after the posting, due from its day.
      */
     // Rule: PM-GA-025
+    // Rule: PM-GA-017
     @Transactional(propagation = Propagation.MANDATORY)
     fun open(posting: ProtocolPosting): List<ExecutionTask> {
-        val eligible = agenda.findByAssemblyIdOrderByOrdinal(posting.assemblyId).filter { it.absenteeEligible }.map { it.id }.toSet()
         val opened = tasks.findByAssemblyId(posting.assemblyId).map { it.decisionId }.toSet()
         val decided = decisions.findByAssemblyId(posting.assemblyId).filter { it.id !in opened }
+        val eligible = decided.filter { it.absenteeHeld }.map { it.agendaItemId }.toSet()   // only where the sitting held absentee voting (PM-GA-017)
         val merges = decided.filter { it.agendaItemId in eligible }.mapNotNull { d -> merged.findBySupersedes(d.id)?.let { d.id to it } }.toMap()
         val at = clock.instant().truncatedTo(ChronoUnit.MICROS)
         return adopted(decided, eligible, merges).mapNotNull { executionTask(it, posting, at) }.map { aggregates.insert(it) }

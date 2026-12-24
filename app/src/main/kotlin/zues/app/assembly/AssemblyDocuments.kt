@@ -101,6 +101,7 @@ internal fun namedOnPapers(of: MinutesContent): List<UUID> = of.attendance.flatM
  * [names] are the book's names of [namedOnPapers] as given to this reader; no paper prints a party id.
  */
 // Rule: PM-GA-026
+// Rule: PM-GA-017
 fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?): AssemblyDocuments {
     fun name(party: UUID) = names?.get(party) ?: UNNAMED
     val items = of.agenda.map { it.item }
@@ -115,7 +116,9 @@ fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, S
     }
     val sheet = "ПРИСЪСТВЕН СПИСЪК\nЗаседание ${of.sessionNo} · ${of.date} · ${of.place}\n$register"
     val decided = of.agenda.mapNotNull { line -> line.decision?.let { line.item to it } }.sortedBy { it.first.ordinal }
-    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}"
+    // the protocol records the assembly's decision to hold absentee voting on the item, without which no ballot counts (PM-GA-017)
+    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}" +
+        if (d.absenteeHeld) "\nОбщото събрание реши по точката да се проведе неприсъствено гласуване (чл. 17а ал. 1 ЗУЕС)" else ""
     val protocol = listOf(
         "ПРОТОКОЛ",
         "Заседание ${of.sessionNo} · ${Labels.body(of.decidingBody)}",
