@@ -47,6 +47,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Ремонтни поръчки", href: "/entrance/work-orders" },
   { label: "Сигнали за дефекти", href: "/entrance/defects" },
   { label: "Съоръжения и проверки", href: "/entrance/assets" },
+  { label: "Общи съоръжения", href: "/entrance/shared-facilities" },
   { label: "Технически паспорт", href: "/entrance/passport" },
   { label: "План за ремонти", href: "/entrance/repair-plan" },
   { label: "Нарушения", href: "/entrance/violations" },
