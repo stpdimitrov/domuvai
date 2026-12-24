@@ -141,6 +141,12 @@
           "escalation": {
             "$ref": "#/components/schemas/AccessEscalated"
           },
+          "mayorOrder": {
+            "$ref": "#/components/schemas/MayorOrdered"
+          },
+          "mayorRequest": {
+            "$ref": "#/components/schemas/MayorRequested"
+          },
           "noticeDocumentId": {
             "format": "uuid",
             "type": "string"
@@ -184,7 +190,10 @@
               "GRANTED",
               "REFUSED",
               "UNANSWERED",
-              "ESCALATED"
+              "ESCALATED",
+              "MAYOR_ORDER_DUE",
+              "MAYOR_ORDER_OVERDUE",
+              "MAYOR_ORDERED"
             ],
             "type": "string"
           },
@@ -2393,6 +2402,10 @@
       },
       "Completion": {
         "properties": {
+          "commissionedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "completedOn": {
             "format": "date",
             "type": "string"
@@ -2404,9 +2417,22 @@
             "format": "date",
             "type": "string"
           },
+          "warrantyMinimum": {
+            "$ref": "#/components/schemas/WarrantyMinimum"
+          },
           "warrantyMonths": {
             "format": "int32",
             "type": "integer"
+          },
+          "worksCategory": {
+            "enum": [
+              "WATERPROOFING_INSULATION",
+              "WATERPROOFING_INSULATION_AGGRESSIVE",
+              "CONSTRUCTION_AND_FINISHING",
+              "LOAD_BEARING_RESTORED",
+              "LOAD_BEARING_NEW"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -5492,6 +5518,71 @@
         ],
         "type": "object"
       },
+      "MayorOrdered": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "orderedOn",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "MayorRequested": {
+        "properties": {
+          "orderDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refusalRecordDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refusalRecordedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "requestDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requestedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "signingOwners": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recordedAt",
+          "refusalRecordDocumentId",
+          "refusalRecordedOn",
+          "requestedOn",
+          "signingOwners"
+        ],
+        "type": "object"
+      },
       "MeasureRemaining": {
         "properties": {
           "code": {
@@ -7991,6 +8082,10 @@
       },
       "RecordCompletion": {
         "properties": {
+          "commissionedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "completedOn": {
             "format": "date",
             "type": "string"
@@ -8001,6 +8096,16 @@
           "warrantyMonths": {
             "format": "int32",
             "type": "integer"
+          },
+          "worksCategory": {
+            "enum": [
+              "WATERPROOFING_INSULATION",
+              "WATERPROOFING_INSULATION_AGGRESSIVE",
+              "CONSTRUCTION_AND_FINISHING",
+              "LOAD_BEARING_RESTORED",
+              "LOAD_BEARING_NEW"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -8230,6 +8335,19 @@
             "type": "string"
           },
           "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordMayorOrder": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderedOn": {
             "format": "date",
             "type": "string"
           }
@@ -9315,6 +9433,34 @@
           "workOrderId": {
             "format": "uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RequestMayorOrder": {
+        "properties": {
+          "refusalRecordDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refusalRecordedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "requestDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requestedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "signingOwners": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -10735,6 +10881,38 @@
           "sessionNo",
           "unitId",
           "weight"
+        ],
+        "type": "object"
+      },
+      "WarrantyMinimum": {
+        "properties": {
+          "category": {
+            "enum": [
+              "WATERPROOFING_INSULATION",
+              "WATERPROOFING_INSULATION_AGGRESSIVE",
+              "CONSTRUCTION_AND_FINISHING",
+              "LOAD_BEARING_RESTORED",
+              "LOAD_BEARING_NEW"
+            ],
+            "type": "string"
+          },
+          "minimumEnds": {
+            "format": "date",
+            "type": "string"
+          },
+          "minimumYears": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "open": {
+            "type": "string"
+          },
+          "short": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "category"
         ],
         "type": "object"
       },
@@ -19569,7 +19747,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer and escalation, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, or escalated. Read by the manager, the board and the controller (403 otherwise)",
+        "summary": "The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer, escalation and any request to the mayor and the mayor's order, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, escalated, the mayor's order due, overdue past its due day, or made. Read by the manager, the board and the controller (403 otherwise)",
         "tags": [
           "maintenance"
         ],
@@ -19838,6 +20016,192 @@
           }
         },
         "summary": "Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-order": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_access_requests_requestId_mayor_order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMayorOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record the mayor's order on a refused access, once, after a request to the mayor (400 otherwise): its day, between the request and today, and its document. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-004"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-request": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_access_requests_requestId_mayor_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMayorOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Take a refusal of access to works the general assembly approved to the mayor, once (400 otherwise): the refusal record as a document, its day, the owners other than the unit's who signed it with the board — the count the law holds — and the day of the request with its document. The order is due the law's month from the request, rolled off a non-working day; a recommended answer, not confirmed by counsel. By the manager or the board (403 otherwise). Never changed",
         "tags": [
           "maintenance"
         ],
@@ -22457,7 +22821,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months — once (409 otherwise), and only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed",
+        "summary": "Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months, and, optionally, the category of the works and the day they were commissioned (from completion to today) — once (409 otherwise). A warranty shorter than the law's least for the category, from commissioning, is recorded and warned of, never refused; with no commissioning day none is computed, the start being open (a recommended answer, not confirmed by counsel). Completed only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed",
         "tags": [
           "maintenance"
         ],

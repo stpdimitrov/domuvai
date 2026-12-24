@@ -3,6 +3,12 @@ package zues.app.maintenance
 import zues.law.Comparison
 import zues.law.Denominator
 import zues.law.MajorityNotInForce
+import zues.law.WARRANTY_MIN_YEARS_CONSTRUCTION_FINISHING
+import zues.law.WARRANTY_MIN_YEARS_LOAD_BEARING_NEW
+import zues.law.WARRANTY_MIN_YEARS_LOAD_BEARING_RESTORED
+import zues.law.WARRANTY_MIN_YEARS_WATERPROOFING
+import zues.law.WARRANTY_MIN_YEARS_WATERPROOFING_AGGRESSIVE
+import zues.law.constantInForce
 import zues.law.majorityRuleOn
 import zues.kernel.calendarDaysBetween
 import java.time.LocalDate
@@ -151,13 +157,20 @@ fun next(route: WorkRoute, status: WorkStatus, answer: AssemblyAnswer, taken: Bo
 
 /**
  * Completed works as the contract states them (Rule: PM-MNT-016): who did them, the day they were completed, and the
- * warranty the contract gives, in whole months — the contract's, never a period the law sets.
+ * warranty the contract gives, in whole months — the contract's; with [worksCategory] and [commissionedOn], the least
+ * the law sets is read beside it as [warrantyMinimum], a warning, never a refusal.
  */
-// TODO(legal): PM-MNT-016 — a statutory minimum warranty period per kind of works is not checked: the law module holds none.
-data class Completion(val contractor: String, val completedOn: LocalDate, val warrantyMonths: Int) {
+data class Completion(
+    val contractor: String, val completedOn: LocalDate, val warrantyMonths: Int,
+    val worksCategory: WorksCategory? = null, val commissionedOn: LocalDate? = null,
+) {
     init {
         require(warrantyMonths > 0) { "the contract's warranty is a whole number of months, more than none (PM-MNT-016)" }
+        require(commissionedOn == null || !commissionedOn.isBefore(completedOn)) { "works are commissioned on or after their completion (PM-MNT-016)" }
     }
+
+    /** The law's least warranty for the works' category beside the contract's, or none when no category is named. */
+    val warrantyMinimum: WarrantyMinimum? get() = worksCategory?.let { warrantyMinimumOf(this, it) }
 
     /** The last day of the contractor's liability: the same day [warrantyMonths] months on (the month's last where shorter); a contract's term, never rolled. */
     val warrantyEnds: LocalDate get() = completedOn.plusMonths(warrantyMonths.toLong())
@@ -177,3 +190,31 @@ fun defectRouteOf(workClass: WorkClass, raisedOn: LocalDate, completed: Completi
     } else {
         routeOf(workClass, raisedOn)
     }
+
+/** The categories of works the law sets a least warranty for (PM-MNT-016), each read from its own row of the law module. */
+enum class WorksCategory(val law: String) {
+    WATERPROOFING_INSULATION(WARRANTY_MIN_YEARS_WATERPROOFING),
+    WATERPROOFING_INSULATION_AGGRESSIVE(WARRANTY_MIN_YEARS_WATERPROOFING_AGGRESSIVE),
+    CONSTRUCTION_AND_FINISHING(WARRANTY_MIN_YEARS_CONSTRUCTION_FINISHING),
+    LOAD_BEARING_RESTORED(WARRANTY_MIN_YEARS_LOAD_BEARING_RESTORED),
+    LOAD_BEARING_NEW(WARRANTY_MIN_YEARS_LOAD_BEARING_NEW),
+}
+
+/**
+ * The law's least warranty for a category of works beside the contract's (PM-MNT-016): [minimumYears] in force on the
+ * commissioning day, running from it to [minimumEnds]; [short] when the contract's warranty ends before that — a warning.
+ * Without a commissioning day none of the three is computed: the start for repairs with none is [open].
+ */
+data class WarrantyMinimum(val category: WorksCategory, val minimumYears: Int?, val minimumEnds: LocalDate?, val short: Boolean?, val open: String?)
+
+/** Rule: PM-MNT-016 — the least warranty the law sets for [category], read on the commissioning day; warned of, never refused. */
+// Rule: PM-MNT-016
+// TODO(legal): PM-MNT-016 — the least warranties are the recommended answer of 2026-12-24 (11.6), not confirmed by counsel; the start for repairs with no commissioning is OPEN.
+fun warrantyMinimumOf(c: Completion, category: WorksCategory): WarrantyMinimum {
+    val commissioned = c.commissionedOn
+        ?: return WarrantyMinimum(category, null, null, null, "no commissioning day: from when the least warranty runs for repairs with none is open (PM-MNT-016)")
+    val years = constantInForce(category.law, commissioned.toString())?.value?.toInt()
+        ?: return WarrantyMinimum(category, null, null, null, "the law module holds no least warranty for $category on $commissioned (PM-MNT-016)")
+    val ends = commissioned.plusYears(years.toLong())
+    return WarrantyMinimum(category, years, ends, c.warrantyEnds.isBefore(ends), null)
+}

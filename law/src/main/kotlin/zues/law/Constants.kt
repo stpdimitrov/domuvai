@@ -17,7 +17,7 @@ typealias LegalDate = String
 const val CATALOGUE_VERSION: String = "1.6"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.18.0"   // 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.19.0"   // 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -290,7 +290,52 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         FIRE_EXTINGUISHER_CHECK_MAX_DAYS, "30", "2026-12-24", "чл. 21 ал. 2 и 3 Наредба № 8121з-647/2014; recommended answer 2026-12-24, 11.2", false,
         rule = "PM-MNT-008", todoLegal = "Recommended answer, not confirmed by counsel: confirm the 30 days between extinguisher checks, and the ordinance's day in force.",
     ),
+    // PM-MNT-016 — the least warranty, in years from commissioning, by category of works: the recommended answer of
+    // 2026-12-24 (11.6), not confirmed by counsel. Dated the ordinance's own date, 31.07.2003, as its official copy is
+    // named — its day in force and any later amendment of чл. 20 are not checked. Repairs with no commissioning: OPEN.
+    warrantyMinimum(WARRANTY_MIN_YEARS_WATERPROOFING, "5", "waterproofing and insulation"),
+    warrantyMinimum(WARRANTY_MIN_YEARS_WATERPROOFING_AGGRESSIVE, "3", "waterproofing and insulation in an aggressive environment"),
+    warrantyMinimum(WARRANTY_MIN_YEARS_CONSTRUCTION_FINISHING, "5", "other building and finishing works"),
+    warrantyMinimum(WARRANTY_MIN_YEARS_LOAD_BEARING_RESTORED, "8", "load-bearing structures restored after accidents"),
+    warrantyMinimum(WARRANTY_MIN_YEARS_LOAD_BEARING_NEW, "10", "new load-bearing structures"),
+    // PM-MNT-004 — on a refusal of access to works the assembly approved, the mayor orders access within this many months
+    // of the request, and the refusal record is signed by the board and this many owners: the recommended answer of 2026-12-24 (12.4), not confirmed by counsel. Dated the day it was adopted:
+    // the day чл. 54а came into force is not checked.
+    Constant(
+        MAYOR_ACCESS_ORDER_MONTHS, "1", "2026-12-24", "чл. 54а ЗУЕС; recommended answer 2026-12-24, 12.4", false,
+        rule = "PM-MNT-004", todoLegal = "Recommended answer, not confirmed by counsel: confirm the one month for the mayor's order on a refused access, and the day чл. 54а came into force.",
+    ),
+    Constant(
+        ACCESS_REFUSAL_SIGNING_OWNERS, "2", "2026-12-24", "чл. 54а ЗУЕС; recommended answer 2026-12-24, 12.4", false,
+        rule = "PM-MNT-004", todoLegal = "Recommended answer, not confirmed by counsel: confirm that two owners sign the refusal record with the board, and the day чл. 54а came into force.",
+    ),
 )
+
+private fun warrantyMinimum(code: String, years: String, works: String) = Constant(
+    code, years, "2003-07-31", "чл. 20 ал. 3 и 4 Наредба № 2/31.07.2003; recommended answer 2026-12-24, 11.6", false,
+    rule = "PM-MNT-016", todoLegal = "Recommended answer, not confirmed by counsel: confirm the $years years' least warranty for $works, from commissioning, and the ordinance's day in force.",
+)
+
+/** The least warranty, in years from commissioning, for waterproofing and insulation works (PM-MNT-016). */
+const val WARRANTY_MIN_YEARS_WATERPROOFING: String = "WARRANTY_MIN_YEARS_WATERPROOFING"
+
+/** The least warranty, in years from commissioning, for waterproofing and insulation in an aggressive environment (PM-MNT-016). */
+const val WARRANTY_MIN_YEARS_WATERPROOFING_AGGRESSIVE: String = "WARRANTY_MIN_YEARS_WATERPROOFING_AGGRESSIVE"
+
+/** The least warranty, in years from commissioning, for other building and finishing works (PM-MNT-016). */
+const val WARRANTY_MIN_YEARS_CONSTRUCTION_FINISHING: String = "WARRANTY_MIN_YEARS_CONSTRUCTION_FINISHING"
+
+/** The least warranty, in years from commissioning, for load-bearing structures restored after accidents (PM-MNT-016). */
+const val WARRANTY_MIN_YEARS_LOAD_BEARING_RESTORED: String = "WARRANTY_MIN_YEARS_LOAD_BEARING_RESTORED"
+
+/** The least warranty, in years from commissioning, for new load-bearing structures (PM-MNT-016). */
+const val WARRANTY_MIN_YEARS_LOAD_BEARING_NEW: String = "WARRANTY_MIN_YEARS_LOAD_BEARING_NEW"
+
+/** How many owners sign, with the board, the record of an owner's refusal of access to works the assembly approved (PM-MNT-004). */
+const val ACCESS_REFUSAL_SIGNING_OWNERS: String = "ACCESS_REFUSAL_SIGNING_OWNERS"
+
+/** The months from a request to the mayor within which the mayor orders access to a unit refused for approved works (PM-MNT-004). */
+const val MAYOR_ACCESS_ORDER_MONTHS: String = "MAYOR_ACCESS_ORDER_MONTHS"
 
 /** The months after an election within which the condominium's data is filed with the municipal register (PM-REG-001). */
 const val MUNICIPAL_FILING_TERM_MONTHS: String = "MUNICIPAL_FILING_TERM_MONTHS"

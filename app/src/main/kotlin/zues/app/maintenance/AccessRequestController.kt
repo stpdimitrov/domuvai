@@ -37,6 +37,16 @@ class AccessRequestController(private val requests: AccessRequests, private val 
     fun escalate(@PathVariable entranceId: UUID, @PathVariable requestId: UUID, @RequestBody escalation: RecordEscalation, signedIn: JwtAuthenticationToken?): AccessRequest =
         requests.escalate(who.of(signedIn), entranceId, requestId, escalation)
 
+    // Rule: PM-MNT-004
+    @PostMapping("/{requestId}/mayor-request")
+    fun requestMayor(@PathVariable entranceId: UUID, @PathVariable requestId: UUID, @RequestBody request: RequestMayorOrder, signedIn: JwtAuthenticationToken?): AccessRequest =
+        requests.requestMayor(who.of(signedIn), entranceId, requestId, request)
+
+    // Rule: PM-MNT-004
+    @PostMapping("/{requestId}/mayor-order")
+    fun recordMayorOrder(@PathVariable entranceId: UUID, @PathVariable requestId: UUID, @RequestBody order: RecordMayorOrder, signedIn: JwtAuthenticationToken?): AccessRequest =
+        requests.recordMayorOrder(who.of(signedIn), entranceId, requestId, order)
+
     @ExceptionHandler(WorkOrderForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: WorkOrderForbidden): Map<String, String> = mapOf("error" to "recorded by the entrance's manager and board, read by them and its controller", "rule" to e.ruleId)

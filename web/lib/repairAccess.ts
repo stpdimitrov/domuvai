@@ -19,6 +19,7 @@ export const PURPOSE = { SURVEY: "обследване", DESIGN: "проекти
 export const ANSWER = { GRANTED: "осигурява достъп", REFUSED: "отказва" };
 export const ACCESS = {
   AWAITING_ANSWER: "чака отговор", GRANTED: "осигурен достъп", REFUSED: "отказан достъп", UNANSWERED: "без отговор в срока", ESCALATED: "ескалирано",
+  MAYOR_ORDER_DUE: "искане до кмета", MAYOR_ORDER_OVERDUE: "заповедта на кмета закъснява", MAYOR_ORDERED: "заповед на кмета",
 };
 
 const text = (input: Input, name: string) => (input[name] ?? "").trim();
