@@ -548,9 +548,10 @@ RUNNING = {
     "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "
     "and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 "
     "otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture "
-    "time. By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 "
+    "time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all "
+    "four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 "
     "otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400",
-    ['PM-DOC-001', 'PM-DOC-002', 'PM-DOC-007', 'PM-DOC-009', 'PM-MNT-014']),
+    ['PM-DOC-001', 'PM-DOC-002', 'PM-DOC-004', 'PM-DOC-007', 'PM-DOC-009', 'PM-MNT-011', 'PM-MNT-014']),
  ('get', '/api/evidence/entrances/{entranceId}/documents'):
    ("The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for "
     "the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else)",
