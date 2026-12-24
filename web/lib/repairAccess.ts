@@ -73,6 +73,26 @@ export function answerOf(input: Input): Schemas["RecordAccessAnswer"] | Refused 
   return { answer, answeredOn: text(input, "answeredOn"), refusalReason };
 }
 
+/** The input slots for the owners who sign a refusal record: how many must sign is the law's, and the API refuses any other count. */
+export const SIGNERS = ["signer1", "signer2", "signer3"];
+
+// Rule: PM-MNT-004
+export function mayorRequestOf(input: Input): Schemas["RequestMayorOrder"] | Refused {
+  const [refusalRecordDocumentId, refusalRecordedOn, requestedOn] = [text(input, "document"), text(input, "refusalRecordedOn"), text(input, "requestedOn")];
+  const signingOwners = SIGNERS.map((n) => text(input, n)).filter(Boolean);
+  if (!refusalRecordDocumentId || !DAY.test(refusalRecordedOn) || !DAY.test(requestedOn) || !signingOwners.length) {
+    return { refused: "Приложете протокола за отказа, посочете деня му, собствениците, подписали го, и деня на искането." };
+  }
+  return { refusalRecordDocumentId, refusalRecordedOn, signingOwners, requestedOn, requestDocumentId: text(input, "requestDocument") || undefined };
+}
+
+// Rule: PM-MNT-004
+export function mayorOrderOf(input: Input): Schemas["RecordMayorOrder"] | Refused {
+  const documentId = text(input, "document");
+  if (!documentId || !DAY.test(text(input, "orderedOn"))) return { refused: "Посочете деня на заповедта и я приложете." };
+  return { orderedOn: text(input, "orderedOn"), documentId };
+}
+
 // Rule: PM-MNT-004
 export function escalationOf(input: Input): Schemas["RecordEscalation"] | Refused {
   if (!text(input, "note")) return { refused: "Опишете как е ескалирано." };

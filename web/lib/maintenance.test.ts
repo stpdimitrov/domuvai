@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalOf, conversionOf, decisionOf, orderOf, quoteOf, slaOf, stepsOf, triageOf } from "./maintenance.ts";
+import { approvalOf, conversionOf, decisionOf, orderOf, quoteOf, slaOf, stepsOf, triageOf, completionOf, warrantyNote } from "./maintenance.ts";
 
 const ID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b";
 const order = (approval: string, status: string) =>
@@ -34,4 +34,15 @@ test("PM-MNT-014 the SLA is set per urgency class and a report is triaged to one
   assert.deepEqual(slaOf({ urgency: "EMERGENCY", days: "0", from: "2026-12-01" }), { urgency: "EMERGENCY", days: 0, effectiveFrom: "2026-12-01" });
   assert.ok("refused" in slaOf({ urgency: "URGENT", days: "", from: "2026-12-01" }));
   assert.ok("refused" in triageOf({}));
+});
+
+test("PM-MNT-016 a completion may name its category and commissioning day; the warning is the API's verdict", () => {
+  const typed = { contractor: "Строй", completedOn: "2026-12-01", warrantyMonths: "12", worksCategory: "LOAD_BEARING_NEW", commissionedOn: "2026-12-02" };
+  assert.deepEqual(completionOf(typed), { contractor: "Строй", completedOn: "2026-12-01", warrantyMonths: 12, worksCategory: "LOAD_BEARING_NEW", commissionedOn: "2026-12-02" });
+  const done = { contractor: "Строй", completedOn: "2026-12-01", warrantyMonths: 12, warrantyEnds: "2027-12-01", commissionedOn: "2026-12-02" };
+  const minimum = { category: "LOAD_BEARING_NEW" as const, minimumYears: 7, minimumEnds: "2033-12-02" };
+  assert.equal(warrantyNote(done), null);
+  assert.deepEqual(warrantyNote({ ...done, warrantyMinimum: { ...minimum, short: true } }), { short: true, text: "Гаранцията по договора е по-кратка от законовия минимум от 7 г. (до 02.12.2033)." });
+  assert.equal(warrantyNote({ ...done, warrantyMinimum: { ...minimum, short: false } })?.short, false);
+  assert.match(warrantyNote({ ...done, commissionedOn: undefined, warrantyMinimum: { category: "LOAD_BEARING_NEW" } })!.text, /няма ден на въвеждане/);
 });

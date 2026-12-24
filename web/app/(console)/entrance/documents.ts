@@ -22,12 +22,18 @@ export const filesOf = (form: FormData, name = "file") => form.getAll(name).filt
 
 /** One file stored as it is (Rule: PM-DOC-009 — never re-encoded); the upload's refusal is the API's, in its words. */
 // Rule: PM-DOC-001, PM-DOC-002
-export async function storeDocument(entranceId: string, file: File, query: { kind: Kind; capturedAt?: string; paperLocation?: string; paperCustodian?: string }, page: string)
+export async function storeDocument(entranceId: string, file: File, query: { kind: Kind; capturedAt?: string; paperLocation?: string; paperCustodian?: string }, page: string,
+  breach?: Schemas["BreachUpload"])
   : Promise<{ id: string } | { refused: string }> {
   const stored = await reach(() => api.POST("/api/evidence/entrances/{entranceId}/documents", {
     params: { path: { entranceId }, query },
     body: { file: file as unknown as string },       // the contract types a binary part as a string
-    bodySerializer: () => { const part = new FormData(); part.append("file", file); return part; },
+    bodySerializer: () => {
+      const part = new FormData();
+      part.append("file", file);
+      if (breach) part.append("breach", new Blob([JSON.stringify(breach)], { type: "application/json" }));   // Rule: PM-DOC-004 — in the body, never the address
+      return part;
+    },
   }));
   if (!stored?.data) return { refused: stored ? undoneBy(stored, "качите документа") : unknownOutcome("качването на документа") };
   revalidatePath(page);

@@ -7,12 +7,13 @@ import { dayOf } from "@/lib/registers";
 import { unansweredBy } from "@/lib/refusal";
 import { ActForm } from "@/app/(console)/ActForm";
 import EntranceShell, { CARD, NOTE } from "../EntranceShell";
-import { record, step } from "./actions";
+import PartyPicker from "../PartyPicker";
+import { protocol, record, step } from "./actions";
 
 export const metadata: Metadata = { title: "Нарушения — Етаж" };
 
 /** The violation register: what was seen, its photos, the house rules then in force and the constative protocol (WEB-119). */
-// Rule: PM-MNT-011
+// Rule: PM-MNT-011, PM-DOC-004
 export default async function ViolationsPage({ searchParams }: { searchParams: Promise<{ entrance?: string; done?: string }> }) {
   const asked = await searchParams;
   const view = await entranceAt(asked.entrance);
@@ -53,6 +54,22 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
         </section>
       ))}
       {view.kind === "ok" && !stored?.data && <div className="as-refused" role="alert" style={CARD}>{unansweredBy(stored, "съхранените документи")}</div>}
+      {view.kind === "ok" && (
+        <div style={CARD}>
+          <PartyPicker id="parties-breach" entrance={entranceId} />
+          <ActForm act={protocol} hidden={{ entrance: entranceId }} title="Констативен протокол" button="Качи протокола"
+            hint="След качването протоколът се избира при стъпката „констатирано“."
+            fields={[
+              { name: "party", label: "Нарушител (идентификатор на лицето)", list: "parties-breach" },
+              { name: "description", label: "Какво е нарушението", type: "textarea" },
+              { name: "occurredAt", label: "Кога е извършено", type: "datetime-local" },
+              { name: "location", label: "Къде е извършено" },
+              { name: "file", label: "Протоколът (PDF или снимка)", type: "file" },
+              { name: "paperLocation", label: "Къде се пази оригиналът" },
+              { name: "paperCustodian", label: "Кой пази оригинала" },
+            ]} />
+        </div>
+      )}
       {view.kind === "ok" && (
         <div style={CARD}>
           <ActForm act={record} hidden={{ entrance: entranceId }} title="Ново нарушение" button="Впиши нарушението"

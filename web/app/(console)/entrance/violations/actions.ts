@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
-import { violationOf, violationStepOf } from "@/lib/compliance";
+import { breachOf, violationOf, violationStepOf } from "@/lib/compliance";
 import { captureOf } from "@/lib/myDefects";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import type { FormState } from "@/app/(console)/ActForm";
@@ -38,6 +38,22 @@ export async function record(_: FormState, form: FormData): Promise<FormState> {
   if ("refused" in body) return { input, refused: body.refused };
   const answer = await reach(() => api.POST("/api/maintenance/entrances/{entranceId}/violations", { params: { path: { entranceId } }, body }));
   if (!answer?.data) return { input, refused: answer ? undoneBy(answer, "впишете нарушението") : unknownOutcome("вписването на нарушението") };
+  done(entranceId);
+  return {};
+}
+
+/** A constative protocol uploaded with its breach; it is then offered to the step that confirms a violation. */
+// Rule: PM-DOC-004, PM-MNT-011, PM-SEC-001
+export async function protocol(_: FormState, form: FormData): Promise<FormState> {
+  const input = read(form);
+  const entranceId = input.entrance ?? "";
+  const breach = breachOf(input);
+  if ("refused" in breach) return { input, refused: breach.refused };
+  const [file] = filesOf(form);
+  if (!file) return { input, refused: "Качете подписания констативен протокол." };
+  const { paperLocation, paperCustodian } = input;
+  const stored = await storeDocument(entranceId, file, { kind: "CONSTATIVE_PROTOCOL", paperLocation: paperLocation || undefined, paperCustodian: paperCustodian || undefined }, PAGE, breach);
+  if ("refused" in stored) return { input, refused: stored.refused };
   done(entranceId);
   return {};
 }

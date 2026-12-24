@@ -4,7 +4,7 @@
  */
 import type { components } from "./api/schema.d.ts";
 import { dayOf } from "./registers.ts";
-import { sofiaLocal } from "./sofia.ts";
+import { sofiaInstant, sofiaLocal } from "./sofia.ts";
 
 type Schemas = components["schemas"];
 type Input = Record<string, string>;
@@ -21,6 +21,7 @@ export const STAGE = { APPLICATION: "кандидатстване", AUDIT: "об
 export const KIND = {
   PROTOCOL: "протокол", NOTICE: "покана", POSTING_ACT: "акт за залепване", CONSTATIVE_PROTOCOL: "констативен протокол",
   FILING: "подаден или получен документ", CERTIFICATE: "удостоверение", DEFECT_PHOTO: "снимка",
+  QUOTE: "оферта", PROGRAMME_EVIDENCE: "доказателство по програма", VIOLATION_PHOTO: "снимка на нарушение",
 };
 
 /** A stored document as a select names it: what, when (Sofia), and enough of its id to tell two apart. */
@@ -38,6 +39,14 @@ export function violationOf(input: Input, photoDocumentIds: string[]): Schemas["
   if (!kind || !description || !DAY.test(observedOn)) return { refused: "Изберете вида и опишете кога и какво е видяно." };
   if (!photoDocumentIds.length) return { refused: "Нарушението се вписва със снимки: изберете или качете поне една." };
   return { kind, description, observedOn, unitId: text(input, "unit") || undefined, photoDocumentIds };
+}
+
+/** The breach a constative protocol records: the person, what was done, when (typed as Sofia's clock) and where. */
+// Rule: PM-DOC-004
+export function breachOf(input: Input): Schemas["BreachUpload"] | Refused {
+  const [partyId, description, location, occurredAt] = [text(input, "party"), text(input, "description"), text(input, "location"), sofiaInstant(text(input, "occurredAt"))];
+  if (!partyId || !description || !location || !occurredAt) return { refused: "Констативният протокол вписва лицето, нарушението, деня и часа и мястото." };
+  return { partyId, description, occurredAt, location };
 }
 
 // Rule: PM-MNT-011

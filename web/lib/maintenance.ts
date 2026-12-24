@@ -4,6 +4,7 @@
  * the API's; the web decides none of them.
  */
 import type { components } from "./api/schema.d.ts";
+import { dayOf } from "./registers.ts";
 import { minorOf } from "./money.ts";
 
 type Schemas = components["schemas"];
@@ -62,12 +63,38 @@ export function decisionOf(input: Input): { decisionId: string } | Refused {
   return decisionId ? { decisionId } : { refused: "Изберете решението на общото събрание или въведете идентификатора му." };
 }
 
+/** The categories of completed works the law sets a least warranty for, as the API names them. */
+// Rule: PM-MNT-016
+export const WORKS_CATEGORY = {
+  WATERPROOFING_INSULATION: "хидро- и топлоизолации",
+  WATERPROOFING_INSULATION_AGGRESSIVE: "хидро- и топлоизолации в агресивна среда",
+  CONSTRUCTION_AND_FINISHING: "строителни и довършителни работи",
+  LOAD_BEARING_RESTORED: "възстановена носеща конструкция",
+  LOAD_BEARING_NEW: "нова носеща конструкция",
+};
+
+/** What is said beside a completion's warranty: the API's verdict in words — the web compares no date and holds no term. */
+// Rule: PM-MNT-016
+export function warrantyNote(c: Schemas["Completion"]): { short: boolean; text: string } | null {
+  const m = c.warrantyMinimum;
+  if (!m) return null;
+  if (m.minimumYears === undefined || !m.minimumEnds) {
+    return { short: false, text: c.commissionedOn
+      ? "Законовият минимум за тази категория не е определен към деня на въвеждане в експлоатация."
+      : "Законовият минимум не е изчислен: няма ден на въвеждане в експлоатация." };
+  }
+  const least = `законовия минимум от ${m.minimumYears} г. (до ${dayOf(m.minimumEnds)})`;
+  return m.short ? { short: true, text: `Гаранцията по договора е по-кратка от ${least}.` } : { short: false, text: `Гаранцията по договора покрива ${least}.` };
+}
+
 export function completionOf(input: Input): Schemas["RecordCompletion"] | Refused {
   const warrantyMonths = wholeOf(text(input, "warrantyMonths"));
   if (!text(input, "contractor") || !DAY.test(text(input, "completedOn")) || warrantyMonths === null) {
     return { refused: "Посочете изпълнителя, деня на изпълнение и гаранцията в месеци." };
   }
-  return { contractor: text(input, "contractor"), completedOn: text(input, "completedOn"), warrantyMonths };
+  const worksCategory = chosenIn(WORKS_CATEGORY, input.worksCategory) ?? undefined;   // Rule: PM-MNT-016
+  const commissionedOn = text(input, "commissionedOn") || undefined;
+  return { contractor: text(input, "contractor"), completedOn: text(input, "completedOn"), warrantyMonths, worksCategory, commissionedOn };
 }
 
 /** A quote: the amount typed in euros, sent in minor units. */
