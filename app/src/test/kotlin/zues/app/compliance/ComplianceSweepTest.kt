@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.assembly.HeldInYear
 import zues.app.assembly.YearlyAssembly
+import zues.app.identity_org.TermStart
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
@@ -475,6 +476,17 @@ class ComplianceSweepTest {
         assertThat(stage("2027-01-31").state).isEqualTo(TaskState.UPCOMING)
         assertThat(stage("2027-02-01").state).isEqualTo(TaskState.OVERDUE)
         assertThat(stateOn("2027-01-01").single { it.task.ruleId == "PM-GA-001" }.reminderDays).isNull()
+    }
+
+    @Test
+    fun `PM-PMC-002 the renewal is read with its last day to apply, reminder stage and the ordinance's coming term`() {
+        val read = RegistrationRenewalDates().of(LocalDate.parse("2027-01-31"), LocalDate.parse("2026-10-02"))
+        assertThat(read.dueOn).isEqualTo(LocalDate.parse("2027-01-31"))
+        assertThat(read.lastDay).isEqualTo(LocalDate.parse("2026-12-31"))
+        assertThat(read.reminderDays).isEqualTo(90)
+        assertThat(read.term).isNull()                                                 // its start is open: nothing in force
+        assertThat(read.coming!!.let { it.length to it.start }).isEqualTo(1 to TermStart.NOT_SET)
+        assertThat(read.coming!!.source).contains("чл. 15 ал. 6")
     }
 
     @Test

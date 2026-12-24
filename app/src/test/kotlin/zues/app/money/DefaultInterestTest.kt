@@ -79,7 +79,7 @@ class DefaultInterestTest {
         whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(emptyList())
         assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2025-12-31")) }
             .isInstanceOf(DefaultInterestAwaitingValue::class.java)
-        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2027-01-01")) }
+        assertThatThrownBy { service(table = null).forUnit(unitId, LocalDate.parse("2027-07-01")) }
             .isInstanceOf(DefaultInterestAwaitingValue::class.java)
         // a rate that comes into force mid-delay leaves the days before it without one: no figure either
         val late = table.map { if (it.code == DEFAULT_INTEREST_RATE_ANNUAL_PCT) it.copy(inForceFrom = "2026-01-20") else it }
