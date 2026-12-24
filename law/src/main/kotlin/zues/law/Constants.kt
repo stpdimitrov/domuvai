@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.6"
+const val CATALOGUE_VERSION: String = "1.7"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.19.0"   // 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.20.0"   // 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -44,6 +44,38 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         todoLegal = "Confirm the grace window for filing an absence declaration after the absence " +
             "ends, and whether it is set by statute or by GA decision.",
     ),
+    // PM-FEE-007 — from 31.12.2023 the declaration of time not using the unit is due 15 days from the change, as for
+    // occupants (чл. 7 ал. 3 with ал. 2 т. 5 и 6). The 30 above has no basis in the text; it stays for earlier periods.
+    Constant(
+        "ABSENCE_DECLARATION_GRACE_DAYS", "15", "2023-12-31", "чл. 7 ал. 3 с ал. 2 т. 5 и 6 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24",
+        false, rule = "PM-FEE-007",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 15-day term from 31.12.2023. The book still counts it from the end of the absence, not from the change.",
+    ),
+    // PM-FEE-006 — what a declared absence does to a unit's per-person share, by period (recommended answer of 2026-12-24,
+    // "Read first" 1 and §4.2): EXEMPTION — more than ABSENCE_EXEMPTION_DAYS absent exempts (чл. 51 ал. 3, before ДВ 82/2023);
+    // NONE — ал. 3 is repealed from 29.09.2023, and what applied until 31.12.2023 is not stated, so nothing is exempted or
+    // reduced (the strictest reading); ONE_PERSON — from 31.12.2023 a unit used up to ONE_PERSON_USE_DAYS in the calendar
+    // year pays as for one person (ал. 1).
+    Constant(
+        "ABSENCE_REGIME", "EXEMPTION", "2009-01-01", "чл. 51 ал. 3 ЗУЕС, before ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm that the absence exemption applies to periods before 29.09.2023.",
+    ),
+    Constant(
+        "ABSENCE_REGIME", "NONE", "2023-09-29", "чл. 51 ал. 3 ЗУЕС repealed, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: what applied to absences between 29.09.2023 and 31.12.2023 is not stated; none is exempted.",
+    ),
+    Constant(
+        "ABSENCE_REGIME", "ONE_PERSON", "2023-12-31", "чл. 51 ал. 1 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm that a unit used up to 30 days in the calendar year pays as for one person from 31.12.2023.",
+    ),
+    Constant(
+        "ONE_PERSON_USE_DAYS", "30", "2023-12-31", "чл. 51 ал. 1 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 30 days of use in the calendar year.",
+    ),
     Constant("OCCUPANT_THRESHOLD_DAYS", "30", "2009-01-01", "чл. 7 ал. 2 т. 6, чл. 51 ЗУЕС", true, rule = "PM-FEE-008"),
     Constant("ANIMAL_OCCUPANT_EQUIVALENT", "1", "2009-01-01", "чл. 51 ЗУЕС", true, rule = "PM-FEE-009"),
     Constant(
@@ -53,6 +85,25 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     Constant(
         "BUSINESS_USE_MULTIPLIER_MAX", "5", "2009-01-01", "чл. 51 ал. 3 ЗУЕС", false, rule = "PM-FEE-010",
         todoLegal = "Confirm the multiplier range and who chooses within it — GA decision or statute.",
+    ),
+    // PM-FEE-010 — the multiple is чл. 51 ал. 5 и 6 in the present text, in force from 29.09.2023 (the rows above cite the
+    // repealed ал. 3 and stay for earlier periods). Recommended answer of 2026-12-24, §4.3.
+    Constant(
+        "BUSINESS_USE_MULTIPLIER_MIN", "3", "2023-09-29", "чл. 51 ал. 5 и 6 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-010",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 3–5 range, chosen by a reasoned assembly decision.",
+    ),
+    Constant(
+        "BUSINESS_USE_MULTIPLIER_MAX", "5", "2023-09-29", "чл. 51 ал. 5 и 6 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-FEE-010",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 3–5 range, chosen by a reasoned assembly decision.",
+    ),
+    // PM-FEE-010 — a unit paying the multiple with nobody registered pays as for this many persons, times the multiple:
+    // never zero. By analogy with чл. 51 ал. 1 and ал. 9 т. 1, so from ал. 1's date. Before it, no row: the count stands.
+    Constant(
+        "BUSINESS_UNIT_MIN_PERSONS", "1", "2023-12-31", "by analogy with чл. 51 ал. 1 и ал. 9 т. 1 ЗУЕС; recommended answer 2026-12-24",
+        false, rule = "PM-FEE-010",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm that a business unit with nobody registered pays as for one person, times the multiple.",
     ),
     // PM-DEBT-002 — where a decision sets no execution term, obligations fall due 14 days after
     // it is announced. A clear statutory figure, so it is confirmed.
@@ -486,6 +537,12 @@ fun constantOn(code: String, on: LegalDate): Constant =
         ?: throw NoSuchElementException("no constant $code in force on $on — stop and ask (PM-SYS-001)")
 
 fun numberOn(code: String, on: LegalDate): Double = constantOn(code, on).value.toDouble()
+
+/** What a declared absence does to a unit's per-person share (Rule: PM-FEE-006): the `ABSENCE_REGIME` row in force. */
+enum class AbsenceRegime { EXEMPTION, NONE, ONE_PERSON }
+
+// Rule: PM-FEE-006, PM-SYS-002
+fun absenceRegimeOn(on: LegalDate): AbsenceRegime = AbsenceRegime.valueOf(constantOn("ABSENCE_REGIME", on).value)
 
 /**
  * Whether owners holding [heldPct] percent of all the entrance's ideal parts — an exact decimal, never a float

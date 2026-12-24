@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.6",
+    "version": "1.7",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -1076,22 +1076,22 @@
       "domain": "FEE",
       "domain_title": "Charges & allocation",
       "modality": "MUST",
-      "rule": "Owners, users or occupants absent for more than **30 days in a calendar year** MUST be exempt for that period, or pay a reduced share where the GA so decided.",
-      "source": "чл. 51 ал. 2 ЗУЕС",
+      "rule": "For periods before **29.09.2023**, owners, users or occupants absent for more than **30 days in a calendar year** MUST be exempt for that period, or pay a reduced share where the GA so decided; from 29.09.2023 no absence exempts or reduces a share; from **31.12.2023** a unit used for up to **30 days** in the calendar year MUST be charged as for one person.",
+      "source": "чл. 51 ал. 1, ал. 3 (repealed from 29.09.2023) ЗУЕС",
       "verified": false,
       "scope": "BOTH",
-      "acceptance": "Absence declaration drives proration; the GA-set reduction (commonly 50%) is configurable."
+      "acceptance": "A 2023-06 period exempts a unit absent more than 30 days; a 2023-10 period exempts none; from 2023-12-31 a unit used up to 30 days in the year is charged as one person."
     },
     {
       "id": "PM-FEE-007",
       "domain": "FEE",
       "domain_title": "Charges & allocation",
       "modality": "MUST",
-      "rule": "The exemption MUST require a filed declaration; the system MUST NOT apply it retroactively beyond the configured window.",
-      "source": "чл. 51 ЗУЕС",
-      "verified": true,
+      "rule": "The exemption, or the one-person charge, MUST require a filed declaration; the system MUST NOT apply it retroactively beyond the configured window — from **31.12.2023**, **15 days** from the change.",
+      "source": "чл. 51, чл. 7 ал. 3 с ал. 2 т. 5 и 6 ЗУЕС",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Late declarations are accepted only within the configured grace period."
+      "acceptance": "Late declarations are accepted only within the configured term; from 2023-12-31 it is 15 days."
     },
     {
       "id": "PM-FEE-008",
@@ -1120,11 +1120,11 @@
       "domain": "FEE",
       "domain_title": "Charges & allocation",
       "modality": "MUST",
-      "rule": "Units used for business or professional activity with access through the common parts MUST be charged **3 to 5 times** the standard rate, as set by the GA; a separate street entrance reverts them to the standard rate.",
-      "source": "чл. 51 ал. 3 ЗУЕС",
-      "verified": true,
+      "rule": "Units used for business or professional activity with access through the common parts MUST be charged **3 to 5 times** the standard rate, as set by a reasoned GA decision; a separate street entrance reverts them to the standard rate. From 31.12.2023 such a unit with nobody registered MUST be charged as for one person times the multiple, never zero.",
+      "source": "чл. 51 ал. 5 и 6 ЗУЕС; by analogy чл. 51 ал. 1 и ал. 9 т. 1",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Multiplier is per unit, bounded to [3,5], and requires a protocol reference."
+      "acceptance": "Multiplier is per unit, bounded to [3,5], and requires a protocol reference; a business unit with nobody registered pays one person times the multiple."
     },
     {
       "id": "PM-FEE-011",

@@ -3636,6 +3636,7 @@ export interface components {
         ChargeRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             consumption?: components["schemas"]["ConsumptionLineRequest"][];
             entranceId: string;
             legalDate: string;
@@ -6101,6 +6102,7 @@ export interface components {
         StoredChargeRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             legalDate: string;
             period: string;
             readings?: components["schemas"]["ReadingRequest"][];

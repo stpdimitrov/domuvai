@@ -34,8 +34,9 @@ class ChargeRunServiceTest {
         lines: List<AdoptedLine>,
         consumption: List<MeteredPrice> = emptyList(),
         readings: List<ReadingRequest>? = null,
+        since: String = "2026-01",
     ): StoredChargeRunRequest {
-        rows = listOf(versionRow(entranceId, "2026-01", lines = lines, consumption = consumption))
+        rows = listOf(versionRow(entranceId, since, lines = lines, consumption = consumption))
         return StoredChargeRunRequest(period, legalDate, businessMultiplier, readings)
     }
 
@@ -122,25 +123,24 @@ class ChargeRunServiceTest {
     }
 
     @Test
-    fun `PM-FEE-006 a unit absent beyond the window is exempt from a per-person line`() {
-        val exemptionDays = numberOn("ABSENCE_EXEMPTION_DAYS", "2026-05-01").toInt()
-        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
-            listOf(
-                UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2, absentDays = exemptionDays + 1),
-                UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1),
-            ),
-        )
-        val response = service.preview(
-            entranceId,
-            adopted(
-                period = "2026-05", legalDate = "2026-05-01",
-                lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
-            ),
-        )
-        val byUnit = response.charges.associate { it.unitId to it.totalMinor }
-        assertThat(byUnit[u1.toString()]).isEqualTo(0)      // absent beyond the window — not billed per person
-        assertThat(byUnit[u2.toString()]).isEqualTo(500)    // billed normally
-        assertThat(response.totalMinor).isEqualTo(500)
+    fun `PM-FEE-006 a 2023-05 run exempts a unit absent beyond the window, a 2026-05 run charges one used up to 30 days as one person`() {
+        fun run(legalDate: String, absentDays: Int): Map<String, Long> {
+            whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+                listOf(
+                    UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2, absentDays = absentDays),
+                    UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1),
+                ),
+            )
+            val lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500))
+            return service.preview(entranceId, adopted(period = legalDate.take(7), legalDate = legalDate, lines = lines, since = legalDate.take(4) + "-01"))
+                .charges.associate { it.unitId to it.totalMinor }
+        }
+        val old = run("2023-05-01", numberOn("ABSENCE_EXEMPTION_DAYS", "2023-05-01").toInt() + 1)
+        assertThat(old[u1.toString()]).isEqualTo(0)         // the repealed exemption still governs the old period
+        assertThat(old[u2.toString()]).isEqualTo(500)
+        val now = run("2026-05-01", 365 - numberOn("ONE_PERSON_USE_DAYS", "2026-05-01").toInt())
+        assertThat(now[u1.toString()]).isEqualTo(500)       // two registered, used up to 30 days: as one person
+        assertThat(now[u2.toString()]).isEqualTo(500)
     }
 
     @Test
@@ -201,6 +201,18 @@ class ChargeRunServiceTest {
         assertThat(byUnit).isEqualTo(
             mapOf(shop.toString() to 1_000L * multiple, corner.toString() to 1_000L, door.toString() to 1_000L, u2.toString() to 1_000L),
         )
+    }
+
+    @Test
+    fun `PM-FEE-010 the decision that chose the multiple is carried to the line, and an empty shop pays one person times it`() {
+        business(shopUnit().copy(idealParts = "50.0000"), flatUnit().copy(idealParts = "50.0000", occupants = 1))
+        val request = adopted(
+            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple,
+            lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
+        ).copy(businessMultiplierDecisionId = "GA-2026-7")
+        val shopCharge = service.preview(entranceId, request).charges.single { it.unitId == shop.toString() }
+        assertThat(shopCharge.totalMinor).isEqualTo(500L * multiple)                      // nobody registered: one person (PM-FEE-010)
+        assertThat(shopCharge.lines.single().derivation).endsWith("business ×$multiple (GA-2026-7)")
     }
 
     @Test

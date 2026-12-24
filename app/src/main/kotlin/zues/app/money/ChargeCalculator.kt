@@ -29,6 +29,7 @@ object ChargeCalculator {
             legalDate = request.legalDate,
             lines = request.lines.map { it.toDomain() },
             businessMultiplier = request.businessMultiplier,
+            businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = request.consumption.orEmpty().map { it.toDomain() },
         )
         requireMultiple(units, tariff.lines, tariff.businessMultiplier)
