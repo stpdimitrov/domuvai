@@ -91,6 +91,20 @@ def sofia_year():
     return datetime.datetime.now(ZoneInfo("Europe/Sofia")).year
 
 
+# The statutory fixed holidays, as MM-DD — test data mirroring zues.law's calendar (law/.../Deadlines.kt), which the API
+# applies: an ordinary assembly is never held on one (PM-GA-004).
+HOLIDAYS = {"01-01", "03-03", "05-01", "05-06", "05-24", "09-06", "09-22", "12-24", "12-25", "12-26"}
+
+
+def meeting_day(ahead=30):
+    """A Sofia day [ahead] days on, moved forward until it and the eight days after it hold no holiday — this check
+    schedules there, then moves the meeting a day or two later."""
+    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=ahead)
+    while any((day + datetime.timedelta(days=n)).strftime("%m-%d") in HOLIDAYS for n in range(9)):
+        day += datetime.timedelta(days=1)
+    return day
+
+
 # (method, contract path) → how the live screens call it for the seeded entrance: the URL and the body.
 # The operations about one assembly need an assembly, and the seed convenes none: assembly_screen convenes one
 # through the page and validates these itself, signed in (WEB-25). Here they are listed so that the web calls nothing
@@ -1327,7 +1341,7 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
         row = f"{offices.get(m['role'], m['role'])} {who} {date(m['validFrom'])} {date(m['validTo'])} {standing(m['standing'])}"
         failures += [] if row in text else [f"{path}: does not show the office {row!r}"]
 
-    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=30)
+    day = meeting_day()
     place = f"Входът, партер — проверката {uuid.uuid4().hex[:6]}"
     status, location, _ = submit_form(web, path, page, 'name="convenedAs"',
                                       {"convenedAs": "MB", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
@@ -2546,7 +2560,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
         print("—   /entrance/petitions  NOT checked: no sign-in")
         return failures
     word = lambda said: "Системата не прие това:" in said      # a 400/409 of the API, in its words — not a 403: the lock and the "once" are the cause, not a role
-    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=30)
+    day = meeting_day()
     s, _, refused = submit_form(web, path, page, 'name="subject"', {"subject": "e2e: ремонт на покрива"})
     said = visible_text(refused)
     failures += [] if s == 200 and "Нямате право да откриете петиция:" in said and "ремонт на покрива" in refused else [f"{path}: a board member opening a petition answered HTTP {s} without the API's 403 in its words, or the form not kept"]

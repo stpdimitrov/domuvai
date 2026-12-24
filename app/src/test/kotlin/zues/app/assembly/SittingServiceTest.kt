@@ -15,6 +15,7 @@ import zues.app.registry.TitleRole
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import zues.law.constantOn
+import zues.kernel.toSofiaDate
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -29,8 +30,8 @@ import java.util.UUID
  */
 class SittingServiceTest {
 
-    private val meets = Instant.parse("2026-11-20T16:00:00Z")                   // 18:00 on 20 November in Sofia
-    private val sittingDay = LocalDate.parse("2026-11-20")
+    private val meets = Instant.parse("2026-11-19T16:00:00Z")                   // 18:00 on 19 November in Sofia
+    private val sittingDay = LocalDate.parse("2026-11-19")
     private val entranceId = UUID.randomUUID()
     private val noticeDay = LocalDate.parse("2026-11-10")
     private var assembly = Assembly(
@@ -85,7 +86,7 @@ class SittingServiceTest {
 
     private fun meter() = service().read(entranceId, assembly.id).quorum
 
-    private val threshold = constantOn("GA_QUORUM_PCT", "2026-11-20")
+    private val threshold = constantOn("GA_QUORUM_PCT", "2026-11-19")
 
     @Test
     fun `PM-GA-012 at 50_99 percent the meeting cannot open, and at 51 it opens`() {
@@ -166,7 +167,7 @@ class SittingServiceTest {
         assertThat(meter().basis.lines().first()).endsWith(": 51")
         assertThat(meter().basis.lines().drop(1)).hasSize(3).allMatch { it.endsWith(" - whole") }
 
-        owner("51", share = "0.000001", unit = unit, from = "2026-11-19", until = "2026-11-20")   // an owner until the day before: not in force on the day
+        owner("51", share = "0.000001", unit = unit, from = "2026-11-18", until = "2026-11-19")   // an owner until the day before: not in force on the day
         assertThat(meter().met).isTrue()
         owner("51", share = "0.000001", unit = unit)                                 // a fourth owner that day, absent: 50.999949, as stored
         assertThat(meter().representedPct).isEqualByComparingTo("50.999949")
@@ -255,8 +256,8 @@ class SittingServiceTest {
         val a = owner("51")
         present(a)
         assertThatThrownBy { service(meets.minusSeconds(1)).open(entranceId, assembly.id, keeper) }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("does not open before")
-        assertThatThrownBy { service(meets.plusSeconds(8 * 3600)).open(entranceId, assembly.id, keeper) }      // 02:00 on the 21st in Sofia
-            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is held on 2026-11-20")
+        assertThatThrownBy { service(meets.plusSeconds(8 * 3600)).open(entranceId, assembly.id, keeper) }      // 02:00 on the 20th in Sofia
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is held on 2026-11-19")
         assembly = assembly.copy(status = "DRAFT")
         assertThatThrownBy { service().open(entranceId, assembly.id, keeper) }.isInstanceOf(IllegalStateException::class.java)
         assembly = assembly.copy(status = "NOTICED")
@@ -265,14 +266,14 @@ class SittingServiceTest {
 
         val sitting = service(meets.plusSeconds(600)).open(entranceId, assembly.id, keeper)
         val unit = book.first { it.party == a }.unit
-        assertThat(sitting.basis).isEqualTo("sitting 1 on 2026-11-20 against GA_QUORUM_PCT@${threshold.inForceFrom} 51 (no owner over 51% at the notice on 2026-11-10): 51\n$a $unit 51 of 51 by ${lines.single().attendance.id} IN_PERSON -")
+        assertThat(sitting.basis).isEqualTo("sitting 1 on 2026-11-19 against GA_QUORUM_PCT@${threshold.inForceFrom} 51 (no owner over 51% at the notice on 2026-11-10): 51\n$a $unit 51 of 51 by ${lines.single().attendance.id} IN_PERSON -")
         assertThat(service().weighed(assembly.id)).isTrue()
         assertThat(sitting.basisHash).matches("[0-9a-f]{64}").isEqualTo(service().read(entranceId, assembly.id).quorum.basisHash)
         assertThatThrownBy { service(meets.plusSeconds(900)).open(entranceId, assembly.id, keeper) }.isInstanceOf(IllegalStateException::class.java)   // it is open
     }
 
-    private val reduced = constantOn("GA_REDUCED_QUORUM_PCT", "2026-11-20")
-    private val postponed = constantOn("GA_POSTPONE_MINUTES", "2026-11-20").value.toLong() * 60
+    private val reduced = constantOn("GA_REDUCED_QUORUM_PCT", "2026-11-19")
+    private val postponed = constantOn("GA_POSTPONE_MINUTES", "2026-11-19").value.toLong() * 60
 
     @Test
     fun `PM-GA-013 reconvened assembly is valid at 26 percent of ideal parts - an hour after the first sitting fell short, not before`() {
@@ -298,7 +299,7 @@ class SittingServiceTest {
         assertThat(second.quorumMet).isTrue()
         assertThat(second.represented).isEqualByComparingTo("26")
         assertThat(second.thresholdConstant).isEqualTo("GA_REDUCED_QUORUM_PCT@${reduced.inForceFrom}")
-        assertThat(second.basis.lines().first()).startsWith("sitting 2 on 2026-11-20 against GA_REDUCED_QUORUM_PCT")
+        assertThat(second.basis.lines().first()).startsWith("sitting 2 on 2026-11-19 against GA_REDUCED_QUORUM_PCT")
         assertThat(assembly.status).isEqualTo("OPEN")
         assertThat(stored.map { it.sessionNo }).containsExactly(1, 2)
         present(c, sitting = 2)
@@ -320,10 +321,10 @@ class SittingServiceTest {
 
     @Test
     fun `PM-GA-014 the following day the assembly is held whatever the share represented - its own register, its agenda as noticed`() {
-        val last = constantOn("GA_LAST_SITTING_QUORUM_PCT", "2026-11-21")
+        val last = constantOn("GA_LAST_SITTING_QUORUM_PCT", "2026-11-20")
         assertThat(listOf(last.value, last.verified, last.source)).containsExactly("0", true, "чл. 15 ал. 3 ЗУЕС")
-        assertThat(constantOn("GA_SITTINGS", "2026-11-20").value).isEqualTo("3")
-        val (a, b) = listOf(owner("20"), owner("0.5", from = "2026-11-21"))         // b owns from the following day: weighed on it
+        assertThat(constantOn("GA_SITTINGS", "2026-11-19").value).isEqualTo("3")
+        val (a, b) = listOf(owner("20"), owner("0.5", from = "2026-11-20"))         // b owns from the following day: weighed on it
         owner("39.5")
         owner("40")
         present(a)
@@ -333,7 +334,7 @@ class SittingServiceTest {
         val read = service(meets.plusSeconds(postponed)).read(entranceId, assembly.id)
         assertThat(read.sessionNo).isEqualTo(3)
         assertThat(read.opensFrom).isEqualTo(meets.plusSeconds(86_400))
-        assertThat(read.quorum.on).isEqualTo(LocalDate.parse("2026-11-21"))
+        assertThat(read.quorum.on).isEqualTo(LocalDate.parse("2026-11-20"))
         assertThat(read.quorum.representedPct).isEqualByComparingTo("0")              // the day before's register is not this one's
         assertThat(read.quorum.met).isTrue()                                         // any share — none at all
         for (early in listOf(postponed + 600, 86_399L)) {                             // the same evening; a second before the hour, the day after
@@ -341,13 +342,13 @@ class SittingServiceTest {
                 .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("does not open before")
         }
         assertThatThrownBy { service(meets.plusSeconds(2 * 86_400)).open(entranceId, assembly.id, keeper) }      // the day after the following day
-            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is held on 2026-11-21")
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is held on 2026-11-20")
         present(b, sitting = 3)
         val third = service(meets.plusSeconds(86_400)).open(entranceId, assembly.id, keeper)
         assertThat(third.sessionNo).isEqualTo(3)
         assertThat(third.quorumMet).isTrue()
         assertThat(third.represented).isEqualByComparingTo("0.5")
-        assertThat(third.weighedOn).isEqualTo(LocalDate.parse("2026-11-21"))
+        assertThat(third.weighedOn).isEqualTo(LocalDate.parse("2026-11-20"))
         assertThat(third.thresholdConstant).isEqualTo("GA_LAST_SITTING_QUORUM_PCT@${last.inForceFrom}")
         assertThat(third.thresholdPct).isEqualByComparingTo("0")                     // "quorum_pct = 0"
         assertThat(assembly).isEqualTo(noticed.copy(status = "OPEN"))                // the same assembly, its agenda and hour as noticed: only its status moved
@@ -375,19 +376,33 @@ class SittingServiceTest {
         assertThat(stored).hasSize(2)
     }
 
-    @Test
-    fun `PM-GA-014 the following day's sitting is at the hour the notice stated on the clock in Sofia - across the end of summer time too`() {
-        val saturday = assembly.copy(scheduledAt = Instant.parse("2026-10-24T15:00:00Z"))                      // 18:00 summer time
-        fun short(n: Int, at: Instant) = Sitting(UUID.randomUUID(), entranceId, assembly.id, n, null, BigDecimal.ZERO, false, at, LocalDate.parse("2026-10-24"),
+    private fun ladderFrom(first: Instant): Ladder {
+        val noticed = assembly.copy(scheduledAt = first)
+        fun short(n: Int, at: Instant) = Sitting(UUID.randomUUID(), entranceId, assembly.id, n, null, BigDecimal.ZERO, false, at, LocalDate.parse(toSofiaDate(first)),
             BigDecimal.ONE, "c", true, "b", "ab".repeat(32), "v", "e", keeper.party, keeper.loginIssuer, keeper.loginSubject)
-        val ladder = Ladder(saturday, listOf(short(1, saturday.scheduledAt), short(2, saturday.scheduledAt.plusSeconds(postponed))))
-        assertThat(ladder.opensFrom(3)).isEqualTo(Instant.parse("2026-10-25T16:00:00Z"))                       // 18:00 winter time, not 17:00
-        assertThat(ladder.day(3)).isEqualTo(LocalDate.parse("2026-10-25"))
+        return Ladder(noticed, listOf(short(1, first), short(2, first.plusSeconds(postponed))))
+    }
+
+    @Test
+    fun `PM-GA-014 PM-SYS-005 the following day's sitting is at the hour the notice stated on the clock in Sofia - a Saturday's goes to Monday, across the end of summer time too`() {
+        val ladder = ladderFrom(Instant.parse("2026-10-24T15:00:00Z"))                                          // Saturday, 18:00 summer time
+        assertThat(ladder.day(3)).isEqualTo(LocalDate.parse("2026-10-26"))                                       // Sunday is a rest day: Monday
+        assertThat(ladder.opensFrom(3)).isEqualTo(Instant.parse("2026-10-26T16:00:00Z"))                       // 18:00 winter time, not 17:00
+    }
+
+    @Test
+    fun `PM-GA-014 PM-SYS-005 the following day's sitting is rolled off holidays and the weekend to the next working day`() {
+        val ladder = ladderFrom(Instant.parse("2026-12-23T16:00:00Z"))                                          // Wednesday 23 December, 18:00
+        assertThat(ladder.day(3)).isEqualTo(LocalDate.parse("2026-12-28"))                                       // 24–26 holidays, 27 Sunday
+        assertThat(ladder.opensFrom(3)).isEqualTo(Instant.parse("2026-12-28T16:00:00Z"))
+        assertThat(ladder.gathering(3)).containsExactly(3)                                                       // a register of its own day
+        val thursday = ladderFrom(Instant.parse("2026-11-19T16:00:00Z"))
+        assertThat(thursday.day(3)).isEqualTo(LocalDate.parse("2026-11-20"))                                     // a working day: not moved
     }
 
     @Test
     fun `PM-GA-013 a postponed sitting whose hour falls past midnight is refused and says why - pending counsel`() {
-        assembly = assembly.copy(scheduledAt = Instant.parse("2026-11-20T21:30:00Z"))                         // 23:30 in Sofia
+        assembly = assembly.copy(scheduledAt = Instant.parse("2026-11-19T21:30:00Z"))                         // 23:30 in Sofia
         val late = assembly.scheduledAt
         present(owner("10"), sitting = 1)
         owner("90")
@@ -396,7 +411,7 @@ class SittingServiceTest {
             .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("TODO(legal): PM-GA-013")
     }
 
-    private val concentrated = constantOn("GA_CONCENTRATED_QUORUM_PCT", "2026-11-20")
+    private val concentrated = constantOn("GA_CONCENTRATED_QUORUM_PCT", "2026-11-19")
     private val concentration = constantOn("GA_CONCENTRATION_PCT", "2026-11-10")
 
     @Test

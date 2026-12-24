@@ -87,6 +87,7 @@ class NoticeService(
         val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
         check(items.isNotEmpty()) { "a notice states the full agenda, and this assembly has none (PM-GA-006)" }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
+        holidayBar(assembly.scheduledAt, assembly.urgent)?.let { throw IllegalArgumentException(it) }     // one scheduled before the bar was built
 
         val act = NoticePosting(
             id = UUID.randomUUID(), entranceId = entranceId, assemblyId = assemblyId, postedAt = postedAt,

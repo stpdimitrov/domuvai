@@ -83,16 +83,17 @@ class NoticeServiceTest {
         notices.recordPosting(entranceId, assembly.id, by, Instant.parse(postedAt), coSignatory, hash)
 
     @Test
-    fun `PM-GA-004 scheduling an assembly 6 days out is blocked, and 7 days out is allowed`() {
-        assertThatThrownBy { convened("2026-10-15T16:00:00Z") }                      // Thursday 15th: 6 days after the 9th
-            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-004").hasMessageContaining("2026-10-16")
+    fun `PM-GA-004 scheduling an assembly 7 days out is blocked, and on the eighth day after posting it is allowed`() {
+        assertThat(constantOn("GA_NOTICE_EARLIEST_DAY", "2026-10-09").let { listOf(it.value, it.verified) }).containsExactly("8", false)
+        assertThatThrownBy { convened("2026-10-16T16:00:00Z") }                      // Friday 16th: 7 days after the 9th
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-004").hasMessageContaining("2026-10-17")
         assertThat(stored).isNull()
-        assertThat(convened("2026-10-16T05:00:00Z").status).isEqualTo("DRAFT")       // the 16th, at any hour: whole days, not hours
+        assertThat(convened("2026-10-17T05:00:00Z").status).isEqualTo("DRAFT")       // Saturday 17th, at any hour: whole days, and a weekend is no bar
     }
 
     @Test
-    fun `PM-GA-004 the days are Sofia days - a meeting late on the 15th in UTC is on the 16th in Sofia`() {
-        assertThat(convened("2026-10-15T21:30:00Z").status).isEqualTo("DRAFT")       // 00:30 on the 16th in Sofia
+    fun `PM-GA-004 the days are Sofia days - a meeting late on the 16th in UTC is on the 17th in Sofia`() {
+        assertThat(convened("2026-10-16T21:30:00Z").status).isEqualTo("DRAFT")       // 00:30 on the 17th in Sofia
     }
 
     @Test
@@ -100,23 +101,23 @@ class NoticeServiceTest {
         val lateOnThe8th = Clock.fixed(Instant.parse("2026-10-08T21:30:00Z"), ZoneOffset.UTC)          // 00:30 on the 9th in Sofia
         val service = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), lateOnThe8th, { "GA" })
         fun meeting(at: String) = Convene(convenor, "BM", Instant.parse(at), "фоайето", "IN_PERSON")
-        assertThatThrownBy { service.convene(entranceId, meeting("2026-10-15T10:00:00Z"), by) }             // 7 days from the 8th, 6 from the 9th
+        assertThatThrownBy { service.convene(entranceId, meeting("2026-10-16T10:00:00Z"), by) }             // 8 days from the 8th, 7 from the 9th
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-004")
-        assertThat(service.convene(entranceId, meeting("2026-10-16T10:00:00Z"), by).status).isEqualTo("DRAFT")
+        assertThat(service.convene(entranceId, meeting("2026-10-17T10:00:00Z"), by).status).isEqualTo("DRAFT")
     }
 
     @Test
-    fun `PM-GA-004 a posting act 6 days before the meeting is refused, and 7 days before records the act with its photograph`() {
+    fun `PM-GA-004 a posting act 7 days before the meeting is refused, and 8 days before records the act with its photograph`() {
         val assembly = convened("2026-10-20T16:00:00Z")
         assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now.plusSeconds(1), owner, photo) }
             .isInstanceOf(IllegalArgumentException::class.java)                      // a posting still to come is not an act
-        stored = stored!!.copy(scheduledAt = Instant.parse("2026-10-15T16:00:00Z")) // as if the meeting were 6 days from the posting
+        stored = stored!!.copy(scheduledAt = Instant.parse("2026-10-16T16:00:00Z")) // as if the meeting were 7 days from the posting
         assertThatThrownBy { post(assembly, "2026-10-09T09:00:00Z") }
             .isInstanceOf(NoticeTooLate::class.java).hasMessageContaining("PM-GA-004")
         assertThat(acts).isEmpty()
         assertThat(stored!!.status).isEqualTo("DRAFT")
 
-        stored = stored!!.copy(scheduledAt = Instant.parse("2026-10-16T16:00:00Z"))
+        stored = stored!!.copy(scheduledAt = Instant.parse("2026-10-17T16:00:00Z"))
         val act = post(assembly, "2026-10-09T09:00:00Z")
         assertThat(act.photoHash).isEqualTo(photo)
         assertThat(act.postedAt).isEqualTo(now)
@@ -124,6 +125,27 @@ class NoticeServiceTest {
         assertThat(stored!!.status).isEqualTo("NOTICED")
         assertThat(stored!!.noticePostedAt).isEqualTo(act.postedAt)
         assertThat(stored!!.noticePostingId).isEqualTo(act.id)
+    }
+
+    @Test
+    fun `PM-GA-004 PM-SYS-005 an ordinary assembly is not scheduled or moved onto an official holiday - a weekend is allowed, an urgent one is not barred`() {
+        assertThatThrownBy { convened("2026-12-24T16:00:00Z") }                      // Бъдни вечер
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-004").hasMessageContaining("Бъдни вечер")
+        assertThatThrownBy { convened("2026-12-31T22:30:00Z") }                      // 00:30 on 1 January in Sofia: Нова година
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("2027-01-01")
+        assertThat(stored).isNull()
+        val assembly = convened("2026-12-27T16:00:00Z")                              // a Sunday
+        assertThatThrownBy { convening.reschedule(entranceId, assembly.id, Instant.parse("2026-12-25T16:00:00Z"), "двора") }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("Рождество Христово")
+        assertThat(stored!!.scheduledAt).isEqualTo(Instant.parse("2026-12-27T16:00:00Z"))
+        stored = stored!!.copy(scheduledAt = Instant.parse("2026-12-26T16:00:00Z"))   // as if scheduled before the bar was built
+        assertThatThrownBy { post(assembly, "2026-10-09T09:00:00Z") }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-004")
+        assertThat(acts).isEmpty()
+        val urgentClock = Clock.fixed(Instant.parse("2026-12-23T09:00:00Z"), ZoneOffset.UTC)
+        val urgent = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), urgentClock, { "GA" }).convene(
+            entranceId, Convene(convenor, "BM", Instant.parse("2026-12-24T16:00:00Z"), "фоайето", "IN_PERSON", true, "спукана тръба"), by,
+        )
+        assertThat(urgent.status).isEqualTo("DRAFT")
     }
 
     @Test
@@ -235,9 +257,9 @@ class NoticeServiceTest {
             .isInstanceOf(NoticeTooLate::class.java)
         assertThat(stored!!.status).isEqualTo("DRAFT")
 
-        // moved to the 21st, the new notice is in time, and its act states the agenda with the added item
+        // moved to the 22nd, the new notice is in time, and its act states the agenda with the added item
         AssemblyService(aggregates, assemblies, agenda, LawMajorities(), laterClock, { "GA" })
-            .reschedule(entranceId, assembly.id, Instant.parse("2026-10-21T16:00:00Z"), "фоайето на вх. А")
+            .reschedule(entranceId, assembly.id, Instant.parse("2026-10-22T16:00:00Z"), "фоайето на вх. А")
         assertThatThrownBy { later.recordPosting(entranceId, assembly.id, by, Instant.parse("2026-10-14T08:00:00Z"), owner, photo) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-006")     // posted before the meeting was moved
         val second = later.recordPosting(entranceId, assembly.id, by, Instant.parse("2026-10-14T09:00:00Z"), owner, photo)

@@ -8,12 +8,12 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.registry.Holdings
 import zues.app.registry.TitleRole
-import zues.kernel.addCalendarDays
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.Constant
 import zues.law.ENGINE_VERSION
 import zues.law.constantOn
+import zues.law.statutoryDeadline
 import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.Clock
@@ -97,6 +97,7 @@ data class QuorumRead(val quorum: Quorum, val sittings: List<Sitting>, val sessi
  */
 // Rule: PM-GA-013
 // Rule: PM-GA-014
+// Rule: PM-SYS-005
 // The kernel keeps its own Sofia zone private; it publishes calendar days, not a wall-clock hour a day later.
 private val SOFIA: ZoneId = ZoneId.of("Europe/Sofia")
 
@@ -109,14 +110,18 @@ internal class Ladder(private val assembly: Assembly, private val weighed: List<
     /** The sitting the assembly is at: the one that opened, else the one after the last weighed short — null when none is left. */
     val atHand: Int? = weighed.firstOrNull { it.quorumMet }?.sessionNo ?: (weighed.size + 1).takeIf { it <= last }
 
-    fun day(n: Int): LocalDate = if (n == last && n != FIRST_SITTING) LocalDate.parse(addCalendarDays(firstDay.toString(), afterDays)) else firstDay
+    /** The last sitting is the following day, rolled off a weekend or holiday to the next working day (PM-SYS-005). */
+    // TODO(legal): PM-GA-014 — the roll to the next working day is the recommended answer of 2026-12-24 (9.4), not confirmed by counsel
+    private val lastDay = LocalDate.parse(statutoryDeadline(firstDay.toString(), afterDays, firstDay.toString()))
 
-    // TODO(legal): PM-GA-014 — the hour of the following day's sitting is not in the catalogue; the strictest reading is
-    // taken: not before the hour the notice stated, on the clock in Sofia, the law's count of calendar days later — the
-    // same hour across a change of summer time, never an hour early.
+    fun day(n: Int): LocalDate = if (n == last && n != FIRST_SITTING) lastDay else firstDay
+
+    // TODO(legal): PM-GA-014 — the hour is the one the notice stated (the recommended answer of 2026-12-24, 9.4, not
+    // confirmed by counsel): not before that hour on the clock in Sofia on the last sitting's day — the same hour across a
+    // change of summer time, never an hour early.
     fun opensFrom(n: Int): Instant = when {
         n == FIRST_SITTING -> assembly.scheduledAt
-        n == last -> assembly.scheduledAt.atZone(SOFIA).plusDays(afterDays.toLong()).toInstant()
+        n == last -> assembly.scheduledAt.atZone(SOFIA).with(lastDay).toInstant()
         else -> weighed.single { it.sessionNo == n - 1 }.weighedAt.plus(Duration.ofMinutes(law("GA_POSTPONE_MINUTES").value.toLong()))
     }
 

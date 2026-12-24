@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -91,7 +92,7 @@ class AssemblyIsolationIT {
         )
         val remitting = recorded(""""remission":{"units":[{"unitId":"${UUID.randomUUID()}","ceilingMinor":50000}]}""")
         val authorising = recorded(""""standingAuthorisation":{"capMinor":500000}""")
-        val meets = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+        val meets = ordinaryMeetingAt()
         val assemblies = "/api/assembly/entrances/$entrance/assemblies"
         val assembly = idOf(
             mvc.perform(

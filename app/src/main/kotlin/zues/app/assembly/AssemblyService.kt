@@ -199,10 +199,12 @@ class AssemblyService(
         return assembly.status == AssemblyStatus.NOTICED.name
     }
 
-    /** Scheduling a meeting that a notice posted this instant would already be too late for is blocked. */
+    /** Scheduling a meeting that a notice posted this instant would already be too late for, or an ordinary one on a holiday, is blocked. */
+    // Rule: PM-GA-004
     private fun requireNoticeStillPossible(scheduledAt: Instant, urgent: Boolean) {
         val now = clock.instant()
         require(noticeInTime(now, scheduledAt, urgent)) { tooSoon(now, urgent) }
+        holidayBar(scheduledAt, urgent)?.let { throw IllegalArgumentException(it) }
     }
 
     /** An entrance's assemblies, the one meeting latest first — read as one is (PM-GA-002). */

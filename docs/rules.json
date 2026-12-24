@@ -592,11 +592,11 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "The notice (покана) MUST be signed by the convenors and posted at a visible, publicly accessible place at the building entrance **at least 7 days** before the meeting.",
-      "source": "чл. 13 ЗУЕС",
-      "verified": true,
+      "rule": "The notice (покана) MUST be signed by the convenors and posted at a visible, publicly accessible place at the building entrance **at least 7 days** before the meeting: an ordinary meeting is held on the **eighth day after the day of posting** at the earliest, and never on an official holiday or a declared rest day (an ordinary weekend is not barred).",
+      "source": "чл. 13 ал. 1 и 8 ЗУЕС",
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Scheduling a GA 6 days out is blocked; the system records the posting act with photo evidence."
+      "acceptance": "Scheduling a GA 7 days out, or an ordinary GA on an official holiday, is blocked; the eighth day after posting, a Saturday included, is allowed; the system records the posting act with photo evidence."
     },
     {
       "id": "PM-GA-005",
@@ -702,11 +702,11 @@
       "domain": "GA",
       "domain_title": "General assembly lifecycle",
       "modality": "MUST",
-      "rule": "If the reduced quorum still fails, the meeting MUST be held **the following day** and is lawful regardless of the ideal parts represented.",
+      "rule": "If the reduced quorum still fails, the meeting MUST be held **the following day** at the hour and place stated in the notice — on the next working day if that day is a weekend or an official holiday — and is lawful regardless of the ideal parts represented.",
       "source": "чл. 15 ал. 3 ЗУЕС",
-      "verified": true,
+      "verified": false,
       "scope": "BOTH",
-      "acceptance": "Session 3 has `quorum_pct = 0`; the agenda is carried over unchanged."
+      "acceptance": "Session 3 has `quorum_pct = 0`; the agenda is carried over unchanged; session 3 after a Saturday sitting is on Monday, at the notice's hour."
     },
     {
       "id": "PM-GA-015",

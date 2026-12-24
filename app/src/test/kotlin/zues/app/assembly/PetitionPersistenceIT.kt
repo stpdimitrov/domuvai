@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -97,7 +98,7 @@ class PetitionPersistenceIT {
     )
 
     private val meeting get() =
-        """{"scheduledAt":"${Instant.now().plus(30, ChronoUnit.DAYS)}","place":"фоайето на вх. А","mode":"IN_PERSON","demandUnmet":"Искането е връчено на управителя; събрание не е свикано."}"""
+        """{"scheduledAt":"${ordinaryMeetingAt()}","place":"фоайето на вх. А","mode":"IN_PERSON","demandUnmet":"Искането е връчено на управителя; събрание не е свикано."}"""
 
     @Test
     fun `PM-GA-003 owners' signatures accumulate to the threshold, and one of them convenes the assembly the database records as theirs`() {
