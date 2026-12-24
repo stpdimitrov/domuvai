@@ -128,6 +128,23 @@ class PaperDecisionPersistenceIT {
     }
 
     @Test
+    fun `PM-FEE-003 a paper decision's stated item type is kept with it and answered, never changed - none stated answers none`() {
+        val at = entrance()
+        fun stating(item: String) = content.replace("2026-03-14", "2026-11-14").dropLast(1) + ""","item":$item}"""
+        record(at, body = stating("""{"itemType":"RUNNING_COST_SPLIT","forParts":"50"}""")).andExpect(status().isUnprocessableEntity)
+        record(at, body = stating("""{"itemType":"PM_DELEGATION"}""")).andExpect(status().isUnprocessableEntity)
+        record(at, body = stating("""{"itemType":"RUNNING_COST_SPLIT","forParts":60}""")).andExpect(status().isBadRequest)
+        assertThat(records(at)).isEmpty()
+        val id = record(at, body = stating("""{"itemType":"RUNNING_COST_SPLIT","forParts":"60.5"}""")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.item.majorityRuleId").value("RUNNING_COST_SPLIT@2023-09-29"))
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        assertThat(standing.itemType(at, id)).isEqualTo("RUNNING_COST_SPLIT")
+        assertThat(standing.itemType(at, recorded(at))).isNull()
+        assertThat(standing.itemType(entrance(), id)).isNull()
+        assertThatThrownBy { jdbc.execute("UPDATE assembly.paper_decision SET item_type = 'GENERAL' WHERE id = '$id'") }.isInstanceOf(DataAccessException::class.java)
+    }
+
+    @Test
     fun `PM-GA-025 a paper decision's stated term is kept with it and answered - part of the keyed request, never changed`() {
         val at = entrance()
         val key = UUID.randomUUID().toString()
