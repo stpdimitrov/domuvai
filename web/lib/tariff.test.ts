@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { undone, refused } from "./refusal.ts";
-import { tariffOf, type TariffInput } from "./tariff.ts";
+import { carriesSplit, splitRefusal, tariffOf, type TariffInput } from "./tariff.ts";
 
 const base: TariffInput = {
   decision: "d-1", validFrom: "2027-01",
@@ -67,4 +67,38 @@ test("PM-SEC-001 the screen holds no role check of its own: who may record is th
   const dir = new URL("../app/(console)/entrance/charges/tariff/", import.meta.url);
   const text = ["page.tsx", "TariffForm.tsx", "actions.ts"].map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n");
   assert.ok(!/titleRole|mandate|\.role\b|role\s*[!=]==|isManager|isBoard|policy|\bBM\b|\bMB\b/.test(text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")));
+});
+
+const keyed: TariffInput = { decision: "d-1", validFrom: "2027-01", "line-stream-0": "MANAGEMENT", "line-key-0": "PER_UNIT", "line-kind-0": "rate", "line-amount-0": "6" };
+const keyIn = (input: TariffInput) => tariffOf(input, ["d-1"], ["s-1"]) as { keyDecisionId?: string; refused?: string };
+
+test("PM-FEE-003 the chosen split decision goes out as keyDecisionId; none chosen sends none; one not offered is refused", () => {
+  assert.equal(keyIn({ ...keyed, keyDecision: "s-1" }).keyDecisionId, "s-1");
+  assert.equal(keyIn({ ...keyed, "line-stream-0": "MAINTENANCE", "line-key-0": "BY_IDEAL_PARTS", keyDecision: "s-1" }).keyDecisionId, "s-1");
+  assert.ok(!("keyDecisionId" in keyIn(keyed)));
+  assert.ok(keyIn({ ...keyed, keyDecision: "d-1" }).refused);
+});
+
+test("PM-FEE-002 a split decision no line needs is refused, never dropped: per person, and the repair fund", () => {
+  assert.ok(keyIn({ ...keyed, "line-key-0": "PER_PERSON", keyDecision: "s-1" }).refused);
+  assert.ok(keyIn({ ...keyed, "line-stream-0": "REPAIR_FUND", "line-key-0": "BY_IDEAL_PARTS", keyDecision: "s-1" }).refused);
+});
+
+test("PM-FEE-003 only a split decision shown to have met its majority is offered", () => {
+  const sat = { itemType: "RUNNING_COST_SPLIT", majorityRuleId: "RUNNING_COST_SPLIT@2023-09-29", status: "FINAL" };
+  assert.ok(carriesSplit(sat, "sitting"));
+  assert.ok(carriesSplit({ itemType: "RUNNING_COST_SPLIT", forParts: "60" }, "paper"));
+  assert.ok(!carriesSplit({ ...sat, status: "ANNULLED" }, "sitting"));
+  assert.ok(!carriesSplit({ ...sat, itemType: "GENERAL" }, "sitting"));
+  assert.ok(!carriesSplit({ ...sat, majorityRuleId: "PM-VOTE-004" }, "sitting"));
+  assert.ok(!carriesSplit({ itemType: "RUNNING_COST_SPLIT" }, "paper"));
+  assert.ok(!carriesSplit({}, "paper"));
+});
+
+test("PM-FEE-003 the API's 409 naming the rule is said in plain Bulgarian; any other answer is left as it came", () => {
+  const say = (status: number, rule?: string) => splitRefusal({ error: { error: "english words", rule }, response: { status } });
+  const said = say(409, "PM-FEE-003")!;
+  assert.ok(said.includes("PM-FEE-003") && !said.includes("english"), said);
+  assert.equal(say(409), null);
+  assert.equal(say(400, "PM-FEE-003"), null);
 });

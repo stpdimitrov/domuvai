@@ -2138,6 +2138,10 @@ def tariff_record(api, web, entrance):
     if status != 200 or "already" not in visible_text(again) and "вече" not in visible_text(again):
         failures.append(f"{path}: the same month again answered HTTP {status} without the API's refusal in its words")
     failures += [f"{path}: a recorded version has a control to edit or delete it ({w})" for w in ("Редактир", "Изтрий") if w in text]
+    # WEB-125 (PM-FEE-003): another key under a decision that did not choose it is the API's 409, said in plain words.
+    status, _, keyed = submit_form(web, path, page, "Запиши тарифната версия", {**fields, "validFrom": "2031-07", "line-key-0": "PER_UNIT"})
+    if status != 200 or "Тарифата не е записана (PM-FEE-003)" not in visible_text(keyed):
+        failures.append(f"{path}: a per-unit key with no split decision answered HTTP {status} {visible_text(keyed)[:200]!r}")
     print(f"{'ok ' if not failures else 'BAD'} PM-FEE-012 the tariff screen: a version recorded under a passed decision is listed; the same month again is the API's 409, shown")
     return failures
 
