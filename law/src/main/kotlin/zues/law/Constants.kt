@@ -14,10 +14,10 @@ import java.math.RoundingMode
 /** YYYY-MM-DD, a Europe/Sofia calendar day (PM-SYS-004). */
 typealias LegalDate = String
 
-const val CATALOGUE_VERSION: String = "1.8"
+const val CATALOGUE_VERSION: String = "1.9"
 
 /** Bumped whenever the pure functions change, so a receipt pins the code too. ADR-001 amendment. */
-const val ENGINE_VERSION: String = "0.23.0"   // 0.23.0: from 2026-01-01 the default interest rate is the ECB main refinancing rate on the half-year's first day (1 January or 1 July) plus 8 points, 1/360 of it a day; a half-year with no reference rate bears none (PM-DEBT-006) · 0.22.00.22.0: a repair of a part shared by entrances is decided by their joint meeting — an equal number of representatives per entrance, at least two thirds of those present; a facility's cost is split across its participating entrances by the agreement's shares before any per-unit split (PM-ORG-010) · 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
+const val ENGINE_VERSION: String = "0.24.0"   // 0.24.0: the firm's contract cap is read from чл. 19 ал. 8 from 2023-09-29, a longer term counted to the cap; a new manager is reminded of within the 3 months before the contract ends (чл. 19 ал. 9, from 2023-12-31); the municipal filing terms and the registration renewal's last day to apply are held under Наредба РД-02-20-1, their start open, and the renewal is reminded of before that last day (PM-PMC-006, PM-REG-001, PM-REG-002, PM-PMC-002) · 0.23.0: from 2026-01-01 the default interest rate is the ECB main refinancing rate on the half-year's first day (1 January or 1 July) plus 8 points, 1/360 of it a day; a half-year with no reference rate bears none (PM-DEBT-006) · 0.22.00.22.0: a repair of a part shared by entrances is decided by their joint meeting — an equal number of representatives per entrance, at least two thirds of those present; a facility's cost is split across its participating entrances by the agreement's shares before any per-unit split (PM-ORG-010) · 0.21.0: a fine range per paragraph of чл. 55–56в ЗУЕС, per natural person or legal entity where the paragraph splits it, with чл. 55 ал. 4's repeat tier; the register maps the municipal filings to чл. 56 ал. 2–3, the lapsed registration to чл. 55 ал. 4 with its repeat tier, and the missing insurance to чл. 56в (PM-SYS-009) · 0.20.0: a declared absence exempts only before 2023-09-29; from 2023-12-31 a unit used up to 30 days in the calendar year pays as for one person; a business unit with nobody registered pays as for one person times the multiple, and the multiple carries the decision that chose it (PM-FEE-006, PM-FEE-007, PM-FEE-010) · 0.19.0: a contract warranty shorter than the least the law sets for its category of works, from commissioning, is warned of; a refused access to approved works goes to the mayor, whose order is due one month after the request (PM-MNT-016, PM-MNT-004) · 0.18.0: a lift is first inspected 24 months after entering service, then every 12 months, and function-checked at its maker's interval or every 30 days; fire extinguishers are checked at most every 30 days; a check is its own kind of inspection beside the periodic one; a heating appliance is checked before each heating season (PM-MNT-007, PM-MNT-008, PM-MNT-009) · 0.17.0: every decision for which чл. 17 sets its own majority is its own item type — a right of use or change of purpose 100% of all parts; remitting or rescheduling debts at least 75%; advertising, technical installations, district heating, gas, water, electricity, EV charging, electing the board (manager), outsourcing maintenance more than 50%; the split of running costs at least 51%, all of all parts (т. 6–8 from 2023-09-29); letting common parts more than 50% of those represented (from 2009-05-01); absent owners vote in writing on the т. 4 and т. 6 types too (PM-VOTE-004, PM-VOTE-010, PM-GA-017) · 0.16.0: the quorum, the postponed quorum and the concentration rule are read on the assembly's legal date from the rows ДВ 82/2023 dates (67%/33% before, none before 2023-12-31 for the concentration); absent owners vote in writing only on items under чл. 17 ал. 2 т. 3–6 from 2023-12-31; the petitioners convene once 10 days from serving their demand have passed (PM-GA-003, PM-GA-012, PM-GA-013, PM-GA-015, PM-GA-017) · 0.15.0: an ordinary assembly meets on the eighth day after posting at the earliest and never on a statutory holiday, and its last sitting rolls off a weekend or holiday to the next working day (PM-GA-004, PM-GA-014, PM-SYS-005) · 0.14.0: a personal-data breach is reportable a number of elapsed hours after its detection (PM-SEC-008) · 0.13.0: a data subject's request is due a number of calendar days after its receipt (PM-SEC-007) · 0.12.0: a fine range per penalty provision, both ends dated, none while either is unsourced (PM-SYS-009) · 0.11.0: a statutory term counted in months, rolled off a non-working day as a term in days is (PM-REG-001, PM-SYS-005) · 0.10.0: statutory default interest walks the dated rate day by day (PM-DEBT-006) · 0.9.0: an expulsion is counted without the respondent's ideal parts, on both sides of the ratio (PM-VOTE-006) · 0.8.0: the fund's floor, a share of the minimum wage rounded up to the cent (PM-FUND-002) · 0.7.0: one owner's ideal parts are weighed as the quorum is, and a unit is voted whole within the rounding of every title of it, by every owner of it (PM-GA-015, PM-VOTE-011, PM-ORG-005) · 0.6.0: a petition is weighed as the quorum is, a unit capped, and whole when every owner signed (PM-GA-003, PM-ORG-005) · 0.5.0: a unit whose every owner is present is represented whole, and a vote against REPRESENTED counts it so (PM-GA-012, PM-VOTE-011) · 0.4.0: a unit voted whole counts whole against TOTAL (PM-VOTE-011) · 0.3.0: metered consumption lines (PM-FEE-017) · 0.2.0: a concierge line in maintenance (PM-FEE-011); a decision on every line (PM-FEE-003)
 
 data class Constant(
     val code: String,
@@ -187,6 +187,23 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
         "PMC_CONTRACT_MAX_TERM_MONTHS", "24", "2009-01-01", "2023 amendments (PM-PMC-006)", false, rule = "PM-PMC-006",
         todoLegal = "Confirm the cap on a professional manager's contract term, the provision that sets it, the day it came " +
             "into force, and whether a longer term is void, shortened to the cap, or only discouraged.",
+    ),
+    // PM-PMC-006 — from 29.09.2023 the contract is at most 2 years, a longer term counts as 2, and automatic renewal is
+    // void (чл. 19 ал. 8 ЗУЕС; recommended answer 2026-12-24, §13 and 13.1: every professional manager's contract).
+    // TODO(legal): PM-PMC-006 — the 24 months of чл. 19 ал. 8, not confirmed by counsel.
+    Constant(
+        "PMC_CONTRACT_MAX_TERM_MONTHS", "24", "2023-09-29", "чл. 19 ал. 8 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-PMC-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 2-year cap of чл. 19 ал. 8, that a longer term counts as 2 years, and that it binds every professional manager's contract.",
+    ),
+    // PM-PMC-006 — a new manager is elected "within up to three months before" the contract expires (чл. 19 ал. 9 ЗУЕС,
+    // from 31.12.2023). Read two ways (at the latest 3 months before, or during the last 3 months): a reminder from this
+    // many months before the end, nothing refused (recommended answer 2026-12-24, §13).
+    // TODO(legal): PM-PMC-006 — the 3 months of чл. 19 ал. 9 and which reading of them holds.
+    Constant(
+        PMC_SUCCESSOR_ELECTION_MONTHS, "3", "2023-12-31", "чл. 19 ал. 9 ЗУЕС, ДВ 82/2023; recommended answer 2026-12-24", false,
+        rule = "PM-PMC-006",
+        todoLegal = "Recommended answer of 2026-12-24, not confirmed by counsel: confirm the 3 months of чл. 19 ал. 9, and whether the new manager is elected at the latest 3 months before the end or during the last 3 months.",
     ),
     // PM-GA-003 — the share of ideal parts whose owners may demand an assembly, in percent. Unconfirmed.
     Constant(
@@ -400,6 +417,12 @@ const val MUNICIPAL_FILING_TERM_MONTHS: String = "MUNICIPAL_FILING_TERM_MONTHS"
 
 /** The calendar days after a change within which the municipal register is notified of it (PM-REG-002). */
 const val MUNICIPAL_CHANGE_TERM_DAYS: String = "MUNICIPAL_CHANGE_TERM_DAYS"
+
+/** The months before the firm's contract ends from which the election of a new manager is reminded (PM-PMC-006). */
+const val PMC_SUCCESSOR_ELECTION_MONTHS: String = "PMC_SUCCESSOR_ELECTION_MONTHS"
+
+/** The months before a firm's registration expires by which its renewal is applied for (PM-PMC-002). */
+const val REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS: String = "REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS"
 
 /** The days before a firm's registration expires on which its renewal is reminded, comma-separated, earliest first (PM-PMC-002). */
 const val REGISTRATION_RENEWAL_REMINDER_DAYS: String = "REGISTRATION_RENEWAL_REMINDER_DAYS"
@@ -624,12 +647,46 @@ private val AWAITING_VALUE: Set<String> = setOf(
 )
 
 /**
+ * A figure whose value and source are known but whose first day in force is not: it waits for that day, so no lookup
+ * resolves it on any day ([constantInForce] never reads it) and the row in force meanwhile stays in force. Named in a
+ * task's basis so the change is seen coming; a reminder may fall before it, a due day never moves for it.
+ */
+data class AwaitingStart(
+    val code: String, val value: String, val startsWhen: String, val source: String, val rule: String, val todoLegal: String,
+)
+
+// Rule: PM-REG-001, PM-REG-002, PM-PMC-002
+// TODO(legal): PM-REG-001 — the day ЕИСЕС starts operating, from which Наредба РД-02-20-1 (ДВ 20/2026) replaces the 2012
+// ordinance (its § 3 and § 4); one unofficial site says 20.02.2026, unconfirmed, so no day is held.
+// TODO(legal): PM-REG-002 — the same start day for the 14-day term of чл. 21 ал. 2 и 3.
+// TODO(legal): PM-PMC-002 — the same start day for the term of чл. 15 ал. 6 to apply for the registration's renewal.
+private const val EISES_START = "the day ЕИСЕС starts operating (Наредба РД-02-20-1, § 4) — the day is open"
+
+internal val AWAITING_START: List<AwaitingStart> = listOf(
+    AwaitingStart(
+        MUNICIPAL_FILING_TERM_MONTHS, "1", EISES_START, "Наредба РД-02-20-1/2026 чл. 21 ал. 1; recommended answer 2026-12-24", "PM-REG-001",
+        "Recommended answer of 2026-12-24, not confirmed by counsel: the one month of чл. 21 ал. 1 after an election, and the day ЕИСЕС starts operating.",
+    ),
+    AwaitingStart(
+        MUNICIPAL_CHANGE_TERM_DAYS, "14", EISES_START, "Наредба РД-02-20-1/2026 чл. 21 ал. 2 и 3; recommended answer 2026-12-24", "PM-REG-002",
+        "Recommended answer of 2026-12-24, not confirmed by counsel: the 14 days of чл. 21 ал. 2 и 3 after a change, and the day ЕИСЕС starts operating.",
+    ),
+    AwaitingStart(
+        REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, "1", EISES_START, "Наредба РД-02-20-1/2026 чл. 15 ал. 6; recommended answer 2026-12-24", "PM-PMC-002",
+        "Recommended answer of 2026-12-24, not confirmed by counsel: renewal applied for up to one month before expiry (чл. 15 ал. 6), and the day ЕИСЕС starts operating.",
+    ),
+)
+
+/** The figure of [code] still waiting for its first day in force, or none. Rule: PM-SYS-002 */
+fun awaitingStart(code: String): AwaitingStart? = AWAITING_START.singleOrNull { it.code == code }
+
+/**
  * The value in force on the legal date, or none: the code is the law's, but nothing is held for a day so early, or no
  * value is sourced for it yet. A code the law does not have is an error, never a none. Rule: PM-SYS-002
  */
 fun constantInForce(code: String, on: LegalDate, table: List<Constant> = CONSTANTS): Constant? {
     val dated = table.filter { it.code == code }
-    if (dated.isEmpty() && code !in AWAITING_VALUE) throw NoSuchElementException("no constant $code — stop and ask (PM-SYS-001)")
+    if (dated.isEmpty() && code !in AWAITING_VALUE && awaitingStart(code) == null) throw NoSuchElementException("no constant $code — stop and ask (PM-SYS-001)")
     return dated.filter { it.inForceFrom <= on }.maxByOrNull { it.inForceFrom }
 }
 

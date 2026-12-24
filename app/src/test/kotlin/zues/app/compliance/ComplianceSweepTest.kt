@@ -399,6 +399,7 @@ class ComplianceSweepTest {
         assertThat(task.subject).isEqualTo("2026-03-15")
         assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-04-15"))                  // MUNICIPAL_FILING_TERM_MONTHS in force on the election
         assertThat(task.basis).contains("MUNICIPAL_FILING_TERM_MONTHS 1", "чл. 46б ЗУЕС", "unconfirmed", "due 2026-04-15")
+        assertThat(task.basis).contains("ЕИСЕС starts operating", "1 under Наредба РД-02-20-1/2026 чл. 21 ал. 1")   // named, not applied: its start is open
         assertThat(task.basisHash).hasSize(64)
         assertThat(stateOn("2026-04-15").single { it.task.id == task.id }.state).isEqualTo(TaskState.UPCOMING)
         assertThat(stateOn("2026-04-16").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
@@ -428,6 +429,7 @@ class ComplianceSweepTest {
         val change = filings().single { it.ruleId == "PM-REG-002" }
         assertThat(change.dueOn).isEqualTo(LocalDate.parse("2026-06-15"))               // MUNICIPAL_CHANGE_TERM_DAYS, a Monday
         assertThat(change.basis).contains("change of the filed data", "MUNICIPAL_CHANGE_TERM_DAYS 14", "1 manager or board mandate(s) in force the day before")
+        assertThat(change.basis).contains("14 under Наредба РД-02-20-1/2026 чл. 21 ал. 2 и 3")
     }
 
     private val firmMandate = UUID.randomUUID()
@@ -442,30 +444,33 @@ class ComplianceSweepTest {
     private fun renewals() = stored.filter { it.ruleId == "PM-PMC-002" }
 
     @Test
-    fun `PM-PMC-002 the renewal task is raised 180 days before the registration expires, due on its valid-until, not before`() {
+    fun `PM-PMC-002 the renewal task is raised 180 days before the last day to apply, one month before expiry, due on its valid-until`() {
         entrances(entrance)
         heldBy[2026] = 1
         firm("2027-01-31")
-        sweepAt("2026-08-02T22:15:00Z")                                                  // 3 August: 181 days before
+        sweepAt("2026-07-02T22:15:00Z")                                                  // 3 July: 181 days before 31 December
         assertThat(renewals()).isEmpty()
-        sweepAt("2026-08-03T22:15:00Z")                                                  // 4 August: 180 days before
-        sweepAt("2026-08-04T22:15:00Z")
+        sweepAt("2026-07-03T22:15:00Z")                                                  // 4 July: 180 days before the last day to apply
+        sweepAt("2026-07-04T22:15:00Z")
         val task = renewals().single()
         assertThat(task.subject).isEqualTo("$firmMandate/2027-01-31")
         assertThat(task.dueOn).isEqualTo(LocalDate.parse("2027-01-31"))                  // the entry's own valid-until, not recomputed
         assertThat(task.basis).contains("register no. R-7", "REGISTRATION_RENEWAL_REMINDER_DAYS 180,90,30", "unconfirmed", "due 2027-01-31")
+        assertThat(task.basis).contains("the last day to apply, 2026-12-31", "REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS 1", "чл. 15 ал. 6", "ЕИСЕС")
         assertThat(task.basisHash).hasSize(64)
     }
 
     @Test
-    fun `PM-PMC-002 the task shows its 180, 90 and 30-day reminder stage and reads overdue after expiry`() {
+    fun `PM-PMC-002 the task shows its 180, 90 and 30-day reminder stage before the last day to apply and reads overdue after expiry`() {
         entrances(entrance)
         firm("2027-01-31")
         sweepAt("2026-08-10T22:15:00Z")                                                  // the year's assembly task too, unheld
         val stage = { day: String -> stateOn(day).single { it.task.ruleId == "PM-PMC-002" } }
         assertThat(stage("2026-08-11").reminderDays).isEqualTo(180)
-        assertThat(stage("2026-11-02").reminderDays).isEqualTo(90)                       // 90 days before
-        assertThat(stage("2026-11-01").reminderDays).isEqualTo(180)                      // 91 days before
+        assertThat(stage("2026-10-02").reminderDays).isEqualTo(90)                       // 90 days before the last day to apply, 31 December
+        assertThat(stage("2026-10-01").reminderDays).isEqualTo(180)                      // 91 days before
+        assertThat(stage("2026-12-01").reminderDays).isEqualTo(30)                       // 30 days before: a month ahead of the expiry
+        assertThat(stage("2026-11-30").reminderDays).isEqualTo(90)
         assertThat(stage("2027-01-01").reminderDays).isEqualTo(30)
         assertThat(stage("2027-01-31").state).isEqualTo(TaskState.UPCOMING)
         assertThat(stage("2027-02-01").state).isEqualTo(TaskState.OVERDUE)

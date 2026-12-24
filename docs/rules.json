@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.8",
+    "version": "1.9",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -1670,19 +1670,19 @@
       "domain": "REG",
       "domain_title": "Registers & filings",
       "modality": "MUST",
-      "rule": "The chair of the management board (manager) MUST file the condominium's data with the municipal or district administration's public register after election, within the statutory term.",
-      "source": "чл. 46б ЗУЕС  (1 month; some administrations state 14 days)",
+      "rule": "The chair of the management board (manager) MUST file the condominium's data with the municipal or district administration's public register after election, within the statutory term: **one month** under Наредба РД-02-20-1/2026 чл. 21 ал. 1 from the day ЕИСЕС starts operating (that day is open); until then the earlier source stays in force.",
+      "source": "чл. 23 ал. 1 т. 7, чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026 чл. 21 ал. 1  (чл. 46б repealed from 31.12.2024; the start of ЕИСЕС open)",
       "verified": false,
       "scope": "BOTH",
-      "acceptance": "Election of a manager creates a filing task with a hard due date and evidence slot."
+      "acceptance": "Election of a manager creates a filing task with a hard due date and evidence slot; its basis names the ordinance's term still waiting for its start."
     },
     {
       "id": "PM-REG-002",
       "domain": "REG",
       "domain_title": "Registers & filings",
       "modality": "MUST",
-      "rule": "Changes in the filed data MUST be notified to the administration within the statutory term.",
-      "source": "чл. 46б ЗУЕС  (commonly 14 days)",
+      "rule": "Changes in the filed data MUST be notified to the administration within the statutory term: **14 days** under Наредба РД-02-20-1/2026 чл. 21 ал. 2 и 3 from the day ЕИСЕС starts operating (that day is open).",
+      "source": "чл. 23 ал. 1 т. 7, чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026 чл. 21 ал. 2–3  (чл. 46б repealed from 31.12.2024; the start of ЕИСЕС open)",
       "verified": false,
       "scope": "BOTH",
       "acceptance": "Any change to manager, contact or form of management re-opens the filing task."
@@ -1693,8 +1693,8 @@
       "domain_title": "Registers & filings",
       "modality": "MUST",
       "rule": "The filing MUST include the building identifier, form of management, the management body's members and contacts, the repair-fund contribution amount and a certified copy of the protocol.",
-      "source": "чл. 46б ЗУЕС",
-      "verified": true,
+      "source": "чл. 47е ал. 1 ЗУЕС; Наредба РД-02-20-1/2026  (чл. 46б repealed from 31.12.2024; the content under the ordinance not yet compared)",
+      "verified": false,
       "scope": "BOTH",
       "acceptance": "Filing packet generator assembles all elements."
     },
@@ -1813,11 +1813,11 @@
       "domain": "PMC",
       "domain_title": "Professional management (commercial)",
       "modality": "MUST",
-      "rule": "Registration MUST be treated as time-limited (certificate valid **5 years**) with a renewal task raised well before expiry.",
-      "source": "чл. 47а ЗУЕС",
+      "rule": "Registration MUST be treated as time-limited (certificate valid **5 years**) with a renewal task raised well before expiry; renewal is applied for **up to one month before expiry** (Наредба РД-02-20-1/2026 чл. 15 ал. 6, from the day ЕИСЕС starts operating — that day is open).",
+      "source": "чл. 47в ал. 2 ЗУЕС; Наредба РД-02-20-1/2026 чл. 15 ал. 6",
       "verified": false,
       "scope": "PMC",
-      "acceptance": "180/90/30-day renewal reminders."
+      "acceptance": "180/90/30-day renewal reminders before the last day to apply; the task stays due on the expiry."
     },
     {
       "id": "PM-PMC-003",
@@ -1857,11 +1857,11 @@
       "domain": "PMC",
       "domain_title": "Professional management (commercial)",
       "modality": "SHOULD",
-      "rule": "The management contract term SHOULD be capped at **2 years**, and automatic-renewal clauses SHOULD be treated as void.",
-      "source": "2023 amendments",
+      "rule": "The management contract term SHOULD be capped at **2 years**: from 29.09.2023 a longer term counts as 2 years and an automatic-renewal clause is void, for every professional manager's contract. A new manager SHOULD be elected **within up to three months before** the contract expires (from 31.12.2023).",
+      "source": "чл. 19 ал. 8 и 9 ЗУЕС",
       "verified": false,
       "scope": "PMC",
-      "acceptance": "Contract end date is mandatory; auto-renewal toggle is disabled by default with a legal note."
+      "acceptance": "Contract end date is mandatory; a longer term is recorded with a warning and counted to the cap; no automatic renewal is applied, with a legal note; from 3 months before the counted end a reminder to elect a new manager — nothing is refused."
     },
     {
       "id": "PM-PMC-007",
