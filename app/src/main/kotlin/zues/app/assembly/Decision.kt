@@ -64,7 +64,21 @@ data class Decision(
     val spendingPurpose: String? = null,
     /** The ceiling of that spending in EUR minor units, only where the assembly voted one. */
     val spendingCeilingMinor: Long? = null,
+    /**
+     * The assembly decided at the sitting to hold absentee voting on the item, and the minutes record it (Rule: PM-GA-017):
+     * only then does an absent owner's ballot count. Stated as the item is closed; false where it was not, or not asked.
+     */
+    val absenteeHeld: Boolean = false,
 )
+
+/** What an idempotency hash names the assembly's decision to hold absentee voting by, apart from any other field (PM-SYS-014). */
+internal const val ABSENTEE_HELD = "absentee held"
+
+/**
+ * An absent owner's ballot, or its merge, on an item whose sitting did not decide to hold absentee voting, or that
+ * decision asked on an item not tagged for it (Rule: PM-GA-017): a 409 naming the rule.
+ */
+class AbsenteeNotHeld(message: String) : IllegalStateException(message)
 
 interface DecisionRepository : ListCrudRepository<Decision, UUID> {
     fun findByAssemblyId(assemblyId: UUID): List<Decision>
@@ -191,9 +205,10 @@ class DecisionService(
     // Rule: PM-VOTE-014
     // Rule: PM-VOTE-011
     // Rule: PM-SYS-014
+    // Rule: PM-GA-017
     @Transactional
     fun close(entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, by: Actor, statedTerm: LocalDate? = null, spending: SpendingMark? = null, remission: RemissionMark? = null,
-              standing: StandingAuthorisation? = null): Decision {
+              standing: StandingAuthorisation? = null, absenteeHeld: Boolean = false): Decision {
         val idempotencyKey = VoteRequestKeys.keyOf(key)   // a blank key is a 400, said once the policy has been asked
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         // a close that states no term hashes as before the term was asked, so its key still replays
@@ -203,7 +218,7 @@ class DecisionService(
             spending != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm, spending.purpose, spending.ceilingMinor)
             statedTerm != null -> VoteRequestKeys.hash(assemblyId, itemId, by.party, statedTerm)
             else -> VoteRequestKeys.hash(assemblyId, itemId, by.party)
-        }
+        }.let { if (absenteeHeld) VoteRequestKeys.hash(it, ABSENTEE_HELD) else it }   // a close that holds no absentee voting hashes as before
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.CLOSE_ITEM, asked)) {   // decided under the assembly's lock
             is KeyDecision.Replay -> return checkNotNull(decisions.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's decision is kept" }
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
@@ -213,6 +228,7 @@ class DecisionService(
             .orElseThrow { NoSuchElementException("no item $itemId on the agenda of assembly $assemblyId") }
         check(assembly.status == AssemblyStatus.OPEN.name) { "an item is closed at a sitting that opened on its quorum; this assembly is ${assembly.status}" }
         check(!decisions.existsByAgendaItemId(itemId)) { "this item is closed: its decision is stored (PM-VOTE-014)" }
+        if (absenteeHeld && !item.absenteeEligible) throw AbsenteeNotHeld("absentee voting is held only on an item tagged for it, of a type under чл. 17 ал. 2 т. 3–6 (PM-GA-017)")
         val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.quorumMet }
         check(LocalDate.parse(toSofiaDate(clock.instant())) == sitting.weighedOn) { "the items of sitting ${sitting.sessionNo} are closed on ${sitting.weighedOn}" }
         standing?.requireFrom(sitting.weighedOn)   // valid until before the decision is taken would authorise nothing (PM-VOTE-009)
@@ -235,7 +251,8 @@ class DecisionService(
         notRefusingNecessary(item, result.passed)   // a necessary and urgent expense is never refused: no decision, the item stays open (PM-VOTE-008)
         val basis = (listOf("item ${item.id} at sitting ${sitting.sessionNo}, ${present.representedPct.stripTrailingZeros().toPlainString()} represented at the close: ${result.line}") +
             casts.map { "${it.partyId} ${it.unitId} ${it.weight.stripTrailingZeros().toPlainString()} ${it.choice} by ${it.voteId}" }.sorted() +
-            present.basis.lines().drop(1).map { PRESENT + it }).joinToString("\n")
+            present.basis.lines().drop(1).map { PRESENT + it } +
+            listOfNotNull("absentee voting held by the assembly, recorded in the minutes (чл. 17а ал. 1)".takeIf { absenteeHeld })).joinToString("\n")
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.CLOSE_ITEM, asked)   // kept with the decision, in this transaction
         val decision = aggregates.insert(
             Decision(
@@ -244,7 +261,7 @@ class DecisionService(
                 if (result.passed) "PASSED" else "NOT_PASSED", "PROVISIONAL", basis,
                 MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) },
                 CATALOGUE_VERSION, ENGINE_VERSION, clock.instant().truncatedTo(ChronoUnit.MICROS), by.party, by.loginIssuer, by.loginSubject, made, statedTerm,
-                spending?.purpose?.name, spending?.ceilingMinor,
+                spending?.purpose?.name, spending?.ceilingMinor, absenteeHeld,
             ),
         )
         remissionMarks.keep(remission, decisionId = decision.id)   // with the decision, never edited (PM-DEBT-010)
