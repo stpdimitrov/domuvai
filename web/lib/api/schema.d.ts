@@ -4618,6 +4618,11 @@ export interface components {
             ordinal: number;
             text: string;
         };
+        ItemMark: {
+            forParts?: string;
+            itemType: string;
+            readonly majorityRuleId?: string;
+        };
         JournalEntry: {
             actingUserId?: string;
             actingUserIssuer?: string;
@@ -5154,6 +5159,7 @@ export interface components {
             engineVersion: string;
             /** Format: uuid */
             id: string;
+            item?: components["schemas"]["ItemMark"];
             lawVersion: string;
             /** Format: date */
             protocolDate: string;
@@ -5656,6 +5662,7 @@ export interface components {
             decidingBody?: string;
             decisionText?: string;
             delegation?: components["schemas"]["DelegationMark"];
+            item?: components["schemas"]["ItemMark"];
             /** Format: date */
             protocolDate?: string;
             protocolRef?: string;

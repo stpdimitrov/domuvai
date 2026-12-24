@@ -5135,6 +5135,24 @@
         ],
         "type": "object"
       },
+      "ItemMark": {
+        "properties": {
+          "forParts": {
+            "type": "string"
+          },
+          "itemType": {
+            "type": "string"
+          },
+          "majorityRuleId": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemType"
+        ],
+        "type": "object"
+      },
       "JournalEntry": {
         "properties": {
           "actingUserId": {
@@ -6920,6 +6938,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "item": {
+            "$ref": "#/components/schemas/ItemMark"
+          },
           "lawVersion": {
             "type": "string"
           },
@@ -8489,6 +8510,9 @@
           },
           "delegation": {
             "$ref": "#/components/schemas/DelegationMark"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemMark"
           },
           "protocolDate": {
             "format": "date",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CUSTODIAN_NOT_SHOWN, FIELDS, originalOf, paperOffer, recordOf, recordRefused, type PaperDecision } from "./paperDecision.ts";
+import { CUSTODIAN_NOT_SHOWN, FIELDS, originalOf, paperOffer, recordOf, recordRefused, type PaperDecision, itemLine, itemOf, PAPER_TYPES } from "./paperDecision.ts";
 
 const decision: PaperDecision = {
   id: "11111111-1111-1111-1111-111111111111", decisionText: "Месечни вноски за управление.", protocolDate: "2026-03-12",
@@ -61,4 +61,17 @@ test("PM-FUND-007 a long or broken decision text is one short line in the option
 test("PM-FUND-007 a text within the limit is shown whole", () => {
   assert.ok(!paperOffer({ ...decision, decisionText: "я".repeat(80) }).label.endsWith("…"));
   assert.ok(paperOffer({ ...decision, decisionText: "я".repeat(81) }).label.endsWith("…"));
+});
+
+test("PM-FEE-003 a paper record states its item type only when one is chosen, the parts in favour as a decimal string", () => {
+  assert.deepEqual(itemOf("", ""), {});
+  assert.deepEqual(itemOf("RUNNING_COST_SPLIT", "51,5"), { item: { itemType: "RUNNING_COST_SPLIT", forParts: "51.5" } });
+  assert.ok("refused" in itemOf("", "60"));
+  assert.equal(itemLine({ itemType: "RUNNING_COST_SPLIT", forParts: "60" }), "Вид: разпределяне на разходите за управление и поддържане · „за“: 60% ид.ч.");
+});
+
+test("PM-VOTE-004 the paper form offers a right of use over common parts and its letting apart, and none the API always refuses", () => {
+  const offered = PAPER_TYPES.map((t) => t.value);
+  assert.ok(offered.includes("COMMON_PART_USE_RIGHT") && offered.includes("COMMON_PART_LETTING"));
+  assert.ok(!offered.includes("EXPULSION") && !offered.includes("PM_DELEGATION") && !offered.includes("LUXURY_EXPENSE"));
 });

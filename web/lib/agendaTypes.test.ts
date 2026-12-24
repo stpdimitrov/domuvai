@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// The agenda form's list is read off its source (a .tsx does not load here), the comments taken out first.
+// The forms' list of item types is read off its source, as is the agenda form (a .tsx does not load here), the comments taken out first.
 const code = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");
 const form = code("../app/(console)/entrance/assembly/AgendaForm.tsx");
-const list = /const TYPES = \[([^]*?)\n\];/.exec(form)?.[1] ?? "";
+const list = /const TYPES = \[([^]*?)\n\];/.exec(code("./itemTypes.ts"))?.[1] ?? "";
 const offered = new Map([...list.matchAll(/\{ value: "(\w+)", label: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]));
 const labelled = (types: Record<string, string>) => {
   for (const [type, label] of Object.entries(types)) assert.equal(offered.get(type), label, type);
