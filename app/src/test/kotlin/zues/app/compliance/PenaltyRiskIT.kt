@@ -20,6 +20,8 @@ import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegisterParty
 import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
+import zues.law.PenaltyProvision
+import zues.law.fineRangeOn
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
@@ -58,7 +60,10 @@ class PenaltyRiskIT {
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
 
     @Test
-    fun `PM-SYS-009 the controller reads an overdue filing as exposed with its range awaiting a value, and a login tied to no party is refused`() {
+    fun `PM-SYS-009 the controller reads an overdue filing as exposed under чл 56 ал 2 and 3, and a login tied to no party is refused`() {
+        val ranges = listOf(PenaltyProvision.ART_56_2, PenaltyProvision.ART_56_3).map { fineRangeOn(it, today.toString())!! }
+        val spanMin = ranges.minOf { it.min.value.toLong() }
+        val spanMax = ranges.maxOf { it.max.value.toLong() }
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 9", "Б", "GA")).entranceId
         ownership.registerParty(RegisterParty(entrance, "Петър Колев")).also {
             jdbc.update(
@@ -78,8 +83,11 @@ class PenaltyRiskIT {
             .andExpect(jsonPath("$.on").value(today.toString()))
             .andExpect(jsonPath("$.obligations[4].ruleId").value(ComplianceSweep.REG_FILING))
             .andExpect(jsonPath("$.obligations[4].overdue").value(true))
-            .andExpect(jsonPath("$.obligations[4].exposure").value("AWAITING_VALUE"))
-            .andExpect(jsonPath("$.obligations[4].provisions[0]").value("чл. 55 ЗУЕС"))
+            .andExpect(jsonPath("$.obligations[4].exposure").value("RANGE"))
+            .andExpect(jsonPath("$.obligations[4].provisions[0]").value("чл. 56 ал. 2 ЗУЕС"))
+            .andExpect(jsonPath("$.obligations[4].provisions[1]").value("чл. 56 ал. 3 ЗУЕС"))
+            .andExpect(jsonPath("$.obligations[4].minMinor").value(spanMin))
+            .andExpect(jsonPath("$.obligations[4].maxMinor").value(spanMax))
             .andExpect(jsonPath("$.obligations[4].note").value(PENALTY_VERIFY_NOTE))
             .andExpect(jsonPath("$.obligations[0].exposure").value("NOT_OVERDUE"))
         mvc.perform(get("/api/compliance/entrances/$entrance/penalty-risks").with(jwt().jwt { it.subject("login-stranger").issuer(realm) }))
