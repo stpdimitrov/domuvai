@@ -44,7 +44,7 @@ const chosenIn = <T extends string>(labels: Record<T, string>, value: string | u
 const text = (input: Input, name: string) => (input[name] ?? "").trim();
 const idOf = (value: string) => (UUID.test(value) ? value : null);
 const wholeOf = (value: string) => (/^\d{1,4}$/.test(value) ? Number(value) : null);
-const DOCUMENT = "Посочете идентификатора на съхранения документ.";
+const DOCUMENT = "Изберете съхранен документ или качете файл.";
 
 /** A work order as raised. Rule: PM-MNT-001 — the class is mandatory. */
 // Rule: PM-MNT-001

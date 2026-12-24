@@ -290,13 +290,15 @@ MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
 MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets")]
 MAINTENANCE_READS.append("/api/evidence/entrances/{entranceId}/documents")   # WEB-117: the certificate picker
 MAINTENANCE_READS += [MAINTENANCE + "/repair-plans", MAINTENANCE + "/access-requests"]   # WEB-118
+MAINTENANCE_READS += [MAINTENANCE + "/violations", MAINTENANCE + "/energy-programmes"]   # WEB-119
 MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/work-orders", 400), ("/work-orders/{workOrderId}/urgent-take", 404), ("/work-orders/{workOrderId}/assembly-decision", 404),
     ("/work-orders/{workOrderId}/completion", 404), ("/work-orders/{workOrderId}/tender/quotes", 404), ("/work-orders/{workOrderId}/tender/approval", 404),
     ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
     ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
     ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
-    ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404))}   # WEB-118
+    ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404),
+    ("/violations", 400), ("/violations/{violationId}/steps", 404), ("/energy-programmes", 400), ("/energy-programmes/{programmeId}/stages", 404))}   # WEB-118, WEB-119
 KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
 REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 404   # no order of this id
@@ -304,7 +306,7 @@ REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 
 
 def maintenance_call(path, body):
     """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
-    return lambda e: (re.sub(r"\{(workOrder|report|asset|request)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
+    return lambda e: (re.sub(r"\{(workOrder|report|asset|request|violation|programme)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
 
 
 def a_unit(entrance):
@@ -2604,7 +2606,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
         else:
             place = f"Входът — {uuid.uuid4().hex[:6]}"
             s, _, locked = submit_form(web, here, fetch(web, here)[1], "Свикай събранието",
-                                       {"demandUnmet": "не отговориха", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
+                                       {"demandUnmet": "не отговориха", "demandServedOn": "2026-01-05", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
             failures += [] if s == 200 and word(visible_text(locked)) and place in locked and "Събранието е свикано" not in visible_text(locked) else [f"{here}: convening on a locked petition answered HTTP {s} without the API's refusal in its words, or the form not kept"]
     finally:
         CARRIED[web] = board
@@ -2613,7 +2615,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
     failures += [] if f"Събрани {weighed['heldPct']}%" in visible_text(page) else [f"{here}: the board member's page does not show the weighing the API gave"]
     s, _, signing = submit_form(web, here, page, "Подпиши петицията", {})
     failures += [] if s == 200 and "Нямате право да подпишете петицията:" in visible_text(signing) else [f"{here}: a board member signing answered HTTP {s} without the API's 403 in its words"]
-    s, _, convening = submit_form(web, here, page, "Свикай събранието", {"demandUnmet": "x", "scheduledAt": f"{day}T18:30", "place": "x", "mode": "IN_PERSON"})
+    s, _, convening = submit_form(web, here, page, "Свикай събранието", {"demandUnmet": "x", "demandServedOn": "2026-01-05", "scheduledAt": f"{day}T18:30", "place": "x", "mode": "IN_PERSON"})
     failures += [] if s == 200 and "Нямате право да свикате събрание по петицията:" in visible_text(convening) else [f"{here}: a board member convening answered HTTP {s} without the API's 403 in its words"]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-003 the petitions: opened by the owner through the page and shown as the API weighs it "
           f"({weighed['heldPct']}% of {weighed['thresholdPct']}%, {'unlocked' if weighed['unlocked'] else 'locked'}); signed once; the board member refused in the API's words")
@@ -3182,6 +3184,11 @@ def maintenance_screen(api, web, entrance, signed_in):
         status, _, body = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e", "amount": "10", "document": NO_ONE})
         if status != 200 or "Системата не прие това" not in visible_text(body):
             failures.append(f"{path}: a quote naming no stored document answers HTTP {status}, not the API's refusal")
+        status, location, _ = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e оферент", "amount": "10", "document": ""},
+                                          files={"file": ("oferta.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{path}: a quote with an uploaded file answers HTTP {status} {location!r}, not recorded")
+        shows(path, "€10,00 — e2e оферент")
         failures.extend(access_on_order(web, path))
     else:
         failures.append(f"{orders}: no link opens the order just raised")
@@ -3234,6 +3241,40 @@ def repair_plan_screen(web, entrance, signed_in):
     if status != 200 or a_status != 200 or "Системата не прие това" not in visible_text(body):
         failures.append(f"{path}: a plan citing no passed decision answers HTTP {a_status}, not the API's refusal")
     print(f"{'ok ' if not failures else 'BAD'} PM-MNT-015 repair plan: read and refused through the page")
+    return failures
+
+
+def violations_energy_screen(web, entrance, signed_in):
+    """
+    WEB-119 (PM-MNT-011, PM-MNT-012) — `/entrance/violations` and `/entrance/energy`, signed in (a board member): a violation
+    recorded with an uploaded photo is listed, and confirming it without a protocol is the API's refusal; an application
+    with no registered owners' association behind it is refused in the API's words.
+    """
+    violations, energy = f"/entrance/violations?entrance={entrance}", f"/entrance/energy?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/violations, /entrance/energy  NOT checked: no sign-in")
+        return []
+    failures, today, what = [], sofia_today(), f"e2e нарушение {uuid.uuid4().hex[:8]}"
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="description"',
+        {"kind": "SEIZURE_OF_COMMON_PARTS", "unit": "", "description": what, "observedOn": today, "document": "", "capturedAt": f"{today}T00:00"},
+        files={"file": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
+    if status != 303 or "done=1" not in location:
+        failures.append(f"{violations}: a violation with a photo answers HTTP {status} {location!r}, not recorded")
+    status, page = fetch(web, violations)
+    failures += [f"{violations}: does not show {w!r}" for w in (what, "заемане на обща част", "открито", "снимка ·") if w not in visible_text(page)]
+    form = [f for f in re.findall(r"<form\b.*?</form>", page, re.S) if 'name="note"' in f]
+    if form:
+        status, _, body = submit_form(web, violations, form[-1], 'name="note"', {"status": "CONFIRMED", "on": today, "document": "", "note": ""})
+        if status != 200 or "Системата не прие това" not in visible_text(body):
+            failures.append(f"{violations}: confirming with no protocol answers HTTP {status}, not the API's refusal")
+    status, page = fetch(web, energy)
+    failures += [f"{energy}: does not show {w!r}" for w in ("изисква сдружение на собствениците", "Ново кандидатстване") if w not in visible_text(page)]
+    status, _, body = submit_form(web, energy, page, 'name="appliedOn"',
+        {"name": "e2e програма", "ref": "e2e", "source": "STATE", "appliedOn": "2000-01-03", "document": ""},
+        files={"file": ("e2e.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+    if status != 200 or "Системата не прие това" not in visible_text(body) or "PM-MNT-012" not in visible_text(body):
+        failures.append(f"{energy}: an application with no association answers HTTP {status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-011 PM-MNT-012 violations recorded with a photo; the association gate said in the API's words")
     return failures
 
 
@@ -3912,6 +3953,7 @@ def main():
     failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
     failures += passport_assets_screen(web, entrance, signed_in=bool(args.user))
     failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
+    failures += violations_energy_screen(web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
