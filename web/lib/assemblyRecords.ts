@@ -63,3 +63,13 @@ export function courtActOf(typed: { kind: string; actedOn: string; court: string
 /** Rule: PM-GA-024 — the stays a lifting may name, offered as the task lists its acts; the task's state is never read off them. */
 // Rule: PM-GA-024
 export const staysOf = <A extends { id: string; kind: string }>(acts: A[]): A[] => acts.filter((a) => a.kind === "STAY");
+
+/**
+ * Rule: PM-GA-017 — the API's 409 naming the rule (absentee voting asked, or a ballot or merge entered, where the sitting
+ * may not or did not hold it), said in plain Bulgarian. Any other answer is not this one: undefined.
+ */
+// Rule: PM-GA-017
+export const notHeld = (answer: { error?: unknown; response: { status: number } }): string | undefined =>
+  answer.response.status === 409 && (answer.error as { rule?: unknown } | undefined)?.rule === "PM-GA-017"
+    ? "Системата не прие това: неприсъствено гласуване има само по точка, отбелязана за него (вид по чл. 17, ал. 2, т. 3–6 ЗУЕС), по която общото събрание е решило да го проведе и това е записано в протокола. Нищо не е вписано (PM-GA-017)."
+    : undefined;

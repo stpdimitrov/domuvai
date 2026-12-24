@@ -66,6 +66,6 @@ test("PM-VOTE-008 a major repair or renewal is marked necessary and urgent in wo
   assert.match(source("entrance/assembly/page.tsx"), /\{i\.necessaryReason && <> · необходим и неотложен: \{i\.necessaryReason\}<\/>\}/);
   // the close the API refuses (409: the item would be refused) shows its words and does not leave the page as if closed
   const close = after(source("entrance/assembly/actions.ts"), "export async function closeItem");
-  const refusedAt = close.indexOf('{ refused: undoneBy(answer, "приключите точката")');
+  const refusedAt = close.indexOf('{ refused: notHeld(answer) ?? undoneBy(answer, "приключите точката")');
   assert.ok(refusedAt > 0 && refusedAt < close.indexOf("redirect("));
 });
