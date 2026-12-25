@@ -93,8 +93,8 @@ data class DocumentStored(
 )
 
 /**
- * A deletion log entry (Rule: PM-DOC-005): immutable record of a document's deletion. Written by the background
- * deletion job; the document row and bytes are already gone.
+ * A deletion log entry (Rule: PM-DOC-005): immutable record of a document's deletion. Written by the [RetentionPass]
+ * before the document row and its bytes are removed; [deletedBy] is none for the pass, whose basis the row carries.
  */
 data class DeletionLog(
     val id: UUID,
@@ -104,7 +104,7 @@ data class DeletionLog(
     val kind: String,
     val contentHash: String,
     val deletedAt: Instant,
-    val deletedBy: UUID,
+    val deletedBy: UUID?,
     val reason: String,
 )
 

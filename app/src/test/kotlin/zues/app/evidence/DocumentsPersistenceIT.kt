@@ -123,9 +123,10 @@ class DocumentsPersistenceIT {
         val entranceId = entrance()
         val stored = protocol(entranceId, party(entranceId), "assembly:${UUID.randomUUID()}", "оригинал".toByteArray())
 
-        // a document row: an update and a delete do nothing
+        // a document row: an update does nothing; a delete with no deletion logged is refused (PM-DOC-005)
         jdbc.update("UPDATE evidence.document SET entity_ref = 'assembly:00000000-0000-0000-0000-000000000000' WHERE id = ?", stored.id)
-        jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id)
+        assertThatThrownBy { jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id) }
+            .isInstanceOf(DataAccessException::class.java).hasMessageContaining("until its deletion is logged")
         assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
         // the bytes: refused outright
         assertThatThrownBy { jdbc.update("UPDATE evidence.blob SET bytes = ? WHERE content_hash = ?", "подмяна".toByteArray(), stored.contentHash) }
