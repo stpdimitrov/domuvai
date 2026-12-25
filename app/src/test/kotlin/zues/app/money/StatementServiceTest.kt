@@ -19,7 +19,7 @@ class StatementServiceTest {
     private val postings: PostingRepository = mock()
     private val chargeLines: ChargeLineRepository = mock()
     private val chargeRuns: ChargeRunRepository = mock()
-    private val service = StatementService(postings, chargeLines, chargeRuns, mock())
+    private val service = StatementService(postings, chargeLines, chargeRuns, mock(), mock())
 
     private val unitId = UUID.randomUUID()
     private val runId = UUID.randomUUID()

@@ -38,6 +38,8 @@ data class UnitStatement(
     val lines: List<StatementLine>,
     /** What the general assembly remitted, oldest first (Rule: PM-DEBT-010) — already out of `balanceMinor`, shown as itself. */
     val remissions: List<RemissionLine> = emptyList(),
+    /** The unit's receivable postings that were lev amounts before the euro, oldest first (Rule: PM-FEE-016): each with both amounts. */
+    val bgnHistory: List<BgnOriginLine> = emptyList(),
 )
 
 /**
@@ -51,10 +53,12 @@ class StatementService(
     private val chargeLines: ChargeLineRepository,
     private val chargeRuns: ChargeRunRepository,
     private val remissions: RemissionRepository,
+    private val bgnOrigins: BgnOriginRepository,
 ) {
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID): UnitStatement {
-        val balanceMinor = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).sumOf { it.amountMinor }
+        val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)
+        val balanceMinor = receivables.sumOf { it.amountMinor }
         val lines = chargeLines.findByUnitId(unitId)
         val runs = chargeRuns.findAllById(lines.map { it.chargeRunId }.distinct())
         val periodByRun = runs.associate { it.id to it.period }
@@ -78,6 +82,10 @@ class StatementService(
         // Rule: PM-DEBT-010 — a remission is shown as a remission, with the decision it rests on.
         val remitted = remissions.findByUnitId(unitId).sortedWith(compareBy({ it.valueDate }, { it.id.toString() }))
             .map { RemissionLine(it.valueDate.toString(), it.amountMinor, it.decisionId) }
-        return UnitStatement(unitId, balanceMinor, statementLines, remitted)
+        // Rule: PM-FEE-016 — a pre-2026 lev record is shown as it was and as it is in euro: read, never re-derived.
+        val byId = receivables.associateBy { it.id }
+        val bgn = (if (byId.isEmpty()) emptyList() else bgnOrigins.findAllById(byId.keys)).sortedWith(compareBy({ it.valueDate }, { it.postingId.toString() }))
+            .map { BgnOriginLine.of(byId.getValue(it.postingId), it) }
+        return UnitStatement(unitId, balanceMinor, statementLines, remitted, bgn)
     }
 }
