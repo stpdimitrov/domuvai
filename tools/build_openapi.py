@@ -607,6 +607,13 @@ RUNNING = {
  ('get', '/api/evidence/entrances/{entranceId}/handover-packs'):
    ("The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and "
     "hashes: the audit trail of what was handed over; read by whoever may export one", ['PM-PMC-010', 'PM-SEC-001']),
+ ('post', '/api/evidence/entrances/{entranceId}/case-files'):
+   ("Export the case file of one matter — an arrears claim or an expulsion case (matter), of the entity its documents name "
+    "(entityRef, <type>:<uuid>, e.g. the debtor's unit): a zip of every document of it, every version, oldest first, each "
+    "byte for byte under a numbered name with its signature validation report beside it, and an index (number, date in "
+    "Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the "
+    "board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only "
+    "log — who, which matter, which documents, the hashes", ['PM-DOC-006', 'PM-DOC-008', 'PM-SEC-004']),
  ('post', '/api/evidence/entrances/{entranceId}/documents'):
    ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "
     "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "
@@ -675,8 +682,6 @@ PLANNED = [
   'File with the municipality or ЕИСЕС; open until acknowledged', ['PM-REG-001', 'PM-REG-004', 'PM-REG-008']),
  ('get', '/documents/{document_id}', 'evidence',
   'Read a stored document and its hash', ['PM-DOC-001', 'PM-DOC-005']),
- ('post', '/matters/{matter_id}/case-file', 'evidence',
-  'Compose a court-ready bundle in order, with an index', ['PM-DOC-006']),
 ]
 
 TAGS = {

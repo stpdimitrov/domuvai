@@ -280,11 +280,11 @@ class DocumentsPersistenceIT {
         Thread.sleep(10)
         val third = documents.store(StoreDocument(entranceId, matter, "CERTIFICATE", "application/pdf", "сертификат".toByteArray(), author))
         // export returns them chronologically
-        val exported = documents.exportCaseFile(entranceId, "arrears", matter)
+        val exported = documents.exportCaseFile(entranceId, matter)
         assertThat(exported.map { it.id }).containsExactly(second.id, first.id, third.id)
         assertThat(exported.map { it.kind }).containsExactly(DocumentKind.NOTICE, DocumentKind.FILING, DocumentKind.CERTIFICATE)
         // another matter has no documents
-        assertThat(documents.exportCaseFile(entranceId, "expulsion", "unit:${UUID.randomUUID()}")).isEmpty()
+        assertThat(documents.exportCaseFile(entranceId, "unit:${UUID.randomUUID()}")).isEmpty()
     }
 
     @Test

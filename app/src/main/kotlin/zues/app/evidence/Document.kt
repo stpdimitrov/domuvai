@@ -167,5 +167,5 @@ fun admit(request: StoreDocument): DocumentKind {
     return kind
 }
 
-private val ENTITY_REF = Regex("^[a-z_]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+internal val ENTITY_REF = Regex("^[a-z_]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val MEDIA_TYPE = Regex("^[a-z0-9.+-]+/[a-z0-9.+-]+$")

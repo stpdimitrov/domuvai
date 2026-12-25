@@ -18648,6 +18648,103 @@
         ]
       }
     },
+    "/api/evidence/entrances/{entranceId}/case-files": {
+      "post": {
+        "operationId": "post_evidence_entrances_entranceId_case_files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "matter",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ARREARS",
+                "EXPULSION"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entityRef",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Export the case file of one matter — an arrears claim or an expulsion case (matter), of the entity its documents name (entityRef, <type>:<uuid>, e.g. the debtor's unit): a zip of every document of it, every version, oldest first, each byte for byte under a numbered name with its signature validation report beside it, and an index (number, date in Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only log — who, which matter, which documents, the hashes",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-006",
+          "PM-DOC-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
     "/api/evidence/entrances/{entranceId}/documents": {
       "get": {
         "operationId": "get_evidence_entrances_entranceId_documents",
