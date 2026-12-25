@@ -150,6 +150,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService
+    @MockitoBean lateinit var chargeNotes: zues.app.money.ChargeNoteService
     @MockitoBean lateinit var dunning: zues.app.money.DunningService
     @MockitoBean lateinit var obligationCertificates: zues.app.money.ObligationCertificateService
     @MockitoBean lateinit var enforcementPackets: zues.app.money.EnforcementPacketService
