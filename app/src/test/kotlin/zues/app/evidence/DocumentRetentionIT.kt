@@ -123,7 +123,8 @@ class DocumentRetentionIT {
         // a row for the pass carries its basis: none is refused
         assertThatThrownBy {
             jdbc.update(
-                "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, 'x')",
+                "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, reason, basis_hash, law_version, engine_version) " +
+                    "VALUES (?, ?, ?, 'PROTOCOL', ?, 'x', repeat('0', 64), '1.3', '0')",
                 stored.id, entranceId, stored.entityRef, stored.contentHash,
             )
         }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("deletion_log_someone_or_its_basis")

@@ -257,8 +257,8 @@ class DocumentsPersistenceIT {
         // the deletion log table exists and is immutable
         val logId = UUID.randomUUID()
         jdbc.update(
-            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, " +
+                "basis, basis_hash, law_version, engine_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', repeat('0', 64), '1.3', '0')",
             logId, stored.id, entranceId, entity, "PROTOCOL", stored.contentHash, author, "statutory retention period elapsed",
         )
         assertThatThrownBy { jdbc.update("UPDATE evidence.deletion_log SET reason = 'changed' WHERE id = ?", logId) }
