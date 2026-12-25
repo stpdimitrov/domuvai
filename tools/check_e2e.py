@@ -16,9 +16,9 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
 5. #79: the landing sends a demo request nowhere by itself, so it never says one arrived. The first server has an
    address to write to (web/lib/contact.ts) and offers the form with it; the second has none, a third has a value
    that is not an address, and they offer neither.
-6. WEB-16 (PM-FEE-010): for the seeded entrance with a business unit, the charges screen shows the API's refusal and a
-   field for the assembly's multiple; given one, it shows the API's own figures — for two different multiples. No
-   figure is typed here: the check takes the ones the API accepts.
+6. WEB-16, CHG-BIZ (PM-FEE-010): for the seeded entrance with a business unit, the shop pays the multiple its tariff
+   version keeps, under the version's decision; a run sent a multiple is refused, and the charges screen shows the
+   API's figures, or its refusal of a typed one. No figure is typed here: the check reads the version's.
 7. WEB-19: the portfolio lists every seeded entrance with the API's figures, its filter leaves out what it should, and
    its links carry the entrance and the date.
 8. WEB-20: the entrance screen shows the entrance asked for — who is past the deadline to declare for the book, and its
@@ -975,72 +975,44 @@ def eur(minor):
 
 def charges_multiple(api, web):
     """
-    Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's, so the charges screen holds none: without
-    one it shows the API's own refusal, which names the unit, and offers a field for it; with one, and the passed
-    decision that chose it (WEB-122: picked from the entrance's own, never typed), it shows what
-    the API computes with that figure. The check types no figure either — it asks the API which ones it accepts, and reads
-    the screen for the lowest and the highest, so a screen that ignores the field, or sends a figure of its own, shows
-    the wrong totals for at least one. A figure the API refuses, or one that is not a whole number, is shown as
-    refused, with the field still there for the same entrance and period.
+    Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's, kept per unit on the tariff version under its
+    own decision (CHG-BIZ): a run takes none. The check reads the figure from the version in force, never types one: the
+    API's preview charges the shop that figure under the version's decision, and a run sent any multiple — or a decision
+    of its own — is refused. The charges screen shows the API's figures with no multiple given, and the API's refusal
+    when one is.
     """
     status, raw = fetch(api, "/api/registry/entrances", headers=as_person())    # the entrance's manager: it has no board (PM-GOV-006)
     entrance = next((e["id"] for e in json.loads(raw) if e["label"] == BUSINESS_LABEL), None) if status == 200 else None
     if not entrance:
         return [f"PM-FEE-010: the seed's business entrance ({BUSINESS_LABEL}) is not registered — nothing was checked"]
-    body = {"period": "2026-09", "legalDate": "2026-09-01"}   # the amounts are the seeded version's (PM-FEE-012)
+    status, raw = fetch(api, f"/api/money/entrances/{entrance}/tariff-versions?period=2026-09", headers=as_person())
+    version = (json.loads(raw) or [None])[0] if status == 200 else None
+    kept = (version or {}).get("businessMultiples") or []
+    if len(kept) != 1:
+        return [f"PM-FEE-010: the business entrance's version in force keeps {kept!r}, not the shop's one multiple — nothing was checked"]
+    shop, multiple, decision = kept[0]["unitId"], kept[0]["multiple"], version["decisionId"]
+    body = {"period": "2026-09", "legalDate": "2026-09-01"}   # the amounts and the multiple are the seeded version's (PM-FEE-012, PM-FEE-010)
     preview = lambda extra: fetch(api, f"/api/money/entrances/{entrance}/charge-runs/preview", {**body, **extra}, headers=as_person())
-    status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/paper-decisions", headers=as_person())
-    listed = json.loads(raw) if status == 200 else []
-    if not listed:
-        return ["PM-FEE-010: the seed's business entrance has no recorded decision to cite — nothing was checked"]
-    decision = listed[0]["id"]
-    previews = {m: preview({"businessMultiplier": m, "businessMultiplierDecisionId": decision}) for m in range(1, 10)}
-    accepted = {m: json.loads(raw) for m, (status, raw) in previews.items() if status == 200}
-    refused = {m: json.loads(raw).get("error", "") for m, (status, raw) in previews.items() if status == 400}
-    none_status, none_raw = preview({})
-    if len(accepted) < 2 or not refused or none_status != 400:
-        return [f"PM-FEE-010: of the multiples 1–9 the API accepts {sorted(accepted)} and answers a run with none HTTP {none_status} — "
-                f"two accepted, one refused and a refusal for none are needed to tell the screens apart"]
-
     failures = []
+    status, raw = preview({})
+    run = json.loads(raw) if status == 200 else {}
+    shop_lines = next((c["lines"] for c in run.get("charges", []) if c["unitId"] == shop), [])
+    multiplied = [line for line in shop_lines if line["stream"] != "REPAIR_FUND"]
+    if not multiplied or any(not line["derivation"].endswith(f"business ×{multiple} ({decision})") for line in multiplied):
+        failures.append(f"PM-FEE-010: a run with no multiple (HTTP {status}) does not charge the shop the version's ×{multiple} under {decision}: {shop_lines!r}")
+    for extra in ({"businessMultiplier": multiple}, {"businessMultiplier": multiple + 1, "businessMultiplierDecisionId": decision}, {"businessMultiplierDecisionId": decision}):
+        status, raw = preview(extra)
+        if status != 400 or "PM-FEE-010" not in raw:
+            failures.append(f"PM-FEE-010: a run sent {extra} answers HTTP {status}, not the refusal naming PM-FEE-010")
     screen = f"/entrance/charges?period=2026-09&entrance={entrance}"
-    hidden = lambda page, name, value: re.search(rf'<input(?=[^>]*\bname="{name}")(?=[^>]*\bvalue="{re.escape(value)}")[^>]*>', page)
-    links = lambda page, m: all(f'href="?period={p}&entrance={entrance}{m}"' in page.replace("&amp;", "&") for p in ("2026-08", "2026-10"))
-    asks = [("no multiple", screen, json.loads(none_raw).get("error", ""), "")]
-    cited = lambda m: f"&multiple={m}&decision={decision}"
-    asks += [(f"the refused multiple {m}", screen + cited(m), refused[m], cited(m)) for m in (min(refused), max(refused))]
-    asks += [("a multiple that is not a whole number", f"{screen}&multiple=3.5", "3.5", "")]
-    for how, url, says, kept in asks:
-        status, page = fetch(web, url)
-        text = visible_text(page)
-        if status != 200 or "API отказа изчислението" not in text or not says or says not in text:
-            failures.append(f"PM-FEE-010: {url} ({how}) does not show the refusal {says!r}")
-        if 'name="multiple"' not in page or not hidden(page, "entrance", entrance) or not hidden(page, "period", "2026-09"):
-            failures.append(f"PM-FEE-010: {url} ({how}) does not offer the field for the multiple with its entrance and period")
-        if not links(page, kept):
-            failures.append(f"PM-FEE-010: {url} ({how}) — a period link drops the entrance or the multiple")
-        if f'<option value="{decision}"' not in page:
-            failures.append(f"PM-FEE-010: {url} ({how}) does not offer the entrance's passed decision to cite")
-    for how, extra, says in (("a multiple with no decision", "", "Посочете решението на общото събрание"),
-                             ("a decision nothing passed", f"&decision={NO_ONE}", "не е сред приетите")):
-        url = f"{screen}&multiple={min(accepted)}{extra}"
-        status, page = fetch(web, url)
-        text = visible_text(page)
-        if status != 200 or says not in text or "Общо за начисляване" in text or f'<option value="{decision}"' not in page:
-            failures.append(f"PM-FEE-010: {url} ({how}) is not refused with the decision still offered and no figures")
-    if "магазин" not in asks[0][2]:
-        failures.append(f"PM-FEE-010: the API's refusal for a run with no multiple does not name the unit: {asks[0][2]!r}")
-    for m in (min(accepted), max(accepted)):
-        status, page = fetch(web, screen + cited(m))
-        text, run = visible_text(page), accepted[m]
-        wanted = [f"Общо за начисляване {eur(run['totalMinor'])}", f"×{m} — посочена ръчно"] + [f"{eur(c['totalMinor'])}" for c in run["charges"]]
-        missing = [want for want in wanted if want not in text]
-        if status != 200 or missing or "API отказа" in text:
-            failures.append(f"PM-FEE-010: {screen}&multiple={m} does not show the API's figures for ×{m} — missing {missing}")
-        if not links(page, cited(m)) or not hidden(page, "entrance", entrance) or not hidden(page, "period", "2026-09") or not hidden(page, "decision", decision):
-            failures.append(f"PM-FEE-010: {screen}&multiple={m} — a period link, the field or the issue form drops the entrance, the period, the multiple or the decision")
-    print(f"{'BAD' if failures else 'ok '} PM-FEE-010 the charges screen: the API's refusal with a field for the multiple, then the API's "
-          f"figures for ×{min(accepted)} and ×{max(accepted)}")
+    status, page = fetch(web, screen)
+    text = visible_text(page)
+    if run and (status != 200 or f"Общо за начисляване {eur(run['totalMinor'])}" not in text or "API отказа" in text):
+        failures.append(f"PM-FEE-010: {screen} does not show the API's figures for the version's multiple")
+    status, page = fetch(web, f"{screen}&multiple={multiple}&decision={decision}")
+    if status != 200 or "API отказа изчислението" not in visible_text(page):
+        failures.append(f"PM-FEE-010: {screen}&multiple={multiple} does not show the API's refusal of a typed multiple")
+    print(f"{'BAD' if failures else 'ok '} PM-FEE-010 the shop pays the version's ×{multiple} under its decision; a run sent a multiple is refused")
     return failures
 
 

@@ -43,6 +43,7 @@ object BasisJson {
                 "absentDays" to it.absentDays,
                 "businessUse" to it.businessUse,
             ).apply {                                                       // absent when empty: older bases hash as before
+                it.businessMultiple?.let { m -> put("businessMultiple", m) }   // Rule: PM-FEE-010, PM-FEE-014 — the unit's own, as adopted
                 if (it.readings.isNotEmpty()) {                             // the unit is in the name, as with idealPartsPpm
                     put("readingsThousandths", it.readings.entries.associate { (item, q) -> item.name to q }.toSortedMap())
                 }

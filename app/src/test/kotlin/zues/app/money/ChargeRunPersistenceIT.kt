@@ -234,27 +234,26 @@ class ChargeRunPersistenceIT {
                 .andExpect(status().isCreated).andReturn().response.contentAsString,
         ).get("unitIds").map { it.asText() }
         val multiple = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MAX", "2026-08-01").toInt()
-        fun run(multiplier: Int?) = post("/api/money/entrances/$entranceId/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
+        fun run(period: String, multiples: List<UnitMultiple>) = post("/api/money/entrances/$entranceId/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
             json.writeValueAsString(
                 tariffs.adopted(
-                    entranceId, period = "2026-08", legalDate = "2026-08-01", businessMultiplier = multiplier,
-                    lines = listOf(AdoptedLine("MAINTENANCE", "PER_UNIT", rateMinor = 1_000)),
-                ).copy(businessMultiplierDecisionId = multiplier?.let { "GA-2026-7" }),
+                    entranceId, period = period, legalDate = "$period-01", businessMultiples = multiples,
+                    lines = listOf(AdoptedLine("MAINTENANCE", "PER_UNIT", rateMinor = 1_000)), decisionId = "GA-2026-7",
+                ),
             ),
         )
 
-        mvc.perform(run(null)).andExpect(status().isBadRequest)                          // the assembly's figure is missing
-
-        val response = mvc.perform(run(multiple)).andExpect(status().isCreated).andReturn().response.contentAsString
+        val response = mvc.perform(run("2026-08", listOf(UnitMultiple(shop, multiple)))).andExpect(status().isCreated).andReturn().response.contentAsString
         val runId = UUID.fromString(json.readTree(response).get("chargeRunId").asText())
         val charged = chargeLines.findByChargeRunId(runId).associate { it.unitId.toString() to it.amountMinor }
         assertThat(charged).isEqualTo(mapOf(shop to 1_000L * multiple, corner to 1_000L, door to 1_000L))
+        mvc.perform(run("2026-07", emptyList())).andExpect(status().isBadRequest)       // a version that sets no figure for the shop
 
         // the basis records what the engine was given: who paid the multiple, and the figure — so the run reproduces
         val basis = json.readTree(chargeRuns.findById(runId).orElseThrow().basis.json)
         assertThat(basis.get("units").associate { it.get("unitId").asText() to it.get("businessUse").asBoolean() })
             .isEqualTo(mapOf(shop to true, corner to false, door to false))
-        assertThat(basis.get("tariff").get("businessMultiplier").asInt()).isEqualTo(multiple)
-        assertThat(basis.get("tariff").get("businessMultiplierDecisionId").asText()).isEqualTo("GA-2026-7")   // and the decision that chose it (PM-FEE-010)
+        assertThat(basis.get("units").single { it.get("unitId").asText() == shop }.get("businessMultiple").asInt()).isEqualTo(multiple)   // per unit (PM-FEE-014)
+        assertThat(basis.get("tariff").get("businessMultiplierDecisionId").asText()).isEqualTo("GA-2026-7")   // the version's decision, that chose it (PM-FEE-010)
     }
 }

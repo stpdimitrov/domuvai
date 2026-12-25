@@ -8943,6 +8943,12 @@
       },
       "RecordTariffVersion": {
         "properties": {
+          "businessMultiples": {
+            "items": {
+              "$ref": "#/components/schemas/UnitMultiple"
+            },
+            "type": "array"
+          },
           "consumption": {
             "items": {
               "$ref": "#/components/schemas/MeteredPrice"
@@ -10584,6 +10590,12 @@
           "basisSupersededBy": {
             "type": "string"
           },
+          "businessMultiples": {
+            "items": {
+              "$ref": "#/components/schemas/UnitMultiple"
+            },
+            "type": "array"
+          },
           "consumption": {
             "items": {
               "$ref": "#/components/schemas/MeteredPrice"
@@ -10611,6 +10623,7 @@
           }
         },
         "required": [
+          "businessMultiples",
           "consumption",
           "decisionId",
           "id",
@@ -10994,6 +11007,22 @@
           "designation",
           "ourMinor",
           "theirMinor"
+        ],
+        "type": "object"
+      },
+      "UnitMultiple": {
+        "properties": {
+          "multiple": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "multiple",
+          "unitId"
         ],
         "type": "object"
       },

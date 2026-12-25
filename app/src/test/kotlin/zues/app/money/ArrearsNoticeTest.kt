@@ -100,6 +100,8 @@ class ArrearsNoticeTest {
         "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets/{packetId}",
         // the book's headcount against the run, no amount: READ_BOOK — the keepers (PM-BOOK-006)
         "/api/money/entrances/{entranceId}/charge-runs/{period}/headcount",
+        // the tariff's versions, each business unit's multiple by its id and no debt (PM-FEE-010): keep — who keeps the accounts
+        "/api/money/entrances/{entranceId}/tariff-versions",
     )
 
     @Test
