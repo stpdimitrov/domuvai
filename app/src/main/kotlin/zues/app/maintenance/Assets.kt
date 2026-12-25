@@ -14,7 +14,9 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.app.registry.Units
+import zues.kernel.addCalendarDays
 import zues.kernel.toSofiaDate
+import zues.law.EVACUATION_PLAN_EXEMPT_CLASSES
 import zues.law.FIRE_EXTINGUISHER_CHECK_MAX_DAYS
 import zues.law.FIRE_SAFETY_SERVICE_INTERVAL_MONTHS
 import zues.law.LIFT_FIRST_INSPECTION_MONTHS
@@ -62,13 +64,28 @@ enum class AssetType(
 
 enum class InspectionOutcome { PASSED, FAILED }
 
-/** The periodic inspection (a fire installation's servicing), or the routine check between them (PM-MNT-007, PM-MNT-008). */
-enum class InspectionKind { PERIODIC, CHECK }
+/**
+ * What an inspection record is: the periodic inspection (a fire installation's servicing), the routine check between them
+ * (PM-MNT-007, PM-MNT-008), or one of a fire-safety asset's own items (PM-MNT-008) — its evacuation signage, its evacuation
+ * plan, its escape routes kept clear — each with its lapses: none recorded, failed (a route found blocked), past due.
+ */
+enum class InspectionKind(val label: String, val never: AssetLapse, val failed: AssetLapse, val lapsed: AssetLapse, val fireItem: Boolean = false) {
+    PERIODIC("periodic inspection", AssetLapse.NEVER_INSPECTED, AssetLapse.INSPECTION_FAILED, AssetLapse.INSPECTION_LAPSED),
+    CHECK("routine check", AssetLapse.NEVER_CHECKED, AssetLapse.CHECK_FAILED, AssetLapse.CHECK_LAPSED),
+    SIGNAGE("check of the evacuation signage", AssetLapse.SIGNAGE_NEVER_CHECKED, AssetLapse.SIGNAGE_FAILED, AssetLapse.SIGNAGE_LAPSED, fireItem = true),
+    EVACUATION_PLAN("review of the evacuation plan", AssetLapse.EVACUATION_PLAN_MISSING, AssetLapse.EVACUATION_PLAN_FAILED, AssetLapse.EVACUATION_PLAN_LAPSED, fireItem = true),
+    ESCAPE_ROUTE("check that the escape routes are clear", AssetLapse.ESCAPE_ROUTE_NEVER_CHECKED, AssetLapse.ESCAPE_ROUTE_BLOCKED, AssetLapse.ESCAPE_ROUTE_LAPSED, fireItem = true),
+}
 
 /** Why an asset is not compliant on a day. */
-enum class AssetLapse { NEVER_INSPECTED, INSPECTION_FAILED, INSPECTION_LAPSED, NO_SERVICE_CONTRACT, NEVER_CHECKED, CHECK_FAILED, CHECK_LAPSED }
+enum class AssetLapse {
+    NEVER_INSPECTED, INSPECTION_FAILED, INSPECTION_LAPSED, NO_SERVICE_CONTRACT, NEVER_CHECKED, CHECK_FAILED, CHECK_LAPSED,
+    SIGNAGE_NEVER_CHECKED, SIGNAGE_FAILED, SIGNAGE_LAPSED, EVACUATION_PLAN_MISSING, EVACUATION_PLAN_FAILED, EVACUATION_PLAN_LAPSED,
+    ESCAPE_ROUTE_NEVER_CHECKED, ESCAPE_ROUTE_BLOCKED, ESCAPE_ROUTE_LAPSED,
+}
 
-data class RegisterAsset(val type: AssetType? = null, val description: String? = null, val enteredServiceOn: LocalDate? = null)
+/** [fireClass]: a fire-safety asset's building class of functional fire hazard, as its fire-safety documents name it (e.g. Ф1.3). */
+data class RegisterAsset(val type: AssetType? = null, val description: String? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null)
 data class RecordServiceContract(val contractor: String? = null, val licenceRef: String? = null, val validFrom: LocalDate? = null, val validUntil: LocalDate? = null)
 data class RecordInspection(
     val inspectedOn: LocalDate? = null, val inspector: String? = null, val documentId: UUID? = null, val outcome: InspectionOutcome? = null, val nextDueOn: LocalDate? = null,
@@ -86,10 +103,11 @@ data class Inspection(
 /**
  * [firstInspectionTaskId]: the calendar task its registration raised for the first inspection (PM-MNT-009); null only for
  * an asset registered before MNT-07. [enteredServiceOn]: the day it entered service, where the manager states it (PM-MNT-007).
+ * [fireClass]: a fire-safety asset's building class, where the manager states it (PM-MNT-008).
  */
 data class Asset(
     val assetId: UUID, val type: AssetType, val description: String, val recordedAt: Instant, val contracts: List<ServiceContract>, val inspections: List<Inspection>,
-    val firstInspectionTaskId: UUID? = null, val enteredServiceOn: LocalDate? = null,
+    val firstInspectionTaskId: UUID? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null,
 )
 
 /** An asset on a day: compliant only with none of [lapses]; [nextDueOn] its latest inspection's next-due day. */
@@ -116,26 +134,47 @@ private fun monthsAfter(from: LocalDate, code: String?): LocalDate? =
     code?.let { constantInForce(it, from.toString()) }?.let { LocalDate.parse(statutoryMonthDeadline(from.toString(), it.value.toInt(), from.toString())) }
 
 /**
- * An asset's standing on the legal date [on] (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009): its latest periodic inspection by
- * then decides — none (once the first is owed), failed, or past its next-due day is a lapse; a type that owes routine checks
- * is judged on its latest check the same way; a lift needs, besides, a service contract in force that day with a licensed
- * body's reference. Compliant only with no lapse — never assumed.
+ * Whether a building of [fireClass] owes no evacuation plan on [on] (Rule: PM-MNT-008): only a class the law's row in force
+ * that day names. A class not stated is not exempt — the plan is owed until the manager states one the law exempts.
+ */
+// Rule: PM-MNT-008
+// TODO(legal): PM-MNT-008 — the exempt classes are the law module's row of 2026-12-24, not confirmed by counsel.
+fun evacuationPlanExempt(fireClass: String?, on: LocalDate): Boolean =
+    fireClass != null && constantInForce(EVACUATION_PLAN_EXEMPT_CLASSES, on.toString())?.value?.split(',')?.any { it.trim() == fireClass } == true
+
+/**
+ * What an asset owes on [on] (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009): its periodic inspection; its routine checks where
+ * its type owes them; a fire-safety asset, besides, its evacuation signage and clear escape routes, and its evacuation plan
+ * unless its building's class is exempt.
+ */
+// Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
+fun owedKinds(asset: Asset, on: LocalDate): List<InspectionKind> = InspectionKind.entries.filter {
+    when {
+        it == InspectionKind.CHECK -> asset.type.checked
+        it == InspectionKind.EVACUATION_PLAN -> asset.type == AssetType.FIRE_SAFETY && !evacuationPlanExempt(asset.fireClass, on)
+        it.fireItem -> asset.type == AssetType.FIRE_SAFETY
+        else -> true
+    }
+}
+
+/**
+ * An asset's standing on the legal date [on] (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009): for each thing it owes, its latest
+ * record by then decides — none (for the periodic inspection, once the first is owed), failed, or past its next-due day is
+ * a lapse; a lift needs, besides, a service contract in force that day with a licensed body's reference. Compliant only
+ * with no lapse — never assumed.
  */
 // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
 fun assetStanding(asset: Asset, on: LocalDate): AssetStanding {
     val latest = asset.latest(InspectionKind.PERIODIC, on)
     val lapses = buildList {
         val firstDue = firstInspectionDue(asset.type, asset.enteredServiceOn)
-        when {
-            latest == null -> if (firstDue == null || on.isAfter(firstDue)) add(AssetLapse.NEVER_INSPECTED)
-            latest.outcome == InspectionOutcome.FAILED -> add(AssetLapse.INSPECTION_FAILED)
-            on.isAfter(latest.nextDueOn) -> add(AssetLapse.INSPECTION_LAPSED)
-        }
-        val check = asset.latest(InspectionKind.CHECK, on)
-        if (asset.type.checked) when {
-            check == null -> add(AssetLapse.NEVER_CHECKED)
-            check.outcome == InspectionOutcome.FAILED -> add(AssetLapse.CHECK_FAILED)
-            on.isAfter(check.nextDueOn) -> add(AssetLapse.CHECK_LAPSED)
+        for (kind in owedKinds(asset, on)) {
+            val held = asset.latest(kind, on)
+            when {
+                held == null -> if (kind != InspectionKind.PERIODIC || firstDue == null || on.isAfter(firstDue)) add(kind.never)
+                held.outcome == InspectionOutcome.FAILED -> add(kind.failed)
+                on.isAfter(held.nextDueOn) -> add(kind.lapsed)
+            }
         }
         val contracted = asset.contracts.any { !it.validFrom.isAfter(on) && (it.validUntil == null || !on.isAfter(it.validUntil)) && it.licenceRef != null }
         if (asset.type == AssetType.LIFT && !contracted) add(AssetLapse.NO_SERVICE_CONTRACT)
@@ -147,26 +186,28 @@ fun assetStanding(asset: Asset, on: LocalDate): AssetStanding {
  * The next-due day of an inspection (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009), each law row read in force on the
  * inspection day. Periodic: as the certificate states it, else the type's interval, else none — the caller must name it.
  * A check: as stated (the maker's interval), else the type's default days; never later than its most days allowed —
- * absent a stated day, that most. No interval is typed here. A day counted from the law's figure goes through the one
- * deadline utility, so it never falls on a weekend or holiday; a day the certificate or maker states is kept as stated.
+ * absent a stated day, that most. A fire-safety item (signage, evacuation plan, escape routes): as stated, or none — no
+ * interval is held for them. No interval is typed here. A default counted from the law's figure goes through the one
+ * deadline utility, so it never falls on a weekend or holiday; a most is a safety maximum, counted in calendar days and
+ * never rolled forward; a day the certificate or maker states is kept as stated.
  */
 // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-SYS-004, PM-SYS-005
 // TODO(legal): PM-MNT-007, PM-MNT-008 — recommended answer, not confirmed by counsel: the intervals are the law module's rows of 2026-12-24.
 fun nextDue(type: AssetType, inspectedOn: LocalDate, stated: LocalDate?, kind: InspectionKind = InspectionKind.PERIODIC): LocalDate? {
-    fun days(code: String?) = code?.let { constantInForce(it, inspectedOn.toString()) }
-        ?.let { LocalDate.parse(statutoryDeadline(inspectedOn.toString(), it.value.toInt(), inspectedOn.toString())) }
+    fun held(code: String?) = code?.let { constantInForce(it, inspectedOn.toString()) }?.value?.toInt()
     if (kind == InspectionKind.PERIODIC) return stated ?: monthsAfter(inspectedOn, type.intervalCode)
+    if (kind.fireItem) return stated.also { require(type == AssetType.FIRE_SAFETY) { "the ${kind.label} is a fire-safety asset's (PM-MNT-008)" } }
     require(type.checked) { "no routine check is owed by a $type: record its inspection (${type.ruleId})" }
-    val most = days(type.checkMaxCode)
+    val most = held(type.checkMaxCode)?.let { LocalDate.parse(addCalendarDays(inspectedOn.toString(), it)) }
     require(stated == null || most == null || !stated.isAfter(most)) { "a check of the $type is due at most on $most (${type.ruleId})" }
-    return stated ?: days(type.checkDefaultCode) ?: most
+    return stated ?: held(type.checkDefaultCode)?.let { LocalDate.parse(statutoryDeadline(inspectedOn.toString(), it, inspectedOn.toString())) } ?: most
 }
 
 /** The calendar task an inspection's next obligation becomes (Rule: PM-MNT-006): owed by the manager, due its next-due day. */
 // Rule: PM-MNT-006
 fun inspectionTask(asset: Asset, i: Inspection): ScheduleTask = ScheduleTask(
     asset.type.ruleId, "${asset.assetId}/${i.inspectionId}", i.nextDueOn,
-    "next ${if (i.kind == InspectionKind.CHECK) "routine check" else "periodic inspection"} of the ${asset.type} ${asset.assetId} (${asset.description}), owed by the entrance's manager: the inspection of " +
+    "next ${i.kind.label} of the ${asset.type} ${asset.assetId} (${asset.description}), owed by the entrance's manager: the inspection of " +
         "${i.inspectedOn} by ${i.inspector} (${i.outcome}, certificate ${i.documentId}) states it due ${i.nextDueOn}",
 )
 
@@ -190,8 +231,8 @@ fun firstInspectionTask(asset: Asset, registeredOn: LocalDate): ScheduleTask {
 class AssetStore(private val jdbc: JdbcClient) {
 
     fun addAsset(entranceId: UUID, a: Asset, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by, first_inspection_task_id, entered_service_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn).update()
+        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by, first_inspection_task_id, entered_service_on, fire_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn, a.fireClass).update()
     }
 
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
@@ -220,11 +261,11 @@ class AssetStore(private val jdbc: JdbcClient) {
                     kind = InspectionKind.valueOf(rs.getString("kind")),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        return jdbc.sql("SELECT id, asset_type, description, recorded_at, first_inspection_task_id, entered_service_on FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
+        return jdbc.sql("SELECT id, asset_type, description, recorded_at, first_inspection_task_id, entered_service_on, fire_class FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
                 Asset(id, AssetType.valueOf(rs.getString("asset_type")), rs.getString("description"), rs.getTimestamp("recorded_at").toInstant(), contracts[id].orEmpty(), inspections[id].orEmpty(), rs.getObject("first_inspection_task_id", UUID::class.java),
-                    rs.getObject("entered_service_on", LocalDate::class.java))
+                    rs.getObject("entered_service_on", LocalDate::class.java), rs.getString("fire_class"))
             }.list()
     }
 }
@@ -240,16 +281,18 @@ class Assets(
     private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val units: Units, private val clock: Clock,
 ) {
 
-    // Rule: PM-MNT-007, PM-MNT-009
+    // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
     @Transactional
     fun register(by: Asking, entranceId: UUID, asset: RegisterAsset): AssetStanding {
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
         val type = requireNotNull(asset.type) { "the asset's type is required (PM-MNT-009)" }
         val description = clean(asset.description, 500, "what the asset is")   // not-legal: a column width
         require(asset.enteredServiceOn == null || !asset.enteredServiceOn.isAfter(today)) { "the day it entered service is not after today (PM-MNT-007)" }
+        val fireClass = asset.fireClass?.let { clean(it, 10, "the building's fire-hazard class") }   // not-legal: a column width
+        require(fireClass == null || type == AssetType.FIRE_SAFETY) { "a building's fire-hazard class is stated on its fire-safety asset (PM-MNT-008)" }
         if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         val id = UUID.randomUUID()
-        val draft = Asset(id, type, description, now(), emptyList(), emptyList(), enteredServiceOn = asset.enteredServiceOn)
+        val draft = Asset(id, type, description, now(), emptyList(), emptyList(), enteredServiceOn = asset.enteredServiceOn, fireClass = fireClass)
         store.addAsset(entranceId, draft.copy(firstInspectionTaskId = calendar.schedule(entranceId, firstInspectionTask(draft, today)).id), by.party)
         return standing(entranceId, id, today)
     }
@@ -277,6 +320,7 @@ class Assets(
         val on = requireNotNull(r.inspectedOn) { "the day of the inspection is required (PM-MNT-009)" }
         require(!on.isAfter(today)) { "an inspection is recorded once held: not after today" }
         val kind = r.kind ?: InspectionKind.PERIODIC
+        require(kind != InspectionKind.EVACUATION_PLAN || !evacuationPlanExempt(asset.fireClass, on)) { "no evacuation plan is required of a building of class ${asset.fireClass} (PM-MNT-008)" }
         val previous = asset.latest(kind)
         require(previous == null || !on.isBefore(previous.inspectedOn)) { "the register runs forward: an inspection not before the latest recorded, ${previous?.inspectedOn}" }
         val inspector = clean(r.inspector, 200, "the inspector or inspecting body")   // not-legal: a column width
