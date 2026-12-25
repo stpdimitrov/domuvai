@@ -57,11 +57,12 @@ export default async function FilingPacketPage({ searchParams }: { searchParams:
             {!tasks && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
             {tasks && !tasks.data && <div className="as-refused" role="alert">{unansweredBy(tasks, "задачите за подаване")}</div>}
             {tasks?.data?.length === 0 && <div>Няма задача за подаване.</div>}
-            <div data-terms style={DIM}>{FILING_TERMS.map((l) => <div key={l}>{l}</div>)}</div>
+            <div data-terms style={DIM}>{FILING_TERMS}</div>
             <ul>
               {tasks?.data?.map((t) => filingRow(t, view.entrance.id)).map((r) => (
                 <li key={r.key} data-filing={r.key}>
                   <Link href={r.href}>{r.what}</Link> · <span style={r.overdue ? { color: "#8E2318" } : undefined}>{r.due}</span>{r.packet && <> · {r.packet}</>} · {r.rule}{r.key === task && <> · показана</>}
+                  <div style={DIM}>{r.terms.map((l) => <div key={l}>{l}</div>)}</div>
                 </li>
               ))}
             </ul>
