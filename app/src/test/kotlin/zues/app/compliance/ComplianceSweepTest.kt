@@ -80,6 +80,8 @@ class ComplianceSweepTest {
     private val owedMinutes = mutableListOf<MinutesOwed>()             // the assemblies that met, with their minutes' last day
     private val owing = mutableListOf<Pair<StandingMandate, LocalDate>>()   // a mandate whose election is owed, from that day
     private val successors = mutableMapOf<UUID, FollowingMandate>()           // mandate → the successor on record
+    private val cashbox = mock<CashboxReportRepository>()
+    private val audited = mutableListOf<LocalDate>()                          // the cashbox audits reported, by audit day
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -121,6 +123,9 @@ class ComplianceSweepTest {
         }
         whenever(standing.successorOf(any(), any())).thenAnswer { a -> successors[a.arguments[1] as UUID] }
         whenever(minutesDue.of(any())).thenAnswer { owedMinutes.toList() }
+        whenever(cashbox.findByEntranceIdOrderByAuditedOnAsc(any())).thenAnswer { a ->
+            audited.sorted().map { CashboxReport(UUID.randomUUID(), a.arguments[0] as UUID, it, it.minusMonths(6), it, "in order", UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH, "b", "h", "v", "e") }
+        }
         whenever(registrations.standingOf(any())).thenAnswer { firms.toList() }
         whenever(tasks.findById(any())).thenAnswer { a -> stored.firstOrNull { it.id == a.arguments[0] } }
         whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
@@ -140,10 +145,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -775,5 +780,41 @@ class ComplianceSweepTest {
         whenever(standing.of(any(), any())).thenAnswer { listOf(m) }                     // still read as acting until the successor begins
         sweepAt("2027-03-04T22:15:00Z")
         assertThat(elections()).isEmpty()
+    }
+
+    private fun audits() = stored.filter { it.ruleId == "PM-GOV-007" }
+
+    @Test
+    fun `PM-GOV-007 annual audit task auto-created for a controller in office, once a year, due 31 December`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        heldBy[2027] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-01"), null)
+        sweepAt("2026-03-01T22:15:00Z")
+        assertThat(audits()).isEmpty()                                                    // no controller in office: none owed
+        offices += Triple(Role.CTL, LocalDate.parse("2026-04-01"), null)
+        sweepAt("2026-04-01T22:15:00Z")
+        sweepAt("2026-04-02T22:15:00Z")
+        val task = audits().single()
+        assertThat(task.subject).isEqualTo("2026")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-12-31"))
+        assertThat(task.basis).contains("CASHBOX_AUDITS_PER_YEAR 1", "чл. 24 ЗУЕС", "reported to the general assembly", "0 report(s) audited in 2026", "due 2026-12-31")
+        assertThat(task.basisHash).isEqualTo(ComplianceSweep.sha256(task.basis))
+        assertThat(task.lawVersion to task.engineVersion).isEqualTo(zues.law.CATALOGUE_VERSION to zues.law.ENGINE_VERSION)
+        assertThat(stateOn("2026-12-31").single { it.task.id == task.id }.state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stateOn("2027-01-01").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        sweepAt("2027-01-01T22:15:00Z")
+        assertThat(audits().map { it.subject to it.dueOn }).containsExactly("2026" to LocalDate.parse("2026-12-31"), "2027" to LocalDate.parse("2027-12-31"))
+    }
+
+    @Test
+    fun `PM-GOV-007 a year whose cashbox audit is already reported raises no task`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.CTL, LocalDate.parse("2026-01-01"), null)
+        audited += LocalDate.parse("2026-02-10")
+        audited += LocalDate.parse("2025-11-30")                                          // another year's audit counts for that year only
+        sweepAt("2026-02-11T22:15:00Z")
+        assertThat(audits()).isEmpty()
     }
 }

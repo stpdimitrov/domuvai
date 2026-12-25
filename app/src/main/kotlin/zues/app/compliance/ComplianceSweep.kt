@@ -159,7 +159,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
  * after an election of a manager or a board (PM-REG-001, PM-REG-002), and the renewal of the managing firm's registration
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
- * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004).
+ * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
+ * and the controller's yearly cashbox audit (PM-GOV-007).
  */
 @Service
 class ComplianceSweep(
@@ -174,6 +175,7 @@ class ComplianceSweep(
     private val standing: MandateStanding,
     private val registrations: PmRegistrationEntries,
     private val minutesDue: MinutesDue,
+    private val cashbox: CashboxReportRepository,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -215,7 +217,8 @@ class ComplianceSweep(
         val (insuranceRaised, insuranceMet) = sweepInsurance(entranceId, today, at)
         val (minutesRaised, minutesMet) = sweepMinutes(entranceId, today, at)
         val (electionRaised, electionMet) = sweepElections(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised) to
+        val auditRaised = sweepCashboxAudit(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
             (yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 
@@ -529,6 +532,26 @@ class ComplianceSweep(
         return raised to found
     }
 
+    /**
+     * The controller's cashbox audit on [today] (Rule: PM-GOV-007): "annual audit task auto-created". In a calendar year
+     * in which a control board or controller is in office on a sweep day ([MandateStanding], CTL), the entrance gets one
+     * task, due the year's last day, unless the reports audited in that year already reach the count the law holds in
+     * force on that day ([auditsOwed]). The controller's report meets it ([CashboxAudits.file]); the sweep never does. A
+     * year with no controller in office raises none, and none where the law holds no count. Returns how many it raised.
+     */
+    // Rule: PM-GOV-007
+    private fun sweepCashboxAudit(entranceId: UUID, today: LocalDate, at: Instant): Int {
+        val year = today.year
+        if (tasks.findByEntranceIdAndRuleId(entranceId, GOV_CASHBOX).any { it.subject == year.toString() }) return 0
+        val controllers = standing.of(entranceId, today).filter { it.role == Role.CTL }
+        if (controllers.isEmpty()) return 0
+        val owed = auditsOwed(year) ?: return 0
+        val audited = cashbox.findByEntranceIdOrderByAuditedOnAsc(entranceId).count { it.auditedOn.year == year }
+        if (audited >= owed.value.toInt()) return 0
+        aggregates.insert(auditTask(entranceId, year, owed, controllers, audited, today, at))
+        return 1
+    }
+
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -553,6 +576,7 @@ class ComplianceSweep(
         const val PMC_INSURANCE = "PM-PMC-003"
         const val GA_MINUTES = "PM-GA-019"
         const val GOV_ELECTION = "PM-GOV-004"
+        const val GOV_CASHBOX = "PM-GOV-007"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
         private val ELECTION_OWED = setOf(StandingKind.ELECTION_DUE, StandingKind.EXPIRED_ACTING)
 
@@ -581,6 +605,19 @@ class ComplianceSweep(
                 "${m.standing.kind} on $today, called due $reminder before the office is left on $due; the incumbent continues until a successor " +
                 "is elected; no successor on record as swept on $today; due $due"
             return StatutoryTask(UUID.randomUUID(), entranceId, GOV_ELECTION, m.mandateId.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The year's cashbox audit task, once per entrance and calendar year (Rule: PM-GOV-007): due the year's last day,
+         * with the count owed as the law holds it then and the controllers in office on the day it was raised.
+         */
+        // Rule: PM-GOV-007
+        fun auditTask(entranceId: UUID, year: Int, owed: Constant, controllers: List<StandingMandate>, audited: Int, today: LocalDate, at: Instant): StatutoryTask {
+            val due = LocalDate.of(year, 12, 31)
+            val who = controllers.joinToString(", ") { "mandate ${it.mandateId} (party ${it.partyId ?: "none named"}; ${it.validFrom}..${it.validTo})" }
+            val basis = "cashbox audit by the control board or controller, reported to the general assembly: ${owed.code} ${owed.value} " +
+                "in calendar year $year (${owed.source}); in office on $today: $who; $audited report(s) audited in $year as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, GOV_CASHBOX, year.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */

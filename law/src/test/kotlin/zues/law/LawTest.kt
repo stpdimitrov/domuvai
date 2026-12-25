@@ -86,6 +86,15 @@ class LawTest {
     }
 
     @Test
+    fun `PM-GOV-007 the cashbox is audited at least once a year, a confirmed figure of чл 24`() {
+        val c = constantOn(CASHBOX_AUDITS_PER_YEAR, "2026-12-31")
+        assertEquals("1" to "PM-GOV-007", c.value to c.rule)
+        assertEquals("чл. 24 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertTrue(runCatching { constantOn(CASHBOX_AUDITS_PER_YEAR, "2008-12-31") }.isFailure)
+    }
+
+    @Test
     fun `PM-GOV-004 the election reminder is 60 days before a term ends — the catalogue's own figure, not the statute's, and not confirmed`() {
         val c = constantOn("MANDATE_ELECTION_REMINDER_DAYS", "2026-10-11")
         assertEquals("60", c.value)
