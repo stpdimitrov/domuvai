@@ -1,10 +1,14 @@
 /**
  * The association's BULSTAT, the firm's contract and the professional manager's liability insurance on the mandates page
- * (WEB-106). Pure: no import but the refusal's words, so it is tested on Node's own runner. Whether a code is a BULSTAT,
+ * (WEB-106). Pure, so it is tested on Node's own runner. Whether a code is a BULSTAT,
  * the contract's cap, whether a term runs past it and whether cover has a gap are the API's: the web holds no number,
  * counts no day — it sends what was typed and shows what the API answers, in its words.
  */
 import { refused, undoneBy } from "./refusal.ts";
+import { comingLine, lengthIn, termLine } from "./terms.ts";
+import type { components } from "./api/schema.d.ts";
+
+type PmStanding = components["schemas"]["PmRegistrationStanding"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const typed = <T extends Record<string, string>>(t: T) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== "")) as Partial<T>;
@@ -53,16 +57,22 @@ export function contractShown(c: Contract): { none: string } | { term: string; c
 }
 
 /**
- * The renewal of the firm's valid register entry (WEB-124, Rule: PM-PMC-002): the last day it is valid, as stored, and
- * that the renewal is applied for before it. The API serves no last day to apply and no reminder stage, so none is
- * said or counted here. No valid entry is no line — the banner on the dashboard says that (PM-PMC-001).
+ * The renewal of the firm's valid register entry (WEB-124, WEB-126, Rule: PM-PMC-002), as the API serves it: the last
+ * day the entry is valid, the last day to apply, the reminder stage the renewal is in, the term in force and the
+ * ordinance's coming one. No day is counted here. No valid entry is no lines — the dashboard's banner says that
+ * (PM-PMC-001).
  */
 // Rule: PM-PMC-002
-export function renewalNote(s: { pmRegistration?: string; entry?: { registerNo: string; validUntil: string } }): string | null {
+export function renewalNote(s: Pick<PmStanding, "pmRegistration" | "entry" | "renewal">): string[] | null {
   if (s.pmRegistration !== "VALID" || !s.entry) return null;
-  return `Вписване № ${s.entry.registerNo}, валидно до ${date(s.entry.validUntil)}. Подновяването се заявява преди изтичането: `
-    + "Наредба РД-02-20-1/2026 чл. 15 ал. 6 поставя краен ден за заявяване преди срока (в сила от деня, в който ЕИСЕС "
-    + "заработи, още неизвестен; непотвърдено) и напомнянията за подновяване вече се броят до него — по-строгият прочит.";
+  const r = s.renewal;
+  return [
+    `Вписване № ${s.entry.registerNo}, валидно до ${date(s.entry.validUntil)}.`,
+    ...(r?.lastDay ? [`Подновяването се заявява най-късно на ${date(r.lastDay)}${!r.term && r.coming ? " — денят е броен по предстоящия срок (по-строгият прочит)" : ""}.`] : []),
+    ...(r?.reminderDays != null ? [`Напомняне за подновяване: етап ${lengthIn(r.reminderDays, "DAYS")} преди ${r.lastDay ? "последния ден за заявяване" : "изтичането"}.`] : []),
+    ...(r?.term ? [`Срок за заявяване преди изтичането: ${termLine(r.term)}`] : []),
+    ...(r?.coming ? [comingLine(r.coming)] : []),
+  ];
 }
 
 /** The request's `RecordPmInsurance`, as typed, and the firm's mandate it goes on. */

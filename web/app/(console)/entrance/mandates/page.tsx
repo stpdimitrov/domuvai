@@ -147,7 +147,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
                   <li>{contractNow.renewal}</li>
                 </ul>
               )}
-              {renewal && <div data-renewal>{renewal}</div>}   {/* Rule: PM-PMC-002 */}
+              {renewal && <div data-renewal>{renewal.map((l) => <div key={l}>{l}</div>)}</div>}   {/* Rule: PM-PMC-002 */}
               {insurance && (
                 <ul data-insurance>
                   <li style={insurance.compliant ? undefined : { color: "#8E2318" }}>{insurance.status}</li>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bulstatLine, bulstatOf, bulstatRefused, contractShown, insuranceShown, policyOf, policyRefused, renewalNote } from "./firmRecords.ts";
-import { FILING_TERMS, filingRow } from "./filingTasks.ts";
+import { filingRow } from "./filingTasks.ts";
 
 const answer = (status: number, error?: unknown) => ({ error, response: { status } });
 const M = "11111111-2222-3333-4444-555555555555";
@@ -47,13 +47,13 @@ test("PM-PMC-003 the policy is sent with its dates; a gap is the company NON_COM
 });
 
 test("PM-REG-001 each filing task shows its hard due date as stored and links to its packet, the evidence slot", () => {
-  const row = filingRow({ taskId: M, kind: "FIRST_FILING", electedOn: "2026-11-02", dueOn: "2026-12-02", status: "OVERDUE", packetComplete: false, ruleId: "PM-REG-001" }, E);
+  const row = filingRow({ taskId: M, kind: "FIRST_FILING", electedOn: "2026-11-02", dueOn: "2026-12-02", lastDay: "2026-12-02", status: "OVERDUE", packetComplete: false, ruleId: "PM-REG-001" }, E);
   assert.equal(row.what, "първоначално вписване · след избора на 02.11.2026");
   assert.equal(row.due, "срок 02.12.2026 · просрочена");
   assert.equal(row.overdue, true);
   assert.equal(row.packet, "пакетът не е пълен");
   assert.equal(row.href, `/compliance/filing?entrance=${E}&task=${M}`);
-  assert.equal(filingRow({ taskId: M, kind: "CHANGE_NOTICE", electedOn: "2026-11-02", dueOn: "2026-12-02", status: "FILED", ruleId: "PM-REG-001" }, E).packet, "");
+  assert.equal(filingRow({ taskId: M, kind: "CHANGE_NOTICE", electedOn: "2026-11-02", dueOn: "2026-12-02", lastDay: "2026-12-02", status: "FILED", ruleId: "PM-REG-001" }, E).packet, "");
 });
 
 test("PM-PMC-006 the API's new-manager reminder is shown beside the over-cap warning, each in its words", () => {
@@ -63,23 +63,37 @@ test("PM-PMC-006 the API's new-manager reminder is shown beside the over-cap war
   assert.deepEqual(shown.warnings, ["PM-PMC-006: counts only to 2027-01-01", "PM-PMC-006: a new manager is to be elected"]);
 });
 
-test("PM-PMC-002 a valid entry says its last day and that renewal is applied for before it; no day to apply is counted", () => {
-  const entry = { registerNo: "R-1", validUntil: "2028-03-05" };
-  const said = renewalNote({ pmRegistration: "VALID", entry });
-  assert.ok(said?.startsWith("Вписване № R-1, валидно до 05.03.2028. Подновяването се заявява преди изтичането"));
-  assert.equal(said?.match(/\d{2}\.\d{2}\.\d{4}/g)?.length, 1);   // only the stored last day: the web counts none
+const coming = { length: 1, unit: "MONTHS" as const, source: "Наредба чл. 15", start: "NOT_SET" as const, startsWhen: "the day is open" };
+
+test("PM-PMC-002 a valid entry says the API's last day to apply, reminder stage and coming term; its start is not set", () => {
+  const entry = { entryId: M, mandateId: M, traderEik: "123456789", recordedAt: "2026-12-01T00:00:00Z", registerNo: "R-1", validUntil: "2028-03-05" };
+  const said = renewalNote({ pmRegistration: "VALID", entry, renewal: { dueOn: "2028-03-05", lastDay: "2028-02-05", reminderDays: 90, coming } });
+  assert.deepEqual(said, [
+    "Вписване № R-1, валидно до 05.03.2028.",
+    "Подновяването се заявява най-късно на 05.02.2028 — денят е броен по предстоящия срок (по-строгият прочит).",
+    "Напомняне за подновяване: етап 90 дни преди последния ден за заявяване.",
+    "Предстои: 1 месец — Наредба чл. 15 · непотвърден от юрист · началната дата не е определена (the day is open)",
+  ]);
+  // Nothing served beyond the entry is nothing said: no day, stage or term of the web's own.
+  assert.deepEqual(renewalNote({ pmRegistration: "VALID", entry }), ["Вписване № R-1, валидно до 05.03.2028."]);
   assert.equal(renewalNote({ pmRegistration: "EXPIRED", entry }), null);
   assert.equal(renewalNote({ pmRegistration: "MISSING" }), null);
   assert.equal(renewalNote({}), null);
 });
 
-test("PM-REG-001 the term in force and the ordinance's coming term for the first filing are named, with no length", () => {
-  const said = FILING_TERMS.join(" ");
-  assert.match(said, /В сила: .*чл\. 46б ЗУЕС/);
-  assert.match(said, /Наредба РД-02-20-1\/2026 — чл\. 21 ал\. 1 .*ЕИСЕС заработи/);
-  assert.doesNotMatch(said, /месец|дни|дневен/);
+const task = { taskId: M, electedOn: "2026-11-02", dueOn: "2026-12-02", lastDay: "2026-12-02", status: "DUE" as const, ruleId: "PM-REG-001" };
+
+test("PM-REG-001 a first filing says the API's last day, its unconfirmed term and the coming one with no start", () => {
+  const row = filingRow({ ...task, kind: "FIRST_FILING", term: { length: 1, unit: "MONTHS", source: "чл. 46б ЗУЕС", confirmed: false }, coming }, E);
+  assert.deepEqual(row.terms, [
+    "последен ден за подаване 02.12.2026",
+    "Срок към деня на избора: 1 месец — чл. 46б ЗУЕС · непотвърден от юрист",
+    "Предстои: 1 месец — Наредба чл. 15 · непотвърден от юрист · началната дата не е определена (the day is open)",
+  ]);
+  assert.deepEqual(filingRow({ ...task, kind: "FIRST_FILING" }, E).terms, ["последен ден за подаване 02.12.2026"]);
 });
 
-test("PM-REG-002 the ordinance's coming term for a change is named, with no length", () => {
-  assert.match(FILING_TERMS.join(" "), /чл\. 21 ал\. 2–3 за промяна/);
+test("PM-REG-002 a change notice says its term in days, and a confirmed term carries no mark", () => {
+  const row = filingRow({ ...task, kind: "CHANGE_NOTICE", term: { length: 14, unit: "DAYS", source: "чл. 46б ЗУЕС", confirmed: true } }, E);
+  assert.equal(row.terms[1], "Срок към деня на избора: 14 дни — чл. 46б ЗУЕС");
 });
