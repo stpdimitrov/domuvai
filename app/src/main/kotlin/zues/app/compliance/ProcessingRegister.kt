@@ -124,7 +124,7 @@ object Register {
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
             "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
             "maintenance.repair_plan",   // names who recorded the version the assembly adopted (PM-MNT-015)
-            "maintenance.asset", "maintenance.asset_contract",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
+            "maintenance.asset", "maintenance.asset_contract", "maintenance.building_profile",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
             "maintenance.asset_inspection",   // names who recorded it, and the inspector — an inspector may be a person (PM-MNT-009)
             "maintenance.access_request", "maintenance.access_answer", "maintenance.access_escalation", "maintenance.access_mayor_request", "maintenance.access_mayor_order",   // name who recorded them, the unit asked into and an owner's refusal (PM-MNT-004)
             "maintenance.violation", "maintenance.violation_step",   // name who recorded them and the unit whose owner is said to have done the works (PM-MNT-011)

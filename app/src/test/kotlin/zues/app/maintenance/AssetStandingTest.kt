@@ -222,4 +222,16 @@ class AssetStandingTest {
         assertThat(health.reason).contains("PM-MNT-007 със срок $inspected")
         assertThat(overdueFilings(inspected, listOf(stateOn(task, null, inspected))).state).isEqualTo(CheckState.MET)
     }
+
+    @Test
+    fun `PM-MNT-010 optional types are enabled by the building profile, and a present one with no asset is missing`() {
+        val optional = listOf(AssetType.PLAYGROUND, AssetType.GREEN_AREA, AssetType.PARKING)
+        assertThat(AssetType.entries.filter { it.optional }).containsExactlyElementsOf(optional)
+        optional.forEach { assertThat(registrable(it, null)).isFalse() }
+        assertThat(registrable(AssetType.LIFT, null)).isTrue()
+        val profile = BuildingProfile(playground = true, greenArea = false, parking = true, recordedAt = java.time.Instant.EPOCH)
+        assertThat(optional.filter { registrable(it, profile) }).containsExactly(AssetType.PLAYGROUND, AssetType.PARKING)
+        assertThat(missingAssets(profile, listOf(AssetType.PARKING, AssetType.LIFT))).containsExactly(AssetType.PLAYGROUND)
+        assertThat(missingAssets(null, emptyList())).isEmpty()
+    }
 }

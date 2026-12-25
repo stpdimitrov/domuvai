@@ -941,14 +941,37 @@
             "format": "uuid",
             "type": "string"
           },
+          "missingAssets": {
+            "items": {
+              "enum": [
+                "LIFT",
+                "BOILER",
+                "HEATING_APPLIANCE",
+                "GAS",
+                "ELECTRICAL",
+                "WATER",
+                "FIRE_SAFETY",
+                "PLAYGROUND",
+                "GREEN_AREA",
+                "PARKING",
+                "OTHER"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "on": {
             "format": "date",
             "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/BuildingProfile"
           }
         },
         "required": [
           "assets",
           "entranceId",
+          "missingAssets",
           "on"
         ],
         "type": "object"
@@ -2066,6 +2089,30 @@
           "expensesRecorded",
           "incomeVarianceMinor",
           "kind"
+        ],
+        "type": "object"
+      },
+      "BuildingProfile": {
+        "properties": {
+          "greenArea": {
+            "type": "boolean"
+          },
+          "parking": {
+            "type": "boolean"
+          },
+          "playground": {
+            "type": "boolean"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "greenArea",
+          "parking",
+          "playground",
+          "recordedAt"
         ],
         "type": "object"
       },
@@ -8635,6 +8682,20 @@
           "lines",
           "year"
         ],
+        "type": "object"
+      },
+      "RecordBuildingProfile": {
+        "properties": {
+          "greenArea": {
+            "type": "boolean"
+          },
+          "parking": {
+            "type": "boolean"
+          },
+          "playground": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "RecordCompletion": {
@@ -21781,7 +21842,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise)",
+        "summary": "The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise)",
         "tags": [
           "maintenance"
         ],
@@ -21790,6 +21851,7 @@
           "PM-MNT-007",
           "PM-MNT-008",
           "PM-MNT-009",
+          "PM-MNT-010",
           "PM-GOV-008"
         ]
       },
@@ -21867,13 +21929,98 @@
             "description": "Not Found"
           }
         },
-        "summary": "Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed",
+        "summary": "Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed",
         "tags": [
           "maintenance"
         ],
         "x-rules": [
           "PM-MNT-008",
-          "PM-MNT-009"
+          "PM-MNT-009",
+          "PM-MNT-010"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/assets/profile": {
+      "post": {
+        "operationId": "post_maintenance_entrances_entranceId_assets_profile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBuildingProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRegister"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Record the entrance's building profile — whether it has a playground, a common green area and parking, all three stated (400 otherwise; 404 for an unknown entrance). The latest recorded stands; only a feature stated present may be registered as an asset, and a present one with none registered is listed as missing. Assets already registered stay. By the manager or the board (403 otherwise). Never changed",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-MNT-010"
         ]
       }
     },

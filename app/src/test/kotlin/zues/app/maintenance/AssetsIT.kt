@@ -194,4 +194,27 @@ class AssetsIT {
         for (label in listOf("check of the evacuation signage", "review of the evacuation plan", "check that the escape routes are clear"))
             assertThat(tasks.single { it.startsWith("next $label") }).contains("certificate ${e.document}", "owed by the entrance's manager")
     }
+
+    @Test
+    fun `PM-MNT-010 an optional asset is registered only where the building profile states it, and a present one missing is listed`() {
+        val e = entrance()
+        val assets = "/api/maintenance/entrances/${e.id}/assets"
+        val parking = """{"type":"PARKING","description":"Паркинг зад входа"}"""
+        json(e.manager, assets, parking).andExpect(status().isBadRequest)
+        json(e.manager, "$assets/profile", """{"playground":true,"parking":true}""").andExpect(status().isBadRequest)
+        json(e.controller, "$assets/profile", """{"playground":true,"greenArea":false,"parking":true}""").andExpect(status().isForbidden)
+        json(e.manager, "$assets/profile", """{"playground":true,"greenArea":false,"parking":true}""").andExpect(status().isOk)
+            .andExpect(jsonPath("$.profile.parking").value(true)).andExpect(jsonPath("$.missingAssets.length()").value(2))
+        json(e.manager, assets, """{"type":"GREEN_AREA","description":"Градина"}""").andExpect(status().isBadRequest)
+        json(e.manager, assets, parking).andExpect(status().isOk)
+        mvc.perform(get(assets).with(signed(e.controller))).andExpect(status().isOk)
+            .andExpect(jsonPath("$.missingAssets.length()").value(1)).andExpect(jsonPath("$.missingAssets[0]").value("PLAYGROUND"))
+        // the latest profile stands; an asset already registered stays on the register
+        json(e.manager, "$assets/profile", """{"playground":false,"greenArea":false,"parking":false}""").andExpect(status().isOk)
+            .andExpect(jsonPath("$.missingAssets.length()").value(0)).andExpect(jsonPath("$.assets.length()").value(1))
+        json(e.manager, assets, parking).andExpect(status().isBadRequest)
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.of(e.id)) { jdbc.update("UPDATE maintenance.building_profile SET parking = true WHERE entrance_id = ?", e.id) }
+        }.hasStackTraceContaining("permission denied")
+    }
 }

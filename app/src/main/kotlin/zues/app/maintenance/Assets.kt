@@ -60,6 +60,9 @@ enum class AssetType(
 
     /** Whether the type owes routine checks between its periodic inspections: a lift's function checks, the extinguishers'. */
     val checked: Boolean get() = checkDefaultCode != null || checkMaxCode != null
+
+    /** Whether the building profile must state the feature present before it is registered (PM-MNT-010). */
+    val optional: Boolean get() = this == PLAYGROUND || this == GREEN_AREA || this == PARKING
 }
 
 enum class InspectionOutcome { PASSED, FAILED }
@@ -113,7 +116,34 @@ data class Asset(
 /** An asset on a day: compliant only with none of [lapses]; [nextDueOn] its latest inspection's next-due day. */
 data class AssetStanding(val asset: Asset, val on: LocalDate, val compliant: Boolean, val lapses: List<AssetLapse>, val nextDueOn: LocalDate?)
 
-data class AssetRegister(val entranceId: UUID, val on: LocalDate, val assets: List<AssetStanding>)
+/** The optional features an entrance states present or absent (Rule: PM-MNT-010); all three, so silence is never "absent". */
+data class RecordBuildingProfile(val playground: Boolean? = null, val greenArea: Boolean? = null, val parking: Boolean? = null)
+
+data class BuildingProfile(val playground: Boolean, val greenArea: Boolean, val parking: Boolean, val recordedAt: Instant)
+
+/**
+ * [profile]: the latest building profile recorded, none until one is (Rule: PM-MNT-010). [missingAssets]: the features it
+ * states present with no asset of their type on the register — a lapse of the register, not of any one asset.
+ */
+data class AssetRegister(
+    val entranceId: UUID, val on: LocalDate, val assets: List<AssetStanding>, val profile: BuildingProfile? = null, val missingAssets: List<AssetType> = emptyList(),
+)
+
+/** The optional asset types [profile] enables (Rule: PM-MNT-010): none until a profile is recorded. */
+// Rule: PM-MNT-010
+fun enabledTypes(profile: BuildingProfile?): List<AssetType> = listOfNotNull(
+    AssetType.PLAYGROUND.takeIf { profile?.playground == true },
+    AssetType.GREEN_AREA.takeIf { profile?.greenArea == true },
+    AssetType.PARKING.takeIf { profile?.parking == true },
+)
+
+/** Whether an asset of [type] may be registered under [profile]: an optional type only where stated present. */
+// Rule: PM-MNT-010
+fun registrable(type: AssetType, profile: BuildingProfile?): Boolean = !type.optional || type in enabledTypes(profile)
+
+/** The features [profile] states present that no asset of [registered] covers. */
+// Rule: PM-MNT-010
+fun missingAssets(profile: BuildingProfile?, registered: Collection<AssetType>): List<AssetType> = enabledTypes(profile).filter { it !in registered }
 
 /** The latest inspection of [kind] held by [on], if any. */
 private fun Asset.latest(kind: InspectionKind, on: LocalDate? = null): Inspection? =
@@ -235,6 +265,18 @@ class AssetStore(private val jdbc: JdbcClient) {
             .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn, a.fireClass).update()
     }
 
+    fun addProfile(entranceId: UUID, p: BuildingProfile, actedBy: UUID?) {
+        jdbc.sql("INSERT INTO maintenance.building_profile (id, entrance_id, playground, green_area, parking, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(UUID.randomUUID(), entranceId, p.playground, p.greenArea, p.parking, Timestamp.from(p.recordedAt), actedBy).update()
+    }
+
+    /** The latest profile recorded, if any. */
+    fun profile(entranceId: UUID): BuildingProfile? =
+        jdbc.sql("SELECT playground, green_area, parking, recorded_at FROM maintenance.building_profile WHERE entrance_id = ? ORDER BY recorded_at DESC, id LIMIT 1")
+            .param(entranceId).query { rs, _ ->
+                BuildingProfile(rs.getBoolean("playground"), rs.getBoolean("green_area"), rs.getBoolean("parking"), rs.getTimestamp("recorded_at").toInstant())
+            }.optional().orElse(null)
+
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.asset_contract (id, asset_id, entrance_id, contractor, licence_ref, valid_from, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(c.contractId, assetId, entranceId, c.contractor, c.licenceRef, c.validFrom, c.validUntil, Timestamp.from(c.recordedAt), actedBy).update()
@@ -281,7 +323,7 @@ class Assets(
     private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val units: Units, private val clock: Clock,
 ) {
 
-    // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
+    // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-MNT-010
     @Transactional
     fun register(by: Asking, entranceId: UUID, asset: RegisterAsset): AssetStanding {
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
@@ -291,10 +333,23 @@ class Assets(
         val fireClass = asset.fireClass?.let { clean(it, 10, "the building's fire-hazard class") }   // not-legal: a column width
         require(fireClass == null || type == AssetType.FIRE_SAFETY) { "a building's fire-hazard class is stated on its fire-safety asset (PM-MNT-008)" }
         if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
+        require(registrable(type, store.profile(entranceId))) { "a $type is registered only where the entrance's building profile states it present (PM-MNT-010)" }
         val id = UUID.randomUUID()
         val draft = Asset(id, type, description, now(), emptyList(), emptyList(), enteredServiceOn = asset.enteredServiceOn, fireClass = fireClass)
         store.addAsset(entranceId, draft.copy(firstInspectionTaskId = calendar.schedule(entranceId, firstInspectionTask(draft, today)).id), by.party)
         return standing(entranceId, id, today)
+    }
+
+    /** Records the entrance's optional features; the latest recorded stands. Assets already registered stay, and keep owing. */
+    // Rule: PM-MNT-010
+    @Transactional
+    fun profile(by: Asking, entranceId: UUID, r: RecordBuildingProfile): AssetRegister {
+        val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
+        val stated = "state whether the entrance has a playground, a common green area and parking: all three (PM-MNT-010)"
+        val profile = BuildingProfile(requireNotNull(r.playground) { stated }, requireNotNull(r.greenArea) { stated }, requireNotNull(r.parking) { stated }, now())
+        if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
+        store.addProfile(entranceId, profile, by.party)
+        return registerOn(entranceId, today)
     }
 
     // Rule: PM-MNT-007
@@ -336,11 +391,14 @@ class Assets(
         return standing(entranceId, assetId, today)
     }
 
-    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-009
+    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-009, PM-MNT-010
     @Transactional(readOnly = true)
-    fun register(by: Asking, entranceId: UUID): AssetRegister {
-        val today = gate(by, Action.READ_WORK_ORDERS, entranceId)
-        return AssetRegister(entranceId, today, withStates(entranceId, today).map { assetStanding(it, today) })
+    fun register(by: Asking, entranceId: UUID): AssetRegister = registerOn(entranceId, gate(by, Action.READ_WORK_ORDERS, entranceId))
+
+    private fun registerOn(entranceId: UUID, today: LocalDate): AssetRegister {
+        val assets = withStates(entranceId, today)
+        val profile = store.profile(entranceId)
+        return AssetRegister(entranceId, today, assets.map { assetStanding(it, today) }, profile, missingAssets(profile, assets.map { it.type }))
     }
 
     private fun standing(entranceId: UUID, assetId: UUID, on: LocalDate) = assetStanding(withStates(entranceId, on).single { it.assetId == assetId }, on)
