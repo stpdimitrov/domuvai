@@ -1,6 +1,8 @@
 package zues.app.money
 
 import org.springframework.stereotype.Service
+import zues.app.registry.HouseholdCounting
+import zues.app.registry.MemberCounted
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.charges.ChargeRun
@@ -14,7 +16,10 @@ import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.Constant
+import zues.law.constantOn
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
@@ -33,21 +38,38 @@ data class StoredChargeRunRequest(
     val businessMultiplierDecisionId: String? = null,
 )
 
-/** A computed run together with the registry units and the tariff version it was computed from (the store needs all three). */
-data class ComputedRun(val run: ChargeRun, val units: List<UnitForCharging>, val version: TariffVersionView)
+/**
+ * Who the period's management and maintenance charges count (Rule: PM-FEE-005): each resident, counted or not, and
+ * whether from the month of birth on record or the hand-set flag; [childAge] is the law's row the registry read.
+ */
+data class HouseholdCountingBasis(val childAge: Constant, val members: List<MemberCounted>)
+
+/** A computed run together with the registry units, the tariff version and the household count it was computed from (the store needs all four). */
+data class ComputedRun(
+    val run: ChargeRun,
+    val units: List<UnitForCharging>,
+    val version: TariffVersionView,
+    val counting: HouseholdCountingBasis? = null,
+)
 
 /**
  * Computes a charge run for an entrance from the units `registry` holds and the tariff version in force for the
  * period (PM-FEE-012; a period with none is refused). The units are reached through registry's
  * published [Units] port — never its tables (ADR-003). A `PER_PERSON` line now bills on the
- * registered household headcount; the engine excludes children under six (PM-FEE-005). A
- * per-person run with no chargeable occupant is refused, not billed as a division by zero.
+ * registered household headcount, less the residents registry's [HouseholdCounting] does not count in the period
+ * — from the month of birth, a child counted from the period after the sixth birthday, or with none on record the
+ * hand-set flag (PM-FEE-005). A per-person run with no chargeable occupant is refused, not billed as a division by zero.
  */
 @Service
-class ChargeRunService(private val units: Units, private val tariffs: TariffVersions) {
+class ChargeRunService(
+    private val units: Units,
+    private val tariffs: TariffVersions,
+    private val household: HouseholdCounting,
+) {
 
     // Rule: PM-FEE-012
     // Rule: PM-FEE-010
+    // Rule: PM-FEE-005
     fun compute(entranceId: UUID, request: StoredChargeRunRequest): ComputedRun {
         require(request.businessMultiplier == null && request.businessMultiplierDecisionId.isNullOrBlank()) {   // Rule: PM-FEE-010
             "a run takes no multiple: each business unit's is the one the tariff version in force adopted under its decision (PM-FEE-010)"
@@ -57,6 +79,11 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
         } catch (e: DateTimeParseException) {
             throw IllegalArgumentException("legalDate must be an ISO date (YYYY-MM-DD): ${request.legalDate}")
         }
+        val period = try {
+            YearMonth.parse(request.period)
+        } catch (e: DateTimeParseException) {
+            throw IllegalArgumentException("period must be a month (YYYY-MM): ${request.period}")
+        }
         val version = tariffs.list(entranceId, request.period).singleOrNull()             // Rule: PM-FEE-012
             ?: throw IllegalArgumentException(
                 "no tariff version of this entrance is in force in ${request.period}: nothing is billed without a GA decision behind it (PM-FEE-012)",
@@ -65,6 +92,8 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
         if (stored.isEmpty()) {
             throw NoSuchElementException("entrance $entranceId has no registered units")
         }
+        val members = household.forPeriod(entranceId, period, on)                     // Rule: PM-FEE-005
+        val notCounted = members.filter { !it.counted }.groupingBy { it.unitId }.eachCount()
         val readings = readingsByUnit(request.readings.orEmpty(), stored.map { it.unitId.toString() }.toSet())   // Rule: PM-FEE-017
         val multiples = version.businessMultiples.associate { it.unitId to it.multiple }   // Rule: PM-FEE-010, as the version adopted them
         val propertyUnits = stored.map {
@@ -73,7 +102,7 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
                 designation = it.designation,
                 idealParts = IdealParts.of(it.idealParts),
                 occupants = it.occupants,
-                childrenUnder6 = it.childrenUnder6,
+                childrenUnder6 = notCounted[it.unitId] ?: 0,   // Rule: PM-FEE-005 — the period's count, not the flag alone
                 animals = it.animals,
                 absentDays = it.absentDays,   // PM-FEE-006 — a filed absence exempts the unit (via the engine)
                 // Rule: PM-FEE-010 — the multiple is for business or professional use reached through the common
@@ -104,7 +133,8 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
             consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
         )
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
-        return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version)
+        val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read
+        return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version, counting)
     }
 
     fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse =

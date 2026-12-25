@@ -9,9 +9,16 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.mockito.kotlin.doReturn
+import zues.app.registry.ChildrenCounted
+import zues.app.registry.CountingBasis
+import zues.app.registry.HouseholdCounting
+import zues.app.registry.HouseholdMember
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
+import zues.law.constantOn
 import zues.law.numberOn
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /**
@@ -25,7 +32,18 @@ class ChargeRunServiceTest {
     private val u2 = UUID.randomUUID()
     private val units: Units = mock()
     private var rows: List<TariffVersionRow> = emptyList()
-    private val service = ChargeRunService(units, tariffVersionsOver { rows })
+    /** Residents of the entrance and the month of birth on record for each, null with none. */
+    private var residents: List<Pair<HouseholdMember, YearMonth?>> = emptyList()
+    // registry's own reading of PM-FEE-005 over these residents, the age the law's on the legal date
+    private val household = object : HouseholdCounting {
+        override fun forPeriod(entranceId: UUID, period: YearMonth, on: LocalDate) = residents.map { (m, born) ->
+            ChildrenCounted.of(m, born, period, constantOn("CHILD_AGE_NOT_COUNTED", on.toString()).value.toInt())
+        }
+    }
+    private val service = ChargeRunService(units, tariffVersionsOver { rows }, household)
+
+    private fun resident(unitId: UUID, flaggedChild: Boolean, bornIn: String? = null) =
+        HouseholdMember(UUID.randomUUID(), entranceId, unitId, null, flaggedChild, LocalDate.of(2020, 1, 1), null) to bornIn?.let(YearMonth::parse)
 
     /** A run of [period] after the assembly adopted [lines] and [consumption] in a version in force since January. */
     private fun adopted(
@@ -97,6 +115,58 @@ class ChargeRunServiceTest {
         val byUnit = response.charges.associate { it.unitId to it.totalMinor }
         assertThat(byUnit[u1.toString()]).isEqualTo(1_500)
         assertThat(byUnit[u2.toString()]).isEqualTo(500)
+    }
+
+    private fun perPerson(period: String) = adopted(
+        period = period, legalDate = "$period-01",
+        lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
+    )
+
+    @Test
+    fun `PM-FEE-005 a household member whose sixth birthday falls mid-period starts being counted from the following period`() {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+            listOf(UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2), UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1)),
+        )
+        // the hand-set flag still says a child: the month of birth on record wins over it
+        val child = resident(u1, flaggedChild = true, bornIn = "2020-03")
+        residents = listOf(resident(u1, flaggedChild = false), child, resident(u2, flaggedChild = false))
+
+        val march = service.compute(entranceId, perPerson("2026-03"))            // the sixth birthday's period: not yet
+        assertThat(march.run.charges.associate { it.unitId to it.total.amountMinor }[u1.toString()]).isEqualTo(500)
+        val april = service.compute(entranceId, perPerson("2026-04"))            // the following period: counted
+        assertThat(april.run.charges.associate { it.unitId to it.total.amountMinor }[u1.toString()]).isEqualTo(1_000)
+        assertThat(april.run.basis.units.first { it.unitId == u1.toString() }.childrenUnder6).isEqualTo(0)
+
+        // the basis says, per person, what the count came from, and the law row the age was read from
+        val counting = requireNotNull(april.counting)
+        assertThat(counting.members.single { it.memberId == child.first.id }.basis).isEqualTo(CountingBasis.BIRTH_MONTH)
+        assertThat(counting.childAge.code).isEqualTo("CHILD_AGE_NOT_COUNTED")
+        val stored = com.fasterxml.jackson.databind.ObjectMapper().readTree(BasisJson.of(april.run, april.version.id, counting))
+        val childRow = stored.path("householdCounting").path("members").single { it.path("memberId").asText() == child.first.id.toString() }
+        assertThat(childRow.path("counted").asBoolean()).isTrue()
+        assertThat(childRow.path("basis").asText()).isEqualTo("BIRTH_MONTH")
+        assertThat(stored.path("householdCounting").path("childAgeNotCounted").path("value").asText()).isEqualTo("6")
+    }
+
+    @Test
+    fun `PM-FEE-005 a member with no month of birth recorded is counted by the hand-set flag, and the basis says so`() {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(listOf(UnitForCharging(u1, "ап. 1", "100.0000", false, occupants = 3)))
+        val flagged = resident(u1, flaggedChild = true)
+        residents = listOf(resident(u1, flaggedChild = false), resident(u1, flaggedChild = false), flagged)
+
+        val run = service.compute(entranceId, perPerson("2026-04"))
+        assertThat(run.run.total.amountMinor).isEqualTo(1_000)                       // 500 × (3 − 1 child)
+        assertThat(run.run.basis.units.single().childrenUnder6).isEqualTo(1)
+        val counted = requireNotNull(run.counting).members.single { it.memberId == flagged.first.id }
+        assertThat(counted.counted).isFalse()
+        assertThat(counted.basis).isEqualTo(CountingBasis.HAND_SET_FLAG)
+    }
+
+    @Test
+    fun `PM-FEE-005 a period that is not a month is refused before anything is counted`() {
+        val request = perPerson("2026-04").copy(period = "2026-4")
+        assertThatThrownBy { service.compute(entranceId, request) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("period")
     }
 
     @Test
