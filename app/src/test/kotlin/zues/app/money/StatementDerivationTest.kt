@@ -106,6 +106,17 @@ class StatementDerivationTest {
     }
 
     @Test
+    fun `PM-LAW-002 a basis from engine 0_28_0 keeps its constants as dated rows, and the frozen minimum reads from them`() {
+        val tariff = """{"stream":"MANAGEMENT","key":"PER_PERSON","rateMinor":620,"totalMinor":null,"decisionId":"GA-1"}"""
+        val rows = """"constants":[{"code":"BUSINESS_USE_MULTIPLIER_MAX","inForceFrom":"2009-01-01","source":"s","value":"4","verified":false},""" +
+            """{"code":"BUSINESS_USE_MULTIPLIER_MIN","inForceFrom":"2009-01-01","source":"s","value":"2","verified":false}]"""
+        val dated = basis(tariff, businessUse = true).replace(Regex(""""constants":\{[^}]*}"""), rows)
+        assertThat(dated).contains("\"value\":\"2\"")
+        val minimum = statementLine(lineOf("MANAGEMENT", "PER_PERSON", "3.000000", 3_720), dated)
+        assertThat(minimum.derivationBg).isEqualTo("3 души × 6,20 € · ×2 стопанска дейност")
+    }
+
+    @Test
     fun `PM-FEE-018 an item line is matched to its own tariff line, not the stream's`() {
         val tariff = """{"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":450,"totalMinor":null,"decisionId":"GA-1"},
                         {"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":300,"totalMinor":null,"decisionId":"GA-1","item":"CONCIERGE"}"""

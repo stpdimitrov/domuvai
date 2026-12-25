@@ -3,6 +3,7 @@ package zues.app.money
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import zues.law.CostItem
+import java.math.BigDecimal
 import java.math.RoundingMode
 
 /**
@@ -59,9 +60,22 @@ object DerivationBg {
         val unit = basis.path("units").firstOrNull { it.path("unitId").asText() == line.unitId.toString() } ?: return null
         if (!unit.path("businessUse").asBoolean()) return ""
         val adopted = unit.path("businessMultiple").takeIf { it.isNumber } ?: basis.path("tariff").path("businessMultiplier")
-        val multiple = (if (adopted.isNumber) adopted else basis.path("constants").path("BUSINESS_USE_MULTIPLIER_MIN"))
-            .takeIf { it.isNumber && it.decimalValue().stripTrailingZeros().scale() <= 0 }?.asInt() ?: return null
+        val multiple = (if (adopted.isNumber) adopted.decimalValue() else frozen(basis, "BUSINESS_USE_MULTIPLIER_MIN"))
+            ?.takeIf { it.stripTrailingZeros().scale() <= 0 }?.toInt() ?: return null
         return " · ×$multiple стопанска дейност"
+    }
+
+    /**
+     * Rule: PM-LAW-002 — a constant the basis froze. From engine 0.28.0 `constants` is an array of dated rows, the value
+     * as text; a basis stored before it keeps an object of code → number, and is read as it was written.
+     */
+    private fun frozen(basis: JsonNode, code: String): BigDecimal? {
+        val constants = basis.path("constants")
+        return if (constants.isArray) {
+            constants.firstOrNull { it.path("code").asText() == code }?.path("value")?.asText()?.toBigDecimalOrNull()
+        } else {
+            constants.path(code).takeIf { it.isNumber }?.decimalValue()
+        }
     }
 
     private fun keyName(key: String) = when (key) {
