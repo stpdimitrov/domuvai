@@ -26,6 +26,7 @@ class BookEntries(
     private val ownership: OwnershipService,
     private val ownerUserRights: OwnerUserRightsEntries,
     private val temporaryOccupants: TemporaryOccupantEntries,
+    private val births: HouseholdBirthEntries,
     private val policy: Policy,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
@@ -63,6 +64,11 @@ class BookEntries(
     // Rule: PM-BOOK-002 — a temporary occupant; the entry records the signed-in party who made it (PM-SEC-004)
     fun temporaryOccupant(entranceId: UUID, unitId: UUID, entry: RecordTemporaryOccupant, who: Asking): UUID =
         entered(entranceId, who) { temporaryOccupants.record(entranceId, unitId, entry, who.party) }
+
+    // Rule: PM-BOOK-005
+    // Rule: PM-FEE-005 — a member's month of birth; the entry records the signed-in party who made it (PM-SEC-004)
+    fun birthMonth(entranceId: UUID, unitId: UUID, memberId: UUID, entry: RecordBirthMonth, who: Asking): UUID =
+        entered(entranceId, who) { births.record(entranceId, unitId, memberId, entry, who.party) }
 
     /** The day is read only once the caller may enter it: a refused caller is refused, whatever they sent. */
     // Rule: PM-BOOK-005
