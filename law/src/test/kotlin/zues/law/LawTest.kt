@@ -91,7 +91,7 @@ class LawTest {
         assertEquals("1" to "PM-GOV-007", c.value to c.rule)
         assertEquals("чл. 24 ЗУЕС", c.source)
         assertTrue(c.verified)
-        assertTrue(runCatching { constantOn(CASHBOX_AUDITS_PER_YEAR, "2008-12-31") }.isFailure)
+        assertTrue(runCatching { constantOn(CASHBOX_AUDITS_PER_YEAR, "2009-04-30") }.isFailure)
     }
 
     @Test

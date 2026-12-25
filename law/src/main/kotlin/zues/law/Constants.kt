@@ -175,7 +175,7 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     Constant("CONTROL_TERM_YEARS", "2", "2009-01-01", "чл. 24 ЗУЕС", true, rule = "PM-GOV-007"),
     // PM-GOV-007 — the control board, or the single controller, audits the cashbox at least this many times a year,
     // and reports to the general assembly. Read as the calendar year, as PM-GA-001's assembly is counted.
-    Constant("CASHBOX_AUDITS_PER_YEAR", "1", "2009-01-01", "чл. 24 ЗУЕС", true, rule = "PM-GOV-007"),
+    Constant("CASHBOX_AUDITS_PER_YEAR", "1", "2009-05-01", "чл. 24 ЗУЕС", true, rule = "PM-GOV-007"),
     // The cashier's term. The catalogue names none: no rule gives the cashier a term of office. The schema capped every
     // mandate alike before the cap moved here (AUD-01), so the cashier keeps that cap until counsel says. Unconfirmed.
     Constant(
