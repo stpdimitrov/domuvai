@@ -19,7 +19,10 @@ class MinutesTest {
     private val assemblyId: UUID = UUID.randomUUID()
     private var weighed = emptyList<Sitting>()
     private var posting: ProtocolPosting? = null
-    private val sittings: SittingRepository = mock { on { findByAssemblyIdOrderBySessionNo(any()) } doAnswer { weighed.filter { s -> s.assemblyId == it.arguments[0] } } }
+    private val sittings: SittingRepository = mock {
+        on { findByAssemblyIdOrderBySessionNo(any()) } doAnswer { weighed.filter { s -> s.assemblyId == it.arguments[0] } }
+        on { findByEntranceIdAndQuorumMetTrue(any()) } doAnswer { weighed.filter { s -> s.quorumMet } }
+    }
     private val postings: ProtocolPostingRepository = mock { on { findByAssemblyId(any()) } doAnswer { posting?.takeIf { p -> p.assemblyId == it.arguments[0] } } }
 
     private fun readAt(now: String) = MinutesReading(sittings, postings, Clock.fixed(Instant.parse(now), ZoneOffset.UTC)).of(assemblyId)
@@ -82,5 +85,21 @@ class MinutesTest {
         weighed = listOf(sitting("2026-11-02", 1, met = true))
         assertThat(readAt("2026-11-09T21:59:59Z")!!.overdue).isFalse()                     // 23:59:59 on day 7 in Sofia
         assertThat(readAt("2026-11-09T22:00:00Z")!!.overdue).isTrue()                      // midnight: day 8 in Sofia, still day 7 in UTC
+    }
+
+    @Test
+    fun `PM-GA-019 the minutes owed are published to compliance with their last day and the period it was counted under`() {
+        assertThat(MinutesDue(sittings, postings).of(UUID.randomUUID())).isEmpty()          // never met: nothing owed
+        weighed = listOf(sitting("2026-11-02", 1, met = false), sitting("2026-11-03", 2, met = true))
+        val owed = MinutesDue(sittings, postings).of(UUID.randomUUID()).single()
+        assertThat(owed.assemblyId).isEqualTo(assemblyId)
+        assertThat(owed.metOn).isEqualTo(LocalDate.parse("2026-11-03"))
+        assertThat(owed.dueOn).isEqualTo(LocalDate.parse("2026-11-10"))                    // the same day the read gives
+        assertThat(owed.postedOn).isNull()
+        assertThat(owed.termCode to owed.termDays).isEqualTo("GA_MINUTES_DAYS" to constantOn("GA_MINUTES_DAYS", "2026-11-03").value.toInt())
+        posting = posted("2026-11-11")
+        assertThat(MinutesDue(sittings, postings).of(UUID.randomUUID()).single().postedOn).isEqualTo(LocalDate.parse("2026-11-11"))
+        weighed = listOf(sitting("2026-09-02", 1, met = true))                              // before the baseline: no day invented
+        assertThat(MinutesDue(sittings, postings).of(UUID.randomUUID())).isEmpty()
     }
 }

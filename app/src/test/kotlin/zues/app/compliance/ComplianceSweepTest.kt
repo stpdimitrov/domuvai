@@ -12,6 +12,8 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.assembly.HeldInYear
+import zues.app.assembly.MinutesDue
+import zues.app.assembly.MinutesOwed
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.TermStart
 import zues.app.identity_org.EndedKeeping
@@ -24,6 +26,7 @@ import zues.app.identity_org.PmRegistrationEntry
 import zues.app.identity_org.Standing
 import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
+import zues.app.identity_org.FollowingMandate
 import zues.app.money.FundHandovers
 import zues.app.money.HandedOver
 import zues.app.money.JournalEntry
@@ -73,6 +76,10 @@ class ComplianceSweepTest {
     private val offices = mutableListOf<Triple<Role, LocalDate, LocalDate?>>()   // a mandate: its role, first day, first day out of force
     private val registrations = mock<PmRegistrationEntries>()
     private val firms = mutableListOf<FirmRegistration>()              // the firm's mandates, each with its latest register entry
+    private val minutesDue = mock<MinutesDue>()
+    private val owedMinutes = mutableListOf<MinutesOwed>()             // the assemblies that met, with their minutes' last day
+    private val owing = mutableListOf<Pair<StandingMandate, LocalDate>>()   // a mandate whose election is owed, from that day
+    private val successors = mutableMapOf<UUID, FollowingMandate>()           // mandate → the successor on record
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
@@ -109,8 +116,11 @@ class ComplianceSweepTest {
         whenever(standing.of(any(), any())).thenAnswer { a ->
             val on = a.arguments[1] as LocalDate
             offices.filter { (_, from, out) -> from <= on && (out == null || on < out) }
-                .map { (role, from, _) -> StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, from, from.plusYears(3), Standing(StandingKind.IN_TERM)) }
+                .map { (role, from, _) -> StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, from, from.plusYears(3), Standing(StandingKind.IN_TERM)) } +
+                owing.filter { (m, owedFrom) -> owedFrom <= on && m.mandateId !in successors }.map { it.first }
         }
+        whenever(standing.successorOf(any(), any())).thenAnswer { a -> successors[a.arguments[1] as UUID] }
+        whenever(minutesDue.of(any())).thenAnswer { owedMinutes.toList() }
         whenever(registrations.standingOf(any())).thenAnswer { firms.toList() }
         whenever(tasks.findById(any())).thenAnswer { a -> stored.firstOrNull { it.id == a.arguments[0] } }
         whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
@@ -130,10 +140,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -652,5 +662,118 @@ class ComplianceSweepTest {
         heldBy[2026] = 1
         sweepAt("2026-06-01T22:15:00Z")
         assertThat(insurance()).isEmpty()
+    }
+
+    private val assemblyId = UUID.randomUUID()
+    private fun minutesTasks() = stored.filter { it.ruleId == "PM-GA-019" }
+
+    /** An assembly that met on 1 December 2026, its minutes due on 8 December, posted on [postedOn]. */
+    private fun met(postedOn: String? = null) {
+        owedMinutes.clear()
+        owedMinutes += MinutesOwed(assemblyId, LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"), postedOn?.let(LocalDate::parse), "GA_MINUTES_DAYS", 7, "чл. 16 ЗУЕС")
+    }
+
+    @Test
+    fun `PM-GA-019 day 8 without minutes raises an overdue compliance task, met on the day the protocol is posted`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        met()
+        sweepAt("2026-12-07T22:15:00Z")                                                  // 00:15 on 8 December, the last day
+        assertThat(minutesTasks()).isEmpty()
+        sweepAt("2026-12-08T22:15:00Z")                                                  // day 8 in Sofia
+        sweepAt("2026-12-09T22:15:00Z")
+        val task = minutesTasks().single()
+        assertThat(task.subject).isEqualTo(assemblyId.toString())
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-12-08"))
+        assertThat(task.basis).contains("met on 2026-12-01", "GA_MINUTES_DAYS 7", "чл. 16 ЗУЕС", "not posted", "swept on 2026-12-09", "due 2026-12-08")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(task.lawVersion to task.engineVersion).isEqualTo(zues.law.CATALOGUE_VERSION to zues.law.ENGINE_VERSION)
+        assertThat(stateOn("2026-12-09").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        met(postedOn = "2026-12-11")
+        sweepAt("2026-12-11T22:15:00Z")
+        sweepAt("2026-12-12T22:15:00Z")
+        assertThat(metRows.single { it.taskId == task.id }.metOn).isEqualTo(LocalDate.parse("2026-12-11"))
+        assertThat(stateOn("2026-12-10").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(stateOn("2026-12-11").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
+        assertThat(minutesTasks()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-GA-019 minutes posted by the last day raise no task, and minutes posted late still raise one, met when posted`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        met(postedOn = "2026-12-08")
+        sweepAt("2026-12-14T22:15:00Z")
+        assertThat(minutesTasks()).isEmpty()
+        met(postedOn = "2026-12-10")                                                     // late, and posted before any sweep saw day 8
+        sweepAt("2026-12-15T22:15:00Z")
+        val task = minutesTasks().single()
+        assertThat(task.basis).contains("posted on 2026-12-10")
+        assertThat(metRows.single { it.taskId == task.id }.metOn).isEqualTo(LocalDate.parse("2026-12-10"))
+        assertThat(stateOn("2026-12-09").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+    }
+
+    private fun elections() = stored.filter { it.ruleId == "PM-GOV-004" }
+
+    /** A manager's mandate 2025-03-01..2027-03-01 whose election is [kind] from [from], with the day the office is left. */
+    private fun owes(kind: StandingKind, from: String, role: Role = Role.BM): StandingMandate {
+        val leaves = LocalDate.parse("2027-03-01")
+        val m = StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, LocalDate.parse("2025-03-01"), leaves,
+            Standing(kind, electBy = leaves, actingSince = leaves.takeIf { kind == StandingKind.EXPIRED_ACTING }))
+        owing += m to LocalDate.parse(from)
+        return m
+    }
+
+    @Test
+    fun `PM-GOV-004 an election task is raised when the election falls due before expiry, once, due the day the office is left`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        heldBy[2027] = 1
+        val m = owes(StandingKind.ELECTION_DUE, "2026-12-31")                            // 60 days before 1 March 2027 (the law module's reminder)
+        sweepAt("2026-12-29T22:15:00Z")
+        assertThat(elections()).isEmpty()
+        sweepAt("2026-12-30T22:15:00Z")                                                  // 31 December in Sofia
+        sweepAt("2026-12-31T22:15:00Z")
+        val task = elections().single()
+        assertThat(task.subject).isEqualTo(m.mandateId.toString())
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2027-03-01"))
+        assertThat(task.basis).contains("ELECTION_DUE on 2026-12-31", "MANDATE_ELECTION_REMINDER_DAYS 60", "unconfirmed", "incumbent continues", "due 2027-03-01")
+        assertThat(task.basisHash).hasSize(64)
+        assertThat(task.lawVersion to task.engineVersion).isEqualTo(zues.law.CATALOGUE_VERSION to zues.law.ENGINE_VERSION)
+        assertThat(stateOn("2027-03-01").single { it.task.id == task.id }.state).isEqualTo(TaskState.UPCOMING)
+        assertThat(stateOn("2027-03-02").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+    }
+
+    @Test
+    fun `PM-GOV-004 a mandate acting past term raises the task too, met only once a successor is on record`() {
+        entrances(entrance)
+        heldBy[2027] = 1
+        val m = owes(StandingKind.EXPIRED_ACTING, "2027-03-01")
+        owes(StandingKind.ELECTION_DUE, "2027-03-01", role = Role.CTL)                   // the controller does not continue: no election task
+        sweepAt("2027-03-04T22:15:00Z")
+        val task = elections().single()
+        assertThat(task.basis).contains("EXPIRED_ACTING on 2027-03-05")
+        sweepAt("2027-03-05T22:15:00Z")
+        assertThat(metRows.filter { it.taskId == task.id }).isEmpty()
+        val next = FollowingMandate(UUID.randomUUID(), LocalDate.parse("2027-04-01"))
+        successors[m.mandateId] = next
+        sweepAt("2027-03-09T22:15:00Z")
+        val done = metRows.single { it.taskId == task.id }
+        assertThat(done.metOn).isEqualTo(LocalDate.parse("2027-03-10"))
+        assertThat(done.basis).contains("mandate ${next.mandateId} from 2027-04-01 succeeds mandate ${m.mandateId}")
+        sweepAt("2027-03-10T22:15:00Z")
+        assertThat(elections()).hasSize(1)
+        assertThat(metRows.filter { it.taskId == task.id }).hasSize(1)
+    }
+
+    @Test
+    fun `PM-GOV-004 a mandate already succeeded on record raises no election task`() {
+        entrances(entrance)
+        heldBy[2027] = 1
+        val m = owes(StandingKind.EXPIRED_ACTING, "2027-03-01")
+        successors[m.mandateId] = FollowingMandate(UUID.randomUUID(), LocalDate.parse("2027-03-10"))
+        whenever(standing.of(any(), any())).thenAnswer { listOf(m) }                     // still read as acting until the successor begins
+        sweepAt("2027-03-04T22:15:00Z")
+        assertThat(elections()).isEmpty()
     }
 }
