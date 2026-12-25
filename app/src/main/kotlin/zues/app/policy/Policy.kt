@@ -93,6 +93,8 @@ enum class Action(val governedBy: String) {
 
     /** recording how an owner present at a sitting voted on an item of the agenda, or correcting it — by whoever runs the assembly */
     RECORD_VOTE("PM-SEC-001"),
+    /** recording where a sitting protocol\'s paper original is kept */
+    RECORD_PROTOCOL_ARCHIVE("PM-GA-022"),
 
     /** how each owner voted on an item, row by row — another person's vote: the manager, the board and the controller only; everyone else reads the result (the owner's decision of 2026-10-24) */
     READ_VOTES("PM-SEC-002"),
@@ -254,7 +256,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 36
+        const val MATRIX_VERSION = 37
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -469,6 +471,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
             Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
+            // the board preserves the protocols' paper originals (PM-GA-022); the sole manager is the board of one
+            Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.MB, "PM-GA-022"),
+            Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.BM, "PM-GA-022"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

@@ -166,6 +166,12 @@ RUNNING = {
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting'):
    ("The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For the entrance's owners, users, manager, board, controller and cashier; anybody else is a 403",
     ['PM-GA-020', 'PM-GA-023', 'PM-SEC-001']),
+ ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive'):
+   ("Record where the paper original of the sitting's protocol is kept and who keeps it — both required, a 400 naming PM-DOC-007 without one. Each move is a new record; the latest stands, the earlier ones are kept. By the management board or the manager; anybody else is a 403. An assembly none of whose sittings opened has no protocol: a 409. Sent under an Idempotency-Key: the same request again records nothing more; the same key for another request is a 409",
+    ['PM-GA-022', 'PM-DOC-007', 'PM-SEC-001', 'PM-SYS-014']),
+ ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive'):
+   ("Where the protocol's paper original is kept: the current record, its history oldest first, and missing true while none is recorded. Read as an assembly is; the custodian's name only to a reader of the offices, and each read that serves it is entered. No protocol (no sitting opened) is a 404",
+    ['PM-GA-022', 'PM-DOC-007', 'PM-SEC-002', 'PM-SEC-004']),
  ('get', '/api/assembly/entrances/{entranceId}/execution-tasks'):
    ("The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted — a sitting's, or a paper decision's (then under the paper decision's id, its text the subject, no assembly or item named): the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403",
     ['PM-GA-024', 'PM-GA-025', 'PM-SEC-001']),
