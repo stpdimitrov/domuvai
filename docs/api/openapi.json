@@ -462,6 +462,10 @@
           "absenteeEligible": {
             "type": "boolean"
           },
+          "citedReportId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -481,6 +485,9 @@
           },
           "respondentPartyId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "templateRef": {
             "type": "string"
           },
           "text": {
@@ -837,6 +844,12 @@
           "place": {
             "type": "string"
           },
+          "removedItems": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedAgendaItem"
+            },
+            "type": "array"
+          },
           "scheduledAt": {
             "format": "date-time",
             "type": "string"
@@ -860,6 +873,7 @@
           "id",
           "mode",
           "place",
+          "removedItems",
           "scheduledAt",
           "status",
           "urgent"
@@ -9879,6 +9893,61 @@
         ],
         "type": "object"
       },
+      "RemoveAgendaItemRequest": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RemovedAgendaItem": {
+        "properties": {
+          "agendaItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ordinal": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "removedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "removedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "templateRef": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agendaItemId",
+          "assemblyId",
+          "ordinal",
+          "reason",
+          "removedAt",
+          "removedBy",
+          "templateRef",
+          "text"
+        ],
+        "type": "object"
+      },
       "Remuneration": {
         "properties": {
           "amountMinor": {
@@ -13215,6 +13284,136 @@
           "PM-SEC-001",
           "PM-SYS-014",
           "PM-GA-017"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/removal": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_removal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveAgendaItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedAgendaItem"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Take the controller's report item, which the agenda template put there, off a draft or posted agenda — by the office that convened the assembly, saying why; the reason is kept, and a posted notice is void",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GOV-007",
+          "PM-GA-006",
+          "PM-SEC-001"
         ]
       }
     },

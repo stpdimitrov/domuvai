@@ -44,6 +44,7 @@ class ProxySignInOffWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
+    @MockitoBean lateinit var agendaTemplate: AgendaTemplate
     @MockitoBean lateinit var sittings: SittingService
     @MockitoBean lateinit var attendance: AttendanceService
     @MockitoBean lateinit var assemblies: AssemblyService

@@ -119,6 +119,7 @@ object Register {
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
+            "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
