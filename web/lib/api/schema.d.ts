@@ -5070,7 +5070,7 @@ export interface components {
             /** Format: date */
             debtDate: string;
             /** Format: date */
-            dueOn: string;
+            dueOn?: string;
             /** Format: int64 */
             outstandingMinor: number;
         };

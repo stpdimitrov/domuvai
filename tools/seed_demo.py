@@ -3,7 +3,8 @@
 Seed the demo entrance through the public API only, never SQL, so every write it makes is exercised as a client
 makes it (E2E-01 D2). The end-to-end check (tools/check_e2e.py) expects exactly this entrance; a local run uses it
 to have something true on screen. Prints the entrance id; with SEED_OWNERS_FILE set, writes there the party id of
-each owner it registered, by name — no API read serves them (#249), and a posting act is co-signed by one (WEB-28).
+each owner it registered, by name — no API read serves them (#249), and a posting act is co-signed by one (WEB-28);
+with SEED_TARIFFS_FILE set, the id of each entrance's tariff decision, whose protocol an office-holder posts (PM-DEBT-002).
 
 A second, small entrance holds a business unit reached through the common parts (WEB-16, PM-FEE-010): the charges
 screen needs the assembly's multiple for it. No run is issued for it and no figure is seeded — the multiple is the
@@ -38,6 +39,14 @@ def call(method, path, body=None, headers=None):
         sys.exit(f"seed: {method} {path} → {e.code} {e.read().decode()}")
 
 
+# The tariff decisions, by entrance: a charge falls due a term after the announcement of the decision that set it
+# (PM-DEBT-002) — the act of posting its protocol (PM-GA-020), which only an office-holder signed in as a party enters
+# (PM-SEC-001). The seed carries no token, so it posts none: with SEED_TARIFFS_FILE set it writes their ids there, and
+# the end-to-end run has each entrance's office-holder post them once the API is closed (e2e.yml). The other paper
+# decisions stay unposted on purpose: check_e2e reads the latest one as a decision with no announcement act (WEB-91, WEB-92).
+tariffs = {}
+
+
 def iban(bban):
     """A Bulgarian IBAN with a correct mod-97 check (ISO 13616) for a demo BBAN."""
     digits = "".join(str(int(c, 36)) for c in bban + "BG00")
@@ -64,6 +73,7 @@ if BUSINESS_LABEL not in existing:
                         "магазинът — четирикратно, за стопанска дейност през общите части.",
         "protocolDate": "2026-03-12", "protocolRef": "Протокол на ОС от 12.03.2026, т. 4",
         "archiveLocation": "Папка „Протоколи“ у управителя", "custodian": "Мария Иванова"}, {"Idempotency-Key": str(uuid.uuid4())})["id"]
+    tariffs[business] = decided
     call("POST", f"/api/money/entrances/{business}/tariff-versions", {"decisionId": decided, "validFrom": "2026-09", "lines": [
         {"stream": "MANAGEMENT", "key": "PER_PERSON", "rateMinor": 600},
         {"stream": "MAINTENANCE", "key": "PER_PERSON", "rateMinor": 450},
@@ -124,6 +134,7 @@ def paper_decision(text, item, spending=None):
     return call("POST", f"/api/assembly/entrances/{entrance}/paper-decisions", body, {"Idempotency-Key": str(uuid.uuid4())})["id"]
 
 tariff = paper_decision("Месечни вноски: управление 6,00 € на лице, поддръжка 4,50 € на лице, фонд „Ремонт и обновяване“ 600,00 € на вход.", 4)
+tariffs[entrance] = tariff
 
 # The tariff version adopted under that decision, in force from September: the runs bill it, never amounts of their own (PM-FEE-012)
 call("POST", f"/api/money/entrances/{entrance}/tariff-versions", {"decisionId": tariff, "validFrom": "2026-09", "lines": [
@@ -171,4 +182,7 @@ call("POST", f"/api/money/entrances/{entrance}/fund/handover-statements", {
 if os.environ.get("SEED_OWNERS_FILE"):
     with open(os.environ["SEED_OWNERS_FILE"], "w") as out:
         json.dump({name: parties[name] for names in OWNERS for name in names}, out, ensure_ascii=False)
+if os.environ.get("SEED_TARIFFS_FILE"):
+    with open(os.environ["SEED_TARIFFS_FILE"], "w") as out:
+        json.dump(tariffs, out)
 print(entrance)

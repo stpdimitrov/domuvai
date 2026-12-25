@@ -6577,7 +6577,6 @@
         },
         "required": [
           "debtDate",
-          "dueOn",
           "outstandingMinor"
         ],
         "type": "object"

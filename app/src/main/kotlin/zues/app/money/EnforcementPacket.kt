@@ -144,8 +144,7 @@ class EnforcementPacketService(
         val owners = holdings.inForce(entranceId, today, TitleRole.OWN).holdings.filter { it.unitId == unitId }
             .sortedBy { it.partyId.toString() }.map { PacketDebtor(it.partyId, it.share) }
         if (owners.isEmpty()) throw PacketRefused("unit $unitId has no owner on $today to name as debtor (PM-DEBT-004)")
-        val items = arrears.openDebts(unitId, today).filter { it.dueOn < today }
-            .map { PacketClaimItem(it.debtDate.toString(), it.dueOn.toString(), it.outstandingMinor) }
+        val items = arrears.openDebts(unitId, today).mapNotNull { d -> d.dueOn?.takeIf { it < today }?.let { PacketClaimItem(d.debtDate.toString(), it.toString(), d.outstandingMinor) } }   // Rule: PM-DEBT-002 — only a debt fallen due is claimed
         val overdue = items.sumOf { it.outstandingMinor }
         val advance = arrears.forUnit(unitId, today).advanceMinor
         val claim = maxOf(0, overdue - advance)
