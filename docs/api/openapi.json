@@ -2693,6 +2693,41 @@
         ],
         "type": "object"
       },
+      "CommonIncomeView": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unspentMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "basisHash",
+          "entranceId",
+          "id",
+          "unspentMinor",
+          "valueDate"
+        ],
+        "type": "object"
+      },
       "CommonPart": {
         "properties": {
           "costCentre": {
@@ -5788,7 +5823,9 @@
               "PAYMENT",
               "FUND_PAYOUT",
               "REMISSION",
-              "CHARGE_NOTE"
+              "CHARGE_NOTE",
+              "COMMON_INCOME",
+              "COMMON_INCOME_USE"
             ],
             "type": "string"
           },
@@ -8849,6 +8886,64 @@
         ],
         "type": "object"
       },
+      "RecordCommonIncome": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "contractRef": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "receivedInto": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "kind",
+          "receivedInto",
+          "valueDate"
+        ],
+        "type": "object"
+      },
+      "RecordCommonIncomeUse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "paidFrom": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "decisionId",
+          "paidFrom",
+          "purpose",
+          "valueDate"
+        ],
+        "type": "object"
+      },
       "RecordCommonPart": {
         "properties": {
           "costCentre": {
@@ -10798,6 +10893,34 @@
         ],
         "type": "object"
       },
+      "SignatureEvidence": {
+        "properties": {
+          "contentHash": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "validatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validator": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contentHash",
+          "mediaType",
+          "result",
+          "validatedAt",
+          "validator"
+        ],
+        "type": "object"
+      },
       "SittingView": {
         "properties": {
           "basisHash": {
@@ -11247,8 +11370,8 @@
             "format": "date",
             "type": "string"
           },
-          "signatureValidationReport": {
-            "type": "string"
+          "signatureReport": {
+            "$ref": "#/components/schemas/SignatureEvidence"
           },
           "storedAt": {
             "format": "date-time",
@@ -18328,6 +18451,31 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "signatureValidator",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signatureValidatedAt",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signatureResult",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18339,6 +18487,10 @@
                     "$ref": "#/components/schemas/BreachUpload"
                   },
                   "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "signatureReport": {
                     "format": "binary",
                     "type": "string"
                   }
@@ -18428,7 +18580,7 @@
             "description": "Payload Too Large"
           }
         },
-        "summary": "Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400",
+        "summary": "Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may come with its signature validation report: the validator's output file as part `signatureReport`, with signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never validated or recomputed here",
         "tags": [
           "evidence"
         ],
@@ -18437,6 +18589,7 @@
           "PM-DOC-002",
           "PM-DOC-004",
           "PM-DOC-007",
+          "PM-DOC-008",
           "PM-DOC-009",
           "PM-MNT-011",
           "PM-MNT-014"
@@ -18551,6 +18704,116 @@
         "x-rules": [
           "PM-DOC-009",
           "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_documents_documentId_signature_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          }
+        },
+        "summary": "The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh validation; read as the document is (404 when there is none, or for a document not among those the caller reads)",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-008"
         ]
       }
     },
@@ -26640,6 +26903,192 @@
           "PM-BOOK-006",
           "PM-BOOK-007",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/common-income": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_common_income",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommonIncome"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonIncomeView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-020",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/common-income/uses": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_common_income_uses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommonIncomeUse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonIncomeView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a use of the common parts' income — only as a passed GA decision of the entrance decided it, cited with its purpose — a 400 otherwise; never more than the income credited by its day less every earlier use — a 409; a balanced journal debiting EXPENSE:COMMON_PARTS and crediting the account it was paid from, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-020",
+          "PM-SEC-001"
         ]
       }
     },

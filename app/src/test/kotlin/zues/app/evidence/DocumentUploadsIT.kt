@@ -122,6 +122,29 @@ class DocumentUploadsIT {
     }
 
     @Test
+    fun `PM-DOC-008 an upload carries its validation report whole or not at all, and it is read back as sent`() {
+        val e = entrance()
+        val ref = "assembly:${UUID.randomUUID()}"
+        val report = "<report>TOTAL-PASSED</report>".toByteArray()
+        fun signedUpload(login: String, vararg params: Pair<String, String>): ResultActions {
+            val request = multipart(e.base).file(MockMultipartFile("file", "f", "application/pdf", byteArrayOf(8)))
+                .file(MockMultipartFile("signatureReport", "r", "application/xml", report))
+            (listOf("kind" to "NOTICE", "entityRef" to ref) + params).forEach { (k, v) -> request.param(k, v) }
+            return mvc.perform(request.with(signed(login)))
+        }
+        val facts = arrayOf("signatureValidator" to "Валидатор ООД", "signatureValidatedAt" to "2026-10-22T14:00:00Z", "signatureResult" to "TOTAL-PASSED")
+        signedUpload(e.manager, facts[0], facts[1]).andExpect(status().isBadRequest)
+        upload(e.manager, e, byteArrayOf(8), "application/pdf", "kind" to "NOTICE", "entityRef" to ref, facts[0]).andExpect(status().isBadRequest)
+        val stored = id(
+            signedUpload(e.manager, *facts).andExpect(status().isCreated).andExpect(jsonPath("$.signatureReport.result").value("TOTAL-PASSED"))
+                .andExpect(jsonPath("$.signatureReport.contentHash").value(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(report)))),
+        )
+        mvc.perform(get("${e.base}/$stored/signature-report").with(signed(e.controller))).andExpect(status().isOk).andExpect(content().bytes(report))
+        mvc.perform(get("${e.base}/$stored/signature-report").with(signed(e.owner))).andExpect(status().isNotFound)
+        mvc.perform(get("${e.base}/$stored/signature-report").with(signed(e.stranger))).andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `PM-DOC-002 an untyped upload is not accepted`() {
         val e = entrance()
         val ref = "assembly:${UUID.randomUUID()}"

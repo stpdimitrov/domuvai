@@ -790,7 +790,7 @@ export interface paths {
         /** The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else) */
         get: operations["get_evidence_entrances_entranceId_documents"];
         put?: never;
-        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400 */
+        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may come with its signature validation report: the validator's output file as part `signatureReport`, with signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never validated or recomputed here */
         post: operations["post_evidence_entrances_entranceId_documents"];
         delete?: never;
         options?: never;
@@ -807,6 +807,23 @@ export interface paths {
         };
         /** A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; read as the list is (404 for one not among those the caller reads) */
         get: operations["get_evidence_entrances_entranceId_documents_documentId_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh validation; read as the document is (404 when there is none, or for a document not among those the caller reads) */
+        get: operations["get_evidence_entrances_entranceId_documents_documentId_signature_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2051,6 +2068,40 @@ export interface paths {
         get: operations["get_money_entrances_entranceId_charge_runs_period_headcount"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/common-income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_common_income"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/common-income/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a use of the common parts' income — only as a passed GA decision of the entrance decided it, cited with its purpose — a 400 otherwise; never more than the income credited by its day less every earlier use — a 409; a balanced journal debiting EXPENSE:COMMON_PARTS and crediting the account it was paid from, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_common_income_uses"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4054,6 +4105,18 @@ export interface components {
             rowsCreated: number;
             status: string;
         };
+        CommonIncomeView: {
+            /** Format: int64 */
+            amountMinor: number;
+            basisHash: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            unspentMinor: number;
+            valueDate: string;
+        };
         CommonPart: {
             costCentre?: string;
             /** Format: uuid */
@@ -5044,7 +5107,7 @@ export interface components {
             /** Format: uuid */
             onBehalfOfEntranceId: string;
             /** @enum {string} */
-            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION" | "CHARGE_NOTE";
+            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION" | "CHARGE_NOTE" | "COMMON_INCOME" | "COMMON_INCOME_USE";
             /** Format: date */
             valueDate: string;
         };
@@ -5964,6 +6027,23 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        RecordCommonIncome: {
+            /** Format: int64 */
+            amountMinor: number;
+            contractRef?: string;
+            decisionId?: string;
+            kind: string;
+            receivedInto: string;
+            valueDate: string;
+        };
+        RecordCommonIncomeUse: {
+            /** Format: int64 */
+            amountMinor: number;
+            decisionId: string;
+            paidFrom: string;
+            purpose: string;
+            valueDate: string;
+        };
         RecordCommonPart: {
             costCentre?: string;
             name?: string;
@@ -6611,6 +6691,14 @@ export interface components {
             /** @enum {string} */
             side: "OUTGOING" | "INCOMING";
         };
+        SignatureEvidence: {
+            contentHash: string;
+            mediaType: string;
+            result: string;
+            /** Format: date-time */
+            validatedAt: string;
+            validator: string;
+        };
         SittingView: {
             basisHash: string;
             engineVersion: string;
@@ -6761,7 +6849,7 @@ export interface components {
             photoMetadata?: components["schemas"]["PhotoMetadata"];
             /** Format: date */
             retentionUntil?: string;
-            signatureValidationReport?: string;
+            signatureReport?: components["schemas"]["SignatureEvidence"];
             /** Format: date-time */
             storedAt: string;
             /** Format: uuid */
@@ -10897,6 +10985,9 @@ export interface operations {
                 paperLocation?: string;
                 paperCustodian?: string;
                 supersedes?: string;
+                signatureValidator?: string;
+                signatureValidatedAt?: string;
+                signatureResult?: string;
             };
             header?: never;
             path: {
@@ -10910,6 +11001,8 @@ export interface operations {
                     breach?: components["schemas"]["BreachUpload"];
                     /** Format: binary */
                     file: string;
+                    /** Format: binary */
+                    signatureReport?: string;
                 };
             };
         };
@@ -10981,6 +11074,84 @@ export interface operations {
         };
     };
     get_evidence_entrances_entranceId_documents_documentId_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents_documentId_signature_report: {
         parameters: {
             query?: never;
             header?: never;
@@ -16656,6 +16827,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoChargeRunAnswer"];
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_common_income: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonIncome"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonIncomeView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_common_income_uses: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonIncomeUse"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonIncomeView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

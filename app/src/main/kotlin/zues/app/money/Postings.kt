@@ -79,7 +79,10 @@ object Ledger {
     fun expenseAccount(stream: String) = "EXPENSE:$stream"
 
     /** The kinds whose expenses money posts: only the fund's, by [forPayout]. Management and maintenance expenses are not recorded yet. */
-    val EXPENSES_POSTED = setOf(CostStream.REPAIR_FUND.name)
+    val EXPENSES_POSTED = setOf(CostStream.REPAIR_FUND.name, COMMON_PARTS)
+
+    /** Rule: PM-FEE-020 — the condominium's income from letting or advertising on common parts, and what its GA decisions spent of it. */
+    const val COMMON_PARTS = "COMMON_PARTS"
 
     /** The account a payment landed in: one of the entrance's bank accounts, or the cash box. */
     fun receivedAccount(into: ReceivedInto) = if (into == ReceivedInto.CASH) "CASH" else "BANK:${into.name}"
@@ -204,4 +207,18 @@ object Ledger {
         val advance = allocation.unallocatedMinor.takeIf { it > 0 }?.let { listOf(leg(ADVANCE, note.unitId, -it)) } ?: emptyList()
         return listOf(leg(incomeAccount(component), null, note.amountMinor)) + settled + advance
     }
+
+    /**
+     * Turns an income from letting or advertising on common parts into its journal (Rule: PM-FEE-020): the entrance's
+     * own account it landed in is debited and the condominium's INCOME:COMMON_PARTS credited — no unit, no firm. The
+     * journal id is the income's; the legs balance to zero (ADR-006).
+     */
+    fun forCommonIncome(income: CommonIncomeRow, by: PostingActor): List<PostingRow> =
+        listOf(receivedAccount(ReceivedInto.valueOf(income.receivedInto)) to income.amountMinor, incomeAccount(COMMON_PARTS) to -income.amountMinor)
+            .map { (account, amountMinor) -> PostingRow(UUID.randomUUID(), income.entranceId, income.id, account, null, amountMinor, "EUR", income.valueDate).by(by) }
+
+    /** A use of that income a GA decision decided (Rule: PM-FEE-020): EXPENSE:COMMON_PARTS debited, the account it was paid from credited. */
+    fun forCommonIncomeUse(use: CommonIncomeUseRow, by: PostingActor): List<PostingRow> =
+        listOf(receivedAccount(ReceivedInto.valueOf(use.paidFrom)) to -use.amountMinor, expenseAccount(COMMON_PARTS) to use.amountMinor)
+            .map { (account, amountMinor) -> PostingRow(UUID.randomUUID(), use.entranceId, use.id, account, null, amountMinor, "EUR", use.valueDate).by(by) }
 }
