@@ -121,6 +121,7 @@ object Register {
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
             "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
+            "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "registry.common_part_entry",   // names who entered each part of the catalogue of common parts (PM-ORG-008)
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)

@@ -6922,6 +6922,69 @@
         ],
         "type": "object"
       },
+      "Obligation": {
+        "properties": {
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "evidenceDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "metOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "owner": {
+            "enum": [
+              "OWN",
+              "USR",
+              "OCC",
+              "BM",
+              "MB",
+              "CTL",
+              "CSH",
+              "PMC_STAFF",
+              "MUN",
+              "SYS_ADMIN"
+            ],
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "UPCOMING",
+              "OVERDUE",
+              "MET"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dueOn",
+          "entranceId",
+          "owner",
+          "ruleId",
+          "state",
+          "subject",
+          "taskId"
+        ],
+        "type": "object"
+      },
       "ObligationCertificateView": {
         "properties": {
           "advanceMinor": {
@@ -9326,6 +9389,30 @@
           "recipientCount",
           "sentAt"
         ],
+        "type": "object"
+      },
+      "RecordObligation": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "owner": {
+            "enum": [
+              "OWN",
+              "USR",
+              "OCC",
+              "BM",
+              "MB",
+              "CTL",
+              "CSH",
+              "PMC_STAFF",
+              "MUN",
+              "SYS_ADMIN"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordOwnerUserRights": {
@@ -17974,6 +18061,178 @@
         ]
       }
     },
+    "/api/compliance/entrances/{entranceId}/obligations": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_obligations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Obligation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-MNT-006",
+          "PM-GOV-007",
+          "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/obligations/{taskId}/records": {
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_obligations_taskId_records",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordObligation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Obligation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Reassign a calendar obligation to another role, name its evidence document (one stored for the entrance), or both; kept append-only with its basis, the latest of each in force; for the manager and the board (403 to anyone else), 404 for no such obligation, 400 for neither or an unknown document",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-MNT-006"
+        ]
+      }
+    },
     "/api/compliance/entrances/{entranceId}/penalty-risks": {
       "get": {
         "operationId": "get_compliance_entrances_entranceId_penalty_risks",
@@ -18069,6 +18328,74 @@
         "x-rules": [
           "PM-SEC-005",
           "PM-SYS-006"
+        ]
+      }
+    },
+    "/api/compliance/obligations/overdue": {
+      "get": {
+        "operationId": "get_compliance_obligations_overdue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Obligation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The overdue obligations of every entrance whose calendar the caller may read, the longest overdue first; empty where they may read none",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-MNT-006",
+          "PM-PMC-007",
+          "PM-GOV-008"
         ]
       }
     },

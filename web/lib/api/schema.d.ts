@@ -729,6 +729,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/obligations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_obligations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/obligations/{taskId}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reassign a calendar obligation to another role, name its evidence document (one stored for the entrance), or both; kept append-only with its basis, the latest of each in force; for the manager and the board (403 to anyone else), 404 for no such obligation, 400 for neither or an unknown document */
+        post: operations["post_compliance_entrances_entranceId_obligations_taskId_records"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/penalty-risks": {
         parameters: {
             query?: never;
@@ -755,6 +789,23 @@ export interface paths {
         };
         /** The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_processing_register"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/obligations/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The overdue obligations of every entrance whose calendar the caller may read, the longest overdue first; empty where they may read none */
+        get: operations["get_compliance_obligations_overdue"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5430,6 +5481,24 @@ export interface components {
             /** Format: date-time */
             sentAt: string;
         };
+        Obligation: {
+            /** Format: date */
+            dueOn: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            evidenceDocumentId?: string;
+            /** Format: date */
+            metOn?: string;
+            /** @enum {string} */
+            owner: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
+            ruleId: string;
+            /** @enum {string} */
+            state: "UPCOMING" | "OVERDUE" | "MET";
+            subject: string;
+            /** Format: uuid */
+            taskId: string;
+        };
         ObligationCertificateView: {
             /** Format: int64 */
             advanceMinor: number;
@@ -6184,6 +6253,12 @@ export interface components {
             recipientCount: number;
             /** Format: date-time */
             sentAt: string;
+        };
+        RecordObligation: {
+            /** Format: uuid */
+            documentId?: string;
+            /** @enum {string} */
+            owner?: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
         };
         RecordOwnerUserRights: {
             /** Format: date */
@@ -10725,6 +10800,121 @@ export interface operations {
             };
         };
     };
+    get_compliance_entrances_entranceId_obligations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_obligations_taskId_records: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordObligation"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_compliance_entrances_entranceId_penalty_risks: {
         parameters: {
             query?: never;
@@ -10780,6 +10970,59 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_obligations_overdue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

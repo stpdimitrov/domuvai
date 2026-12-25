@@ -110,6 +110,15 @@ RUNNING = {
  ('post', '/api/compliance/entrances/{entranceId}/founding-filings'):
   ("Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step",
    ['PM-GOV-012']),
+ ('get', '/api/compliance/entrances/{entranceId}/obligations'):
+   ("The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-MNT-006', 'PM-GOV-007', 'PM-GOV-008']),
+ ('get', '/api/compliance/obligations/overdue'):
+   ("The overdue obligations of every entrance whose calendar the caller may read, the longest overdue first; empty where they may read none",
+    ['PM-MNT-006', 'PM-PMC-007', 'PM-GOV-008']),
+ ('post', '/api/compliance/entrances/{entranceId}/obligations/{taskId}/records'):
+   ("Reassign a calendar obligation to another role, name its evidence document (one stored for the entrance), or both; kept append-only with its basis, the latest of each in force; for the manager and the board (403 to anyone else), 404 for no such obligation, 400 for neither or an unknown document",
+    ['PM-MNT-006']),
  ('post', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
    ("File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report",
     ['PM-GOV-007', 'PM-GOV-008']),
