@@ -103,8 +103,8 @@ data class Mandate(
     /**
      * How the mandate stands on [date] (Rule: PM-GOV-004) — or null when it is not in force that day. A derived fact,
      * from the mandate's own dates and the one reading of "successor"; nothing is stored, so nothing can disagree with
-     * the mandate. **A standing is a fact to be read: no task is raised, no election is scheduled, and nothing shows it
-     * yet** — the acceptance's election task and PM-GOV-005's scheduling are not built here.
+     * the mandate. **A standing is a fact to be read**: the acceptance's election task is `compliance`'s, raised by its
+     * sweep from [MandateStanding]; nothing is scheduled here.
      *
      * The manager and the board: **in term**; then **an election is due**, once the date is within [reminderDays] of the
      * day the office is left — the day the term ends, or an earlier day an end is recorded for — unless a mandate that
@@ -183,6 +183,9 @@ data class StandingMandate(
     val protocolRef: String? = null,
 )
 
+/** A mandate that takes another's place (PM-GOV-004): its id and its first day. */
+data class FollowingMandate(val mandateId: UUID, val validFrom: LocalDate)
+
 /** A party holding a role in an entrance on a date, and the mandate that says so. */
 data class RoleHolder(val partyId: UUID, val role: Role, val mandateId: UUID)
 
@@ -213,9 +216,10 @@ class MandateRoles(private val mandates: MandateStore, private val asked: AskedE
 
 /**
  * How every mandate in force in an entrance stands on a date (Rule: PM-GOV-004): who is in term, for whom an election
- * is due and by when, who is acting past term and since when. In-process only: no endpoint serves it, no screen shows
- * it and no task is raised from it yet. The same mandates, read the same way, as [MandateRoles]: a mandate has a
+ * is due and by when, who is acting past term and since when. In-process only: no endpoint serves it; `compliance`'s
+ * sweep raises the election task from it (PM-GOV-004). The same mandates, read the same way, as [MandateRoles]: a mandate has a
  * standing exactly when it is in force — one that names no party included, since its office still needs an election.
+ * [successorOf] is the same reading of "a successor is elected" — what closes the election task the sweep raises.
  */
 @Service
 class MandateStanding(private val mandates: MandateStore) {
@@ -234,6 +238,18 @@ class MandateStanding(private val mandates: MandateStore) {
             val role = m.role ?: return@mapNotNull null
             m.standingOn(on, all, ::reminderDays)?.let { StandingMandate(m.id, m.partyId, role, m.validFrom, m.validTo, it, chair = m.chair, remuneration = m.remuneration, protocolRef = m.protocolRef) }
         }
+    }
+
+    /**
+     * The earliest mandate on record that [Mandate.succeeds] the mandate [mandateId] of the entrance (Rule: PM-GOV-004) —
+     * its id and first day — or null: none yet, or no such mandate. A recorded end with nobody to follow is no successor.
+     */
+    // Rule: PM-GOV-004
+    @Transactional(readOnly = true)
+    fun successorOf(entranceId: UUID, mandateId: UUID): FollowingMandate? {
+        val all = mandates.ofEntrance(entranceId)
+        val earlier = all.firstOrNull { it.id == mandateId } ?: return null
+        return all.filter { it.succeeds(earlier) }.minByOrNull { it.validFrom }?.let { FollowingMandate(it.id, it.validFrom) }
     }
 
     /**

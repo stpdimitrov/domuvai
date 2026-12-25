@@ -78,6 +78,8 @@ val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
     ComplianceSweep.GOV_HANDOVER to NO_SANCTION,
     ComplianceSweep.REG_MONTHLY_REPORT to NO_SANCTION,
     ComplianceSweep.ORG_CONTRACT_ENTRY to NO_SANCTION,
+    ComplianceSweep.GA_MINUTES to NO_SANCTION,
+    ComplianceSweep.GOV_ELECTION to NO_SANCTION,
     ComplianceSweep.REG_FILING to PenaltyMapping(listOf(ART_56_2, ART_56_3), MUNICIPAL_REGISTER),
     ComplianceSweep.REG_CHANGE to PenaltyMapping(listOf(ART_56_2, ART_56_3), MUNICIPAL_REGISTER),
     ComplianceSweep.PMC_RENEWAL to PenaltyMapping(

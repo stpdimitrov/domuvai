@@ -13,6 +13,8 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.SharedPostgres
 import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegistryService
+import zues.kernel.toSofiaDate
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -85,5 +87,23 @@ class ComplianceSweepIT {
         assertThat(insurance.single().task.subject).isEqualTo("$firm/GAP/${first.sweptOn}")
         assertThat(insurance.single().task.dueOn).isEqualTo(first.sweptOn)
         assertThat(insurance.single().task.basis).contains("NON_COMPLIANT", "GAP", "PMC_INSURANCE_CONCLUDE_DAYS")
+    }
+
+    @Test
+    fun `PM-GOV-004 a manager's mandate within its reminder period raises one election task, due the day the term ends`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 9", "В", "GA")).entranceId
+        val today = LocalDate.parse(toSofiaDate(Instant.now()))
+        val ends = today.plusDays(30)                                                     // inside MANDATE_ELECTION_REMINDER_DAYS
+        val mandate = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to) VALUES (?, ?, 'BM', ?, ?)", it, entrance, ends.minusYears(2), ends)
+        }
+        val first = sweep.run()
+        sweep.run()
+        val elections = sweep.of(entrance, first.sweptOn).filter { it.task.ruleId == ComplianceSweep.GOV_ELECTION }
+        assertThat(elections).hasSize(1)
+        assertThat(elections.single().task.subject).isEqualTo(mandate.toString())
+        assertThat(elections.single().task.dueOn).isEqualTo(ends)
+        assertThat(elections.single().state).isEqualTo(TaskState.UPCOMING)
+        assertThat(elections.single().task.basis).contains("ELECTION_DUE", "MANDATE_ELECTION_REMINDER_DAYS")
     }
 }
