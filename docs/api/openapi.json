@@ -1334,6 +1334,18 @@
         ],
         "type": "object"
       },
+      "BirthMonthRecordedResponse": {
+        "properties": {
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
       "BoardElected": {
         "properties": {
           "mandateIds": {
@@ -8297,6 +8309,14 @@
           "attendeePartyId",
           "channel"
         ],
+        "type": "object"
+      },
+      "RecordBirthMonth": {
+        "properties": {
+          "bornIn": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordBreach": {
@@ -31806,6 +31826,123 @@
           "PM-BOOK-002",
           "PM-BOOK-011",
           "PM-GA-009"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_units_unitId_household_memberId_birth_month",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBirthMonth"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BirthMonthRecordedResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Enter a resident's month and year of birth, YYYY-MM, never the day and never after this month, so a child is counted for the management and maintenance charges from the period after their sixth birthday. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a new entry replaces the one in force, which is kept with who entered it and when",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-FEE-005",
+          "PM-BOOK-005",
+          "PM-SEC-004"
         ]
       }
     },

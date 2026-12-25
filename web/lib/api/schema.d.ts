@@ -2870,6 +2870,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter a resident's month and year of birth, YYYY-MM, never the day and never after this month, so a child is counted for the management and maintenance charges from the period after their sixth birthday. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a new entry replaces the one in force, which is kept with who entered it and when */
+        post: operations["post_registry_entrances_entranceId_units_unitId_household_memberId_birth_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end": {
         parameters: {
             query?: never;
@@ -3440,6 +3457,10 @@ export interface components {
             /** @enum {string} */
             source: "SITTING" | "PAPER";
             text: string;
+        };
+        BirthMonthRecordedResponse: {
+            /** Format: uuid */
+            entryId: string;
         };
         BoardElected: {
             mandateIds: string[];
@@ -5594,6 +5615,9 @@ export interface components {
             /** Format: uuid */
             attendeePartyId: string;
             channel: string;
+        };
+        RecordBirthMonth: {
+            bornIn?: string;
         };
         RecordBreach: {
             description?: string;
@@ -20200,6 +20224,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdRegisteredResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_units_unitId_household_memberId_birth_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBirthMonth"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthMonthRecordedResponse"];
                 };
             };
             /** @description Bad Request */
