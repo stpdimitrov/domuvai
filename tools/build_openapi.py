@@ -614,6 +614,21 @@ RUNNING = {
     "Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the "
     "board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only "
     "log — who, which matter, which documents, the hashes", ['PM-DOC-006', 'PM-DOC-008', 'PM-SEC-004']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols'):
+   ("Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its "
+    "text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the "
+    "breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that "
+    "day by the governance in office: every member of the board, or, with no board, the manager and the law's number of "
+    "owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation",
+    ['PM-DOC-003', 'PM-SYS-003']),
+ ('get', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}'):
+   ("A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation "
+    "register is, by the manager, the board and the controller", ['PM-DOC-003']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures'):
+   ("Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's "
+    "protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per "
+    "person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete "
+    "once every required signature is recorded", ['PM-DOC-003', 'PM-SEC-004']),
  ('post', '/api/evidence/entrances/{entranceId}/documents'):
    ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "
     "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "

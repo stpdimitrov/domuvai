@@ -848,6 +848,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence/entrances/{entranceId}/constative-protocols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that day by the governance in office: every member of the board, or, with no board, the manager and the law's number of owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation register is, by the manager, the board and the controller */
+        get: operations["get_evidence_entrances_entranceId_constative_protocols_documentId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete once every required signature is recorded */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols_documentId_signatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evidence/entrances/{entranceId}/documents": {
         parameters: {
             query?: never;
@@ -4244,6 +4295,18 @@ export interface components {
             eisCode?: string;
             entranceLabel: string;
         };
+        ConstativeProtocol: {
+            complete: boolean;
+            contentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            drawnOn: string;
+            required: components["schemas"]["RequiredSignatories"];
+            signatures: components["schemas"]["ProtocolSignature"][];
+            /** Format: uuid */
+            violationId: string;
+        };
         ConsumptionLineRequest: {
             decisionId: string;
             item: string;
@@ -4510,6 +4573,15 @@ export interface components {
             requestReference?: string;
             requestingBody?: string;
             unitIds?: string[];
+        };
+        DrawProtocol: {
+            /** Format: uuid */
+            breachingPartyId?: string;
+            /** @enum {string} */
+            language?: "BG" | "EN";
+            location?: string;
+            /** Format: uuid */
+            violationId?: string;
         };
         DryRunReport: {
             differences: components["schemas"]["UnitDiff"][];
@@ -5982,6 +6054,15 @@ export interface components {
             /** Format: date */
             postedOn: string;
         };
+        ProtocolSignature: {
+            /** @enum {string} */
+            capacity: "BOARD_MEMBER" | "MANAGER" | "OWNER_OR_USER";
+            /** Format: uuid */
+            partyId: string;
+            /** Format: date-time */
+            signedAt: string;
+            signedHash: string;
+        };
         ProxyRefused: {
             error: string;
             /** Format: int32 */
@@ -6699,6 +6780,15 @@ export interface components {
             /** Format: date */
             requestedOn?: string;
             signingOwners?: string[];
+        };
+        RequiredSignatories: {
+            boardMembers: string[];
+            /** @enum {string} */
+            executive: "BOARD" | "MANAGER";
+            /** Format: uuid */
+            manager?: string;
+            /** Format: int32 */
+            ownersOrUsers: number;
         };
         RescheduleRequest: {
             place: string;
@@ -11218,6 +11308,210 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_constative_protocols: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawProtocol"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_constative_protocols_documentId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_constative_protocols_documentId_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

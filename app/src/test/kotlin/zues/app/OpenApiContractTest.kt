@@ -147,6 +147,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var handoverPacks: zues.app.evidence.HandoverPacks
     @MockitoBean lateinit var documentUploads: zues.app.evidence.DocumentUploads
     @MockitoBean lateinit var caseFiles: zues.app.evidence.CaseFiles
+    @MockitoBean lateinit var constativeProtocols: zues.app.evidence.ConstativeProtocols
     @MockitoBean lateinit var fundView: FundService
     @MockitoBean lateinit var monthlyReports: zues.app.money.MonthlyReportService
     @MockitoBean lateinit var fundHandover: FundHandoverService

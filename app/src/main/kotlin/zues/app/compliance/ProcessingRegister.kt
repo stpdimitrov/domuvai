@@ -153,7 +153,10 @@ object Register {
             "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
             "money.common_income", "money.common_income_use",   // the common parts' income and its uses, and who recorded them (PM-FEE-020)
         ),
-        DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
+        DataCategory.DOCUMENTS to setOf(
+            "evidence.document", "evidence.blob", "evidence.handover_pack",
+            "evidence.constative_protocol", "evidence.constative_protocol_signature",   // name who drew a protocol and who must sign and signed it (PM-DOC-003)
+        ),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
             "assembly.paper_decision_read", "assembly.protocol_archive_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log", "evidence.case_file_export",
