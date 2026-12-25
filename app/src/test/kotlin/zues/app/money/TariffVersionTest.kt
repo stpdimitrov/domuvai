@@ -246,4 +246,61 @@ class TariffVersionTest {
         tariffs.record(entrance, RecordTariffVersion("GA-2023-1", before, lines = maintenance))
         assertThat(stored().basis!!.json).doesNotContain("splitKey")
     }
+
+    // --- PM-FEE-010: each business unit's multiple is the version's, under its decision ---
+
+    private val shop = UUID.randomUUID()
+    private val flat = UUID.randomUUID()
+    private val corner = UUID.randomUUID()
+    private val min = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2027-01-01").toInt()   // read, never typed
+    private val max = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MAX", "2027-01-01").toInt()
+
+    private fun withShop() = whenever(units.forEntrance(eq(entrance), any())).thenReturn(
+        listOf(
+            UnitForCharging(shop, "магазин", "40.0000", separateEntrance = false, businessUse = true),
+            UnitForCharging(flat, "ап. 1", "30.0000", separateEntrance = false),
+            UnitForCharging(corner, "ъглов магазин", "30.0000", separateEntrance = true, businessUse = true),
+        ),
+    )
+    private fun multiples(vararg m: Pair<UUID, Int>) = m.map { (unit, multiple) -> UnitMultiple(unit.toString(), multiple) }
+
+    @Test
+    fun `PM-FEE-010 a version keeps each business unit's multiple under its own decision, in its row and its basis`() {
+        withShop()
+        val view = tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, businessMultiples = multiples(shop to max)))
+        assertThat(view.businessMultiples).containsExactly(UnitMultiple(shop.toString(), max))
+        val row = stored()
+        assertThat(jacksonObjectMapper().readTree(row.lines.json).get("businessMultiples").single().get("multiple").asInt()).isEqualTo(max)
+        val basis = jacksonObjectMapper().readTree(row.basis!!.json)
+        assertThat(basis.get("businessMultiples").single().get("unitId").asText()).isEqualTo(shop.toString())   // PM-FEE-014: kept to reproduce
+        assertThat(basis.get("decisionId").asText()).isEqualTo("GA-2027-1")
+    }
+
+    @Test
+    fun `PM-FEE-010 a multiple outside the law's range is refused, and nothing is stored`() {
+        withShop()
+        for (outside in listOf(min - 1, max + 1)) {
+            assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, businessMultiples = multiples(shop to outside))) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("statutory range").hasMessageContaining("PM-FEE-010")
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FEE-010 a multiple no unit would pay is refused — a flat, a separate street entrance, no unit of the entrance, twice, or nothing it multiplies`() {
+        withShop()
+        val fundOnly = listOf(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 10_000))
+        val refused = listOf(
+            maintenance to multiples(flat to min) to "ап. 1",
+            maintenance to multiples(corner to min) to "ъглов магазин",
+            maintenance to multiples(UUID.randomUUID() to min) to "not a unit of this entrance",
+            maintenance to multiples(shop to min, shop to max) to "once per version",
+            fundOnly to multiples(shop to min) to "management and maintenance only",
+        )
+        for ((given, says) in refused) {
+            assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = given.first, businessMultiples = given.second)) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(says).hasMessageContaining("PM-FEE-010")
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
 }

@@ -49,13 +49,16 @@ object DerivationBg {
         return rate to text + (businessSuffix(line, basis) ?: return null to null)
     }
 
-    /** PM-FEE-010 as the run applied it — the adopted multiple, else the statutory minimum the basis froze; null when the basis cannot say. */
+    /**
+     * PM-FEE-010 as the run applied it — the unit's own multiple as its version adopted it, else the run's figure, else (a
+     * basis from before either) the statutory minimum the basis froze; null when the basis cannot say.
+     */
     // Rule: PM-FEE-018
     private fun businessSuffix(line: ChargeLineRow, basis: JsonNode): String? {
         if (line.component == "REPAIR_FUND") return ""
         val unit = basis.path("units").firstOrNull { it.path("unitId").asText() == line.unitId.toString() } ?: return null
         if (!unit.path("businessUse").asBoolean()) return ""
-        val adopted = basis.path("tariff").path("businessMultiplier")
+        val adopted = unit.path("businessMultiple").takeIf { it.isNumber } ?: basis.path("tariff").path("businessMultiplier")
         val multiple = (if (adopted.isNumber) adopted else basis.path("constants").path("BUSINESS_USE_MULTIPLIER_MIN"))
             .takeIf { it.isNumber && it.decimalValue().stripTrailingZeros().scale() <= 0 }?.asInt() ?: return null
         return " · ×$multiple стопанска дейност"
