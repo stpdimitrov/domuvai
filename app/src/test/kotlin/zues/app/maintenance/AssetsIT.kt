@@ -166,4 +166,32 @@ class AssetsIT {
             assertThat(seen(EntranceScope.None, table)).isZero()
         }
     }
+
+    @Test
+    fun `PM-MNT-008 a fire-safety asset's signage, evacuation plan and escape routes are each recorded with evidence and become a task`() {
+        val e = entrance()
+        val base = "/api/maintenance/entrances/${e.id}/assets"
+        json(e.manager, base, """{"type":"LIFT","description":"Асансьор","fireClass":"Ф1.3"}""").andExpect(status().isBadRequest)
+        fun fire(body: String) = json(e.manager, base, body).andExpect(status().isOk).andReturn().response.contentAsString.substringAfter("\"assetId\":\"").substringBefore('"')
+        val unstated = fire("""{"type":"FIRE_SAFETY","description":"Пожарогасители и евакуация"}""")
+        val exempt = fire("""{"type":"FIRE_SAFETY","description":"Пожарогасители и евакуация","fireClass":"Ф1.3"}""")
+        // no interval is held for an item: without the day its evidence states, refused
+        inspect(e, unstated, today, null, "SIGNAGE").andExpect(status().isBadRequest)
+        inspect(e, unstated, today, today.plusMonths(6), "SIGNAGE").andExpect(status().isOk)
+            .andExpect(jsonPath("$.lapses").value(org.hamcrest.Matchers.hasItem("EVACUATION_PLAN_MISSING")))
+            .andExpect(jsonPath("$.lapses").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("SIGNAGE_NEVER_CHECKED"))))
+        inspect(e, unstated, today, today.plusMonths(6), "EVACUATION_PLAN").andExpect(status().isOk)
+        inspect(e, unstated, today, today.plusMonths(1), "ESCAPE_ROUTE").andExpect(status().isOk)
+            .andExpect(jsonPath("$.lapses").value(org.hamcrest.Matchers.contains("NEVER_INSPECTED", "NEVER_CHECKED")))
+        // a building of class Ф1.3 owes no evacuation plan: none is asked, and none is taken as an obligation
+        inspect(e, exempt, today, today.plusMonths(6), "EVACUATION_PLAN").andExpect(status().isBadRequest)
+        mvc.perform(get(base).with(signed(e.controller))).andExpect(status().isOk)
+            .andExpect(jsonPath("$.assets[1].asset.fireClass").value("Ф1.3"))
+            .andExpect(jsonPath("$.assets[1].lapses").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("EVACUATION_PLAN_MISSING"))))
+        val tasks = EntranceScope.within(EntranceScope.System("test: the calendar")) {
+            jdbc.queryForList("SELECT basis FROM compliance.statutory_task WHERE entrance_id = ? AND rule_id = 'PM-MNT-008'", e.id).map { it["basis"] as String }
+        }
+        for (label in listOf("check of the evacuation signage", "review of the evacuation plan", "check that the escape routes are clear"))
+            assertThat(tasks.single { it.startsWith("next $label") }).contains("certificate ${e.document}", "owed by the entrance's manager")
+    }
 }
