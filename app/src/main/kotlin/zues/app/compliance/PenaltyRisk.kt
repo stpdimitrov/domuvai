@@ -90,6 +90,7 @@ val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
     ),
     ComplianceSweep.GA_MINUTES to NO_SANCTION,
     ComplianceSweep.GOV_ELECTION to NO_SANCTION,
+    ComplianceSweep.GOV_CASHBOX to NO_SANCTION,
 )
 
 /** Whether a task stands breached on its day: overdue, or an open insurance task, due the day it was found (PM-PMC-003). */

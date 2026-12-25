@@ -106,4 +106,27 @@ class ComplianceSweepIT {
         assertThat(elections.single().state).isEqualTo(TaskState.UPCOMING)
         assertThat(elections.single().task.basis).contains("ELECTION_DUE", "MANDATE_ELECTION_REMINDER_DAYS")
     }
+
+    @Test
+    fun `PM-GOV-007 a controller in office raises one cashbox audit task for the year, and its report is kept as filed`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 11", "Г", "GA")).entranceId
+        val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Петя Колева')", it, entrance) }
+        jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, 'CTL', ?, current_date - 30, current_date + 300)", UUID.randomUUID(), entrance, party)
+        val first = sweep.run()
+        sweep.run()
+        val audits = sweep.of(entrance, first.sweptOn).filter { it.task.ruleId == ComplianceSweep.GOV_CASHBOX }
+        assertThat(audits).hasSize(1)
+        assertThat(audits.single().task.subject).isEqualTo(first.sweptOn.year.toString())
+        assertThat(audits.single().task.dueOn).isEqualTo(LocalDate.of(first.sweptOn.year, 12, 31))
+        assertThat(audits.single().task.basis).contains("CASHBOX_AUDITS_PER_YEAR 1", "чл. 24 ЗУЕС")
+        val report = UUID.randomUUID()
+        jdbc.update(
+            "INSERT INTO compliance.cashbox_report (id, entrance_id, audited_on, period_from, period_to, findings, document_id, filed_by, filed_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, current_date, current_date - 365, current_date, 'in order', ?, ?, now(), 'b', ?, '1.9', '0.27.0')",
+            report, entrance, UUID.randomUUID(), party, "0".repeat(64),
+        )
+        jdbc.update("UPDATE compliance.cashbox_report SET findings = 'changed' WHERE id = ?", report)
+        jdbc.update("DELETE FROM compliance.cashbox_report WHERE id = ?", report)
+        assertThat(jdbc.queryForObject("SELECT findings FROM compliance.cashbox_report WHERE id = ?", String::class.java, report)).isEqualTo("in order")
+    }
 }
