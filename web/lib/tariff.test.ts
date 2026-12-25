@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { undone, refused } from "./refusal.ts";
-import { carriesSplit, splitRefusal, tariffOf, type TariffInput } from "./tariff.ts";
+import { carriesSplit, multipleUnits, splitRefusal, tariffOf, type TariffInput } from "./tariff.ts";
 
 const base: TariffInput = {
   decision: "d-1", validFrom: "2027-01",
@@ -101,4 +101,16 @@ test("PM-FEE-003 the API's 409 naming the rule is said in plain Bulgarian; any o
   assert.ok(said.includes("PM-FEE-003") && !said.includes("english"), said);
   assert.equal(say(409), null);
   assert.equal(say(400, "PM-FEE-003"), null);
+});
+
+test("PM-FEE-010 each unit's multiple goes out as typed, an empty one is left out, and the law's range is the API's", () => {
+  const got = tariffOf({ ...base, "multiple-u-1": " 4 ", "multiple-u-2": "", "multiple-u-3": "99" }, ["d-1"]) as { businessMultiples?: unknown };
+  assert.deepEqual(got.businessMultiples, [{ unitId: "u-1", multiple: 4 }, { unitId: "u-3", multiple: 99 }]);
+  assert.ok(!("businessMultiples" in (tariffOf({ ...base, "multiple-u-1": " " }, ["d-1"]) as object)));
+  for (const typed of ["3,5", "-1", "x"]) assert.ok("refused" in tariffOf({ ...base, "multiple-u-1": typed }, ["d-1"]), typed);
+});
+
+test("PM-FEE-010 a multiple is asked only for business use reached through the common parts", () => {
+  const units = [{ id: "a", businessUse: true, separateEntrance: false }, { id: "b", businessUse: true, separateEntrance: true }, { id: "c", businessUse: false, separateEntrance: false }];
+  assert.deepEqual(multipleUnits(units).map((u) => u.id), ["a"]);
 });
