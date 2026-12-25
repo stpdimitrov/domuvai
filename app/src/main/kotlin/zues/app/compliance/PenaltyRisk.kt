@@ -17,6 +17,8 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.FineRange
 import zues.law.PenaltyProvision
+import zues.law.PenaltyProvision.ART_55_3_ENTITY
+import zues.law.PenaltyProvision.ART_55_3_PERSON
 import zues.law.PenaltyProvision.ART_55_4
 import zues.law.PenaltyProvision.ART_55_4_REPEAT
 import zues.law.PenaltyProvision.ART_56_2
@@ -91,6 +93,11 @@ val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
     ComplianceSweep.GA_MINUTES to NO_SANCTION,
     ComplianceSweep.GOV_ELECTION to NO_SANCTION,
     ComplianceSweep.GOV_CASHBOX to NO_SANCTION,
+    ComplianceSweep.BOOK_DECLARATION to PenaltyMapping(
+        listOf(ART_55_3_PERSON, ART_55_3_ENTITY),
+        "RULES §6: Failure to file the declaration for the book (чл. 7 ал. 3) — natural person / legal person — чл. 55 ал. 3 ЗУЕС ⚠; " +
+            "the fine falls on the declarant, not the manager, and the range spans both kinds of person",
+    ),
 )
 
 /** Whether a task stands breached on its day: overdue, or an open insurance task, due the day it was found (PM-PMC-003). */
