@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
+import zues.app.registry.DeclarationService
 import zues.app.registry.AssignTitle
 import zues.app.registry.OwnershipService
 import zues.app.registry.RegisterEntrance
@@ -56,6 +57,7 @@ class LegalHealthIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var sweep: ComplianceSweep
+    @Autowired lateinit var declarations: DeclarationService
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
@@ -75,6 +77,7 @@ class LegalHealthIT {
         ownership.assignTitle(entrance, flat, AssignTitle(owner, "OWN", validFrom = "2020-01-01"))
         ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }
         ownership.registerParty(RegisterParty(entrance, "Петър Колев")).also { mandate(entrance, "CTL", it); logins.tie(realm, "login-controller", it) }
+        declarations.file(entrance, flat, owner, "ACQUISITION")          // or the owner's declaration reads overdue (PM-BOOK-003)
         sweep.run()
 
         mvc.perform(get("/api/compliance/entrances/$entrance/health").with(jwt().jwt { it.subject("login-controller").issuer(realm) }))

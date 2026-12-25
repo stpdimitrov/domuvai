@@ -115,7 +115,7 @@ object Register {
         DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
-            "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "compliance.task",
+            "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.pm_data_agreement", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "compliance.task",
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
@@ -145,6 +145,7 @@ object Register {
             "money.obligation_certificate", "money.enforcement_packet", "money.fund_account", "money.fund_disbursement",
             "money.fund_handover_statement", "money.fund_handover_signature", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
             "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
+            "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
         ),
         DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
         DataCategory.ACCESS_AUDIT to setOf(

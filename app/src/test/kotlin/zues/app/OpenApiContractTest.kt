@@ -119,6 +119,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var refusalToServe: zues.app.identity_org.RefusalToServe
     @MockitoBean lateinit var pmRegistrations: zues.app.identity_org.PmRegistrations
     @MockitoBean lateinit var pmInsurances: zues.app.identity_org.PmInsurances
+    @MockitoBean lateinit var dataAgreements: zues.app.identity_org.DataAgreements
     @MockitoBean lateinit var firmContracts: zues.app.identity_org.FirmContracts
     @MockitoBean lateinit var deployment: zues.app.identity_org.Deployment
     @MockitoBean lateinit var associations: zues.app.identity_org.Associations
@@ -149,6 +150,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService
+    @MockitoBean lateinit var chargeNotes: zues.app.money.ChargeNoteService
     @MockitoBean lateinit var dunning: zues.app.money.DunningService
     @MockitoBean lateinit var obligationCertificates: zues.app.money.ObligationCertificateService
     @MockitoBean lateinit var enforcementPackets: zues.app.money.EnforcementPacketService

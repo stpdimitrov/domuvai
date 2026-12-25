@@ -129,4 +129,20 @@ class ComplianceSweepIT {
         jdbc.update("DELETE FROM compliance.cashbox_report WHERE id = ?", report)
         assertThat(jdbc.queryForObject("SELECT findings FROM compliance.cashbox_report WHERE id = ?", String::class.java, report)).isEqualTo("in order")
     }
+
+    @Test
+    fun `PM-BOOK-003 an owner past day 15 with no declaration gets one overdue task`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 13", "Д", "GA")).entranceId
+        val unit = UUID.randomUUID()
+        val party = UUID.randomUUID()
+        jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, 'ап. 1', 'APARTMENT', 100)", unit, entrance)
+        jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Петя Колева')", party, entrance)
+        jdbc.update("INSERT INTO registry.title (id, entrance_id, unit_id, party_id, title_role, share, valid_from) VALUES (?, ?, ?, ?, 'OWN', 1, current_date - 60)", UUID.randomUUID(), entrance, unit, party)
+        val first = sweep.run()
+        sweep.run()
+        val owed = sweep.of(entrance, first.sweptOn).single { it.task.ruleId == ComplianceSweep.BOOK_DECLARATION }
+        assertThat(owed.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(owed.task.subject).startsWith("$unit/$party/")
+    }
 }
+

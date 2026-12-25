@@ -165,4 +165,22 @@ class DeclarationServiceTest {
         whenever(declarations.findById(entered.id)).thenReturn(Optional.of(entered))
         assertThatThrownBy { service.decide(entranceId, entered.id, "APPROVED", "защо", manager) }.isInstanceOf(IllegalStateException::class.java)
     }
+
+    @Test
+    fun `PM-BOOK-003 the published read lists what is owed by ids, and the day it came to be filed`() {
+        val title = owns("2026-06-01")
+        holding(title)
+        val on = LocalDate.parse("2026-06-30")
+        assertThat(service.owed(entranceId, on)).containsExactly(OwedDeclaration(unit.id, owner.id, title.validFrom, LocalDate.parse("2026-06-16"), false))
+        assertThat(service.filedSince(entranceId, unit.id, owner.id, title.validFrom, on)).isNull()
+
+        val late = pendingFiled("2026-06-20")
+        holding(title, late)
+        assertThat(service.owed(entranceId, on).single().pending).isTrue()
+        assertThat(service.filedSince(entranceId, unit.id, owner.id, title.validFrom, on)).isNull()       // PM-BOOK-009: not yet approved
+
+        whenever(decisions.findByEntranceId(entranceId)).thenReturn(listOf(answered(late, "APPROVED", "2026-06-25")))
+        assertThat(service.owed(entranceId, on)).isEmpty()
+        assertThat(service.filedSince(entranceId, unit.id, owner.id, title.validFrom, on)).isEqualTo(LocalDate.parse("2026-06-25"))
+    }
 }
