@@ -20,6 +20,7 @@ import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
+import zues.app.identity_org.Governance
 import zues.app.identity_org.InsuranceBreach
 import zues.app.identity_org.InsuranceStanding
 import zues.app.identity_org.InsuranceStatus
@@ -32,6 +33,7 @@ import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
 import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
+import zues.app.registry.FilingParticulars
 import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
 import zues.app.policy.Role
@@ -157,7 +159,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * Its sources: the year's general assembly (PM-GA-001), the handover owed when a keeper's mandate ends (PM-GOV-018) and
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
- * after an election of a manager or a board (PM-REG-001, PM-REG-002), and the renewal of the managing firm's registration
+ * after an election of a manager or a board (PM-REG-001, PM-REG-002) and the notice of a later change of a member's contact
+ * or of the executive's form (PM-REG-002), and the renewal of the managing firm's registration
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
  * and the controller's yearly cashbox audit (PM-GOV-007).
@@ -176,6 +179,9 @@ class ComplianceSweep(
     private val registrations: PmRegistrationEntries,
     private val minutesDue: MinutesDue,
     private val cashbox: CashboxReportRepository,
+    private val particulars: FilingParticulars,
+    private val governance: Governance,
+    private val acknowledgements: FilingAcknowledgementRepository,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -212,7 +218,7 @@ class ComplianceSweep(
         val (handoverRaised, handoverMet) = sweepHandovers(entranceId, today, at)
         val (reportRaised, reportMet) = sweepReports(entranceId, today, at)
         val (entryRaised, entryMet) = sweepContractEntry(entranceId, today, at)
-        val filingRaised = sweepMunicipalFiling(entranceId, today, at)
+        val filingRaised = sweepMunicipalFiling(entranceId, today, at) + sweepFiledChanges(entranceId, today, at)
         val (renewalRaised, renewalMet) = sweepRenewals(entranceId, today, at)
         val (insuranceRaised, insuranceMet) = sweepInsurance(entranceId, today, at)
         val (minutesRaised, minutesMet) = sweepMinutes(entranceId, today, at)
@@ -361,6 +367,39 @@ class ComplianceSweep(
             }
         }
         return raised
+    }
+
+    /**
+     * A change of the filed data that is no election (Rule: PM-REG-002) on [today]. Once the data stand filed — every
+     * filing task acknowledged (PM-REG-008), none open — the latest acknowledgement's day is what was filed; an open
+     * filing carries any later change, as it is filed with what stands when it is made. After that day, a contact
+     * entered for a member of the management body in office that day ([FilingParticulars], registry's published read),
+     * or the executive's form changing from the one in force that day ([Governance], identity_org's published read — a
+     * board's place taken by a firm alone, or no executive left), re-opens the filing as a change notice dated the first
+     * day changed, due within the change term in force that day. An election on a day is [sweepMunicipalFiling]'s. The
+     * registry holds no change of the entrance's own management form: it is set once, when the entrance is registered,
+     * so there is none to read. Returns how many it raised.
+     */
+    // Rule: PM-REG-002
+    private fun sweepFiledChanges(entranceId: UUID, today: LocalDate, at: Instant): Int {
+        val filings = tasks.findByEntranceIdAndRuleId(entranceId, REG_FILING) + tasks.findByEntranceIdAndRuleId(entranceId, REG_CHANGE)
+        if (filings.isEmpty()) return 0
+        val acks = acknowledgements.findByTaskIdIn(filings.map { it.id }).associateBy { it.taskId }
+        if (filings.any { it.id !in acks }) return 0
+        val filedOn = acks.values.maxOf { it.acknowledgedOn }
+        val contacts = particulars.contactsEntered(entranceId)
+            .map { it.partyId to LocalDate.parse(toSofiaDate(it.enteredAt)) }           // the Sofia day entered (PM-SYS-004)
+            .filter { (party, on) -> on > filedOn && on <= today && standing.of(entranceId, on).any { it.role in EXECUTIVE && it.partyId == party } }
+        val filedForm = governance.of(entranceId, filedOn).executive
+        val formOn = if (governance.of(entranceId, today).executive == filedForm) null
+        else generateSequence(filedOn.plusDays(1)) { it.plusDays(1) }.takeWhile { it <= today }
+            .first { governance.of(entranceId, it).executive != filedForm }
+        val changedOn = (contacts.map { it.second } + listOfNotNull(formOn)).minOrNull() ?: return 0
+        val what = contacts.filter { it.second == changedOn }.map { it.first }.distinct().map { "the contact of party $it, a member of the management body, entered on $changedOn" } +
+            listOfNotNull(formOn?.takeIf { it == changedOn }?.let { "the executive's form ${filedForm ?: "none"} became ${governance.of(entranceId, it).executive ?: "none"} on $it" })
+        val task = changeTask(entranceId, changedOn, "${what.joinToString("; ")}, after the filing acknowledged on $filedOn", today, at) ?: return 0
+        aggregates.insert(task)
+        return 1
     }
 
     /**
@@ -676,17 +715,35 @@ class ComplianceSweep(
         // TODO(legal): PM-REG-002 — MUNICIPAL_CHANGE_TERM_DAYS is unconfirmed (the catalogue's "commonly 14 days").
         fun filingTask(entranceId: UUID, electedOn: LocalDate, inForceBefore: Int, today: LocalDate, at: Instant): StatutoryTask? {
             val on = electedOn.toString()
-            val change = inForceBefore > 0
-            val term = constantInForce(if (change) MUNICIPAL_CHANGE_TERM_DAYS else MUNICIPAL_FILING_TERM_MONTHS, on) ?: return null
-            val due = LocalDate.parse(
-                if (change) statutoryDeadline(on, term.value.toInt(), on) else statutoryMonthDeadline(on, term.value.toInt(), on),
-            )
-            val what = if (change) "change of the filed data: a manager or board elected on $on, with $inForceBefore manager or board mandate(s) in force the day before, notified"
-            else "the condominium's data filed after the election of its manager or board on $on"
+            if (inForceBefore > 0) {
+                return changeTask(entranceId, electedOn, "a manager or board elected on $on, with $inForceBefore manager or board mandate(s) in force the day before", today, at)
+            }
+            val term = constantInForce(MUNICIPAL_FILING_TERM_MONTHS, on) ?: return null
+            val due = LocalDate.parse(statutoryMonthDeadline(on, term.value.toInt(), on))
+            val basis = "the condominium's data filed after the election of its manager or board on $on" + filedWithin(term, on, today, due)
+            return StatutoryTask(UUID.randomUUID(), entranceId, REG_FILING, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The change notice's task, once per day the filed data changed (Rule: PM-REG-002) — [what] says what changed:
+         * an election, a member's contact, the executive's form. Due within the change term in force on [changedOn]
+         * (PM-SYS-002), counted through the one deadline utility (PM-SYS-005); none on a day the law holds no term for.
+         */
+        // Rule: PM-REG-002
+        // TODO(legal): PM-REG-002 — MUNICIPAL_CHANGE_TERM_DAYS is unconfirmed (the catalogue's "commonly 14 days").
+        fun changeTask(entranceId: UUID, changedOn: LocalDate, what: String, today: LocalDate, at: Instant): StatutoryTask? {
+            val on = changedOn.toString()
+            val term = constantInForce(MUNICIPAL_CHANGE_TERM_DAYS, on) ?: return null
+            val due = LocalDate.parse(statutoryDeadline(on, term.value.toInt(), on))
+            val basis = "change of the filed data: $what, notified" + filedWithin(term, on, today, due)
+            return StatutoryTask(UUID.randomUUID(), entranceId, REG_CHANGE, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /** The filing's term in the basis: the one applied, the ordinance's still waiting for its start, and the due day. */
+        private fun filedWithin(term: Constant, on: String, today: LocalDate, due: LocalDate): String {
             val coming = awaitingStart(term.code)?.let { w -> "; from ${w.startsWhen}: ${w.value} under ${w.source}, unconfirmed" }.orEmpty()
-            val basis = "$what to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on$coming; " +
+            return " to the municipal register within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}) of $on$coming; " +
                 "no acknowledgement as swept on $today; due $due"
-            return StatutoryTask(UUID.randomUUID(), entranceId, if (change) REG_CHANGE else REG_FILING, on, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         /** A renewal's subject: the firm's mandate and the valid-until day of the entry it renews. */

@@ -74,6 +74,23 @@ class FilingParticularsEntriesIT {
     }
 
     @Test
+    fun `PM-REG-002 each contact entry is read back as whose and when, of its own entrance only, never what it says`() {
+        val condominium = condominium()
+        val a = entrance(condominium, "А")
+        val b = entrance(condominium, "Б")
+        val member = party(a)
+        val other = party(b)
+        entries.contacts(a, member, EnterContacts("+359 88 123 4567", null), nobody)
+        entries.contacts(b, other, EnterContacts("+359 88 765 4321", null), nobody)
+        entries.contacts(a, member, EnterContacts(null, "anna@example.bg"), nobody)
+
+        val entered = filing.contactsEntered(a)
+        assertThat(entered.map { it.partyId }).containsExactly(member, member)
+        assertThat(entered[0].enteredAt).isBeforeOrEqualTo(entered[1].enteredAt)
+        assertThat(filing.contactsEntered(b).map { it.partyId }).containsExactly(other)
+    }
+
+    @Test
     fun `PM-SEC-004 every write is a history row with when, and no UPDATE, DELETE or TRUNCATE removes one`() {
         val a = entrance(condominium(), "А")
         val member = party(a)
