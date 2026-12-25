@@ -1,6 +1,7 @@
 package zues.app.registry
 
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -25,11 +26,17 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/** The building's identifiers as entered: each a trimmed text, or null when not known. */
+/** The building's cadastral identifier and the entrance's ЕИСЕС code: each a trimmed text, or null when not given (or, in an answer, not stored). */
 data class EnterIdentifiers(val cadastralId: String? = null, val eisCode: String? = null)
 
 /** A party's contacts as entered: each a trimmed text, or null when the party gave none. */
 data class EnterContacts(val phone: String? = null, val email: String? = null)
+
+/**
+ * A ЕИСЕС code another entrance already holds: the code is unique (PM-REG-004), so the entry is refused, and which
+ * entrance holds it is not said — a manager here learns nothing of other entrances (ADR-005).
+ */
+class EisCodeHeld : RuntimeException("PM-REG-004: this ЕИСЕС code is already held by another entrance")
 
 /** The longest identifier or contact kept — a bound on a short text, no legal number. */
 const val FILING_TEXT_MAX = 200
@@ -59,26 +66,46 @@ class FilingParticularsEntries(
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
+    /**
+     * The building's cadastral identifier and the entrance's own ЕИСЕС code (PM-REG-004): each given field becomes the
+     * current one and a field left out keeps what stands — an entry of one never blanks the other. The code is the
+     * entrance's, never its building's: a sibling entrance's entry leaves it as it is, and a code another entrance
+     * holds is refused. The answer is what now stands.
+     */
     // Rule: PM-REG-003
+    // Rule: PM-REG-004
     // Rule: PM-SEC-004
     @Transactional
     fun identifiers(entranceId: UUID, entry: EnterIdentifiers, who: Asking): EnterIdentifiers {
         decide(entranceId, who)
         val cadastralId = filingText(entry.cadastralId, "the cadastral identifier")
-        val eisCode = filingText(entry.eisCode, "the code in the unified construction register")
+        val eisCode = filingText(entry.eisCode, "the ЕИСЕС identification code")
+        require(cadastralId != null || eisCode != null) { "PM-REG-003: enter the cadastral identifier, the ЕИСЕС code, or both" }
         val condominium = jdbc.queryForList(
             """SELECT c.id FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id
-                WHERE e.id = ? FOR UPDATE OF c""",
+                WHERE e.id = ? FOR UPDATE OF c, e""",
             UUID::class.java, entranceId,
         ).singleOrNull() ?: throw NoSuchElementException("no entrance $entranceId")
+        if (eisCode != null && heldElsewhere(entranceId, eisCode)) throw EisCodeHeld()
         jdbc.update(
             """INSERT INTO registry.condominium_identifier_entry (id, condominium_id, entrance_id, cadastral_id, eis_code, entered_by, entered_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             UUID.randomUUID(), condominium, entranceId, cadastralId, eisCode, who.party, now(),
         )
-        jdbc.update("UPDATE registry.condominium SET cadastral_id = ?, eis_code = ? WHERE id = ?", cadastralId, eisCode, condominium)
-        return EnterIdentifiers(cadastralId, eisCode)
+        if (cadastralId != null) jdbc.update("UPDATE registry.condominium SET cadastral_id = ? WHERE id = ?", cadastralId, condominium)
+        // the UNIQUE constraint is the backstop for two entrances entering one code at once
+        if (eisCode != null) {
+            try { jdbc.update("UPDATE registry.entrance SET eis_code = ? WHERE id = ?", eisCode, entranceId) } catch (e: DuplicateKeyException) { throw EisCodeHeld() }
+        }
+        return jdbc.queryForObject(
+            """SELECT c.cadastral_id, e.eis_code FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id WHERE e.id = ?""",
+            { rs, _ -> EnterIdentifiers(rs.getString("cadastral_id"), rs.getString("eis_code")) },
+            entranceId,
+        )!!
     }
+
+    private fun heldElsewhere(entranceId: UUID, eisCode: String): Boolean =
+        jdbc.queryForObject("SELECT count(*) FROM registry.entrance WHERE eis_code = ? AND id <> ?", Int::class.java, eisCode, entranceId)!! > 0
 
     // Rule: PM-REG-003
     // Rule: PM-SEC-004
@@ -124,6 +151,7 @@ class FilingParticularsEntries(
 class FilingParticularsController(private val entries: FilingParticularsEntries, private val who: WhoAsks) {
 
     // Rule: PM-REG-003
+    // Rule: PM-REG-004
     @PutMapping("/identifiers")
     fun identifiers(@PathVariable entranceId: UUID, @RequestBody request: EnterIdentifiers, signedIn: JwtAuthenticationToken?): EnterIdentifiers =
         entries.identifiers(entranceId, request, who.of(signedIn))
@@ -141,6 +169,10 @@ class FilingParticularsController(private val entries: FilingParticularsEntries,
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid request"))
+
+    @ExceptionHandler(EisCodeHeld::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onHeld(e: EisCodeHeld): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))
 
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
