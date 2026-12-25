@@ -16,6 +16,12 @@ data class Asking(val login: Login?, val party: UUID?)
 /** What is asked for, each with the rule that governs it — the rule a refusal cites. */
 enum class Action(val governedBy: String) {
     // An action is asked of a kind of resource; [Policy.ADMINISTERED] says which, for the administrator's.
+    /** an entrance's compliance calendar: each obligation, its owner, due day and evidence document */
+    READ_OBLIGATIONS("PM-MNT-006"),
+
+    /** reassigning a calendar obligation, or naming its evidence document */
+    KEEP_OBLIGATIONS("PM-MNT-006"),
+
     /** the whole Book of the Condominium of an entrance */
     READ_BOOK("PM-BOOK-006"),
 
@@ -259,7 +265,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 38
+        const val MATRIX_VERSION = 39
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -318,7 +324,9 @@ class Policy(private val sources: List<RoleSource>) {
          * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008
          * leaves it, its own reports (PM-GOV-007); no firm's staff line, since it is no manager's power (CMP-23). The
          * evidence of an association's filing after its founding meeting: recorded by the manager and the board — the rule
-         * names the chair, and the policy holds no chair apart from the board (PM-GOV-012).
+         * names the chair, and the policy holds no chair apart from the board (PM-GOV-012). An entrance's compliance
+         * calendar: the manager and the board, who keep it — reassigning an obligation and naming its evidence — and the
+         * controller, who reads everything (PM-GOV-008); a firm's staff only as delegated (PM-PMC-005) (PM-MNT-006).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -481,6 +489,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.BM, "PM-GA-022"),
             Permit(Action.FILE_FOUNDING_EVIDENCE, Role.BM, "PM-GOV-012"),
             Permit(Action.FILE_FOUNDING_EVIDENCE, Role.MB, "PM-GOV-012"),
+            Permit(Action.READ_OBLIGATIONS, Role.BM, "PM-MNT-006"),
+            Permit(Action.READ_OBLIGATIONS, Role.MB, "PM-MNT-006"),
+            Permit(Action.READ_OBLIGATIONS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.KEEP_OBLIGATIONS, Role.BM, "PM-MNT-006"),
+            Permit(Action.KEEP_OBLIGATIONS, Role.MB, "PM-MNT-006"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
