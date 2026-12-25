@@ -95,7 +95,7 @@ class ChargesTest {
         assertEquals(CATALOGUE_VERSION, run.lawVersion)     // the catalogue's, whatever it is (tools/check_catalogue_version.py)
         assertTrue(run.engineVersion.isNotBlank())
         assertEquals(on, run.basis.legalDate)
-        assertEquals(30.0, run.basis.constants["ABSENCE_EXEMPTION_DAYS"]!!)
+        assertEquals(constantInForce("ABSENCE_REGIME", on), run.basis.constants.single { it.code == "ABSENCE_REGIME" })
     }
 
     @Test
