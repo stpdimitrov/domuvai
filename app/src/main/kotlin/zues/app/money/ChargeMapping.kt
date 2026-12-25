@@ -33,25 +33,25 @@ internal fun ChargeRun.toResponse(): ChargeRunResponse = ChargeRunResponse(
 
 /**
  * Rule: PM-FEE-010 — the multiple for business use is "as set by the GA": a run that would charge it carries the
- * assembly's figure, or is refused, naming the units. It is never the law's minimum by default. The multiple
- * touches management and maintenance lines only — never the repair fund, never a metered cost — so a run with
- * none of those charges it to no one and needs no figure. A business unit on such a line needs the figure even
- * where its share comes to nothing (no chargeable person on a per-person line): what a share weighs is the
- * engine's, and is not worked out twice. Whether the figure sits inside the statutory range stays the engine's
- * check, against the law at the legal date.
+ * assembly's figure for every unit that pays it — the unit's own, as the tariff version adopted it, else the request's
+ * [multiplier] (the stateless calculator) — or is refused, naming the units. It is never the law's minimum by default.
+ * The multiple touches management and maintenance lines only — never the repair fund, never a metered cost — so a run
+ * with none of those charges it to no one and needs no figure. A business unit on such a line needs the figure even
+ * where its share comes to nothing (no chargeable person on a per-person line): what a share weighs is the engine's,
+ * and is not worked out twice. Whether the figure sits inside the statutory range is [zues.charges.requireBusinessMultiple]'s.
  *
  * The figure is chosen by a reasoned decision (чл. 51 ал. 5): a run that charges it to a unit names that decision in
- * [decisionId], or is refused — a figure with no decision behind it is no figure the assembly set. Whether the decision
- * passed is the caller's to ask where it can ([ChargeRunService]); this pure edge asks only that one is named.
+ * [decisionId], or is refused — a figure with no decision behind it is no figure the assembly set.
  */
 // Rule: PM-FEE-010
 internal fun requireMultiple(units: List<PropertyUnit>, lines: List<TariffLine>, multiplier: Int?, decisionId: String?) {
     if (lines.none { it.stream != CostStream.REPAIR_FUND }) return
     val paying = units.filter { it.businessUse }
     if (paying.isEmpty()) return
-    require(multiplier != null) {
-        "the assembly sets the multiple for business use, and this run has none (PM-FEE-010) — it would be charged to: " +
-            paying.joinToString { it.designation }
+    val without = paying.filter { (it.businessMultiple ?: multiplier) == null }
+    require(without.isEmpty()) {
+        "the assembly sets the multiple for business use, and none is set — a stored run takes it from the tariff version " +
+            "in force (PM-FEE-010) — for: " + without.joinToString { it.designation }
     }
     require(!decisionId.isNullOrBlank()) {
         "the multiple for business use is chosen by a reasoned decision of the assembly, and this run names none " +

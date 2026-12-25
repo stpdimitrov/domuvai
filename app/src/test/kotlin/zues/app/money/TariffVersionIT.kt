@@ -112,6 +112,27 @@ class TariffVersionIT {
     }
 
     @Test
+    fun `PM-FEE-010 a version keeps the shop's multiple under its decision, and refuses a fraction or a flat's`() {
+        val entrance = entrance()
+        val made = send("/api/registry/entrances/$entrance/units", """{"units":[
+            {"designation":"магазин","unitType":"SHOP","idealParts":"40.0000","businessUse":true},
+            {"designation":"ап. 1","unitType":"FLAT","idealParts":"60.0000"}]}""").andExpect(status().isCreated).andReturn().response.contentAsString
+        val (shop, flat) = json.readTree(made).get("unitIds").map { it.asText() }
+        val decision = paperDecision(entrance, item = null)
+        val multiple = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2027-01-01").toInt()   // read, never typed
+        fun version(from: String, unit: String, m: String) = send(
+            "/api/money/entrances/$entrance/tariff-versions",
+            """{"decisionId":"$decision","validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":450}],"businessMultiples":[{"unitId":"$unit","multiple":$m}]}""",
+        )
+        version("2027-02", shop, "$multiple.5").andExpect(status().isBadRequest)
+        version("2027-02", flat, "$multiple").andExpect(status().isBadRequest)
+        version("2027-02", shop, "$multiple").andExpect(status().isCreated)
+            .andExpect(jsonPath("$.businessMultiples[0].unitId").value(shop)).andExpect(jsonPath("$.businessMultiples[0].multiple").value(multiple))
+        mvc.perform(get("/api/money/entrances/$entrance/tariff-versions").param("period", "2027-03")).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].businessMultiples[0].multiple").value(multiple)).andExpect(jsonPath("$[0].decisionId").value(decision))
+    }
+
+    @Test
     fun `PM-SEC-004 the tariff versions are not emptied, and the rows remain`() {
         val entrance = entrance()
         record(entrance, paperDecision(entrance), "2027-01").andExpect(status().isCreated)

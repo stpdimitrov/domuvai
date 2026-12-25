@@ -4,6 +4,7 @@ import zues.charges.PropertyUnit
 import zues.charges.Tariff
 import zues.charges.TariffLine
 import zues.charges.computeChargeRun
+import zues.charges.requireBusinessMultiple
 import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
@@ -32,6 +33,7 @@ object ChargeCalculator {
             businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = request.consumption.orEmpty().map { it.toDomain() },
         )
+        request.businessMultiplier?.let { requireBusinessMultiple(it, request.legalDate) }   // Rule: PM-FEE-010 — in range whether or not a unit pays it
         requireMultiple(units, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         return computeChargeRun(request.entranceId, units, tariff).toResponse()
     }

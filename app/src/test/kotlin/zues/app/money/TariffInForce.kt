@@ -22,9 +22,10 @@ fun versionRow(
     decisionId: String = "GA-2026-1",
     lines: List<AdoptedLine> = emptyList(),
     consumption: List<MeteredPrice> = emptyList(),
+    businessMultiples: List<UnitMultiple> = emptyList(),
 ) = TariffVersionRow(
     UUID.randomUUID(), entranceId, decisionId, YearMonth.parse(from).atDay(1), to?.let { YearMonth.parse(it).atEndOfMonth() },
-    JsonbValue(jacksonObjectMapper().writeValueAsString(AdoptedTariff(lines, consumption))),
+    JsonbValue(jacksonObjectMapper().writeValueAsString(AdoptedTariff(lines, consumption, businessMultiples))),
 )
 
 /** The real [TariffVersions] over whatever [rows] answers when asked; every entrance sees the same rows. */
@@ -41,14 +42,16 @@ fun TariffVersions.adopted(
     entranceId: UUID,
     period: String,
     legalDate: String,
-    businessMultiplier: Int? = null,
+    businessMultiples: List<UnitMultiple> = emptyList(),
     lines: List<AdoptedLine> = emptyList(),
     consumption: List<MeteredPrice> = emptyList(),
     readings: List<ReadingRequest>? = null,
     decisionId: String = "GA-2026-1",
 ): StoredChargeRunRequest {
-    if (list(entranceId, period).isEmpty()) record(entranceId, RecordTariffVersion(decisionId, period, lines = lines, consumption = consumption))
-    return StoredChargeRunRequest(period, legalDate, businessMultiplier, readings)
+    if (list(entranceId, period).isEmpty()) {
+        record(entranceId, RecordTariffVersion(decisionId, period, lines = lines, consumption = consumption, businessMultiples = businessMultiples))
+    }
+    return StoredChargeRunRequest(period, legalDate, readings = readings)
 }
 
 /**

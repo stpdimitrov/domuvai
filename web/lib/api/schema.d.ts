@@ -5816,6 +5816,7 @@ export interface components {
             reference?: string;
         };
         RecordTariffVersion: {
+            businessMultiples?: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             keyDecisionId?: string;
@@ -6332,6 +6333,7 @@ export interface components {
         };
         TariffVersionView: {
             basisSupersededBy?: string;
+            businessMultiples: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             /** Format: uuid */
@@ -6462,6 +6464,11 @@ export interface components {
             ourMinor: number;
             /** Format: int64 */
             theirMinor: number;
+        };
+        UnitMultiple: {
+            /** Format: int32 */
+            multiple: number;
+            unitId: string;
         };
         UnitRequest: {
             /** Format: int32 */

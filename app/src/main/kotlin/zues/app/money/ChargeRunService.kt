@@ -1,7 +1,6 @@
 package zues.app.money
 
 import org.springframework.stereotype.Service
-import zues.app.assembly.GaDecisions
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.charges.ChargeRun
@@ -27,9 +26,11 @@ import java.util.UUID
 data class StoredChargeRunRequest(
     val period: String,
     val legalDate: String,
+    /** Refused when sent (PM-FEE-010): the multiple is the tariff version's, set per unit by its decision. Kept on the wire until the console stops sending it. */
     val businessMultiplier: Int? = null,
     val readings: List<ReadingRequest>? = null,
-    val businessMultiplierDecisionId: String? = null,   // the reasoned GA decision that chose the multiple (PM-FEE-010); recorded in the basis
+    /** Refused when sent (PM-FEE-010): the decision behind the multiple is the version's own. */
+    val businessMultiplierDecisionId: String? = null,
 )
 
 /** A computed run together with the registry units and the tariff version it was computed from (the store needs all three). */
@@ -43,10 +44,14 @@ data class ComputedRun(val run: ChargeRun, val units: List<UnitForCharging>, val
  * per-person run with no chargeable occupant is refused, not billed as a division by zero.
  */
 @Service
-class ChargeRunService(private val units: Units, private val tariffs: TariffVersions, private val decisions: GaDecisions) {
+class ChargeRunService(private val units: Units, private val tariffs: TariffVersions) {
 
     // Rule: PM-FEE-012
+    // Rule: PM-FEE-010
     fun compute(entranceId: UUID, request: StoredChargeRunRequest): ComputedRun {
+        require(request.businessMultiplier == null && request.businessMultiplierDecisionId.isNullOrBlank()) {   // Rule: PM-FEE-010
+            "a run takes no multiple: each business unit's is the one the tariff version in force adopted under its decision (PM-FEE-010)"
+        }
         val on = try {
             LocalDate.parse(request.legalDate)
         } catch (e: DateTimeParseException) {
@@ -61,6 +66,7 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
             throw NoSuchElementException("entrance $entranceId has no registered units")
         }
         val readings = readingsByUnit(request.readings.orEmpty(), stored.map { it.unitId.toString() }.toSet())   // Rule: PM-FEE-017
+        val multiples = version.businessMultiples.associate { it.unitId to it.multiple }   // Rule: PM-FEE-010, as the version adopted them
         val propertyUnits = stored.map {
             PropertyUnit(
                 unitId = it.unitId.toString(),
@@ -73,6 +79,7 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
                 // Rule: PM-FEE-010 — the multiple is for business or professional use reached through the common
                 // parts; a separate street entrance (PM-ORG-009) returns the unit to the standard rate.
                 businessUse = it.businessUse && !it.separateEntrance,
+                businessMultiple = multiples[it.unitId.toString()],
                 readings = readings[it.unitId.toString()].orEmpty(),
             )
         }
@@ -92,17 +99,11 @@ class ChargeRunService(private val units: Units, private val tariffs: TariffVers
                     it.item?.let { item -> CostItem.valueOf(item) },
                 )
             },
-            businessMultiplier = request.businessMultiplier,
-            businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
+            // Rule: PM-FEE-010 — the decision that set the multiples is the version's; named only where one is set
+            businessMultiplierDecisionId = version.decisionId.takeIf { multiples.isNotEmpty() },
             consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
         )
-        requireMultiple(propertyUnits, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
-        // Rule: PM-FEE-010 — the decision named is one this entrance's assembly passed; a figure resting on none is refused.
-        request.businessMultiplierDecisionId?.takeIf { it.isNotBlank() }?.let { cited ->
-            require(decisions.passed(entranceId, cited)) {
-                "no passed GA decision of this entrance is $cited: the multiple for business use rests on the assembly's reasoned decision (PM-FEE-010)"
-            }
-        }
+        requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version)
     }
 

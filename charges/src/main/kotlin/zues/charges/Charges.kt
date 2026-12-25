@@ -45,6 +45,11 @@ data class PropertyUnit(
     val absentDays: Int = 0,
     /** pays the assembly's multiple: business or professional use reached through the common parts — not through a separate street entrance. Rule: PM-FEE-010 */
     val businessUse: Boolean = false,
+    /**
+     * the multiple the assembly set for this unit, as the tariff version in force adopted it under its decision; none
+     * where the tariff's own [Tariff.businessMultiplier] is the figure (a calculator's request). Rule: PM-FEE-010
+     */
+    val businessMultiple: Int? = null,
     /** what the unit's own meters read for the period, in thousandths of the unit of measure, by metered item. Rule: PM-FEE-017 */
     val readings: Map<CostItem, Long> = emptyMap(),
 )
@@ -162,18 +167,25 @@ private fun weightFor(u: PropertyUnit, key: AllocationKey, on: LegalDate): Long 
     AllocationKey.METERED -> throw IllegalStateException("METERED is not a statutory key (PM-FEE-017)")
 }
 
-/** Rule: PM-FEE-010 — business use pays a multiple, on management and maintenance only */
+/** Rule: PM-FEE-010 — business use pays a multiple, on management and maintenance only: the unit's own figure, else the tariff's — never a default */
 private fun multiplierFor(u: PropertyUnit, t: Tariff, stream: CostStream): Int {
     if (!u.businessUse || stream == CostStream.REPAIR_FUND) return 1
-    val min = numberOn("BUSINESS_USE_MULTIPLIER_MIN", t.legalDate).toInt()
-    val max = numberOn("BUSINESS_USE_MULTIPLIER_MAX", t.legalDate).toInt()
-    // TODO(legal): PM-FEE-010 — range unconfirmed; the chosen value must come
-    // from a GA decision and must sit inside it.
-    val chosen = t.businessMultiplier ?: min
-    if (chosen < min || chosen > max) {
-        throw IllegalArgumentException("business multiplier $chosen is outside the statutory range $min–$max (PM-FEE-010)")
-    }
+    val chosen = u.businessMultiple ?: t.businessMultiplier
+        ?: throw IllegalArgumentException("the assembly sets the multiple for business use, and unit ${u.designation} has none (PM-FEE-010)")
+    requireBusinessMultiple(chosen, t.legalDate)
     return chosen
+}
+
+/**
+ * Rule: PM-FEE-010 — the one check that a business multiple sits inside the statutory range in force on [on]; the range
+ * is the law's dated rows, never a literal. Every edge that takes a figure asks this, whether or not a unit pays it.
+ */
+// TODO(legal): PM-FEE-010 — the range is unconfirmed by counsel.
+// Rule: PM-FEE-010
+fun requireBusinessMultiple(multiple: Int, on: LegalDate) {
+    val min = numberOn("BUSINESS_USE_MULTIPLIER_MIN", on).toInt()
+    val max = numberOn("BUSINESS_USE_MULTIPLIER_MAX", on).toInt()
+    require(multiple in min..max) { "business multiplier $multiple is outside the statutory range $min–$max (PM-FEE-010)" }
 }
 
 private fun fmtWeight(key: AllocationKey, u: PropertyUnit, on: LegalDate): String = when (key) {

@@ -9,7 +9,6 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.mockito.kotlin.doReturn
-import zues.app.assembly.GaDecisions
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.law.numberOn
@@ -26,21 +25,20 @@ class ChargeRunServiceTest {
     private val u2 = UUID.randomUUID()
     private val units: Units = mock()
     private var rows: List<TariffVersionRow> = emptyList()
-    private val decisions: GaDecisions = mock { on { passed(any(), any()) } doReturn true }
-    private val service = ChargeRunService(units, tariffVersionsOver { rows }, decisions)
+    private val service = ChargeRunService(units, tariffVersionsOver { rows })
 
     /** A run of [period] after the assembly adopted [lines] and [consumption] in a version in force since January. */
     private fun adopted(
         period: String,
         legalDate: String,
-        businessMultiplier: Int? = null,
+        businessMultiples: List<UnitMultiple> = emptyList(),
         lines: List<AdoptedLine>,
         consumption: List<MeteredPrice> = emptyList(),
         readings: List<ReadingRequest>? = null,
         since: String = "2026-01",
     ): StoredChargeRunRequest {
-        rows = listOf(versionRow(entranceId, since, lines = lines, consumption = consumption))
-        return StoredChargeRunRequest(period, legalDate, businessMultiplier, readings)
+        rows = listOf(versionRow(entranceId, since, decisionId = "GA-2026-7", lines = lines, consumption = consumption, businessMultiples = businessMultiples))
+        return StoredChargeRunRequest(period, legalDate, readings = readings)
     }
 
     @BeforeEach
@@ -192,22 +190,34 @@ class ChargeRunServiceTest {
     private fun doorUnit() = UnitForCharging(door, "ап. 1", "20.0000", separateEntrance = true, businessUse = false)
     private fun flatUnit() = UnitForCharging(u2, "ап. 2", "10.0000", separateEntrance = false, businessUse = false)
 
-    private fun perUnit(multiplier: Int?, stream: String = "MAINTENANCE", decision: String? = multiplier?.let { "GA-2026-7" }) = adopted(
-        period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiplier,
+    private fun perUnit(multiplier: Int?, stream: String = "MAINTENANCE") = adopted(
+        period = "2026-05", legalDate = "2026-05-01", businessMultiples = listOfNotNull(multiplier?.let { UnitMultiple(shop.toString(), it) }),
         lines = listOf(AdoptedLine(stream, "PER_UNIT", rateMinor = 1_000)),
-    ).copy(businessMultiplierDecisionId = decision)
+    )
 
     @Test
-    fun `PM-FEE-010 a multiple charged with no decision named, or one this entrance's assembly did not pass, is refused`() {
+    fun `PM-FEE-010 a run takes no multiple of its own — a x3 decision cannot bill x5`() {
+        val low = numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2026-05-01").toInt()                       // the decision's figure
         business(shopUnit(), flatUnit().copy(idealParts = "60.0000"))
-        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = null)) }
-            .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("businessMultiplierDecisionId").hasMessageContaining("PM-FEE-010").hasMessageContaining("магазин 1")
-        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = " ")) }.hasMessageContaining("businessMultiplierDecisionId")
-        whenever(decisions.passed(entranceId, "GA-2026-8")).thenReturn(false)
-        assertThatThrownBy { service.preview(entranceId, perUnit(multiple, decision = "GA-2026-8")) }
-            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no passed GA decision").hasMessageContaining("GA-2026-8")
-        assertThat(service.preview(entranceId, perUnit(multiple)).charges.single { it.unitId == shop.toString() }.totalMinor).isEqualTo(1_000L * multiple)
+        val request = perUnit(low)
+        assertThatThrownBy { service.preview(entranceId, request.copy(businessMultiplier = multiple)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("takes no multiple").hasMessageContaining("PM-FEE-010")
+        assertThatThrownBy { service.preview(entranceId, request.copy(businessMultiplierDecisionId = "GA-2026-8")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("takes no multiple")
+        val shopCharge = service.preview(entranceId, request).charges.single { it.unitId == shop.toString() }
+        assertThat(shopCharge.totalMinor).isEqualTo(1_000L * low)                                    // the version's figure, under its decision
+        assertThat(shopCharge.lines.single().derivation).endsWith("business ×$low (GA-2026-7)")
+    }
+
+    @Test
+    fun `PM-FEE-014 a run's basis keeps each unit's multiple, so the bill is reproduced from it alone`() {
+        business(shopUnit(), flatUnit().copy(idealParts = "60.0000"))
+        val run = service.compute(entranceId, perUnit(multiple)).run
+        val basis = com.fasterxml.jackson.databind.ObjectMapper().readTree(BasisJson.of(run))
+        assertThat(basis.get("units").single { it.get("unitId").asText() == shop.toString() }.get("businessMultiple").asInt()).isEqualTo(multiple)
+        assertThat(basis.get("tariff").get("businessMultiplierDecisionId").asText()).isEqualTo("GA-2026-7")
+        val again = zues.charges.computeChargeRun(run.entranceId, run.basis.units, run.basis.tariff)
+        assertThat(again.charges).isEqualTo(run.charges)
     }
 
     @Test
@@ -223,16 +233,16 @@ class ChargeRunServiceTest {
     fun `PM-FEE-010 the decision that chose the multiple is carried to the line, and an empty shop pays one person times it`() {
         business(shopUnit().copy(idealParts = "50.0000"), flatUnit().copy(idealParts = "50.0000", occupants = 1))
         val request = adopted(
-            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple,
+            period = "2026-05", legalDate = "2026-05-01", businessMultiples = listOf(UnitMultiple(shop.toString(), multiple)),
             lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
-        ).copy(businessMultiplierDecisionId = "GA-2026-7")
+        )
         val shopCharge = service.preview(entranceId, request).charges.single { it.unitId == shop.toString() }
         assertThat(shopCharge.totalMinor).isEqualTo(500L * multiple)                      // nobody registered: one person (PM-FEE-010)
         assertThat(shopCharge.lines.single().derivation).endsWith("business ×$multiple (GA-2026-7)")
     }
 
     @Test
-    fun `PM-FEE-010 a run that would charge the multiple with none given is refused, naming the units it would reach`() {
+    fun `PM-FEE-010 a run that would charge the multiple with none set on the version is refused, naming the units it would reach`() {
         business(shopUnit(), cornerUnit(), doorUnit(), flatUnit())
         assertThatThrownBy { service.preview(entranceId, perUnit(null)) }
             .isInstanceOf(IllegalArgumentException::class.java)
