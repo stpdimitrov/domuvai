@@ -29,6 +29,7 @@ class Documents internal constructor(
     // Rule: PM-DOC-001
     // Rule: PM-DOC-002
     // Rule: PM-DOC-007
+    // Rule: PM-DOC-008
     @Transactional
     fun store(request: StoreDocument): StoredDocument {
         val kind = admit(request)
@@ -47,12 +48,14 @@ class Documents internal constructor(
         val document = StoredDocument(
             id, request.entranceId, request.entityRef, kind, hash, request.mediaType, request.authorPartyId, clock.instant().truncatedTo(ChronoUnit.MICROS),          // as the column keeps it
             key, versionNo, request.supersedes, request.paperOriginal,
-            request.retentionUntil, request.signatureValidationReport, request.photoMetadata, request.breach,
+            request.retentionUntil,
+            request.signatureReport?.let { SignatureEvidence(it.validator, it.validatedAt.truncatedTo(ChronoUnit.MICROS), it.result, it.mediaType, sha256(it.content)) },
+            request.photoMetadata, request.breach,
         )
         try {
             // Rule: PM-PMC-007 — the document first, then its bytes: the bytes are seen and written only where a document
             // of the scope names them (RLS-07); the document's foreign key to them is checked at commit
-            store.add(document)
+            store.add(document, request.signatureReport?.content)
             store.keepBytes(hash, request.content)
             // Rule: PM-DOC-009 — for photos with a display copy, store that too (caller must have computed it)
             request.photoMetadata?.displayCopyHash?.let { displayHash ->
@@ -79,6 +82,11 @@ class Documents internal constructor(
     @Transactional(readOnly = true)
     fun content(entranceId: UUID, documentId: UUID): ByteArray? =
         store.find(entranceId, documentId)?.let { store.bytes(it.contentHash) }
+
+    /** The signature validation report as uploaded with the document — never a fresh validation. Null when it has none. */
+    // Rule: PM-DOC-008
+    @Transactional(readOnly = true)
+    fun signatureReport(entranceId: UUID, documentId: UUID): ByteArray? = store.reportBytes(entranceId, documentId)
 
     // Rule: PM-DOC-005
     /**
@@ -111,18 +119,21 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
         jdbc.sql("INSERT INTO evidence.blob (content_hash, bytes) VALUES (?, ?) ON CONFLICT (content_hash) DO NOTHING").params(hash, bytes).update()
     }
 
-    fun add(d: StoredDocument) {
+    fun add(d: StoredDocument, report: ByteArray?) {
         jdbc.sql(
             "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, " +
-                "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, signature_validation_report, " +
-                "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?, ?, ?)",
+                "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, " +
+                "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
+                "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).params(
             d.id, d.entranceId, d.entityRef, d.kind.name, d.contentHash, d.mediaType, d.authorPartyId, Timestamp.from(d.storedAt),
             d.documentKey, d.versionNo, d.supersedes, d.paperOriginal?.location, d.paperOriginal?.custodian,
-            d.retentionUntil?.let { java.sql.Date.valueOf(it) }, d.signatureValidationReport,
+            d.retentionUntil?.let { java.sql.Date.valueOf(it) },
             d.photoMetadata?.capturedAt?.let { Timestamp.from(it) }, d.photoMetadata?.displayCopyHash,
             d.breach?.partyId, d.breach?.description, d.breach?.occurredAt?.let { Timestamp.from(it) }, d.breach?.location,
+            report, d.signatureReport?.mediaType, d.signatureReport?.contentHash, d.signatureReport?.validator,
+            d.signatureReport?.validatedAt?.let { Timestamp.from(it) }, d.signatureReport?.result,
         ).update()
     }
 
@@ -140,6 +151,10 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
 
     fun bytes(hash: String): ByteArray? =
         jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
+
+    fun reportBytes(entranceId: UUID, id: UUID): ByteArray? =
+        jdbc.sql("SELECT signature_report FROM evidence.document WHERE id = ? AND entrance_id = ? AND signature_report IS NOT NULL")
+            .params(id, entranceId).query { rs, _ -> rs.getBytes("signature_report") }.optional().orElse(null)
 
     fun setRetention(entranceId: UUID, id: UUID, retentionUntil: java.time.LocalDate?) {
         jdbc.sql("UPDATE evidence.document SET retention_until = ? WHERE id = ? AND entrance_id = ?")
@@ -164,7 +179,12 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
         rs.getObject("document_key", UUID::class.java), rs.getInt("version_no"), rs.getObject("supersedes", UUID::class.java),
         rs.getString("paper_location")?.let { PaperOriginal(it, rs.getString("paper_custodian")) },
         rs.getDate("retention_until")?.toLocalDate(),
-        rs.getString("signature_validation_report"),
+        rs.getString("signature_report_hash")?.let { hash ->
+            SignatureEvidence(
+                rs.getString("signature_validator"), rs.getTimestamp("signature_validated_at").toInstant(), rs.getString("signature_result"),
+                rs.getString("signature_report_media_type"), hash,
+            )
+        },
         rs.getTimestamp("captured_at")?.toInstant()?.let { capturedAt ->
             PhotoMetadata(capturedAt, rs.getString("display_copy_hash"))
         },
@@ -180,8 +200,9 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
 
     private companion object {
         const val COLUMNS = "id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, " +
-            "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, signature_validation_report::text, " +
-            "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location"
+            "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, " +
+            "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
+            "signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result"
     }
 }
 

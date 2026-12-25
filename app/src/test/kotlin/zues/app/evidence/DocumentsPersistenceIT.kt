@@ -291,15 +291,28 @@ class DocumentsPersistenceIT {
     fun `PM-DOC-008 signature validation report is stored at signing time`() {
         val entranceId = entrance()
         val author = party(entranceId)
-        val validationReport = """{"signer":"Иван Петров","signedAt":"2026-10-22T14:00:00Z","valid":true}"""
+        val output = "<report>  TOTAL-PASSED </report>".toByteArray()
+        val validatedAt = java.time.Instant.parse("2026-10-22T14:00:00Z")
         val stored = documents.store(
             StoreDocument(
-                entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf",
-                "протокол с КЕП".toByteArray(), author, paper, null, null, validationReport,
+                entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", "протокол с КЕП".toByteArray(), author, paper,
+                signatureReport = SignatureReport("Валидатор ООД", validatedAt, "TOTAL-PASSED", "application/xml", output),
             ),
         )
-        assertThat(stored.signatureValidationReport).isEqualTo(validationReport)
-        assertThat(documents.find(entranceId, stored.id)!!.signatureValidationReport).isEqualTo(validationReport)
+        assertThat(stored.signatureReport!!.contentHash).isEqualTo(jdbc.queryForObject("SELECT encode(sha256(?), 'hex')", String::class.java, output))
+        assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
+        assertThat(documents.signatureReport(entranceId, stored.id)).isEqualTo(output)
+        // kept as stored: a change is nothing, and half a report is refused by the database
+        jdbc.update("UPDATE evidence.document SET signature_result = 'TOTAL-FAILED' WHERE id = ?", stored.id)
+        assertThat(documents.find(entranceId, stored.id)!!.signatureReport!!.result).isEqualTo("TOTAL-PASSED")
+        val half = UUID.randomUUID()
+        assertThatThrownBy {
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, document_key, version_no, signature_result) " +
+                    "SELECT ?, entrance_id, entity_ref, 'NOTICE', content_hash, media_type, author_party_id, stored_at, ?, 1, 'x' FROM evidence.document WHERE id = ?",
+                half, half, stored.id,
+            )
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("document_signature_report_whole")
     }
 
     @Test
@@ -316,7 +329,7 @@ class DocumentsPersistenceIT {
         val stored = documents.store(
             StoreDocument(
                 entranceId, "posting_act:${UUID.randomUUID()}", "POSTING_ACT", "image/jpeg",
-                originalBytes, author, null, null, null, null, PhotoMetadata(captured, displayHash),
+                originalBytes, author, photoMetadata = PhotoMetadata(captured, displayHash),
             ),
         )
         assertThat(stored.photoMetadata).isNotNull

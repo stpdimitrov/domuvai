@@ -38,10 +38,19 @@ data class PhotoMetadata(
 data class PaperOriginal(val location: String, val custodian: String)
 
 /**
+ * The signature validation report a signed document arrives with (Rule: PM-DOC-008): the validator's own output file,
+ * unread and as issued, and who validated, when, and with what result, in the validator's words. Nothing here validates
+ * a signature, and nothing is recomputed later.
+ */
+class SignatureReport(val validator: String, val validatedAt: Instant, val result: String, val mediaType: String, val content: ByteArray)
+
+/** A report as stored with its document (Rule: PM-DOC-008); its bytes are read by [Documents.signatureReport]. */
+data class SignatureEvidence(val validator: String, val validatedAt: Instant, val result: String, val mediaType: String, val contentHash: String)
+
+/**
  * A document to store, as another module hands it over. [entityRef] is what it belongs to, `<type>:<uuid>` — the
  * assembly `assembly:…` a protocol records, say. [supersedes] names the version a re-upload replaces; none for a first.
- * [retentionUntil] is PM-DOC-005's date, if set. [signatureValidationReport] is PM-DOC-008's evidence. [photoMetadata]
- * is PM-DOC-009's capture time and display copy. [breach] is PM-DOC-003/004's required fields for a constative protocol.
+ * [retentionUntil] is PM-DOC-005's date, if set. [signatureReport] is PM-DOC-008's evidence. [photoMetadata] is PM-DOC-009's capture time and display copy. [breach] is PM-DOC-003/004's required fields for a constative protocol.
  */
 class StoreDocument(
     val entranceId: UUID,
@@ -53,7 +62,7 @@ class StoreDocument(
     val paperOriginal: PaperOriginal? = null,
     val supersedes: UUID? = null,
     val retentionUntil: LocalDate? = null,
-    val signatureValidationReport: String? = null,
+    val signatureReport: SignatureReport? = null,
     val photoMetadata: PhotoMetadata? = null,
     val breach: BreachRecord? = null,
 )
@@ -74,7 +83,7 @@ data class StoredDocument(
     val supersedes: UUID?,
     val paperOriginal: PaperOriginal?,
     val retentionUntil: LocalDate?,
-    val signatureValidationReport: String?,
+    val signatureReport: SignatureEvidence?,
     val photoMetadata: PhotoMetadata?,
     val breach: BreachRecord?,
 )
@@ -116,6 +125,7 @@ data class DeletionLog(
 // Rule: PM-DOC-003
 // Rule: PM-DOC-004
 // Rule: PM-DOC-007
+// Rule: PM-DOC-008
 // Rule: PM-DOC-009
 fun admit(request: StoreDocument): DocumentKind {
     val kind = DocumentKind.entries.firstOrNull { it.name == request.kind }
@@ -136,6 +146,12 @@ fun admit(request: StoreDocument): DocumentKind {
         require(request.breach != null) { "a constative protocol records the breach: who, what, when, where (PM-DOC-003, PM-DOC-004)" }
         require(request.breach.description.isNotBlank()) { "a constative protocol records what the breach was (PM-DOC-004)" }
         require(request.breach.location.isNotBlank()) { "a constative protocol records where the breach occurred (PM-DOC-004)" }
+    }
+    // Rule: PM-DOC-008
+    request.signatureReport?.let {
+        require(it.validator.isNotBlank() && it.result.isNotBlank()) { "a signature validation report names its validator and result (PM-DOC-008)" }
+        require(MEDIA_TYPE.matches(it.mediaType)) { "a signature validation report says what it is, as a media type (PM-DOC-008)" }
+        require(it.content.isNotEmpty()) { "a signature validation report has content (PM-DOC-008)" }
     }
     // Rule: PM-DOC-009, PM-MNT-014 — a defect photo is a photograph: an image, with the moment it was captured
     if (kind == DocumentKind.DEFECT_PHOTO) {

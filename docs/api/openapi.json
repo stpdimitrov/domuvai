@@ -10729,6 +10729,34 @@
         ],
         "type": "object"
       },
+      "SignatureEvidence": {
+        "properties": {
+          "contentHash": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "validatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validator": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contentHash",
+          "mediaType",
+          "result",
+          "validatedAt",
+          "validator"
+        ],
+        "type": "object"
+      },
       "SittingView": {
         "properties": {
           "basisHash": {
@@ -11178,8 +11206,8 @@
             "format": "date",
             "type": "string"
           },
-          "signatureValidationReport": {
-            "type": "string"
+          "signatureReport": {
+            "$ref": "#/components/schemas/SignatureEvidence"
           },
           "storedAt": {
             "format": "date-time",
@@ -18129,6 +18157,31 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "signatureValidator",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signatureValidatedAt",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signatureResult",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18140,6 +18193,10 @@
                     "$ref": "#/components/schemas/BreachUpload"
                   },
                   "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "signatureReport": {
                     "format": "binary",
                     "type": "string"
                   }
@@ -18229,7 +18286,7 @@
             "description": "Payload Too Large"
           }
         },
-        "summary": "Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400",
+        "summary": "Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may come with its signature validation report: the validator's output file as part `signatureReport`, with signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never validated or recomputed here",
         "tags": [
           "evidence"
         ],
@@ -18238,6 +18295,7 @@
           "PM-DOC-002",
           "PM-DOC-004",
           "PM-DOC-007",
+          "PM-DOC-008",
           "PM-DOC-009",
           "PM-MNT-011",
           "PM-MNT-014"
@@ -18352,6 +18410,116 @@
         "x-rules": [
           "PM-DOC-009",
           "PM-MNT-014"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_documents_documentId_signature_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          }
+        },
+        "summary": "The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh validation; read as the document is (404 when there is none, or for a document not among those the caller reads)",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-008"
         ]
       }
     },
