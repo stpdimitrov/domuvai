@@ -11,6 +11,7 @@ import zues.app.compliance.overdueFilings
 import zues.app.compliance.stateOn
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import zues.law.EVACUATION_PLAN_EXEMPT_CLASSES
 import zues.law.FIRE_EXTINGUISHER_CHECK_MAX_DAYS
 import zues.law.FIRE_SAFETY_SERVICE_INTERVAL_MONTHS
 import zues.law.LIFT_FIRST_INSPECTION_MONTHS
@@ -33,6 +34,10 @@ class AssetStandingTest {
 
     private fun asset(type: AssetType, inspections: List<Inspection> = emptyList(), contracts: List<ServiceContract> = emptyList()) =
         Asset(UUID.randomUUID(), type, "описание", at, contracts, inspections)
+
+    /** A fire-safety asset's own items, each recorded with its evidence and due [due] (PM-MNT-008). */
+    private fun fireItems(on: LocalDate, due: LocalDate) =
+        listOf(InspectionKind.SIGNAGE, InspectionKind.EVACUATION_PLAN, InspectionKind.ESCAPE_ROUTE).map { inspection(on, due, kind = it) }
 
     private fun contract(licence: String?, until: LocalDate? = null) = ServiceContract(UUID.randomUUID(), "Асансьор Сервиз ООД", licence, inspected, until, at)
 
@@ -67,8 +72,9 @@ class AssetStandingTest {
         // the servicing is the maker's: no statutory interval, never a typed "annual" — the certificate's day, or none
         assertThat(constantInForce(FIRE_SAFETY_SERVICE_INTERVAL_MONTHS, "2026-12-24")).isNull()
         assertThat(nextDue(AssetType.FIRE_SAFETY, inspected, null)).isNull()
-        assertThat(assetStanding(fire, inspected).lapses).containsExactly(AssetLapse.NEVER_CHECKED)
-        val checkedFire = fire.copy(inspections = fire.inspections + check(due.minusDays(5)))
+        assertThat(assetStanding(fire, inspected).lapses)
+            .containsExactly(AssetLapse.NEVER_CHECKED, AssetLapse.SIGNAGE_NEVER_CHECKED, AssetLapse.EVACUATION_PLAN_MISSING, AssetLapse.ESCAPE_ROUTE_NEVER_CHECKED)
+        val checkedFire = fire.copy(inspections = fire.inspections + check(due.minusDays(5)) + fireItems(inspected, due.plusDays(30)))
         assertThat(assetStanding(checkedFire, due).compliant).isTrue()
         assertThat(assetStanding(checkedFire, due.plusDays(1)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED)
     }
@@ -109,15 +115,44 @@ class AssetStandingTest {
     @Test
     fun `PM-MNT-008 fire extinguishers are checked at most every 30 days, and no annual interval is read`() {
         val on = LocalDate.of(2026, 12, 24)
-        val most = LocalDate.of(2027, 1, 25)   // the 30th day is Saturday 23 January: the Monday after
+        val most = LocalDate.of(2027, 1, 23)   // the 30th day, a Saturday: a safety maximum is never rolled forward to a working day
         assertThat(nextDue(AssetType.FIRE_SAFETY, on, null, InspectionKind.CHECK)).isEqualTo(most)
         assertThat(nextDue(AssetType.FIRE_SAFETY, on, on.plusDays(20), InspectionKind.CHECK)).isEqualTo(on.plusDays(20))
         assertThatThrownBy { nextDue(AssetType.FIRE_SAFETY, on, most.plusDays(1), InspectionKind.CHECK) }.hasMessageContaining("at most on $most")
         // the row is held from the day its copy was read: before it no most is read, so the stated day is required
         assertThat(nextDue(AssetType.FIRE_SAFETY, on.minusDays(1), null, InspectionKind.CHECK)).isNull()
         assertThat(constantInForce(FIRE_EXTINGUISHER_CHECK_MAX_DAYS, "2026-12-24")!!.todoLegal).contains("not confirmed by counsel")
-        // no evacuation plan is required of a residential building of class Ф1.3 or Ф1.4: no lapse is ever raised for one
-        assertThat(AssetLapse.entries.map { it.name }).noneMatch { it.contains("EVACUATION") || it.contains("PLAN") }
+    }
+
+    @Test
+    fun `PM-MNT-008 evacuation signage, the evacuation plan and clear escape routes are each a task with evidence, and no plan is owed by a residential class the law exempts`() {
+        val on = LocalDate.of(2026, 12, 28)
+        val due = LocalDate.of(2027, 6, 26)   // a Saturday: the day the evidence states is kept as stated
+        val fire = asset(AssetType.FIRE_SAFETY, listOf(inspection(on, due), check(on, on.plusDays(30))) + fireItems(on, due))
+        assertThat(assetStanding(fire, on).compliant).isTrue()
+        // each item is a calendar task of its own, owed by the manager, with its evidence
+        for (i in fire.inspections.filter { it.kind.fireItem }) {
+            val task = inspectionTask(fire, i)
+            assertThat(task.ruleId to task.dueOn).isEqualTo(ScheduledTasks.MNT_FIRE_SAFETY to due)
+            assertThat(task.basis).contains("next ${i.kind.label}", "certificate ${i.documentId}", "owed by the entrance's manager")
+        }
+        // no interval is held for them, never an annual one: the day stated, or none — and only a fire-safety asset owes them
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on, null, InspectionKind.SIGNAGE)).isNull()
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on, due, InspectionKind.ESCAPE_ROUTE)).isEqualTo(due)
+        assertThatThrownBy { nextDue(AssetType.LIFT, on, due, InspectionKind.EVACUATION_PLAN) }.hasMessageContaining("PM-MNT-008")
+        assertThat(owedKinds(asset(AssetType.LIFT), on)).containsExactly(InspectionKind.PERIODIC, InspectionKind.CHECK)
+        // a route found blocked, a plan out of date, signage past its day: each a lapse of its own
+        val blocked = fire.copy(inspections = fire.inspections + inspection(on.plusDays(1), due, InspectionOutcome.FAILED, InspectionKind.ESCAPE_ROUTE))
+        assertThat(assetStanding(blocked, on.plusDays(1)).lapses).containsExactly(AssetLapse.ESCAPE_ROUTE_BLOCKED)
+        val signage = fire.copy(inspections = fire.inspections.filter { it.kind != InspectionKind.SIGNAGE } + inspection(on, on.plusDays(10), kind = InspectionKind.SIGNAGE))
+        assertThat(assetStanding(signage, on.plusDays(11)).lapses).containsExactly(AssetLapse.SIGNAGE_LAPSED)
+        // the plan is not owed by a residential building of class Ф1.3 or Ф1.4, the law's row; owed where the class is another, or not stated
+        val noPlan = fire.copy(inspections = fire.inspections.filter { it.kind != InspectionKind.EVACUATION_PLAN })
+        assertThat(assetStanding(noPlan, on).lapses).containsExactly(AssetLapse.EVACUATION_PLAN_MISSING)
+        for (exempt in listOf("Ф1.3", "Ф1.4")) assertThat(assetStanding(noPlan.copy(fireClass = exempt), on).compliant).isTrue()
+        assertThat(assetStanding(noPlan.copy(fireClass = "Ф4.2"), on).lapses).containsExactly(AssetLapse.EVACUATION_PLAN_MISSING)
+        assertThat(evacuationPlanExempt("Ф1.3", LocalDate.of(2026, 12, 23))).isFalse()   // before the row is held, no exemption is read
+        assertThat(constantInForce(EVACUATION_PLAN_EXEMPT_CLASSES, "2026-12-24")!!.let { it.verified to it.rule }).isEqualTo(false to "PM-MNT-008")
     }
 
     @Test

@@ -18,11 +18,11 @@ import java.util.UUID
 @RequestMapping("/api/maintenance/entrances/{entranceId}/assets")
 class AssetController(private val assets: Assets, private val who: WhoIsAsking) {
 
-    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-009
+    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-008, PM-MNT-009
     @GetMapping
     fun register(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): AssetRegister = assets.register(who.of(signedIn), entranceId)
 
-    // Rule: PM-MNT-009
+    // Rule: PM-MNT-008, PM-MNT-009
     @PostMapping
     fun add(@PathVariable entranceId: UUID, @RequestBody asset: RegisterAsset, signedIn: JwtAuthenticationToken?): AssetStanding =
         assets.register(who.of(signedIn), entranceId, asset)
