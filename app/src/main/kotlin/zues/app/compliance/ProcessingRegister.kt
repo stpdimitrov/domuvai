@@ -156,7 +156,7 @@ object Register {
         DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
-            "assembly.paper_decision_read", "assembly.protocol_archive_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
+            "assembly.paper_decision_read", "assembly.protocol_archive_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log", "evidence.case_file_export",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
             "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
