@@ -48,6 +48,16 @@ RUNNING = {
    ("Store the ЗМДТ statement of users as the GA adopted it — generated from the book as of asOf, for the year named, against the GA decision in force that adopted it (none named, or one not in force of this entrance, is a 400) — with its basis, basis hash, law and engine version. Append-only. By the manager or the board (403 to anyone else)", ['PM-REG-006', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/zmdt-statements/{year}'):
    ("The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else)", ['PM-REG-006']),
+ ('get', '/api/registry/entrances/{entranceId}/common-parts'):
+   ('The entrance\'s catalogue of common parts as it stands: each part common by nature (общи по предназначение) or by agreement, with its cost centre where one is named. Read by anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-ORG-008']),
+ ('get', '/api/registry/entrances/{entranceId}/common-parts/history'):
+   ('Every entry of the catalogue of common parts, corrected and withdrawn ones too, with who entered each and when. Read by anyone holding a role in the entrance; anybody else is a 403', ['PM-ORG-008', 'PM-SEC-004']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts/seed'):
+   ('Seed an empty catalogue with the defaults for the building type, all common by nature: roof, façade, stairwell, and the lift shaft WITH_LIFT. By the manager or the board; anybody else is a 403. A catalogue with entries is a 409', ['PM-ORG-008']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts'):
+   ('Enter a common part: its name (held once among the parts in force, else a 400), common BY_NATURE or BY_AGREEMENT, and its cost centre where one is named. By the manager or the board; anybody else is a 403', ['PM-ORG-008', 'PM-SEC-004']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts/{partId}/entries'):
+   ('Correct a common part — all its particulars restated — or withdraw it from the catalogue. Never edited: a new entry replaces the one in force, which is kept with who entered it and when. By the manager or the board; anybody else is a 403; a correction racing another is a 409', ['PM-ORG-008', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/container-applications'):
    ("Record an application to the municipality for waste containers — the GA decision in force that resolved it (none named, or one not in force of this entrance, is a 400), the number requested and the day it was filed (on or after the decision). Append-only. By the manager or the board (403 to anyone else)", ['PM-REG-007', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement'):
