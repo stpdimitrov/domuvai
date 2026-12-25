@@ -601,7 +601,7 @@ RUNNING = {
     "(entityRef, <type>:<uuid>, e.g. the debtor's unit): a zip of every document of it, every version, oldest first, each "
     "byte for byte under a numbered name with its signature validation report beside it, and an index (number, date in "
     "Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the "
-    "board, the controller; 403 otherwise); 404 when the matter has no document. Each export is entered in an insert-only "
+    "board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only "
     "log — who, which matter, which documents, the hashes", ['PM-DOC-006', 'PM-DOC-008', 'PM-SEC-004']),
  ('post', '/api/evidence/entrances/{entranceId}/documents'):
    ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "

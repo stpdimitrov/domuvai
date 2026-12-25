@@ -118,6 +118,8 @@ class CaseFileIT {
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-MNT-001"))
         mvc.perform(post("/api/evidence/entrances/${f.entrance}/case-files").param("matter", "EXPULSION").param("entityRef", "unit:${UUID.randomUUID()}").by(f.manager))
             .andExpect(status().isNotFound)
+        mvc.perform(post("/api/evidence/entrances/${f.entrance}/case-files").param("matter", "EXPULSION").param("entityRef", "unit:7").by(f.manager))
+            .andExpect(status().isBadRequest)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.case_file_export WHERE entrance_id = ?", Long::class.java, f.entrance)).isZero()
         mvc.perform(post("/api/evidence/entrances/${f.entrance}/case-files").param("matter", "EXPULSION").param("entityRef", f.unit).by(f.manager))
             .andExpect(status().isOk)

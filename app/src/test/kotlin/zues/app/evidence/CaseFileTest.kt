@@ -55,5 +55,7 @@ class CaseFileTest {
     @Test
     fun `PM-DOC-006 export case file for expulsion - a matter with no document has nothing to bundle`() {
         assertThatThrownBy { composeCaseFile(CaseMatter.EXPULSION, unit, emptyList()) }.isInstanceOf(NoSuchElementException::class.java)
+        // the entity names the matter; anything else reaches neither the index nor the file name
+        assertThatThrownBy { composeCaseFile(CaseMatter.EXPULSION, "unit:x\"\r\n", emptyList()) }.isInstanceOf(IllegalArgumentException::class.java)
     }
 }

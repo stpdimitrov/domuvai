@@ -53,6 +53,7 @@ class CaseFileRefused(val ruleId: String) : RuntimeException("a case file is exp
  */
 // Rule: PM-DOC-006
 fun composeCaseFile(matter: CaseMatter, entityRef: String, documents: List<CaseFileDocument>): CaseFileBundle {
+    require(entityRef.matches(ENTITY_REF)) { "the matter is named by its entity, <type>:<uuid>" }
     if (documents.isEmpty()) throw NoSuchElementException("no document of $entityRef in the entrance: nothing to bundle (PM-DOC-006)")
     val ordered = documents.sortedWith(compareBy({ it.document.storedAt }, { it.document.id }))
     val files = mutableListOf<Pair<String, ByteArray>>()
@@ -106,6 +107,7 @@ class CaseFiles internal constructor(
     // Rule: PM-SEC-004
     @Transactional
     fun export(entranceId: UUID, matter: CaseMatter, entityRef: String, who: Asking): CaseFileBundle {
+        require(entityRef.matches(ENTITY_REF)) { "the matter is named by its entity, <type>:<uuid>" }
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         val decisions = CASE_READS.map { policy.decide(who, it, Resource.OfEntrance(entranceId), today) }
         decisions.firstOrNull { !it.allowed }?.let { throw CaseFileRefused(it.ruleId) }
@@ -154,6 +156,10 @@ class CaseFileController(private val cases: CaseFiles, private val who: WhoAsks)
     @ExceptionHandler(CaseFileRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onRefused(e: CaseFileRefused): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
 
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
