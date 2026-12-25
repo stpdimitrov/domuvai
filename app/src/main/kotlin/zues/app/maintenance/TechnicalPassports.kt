@@ -2,10 +2,14 @@ package zues.app.maintenance
 
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.assembly.GaDecisions
+import zues.app.compliance.PassportOnDay
+import zues.app.compliance.PassportStandingSource
+import zues.app.compliance.PassportState
 import zues.app.compliance.ScheduleTask
 import zues.app.compliance.ScheduledTasks
 import zues.app.compliance.TaskState
@@ -170,4 +174,26 @@ class TechnicalPassports(
     }
 
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MICROS)
+}
+
+/**
+ * The passport's standing on a given legal date, published to compliance's legal health through its port (Rule:
+ * PM-MNT-005, PM-SYS-008). Ungated on purpose: legal health holds the gate (READ_DEVIATIONS) and passes its own legal
+ * today, so both read the same day. Answers the standing alone — no passport, measure or document leaves the module.
+ */
+@Component
+class PassportHealthSource(private val store: PassportStore) : PassportStandingSource {
+
+    // Rule: PM-MNT-005, PM-SYS-008
+    @Transactional(readOnly = true)
+    override fun standingOn(entranceId: UUID, on: LocalDate): PassportOnDay {
+        val standing = passportStanding(entranceId, store.passports(entranceId), on)
+        val current = standing.passports.firstOrNull { it.passportId == standing.current }
+        val state = when (standing.status) {
+            PassportStatus.NONE -> PassportState.NONE
+            PassportStatus.VALID -> PassportState.VALID
+            PassportStatus.EXPIRED -> PassportState.EXPIRED
+        }
+        return PassportOnDay(on, state, current?.validUntil)
+    }
 }
