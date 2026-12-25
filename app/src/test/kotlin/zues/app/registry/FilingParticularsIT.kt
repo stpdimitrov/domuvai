@@ -44,11 +44,16 @@ class FilingParticularsIT {
     @Test
     fun `PM-REG-003 the building is read as stored, an identifier not stored is absent, an unknown entrance has none`() {
         val identified = UUID.randomUUID()
-        jdbc.update("INSERT INTO registry.condominium (id, address, cadastral_id, eis_code) VALUES (?, 'ул. Шипка 1', '68134.501.12', 'EIS-1')", identified)
+        jdbc.update("INSERT INTO registry.condominium (id, address, cadastral_id) VALUES (?, 'ул. Шипка 1', '68134.501.12')", identified)
         val bare = UUID.randomUUID()
         jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Раковски 1')", bare)
 
-        assertThat(filing.condominium(entrance(identified, "А"))).isEqualTo(FilingCondominium(identified, "ул. Шипка 1", "68134.501.12", "EIS-1"))
+        val coded = entrance(identified, "А")
+        val code = "EIS-" + UUID.randomUUID()
+        jdbc.update("UPDATE registry.entrance SET eis_code = ? WHERE id = ?", code, coded)
+        assertThat(filing.condominium(coded)).isEqualTo(FilingCondominium(identified, "ул. Шипка 1", "68134.501.12", code))
+        // the code is the entrance's own (PM-REG-004): a sibling of the same building reads the cadastral id, not the code
+        assertThat(filing.condominium(entrance(identified, "Б"))).isEqualTo(FilingCondominium(identified, "ул. Шипка 1", "68134.501.12", null))
         assertThat(filing.condominium(entrance(bare, "А"))).isEqualTo(FilingCondominium(bare, "ул. Раковски 1", null, null))
         assertThat(filing.condominium(UUID.randomUUID())).isNull()
     }
