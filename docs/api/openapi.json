@@ -2233,6 +2233,64 @@
         ],
         "type": "object"
       },
+      "ChargeNoteView": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chargeLineId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "correctedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "noteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "chargeLineId",
+          "correctedMinor",
+          "entranceId",
+          "issuedMinor",
+          "kind",
+          "noteId",
+          "reason",
+          "unitId",
+          "valueDate"
+        ],
+        "type": "object"
+      },
       "ChargeRunIssued": {
         "properties": {
           "chargeRunId": {
@@ -5351,6 +5409,39 @@
         ],
         "type": "object"
       },
+      "IssueChargeNoteRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chargeLineId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "chargeLineId",
+          "kind",
+          "reason",
+          "valueDate"
+        ],
+        "type": "object"
+      },
       "IssueHandoverRequest": {
         "properties": {
           "bankBalanceMinor": {
@@ -5469,7 +5560,8 @@
               "CHARGE_RUN",
               "PAYMENT",
               "FUND_PAYOUT",
-              "REMISSION"
+              "REMISSION",
+              "CHARGE_NOTE"
             ],
             "type": "string"
           },
@@ -25486,6 +25578,112 @@
           "PM-FEE-013",
           "PM-GOV-008",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/charge-notes": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_charge_notes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueChargeNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeNoteView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-015",
+          "PM-SEC-001"
         ]
       }
     },

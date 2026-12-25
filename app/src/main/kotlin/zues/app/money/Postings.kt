@@ -184,4 +184,24 @@ object Ledger {
         ).by(by)
         return listOf(leg(REMITTED, remission.amountMinor)) + allocation.entries.map { leg(RECEIVABLE, -it.amountMinor, settles = it.debtDate) }
     }
+
+    /**
+     * Turns a credit or debit note into its journal (Rule: PM-FEE-015), every leg dated on the note, the journal id the
+     * note's, the legs balancing to zero (ADR-006). A debit note raises a new receivable on the unit and credits the
+     * line's income stream. A credit note debits that stream back and credits the receivable, naming each debt it
+     * settled ([settles]); what found no open debt — already paid — is credited to the unit's ADVANCE.
+     */
+    fun forNote(note: ChargeNoteRow, component: String, settles: PaymentAllocation.Allocation?, by: PostingActor): List<PostingRow> {
+        fun leg(account: String, unitId: UUID?, amountMinor: Long, settlesDate: LocalDate? = null) = PostingRow(
+            UUID.randomUUID(), note.entranceId, note.id, account, unitId, amountMinor, "EUR", note.valueDate, settlesDate,
+        ).by(by)
+        if (note.kind == NoteKind.DEBIT.name) {
+            check(settles == null) { "a debit note settles no debt" }
+            return listOf(leg(RECEIVABLE, note.unitId, note.amountMinor), leg(incomeAccount(component), null, -note.amountMinor))
+        }
+        val allocation = checkNotNull(settles) { "a credit note names the debts it settles" }
+        val settled = allocation.entries.map { leg(RECEIVABLE, note.unitId, -it.amountMinor, settlesDate = it.debtDate) }
+        val advance = allocation.unallocatedMinor.takeIf { it > 0 }?.let { listOf(leg(ADVANCE, note.unitId, -it)) } ?: emptyList()
+        return listOf(leg(incomeAccount(component), null, note.amountMinor)) + settled + advance
+    }
 }

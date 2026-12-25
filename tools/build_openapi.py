@@ -533,6 +533,9 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/charge-notes'):
+   ("Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it",
+    ['PM-FEE-015', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/dunning-steps'):
    ("Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step "
     "whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; "

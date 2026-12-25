@@ -1937,6 +1937,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/charge-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it */
+        post: operations["post_money_entrances_entranceId_charge_notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/charge-runs": {
         parameters: {
             query?: never;
@@ -3790,6 +3807,26 @@ export interface components {
             key: string;
             stream: string;
         };
+        ChargeNoteView: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
+            /** Format: int64 */
+            correctedMinor: number;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int64 */
+            issuedMinor: number;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** Format: uuid */
+            noteId: string;
+            reason: string;
+            /** Format: uuid */
+            unitId: string;
+            valueDate: string;
+        };
         ChargeRunIssued: {
             /** Format: uuid */
             chargeRunId: string;
@@ -4775,6 +4812,16 @@ export interface components {
             /** Format: date */
             through: string;
         };
+        IssueChargeNoteRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            reason: string;
+            valueDate: string;
+        };
         IssueHandoverRequest: {
             /** Format: int64 */
             bankBalanceMinor?: number;
@@ -4814,7 +4861,7 @@ export interface components {
             /** Format: uuid */
             onBehalfOfEntranceId: string;
             /** @enum {string} */
-            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION";
+            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION" | "CHARGE_NOTE";
             /** Format: date */
             valueDate: string;
         };
@@ -15865,6 +15912,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BudgetVsActual"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_charge_notes: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueChargeNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeNoteView"];
                 };
             };
             /** @description Bad Request */
