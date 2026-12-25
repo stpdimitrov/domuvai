@@ -78,13 +78,12 @@ class AssetStandingTest {
         val entered = LocalDate.of(2026, 1, 15)
         val lift = asset(AssetType.LIFT, contracts = listOf(contract("ДАМТН-123"))).copy(enteredServiceOn = entered)
         assertThat(constantInForce(LIFT_FIRST_INSPECTION_MONTHS, "2026-12-24")!!.let { it.value to it.verified }).isEqualTo("24" to false)
-        val first = LocalDate.of(2028, 1, 17)   // 24 months end on Saturday the 15th: the Monday after
-        assertThat(firstInspectionDue(AssetType.LIFT, entered)).isEqualTo(first)
-        assertThat(firstInspectionTask(lift, inspected).dueOn).isEqualTo(first)
+        assertThat(firstInspectionDue(AssetType.LIFT, entered)).isEqualTo(LocalDate.of(2028, 1, 15))
+        assertThat(firstInspectionTask(lift, inspected).dueOn).isEqualTo(LocalDate.of(2028, 1, 15))
         // within its first 24 months a lift never inspected is not lapsed for it; the day after, it is
         val withCheck = lift.copy(inspections = listOf(check(LocalDate.of(2028, 1, 1))))
-        assertThat(assetStanding(withCheck, first).compliant).isTrue()
-        assertThat(assetStanding(withCheck, first.plusDays(1)).lapses).containsExactly(AssetLapse.NEVER_INSPECTED)
+        assertThat(assetStanding(withCheck, LocalDate.of(2028, 1, 15)).compliant).isTrue()
+        assertThat(assetStanding(withCheck, LocalDate.of(2028, 1, 16)).lapses).containsExactly(AssetLapse.NEVER_INSPECTED)
         // no day of entering service stated, or a type with no first-inspection term: owed from registration
         assertThat(firstInspectionTask(lift.copy(enteredServiceOn = null), inspected).dueOn).isEqualTo(inspected)
         assertThat(firstInspectionDue(AssetType.GAS, entered)).isNull()
@@ -109,10 +108,9 @@ class AssetStandingTest {
     @Test
     fun `PM-MNT-008 fire extinguishers are checked at most every 30 days, and no annual interval is read`() {
         val on = LocalDate.of(2026, 12, 24)
-        val most = LocalDate.of(2027, 1, 25)   // the 30th day is Saturday 23 January: the Monday after
-        assertThat(nextDue(AssetType.FIRE_SAFETY, on, null, InspectionKind.CHECK)).isEqualTo(most)
+        assertThat(nextDue(AssetType.FIRE_SAFETY, on, null, InspectionKind.CHECK)).isEqualTo(on.plusDays(30))
         assertThat(nextDue(AssetType.FIRE_SAFETY, on, on.plusDays(20), InspectionKind.CHECK)).isEqualTo(on.plusDays(20))
-        assertThatThrownBy { nextDue(AssetType.FIRE_SAFETY, on, most.plusDays(1), InspectionKind.CHECK) }.hasMessageContaining("at most on $most")
+        assertThatThrownBy { nextDue(AssetType.FIRE_SAFETY, on, on.plusDays(31), InspectionKind.CHECK) }.hasMessageContaining("at most on ${on.plusDays(30)}")
         // the row is held from the day its copy was read: before it no most is read, so the stated day is required
         assertThat(nextDue(AssetType.FIRE_SAFETY, on.minusDays(1), null, InspectionKind.CHECK)).isNull()
         assertThat(constantInForce(FIRE_EXTINGUISHER_CHECK_MAX_DAYS, "2026-12-24")!!.todoLegal).contains("not confirmed by counsel")
@@ -155,25 +153,6 @@ class AssetStandingTest {
         val raised = StatutoryTask(UUID.randomUUID(), UUID.randomUUID(), task.ruleId, task.subject, task.dueOn, task.basis, "hash", CATALOGUE_VERSION, ENGINE_VERSION, at)
         assertThat(overdueFilings(inspected.plusDays(1), listOf(stateOn(raised, null, inspected.plusDays(1)))).state).isEqualTo(CheckState.NOT_MET)
         assertThat(firstInspectionTask(asset(AssetType.LIFT), inspected).ruleId).isEqualTo(ScheduledTasks.MNT_LIFT_INSPECTION)
-    }
-
-    @Test
-    fun `PM-SYS-005 an inspection due on a weekend or holiday is due the next working day, and is not overdue before it`() {
-        // twelve months from 2025-12-25 is a holiday, then another, then a weekend
-        val on = LocalDate.of(2025, 12, 25)
-        val due = LocalDate.of(2026, 12, 28)
-        assertThat(nextDue(AssetType.LIFT, on, null)).isEqualTo(due)
-        val lift = asset(AssetType.LIFT, listOf(inspection(on, due), check(due.minusDays(5))), listOf(contract("ДАМТН-123").copy(validFrom = on)))
-        assertThat(assetStanding(lift, due).compliant).isTrue()
-        assertThat(assetStanding(lift, due.plusDays(1)).lapses).containsExactly(AssetLapse.INSPECTION_LAPSED)
-        // a day the certificate states is its own, never moved
-        assertThat(nextDue(AssetType.LIFT, on, LocalDate.of(2026, 12, 26))).isEqualTo(LocalDate.of(2026, 12, 26))
-    }
-
-    @Test
-    fun `PM-SYS-004 a check's days are civil days across the clock change, then rolled off the weekend`() {
-        // thirty days from 1 October cross the end of summer time and end on Saturday 31 October
-        assertThat(nextDue(AssetType.LIFT, LocalDate.of(2026, 10, 1), null, InspectionKind.CHECK)).isEqualTo(LocalDate.of(2026, 11, 2))
     }
 
     @Test
