@@ -1390,10 +1390,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force. Read by the manager, the board and the controller (403 otherwise) */
+        /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_assets"];
         put?: never;
-        /** Register an asset of the common parts — its type and what it is (400 otherwise; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed */
+        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_assets"];
         delete?: never;
         options?: never;
@@ -1427,7 +1427,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed */
+        /** Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). A fire-safety asset also records its evacuation signage, its evacuation plan (refused, 400, for a building of a class the law exempts) and its escape routes kept clear, each with its evidence and the day it states. The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_assets_assetId_inspections"];
         delete?: never;
         options?: never;
@@ -3396,6 +3396,7 @@ export interface components {
             description: string;
             /** Format: date */
             enteredServiceOn?: string;
+            fireClass?: string;
             /** Format: uuid */
             firstInspectionTaskId?: string;
             inspections: components["schemas"]["Inspection"][];
@@ -3414,7 +3415,7 @@ export interface components {
         AssetStanding: {
             asset: components["schemas"]["Asset"];
             compliant: boolean;
-            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT" | "NEVER_CHECKED" | "CHECK_FAILED" | "CHECK_LAPSED")[];
+            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT" | "NEVER_CHECKED" | "CHECK_FAILED" | "CHECK_LAPSED" | "SIGNAGE_NEVER_CHECKED" | "SIGNAGE_FAILED" | "SIGNAGE_LAPSED" | "EVACUATION_PLAN_MISSING" | "EVACUATION_PLAN_FAILED" | "EVACUATION_PLAN_LAPSED" | "ESCAPE_ROUTE_NEVER_CHECKED" | "ESCAPE_ROUTE_BLOCKED" | "ESCAPE_ROUTE_LAPSED")[];
             /** Format: date */
             nextDueOn?: string;
             /** Format: date */
@@ -4760,7 +4761,7 @@ export interface components {
             inspectionId: string;
             inspector: string;
             /** @enum {string} */
-            kind: "PERIODIC" | "CHECK";
+            kind: "PERIODIC" | "CHECK" | "SIGNAGE" | "EVACUATION_PLAN" | "ESCAPE_ROUTE";
             /** Format: date */
             nextDueOn: string;
             /** @enum {string} */
@@ -5855,7 +5856,7 @@ export interface components {
             inspectedOn?: string;
             inspector?: string;
             /** @enum {string} */
-            kind?: "PERIODIC" | "CHECK";
+            kind?: "PERIODIC" | "CHECK" | "SIGNAGE" | "EVACUATION_PLAN" | "ESCAPE_ROUTE";
             /** Format: date */
             nextDueOn?: string;
             /** @enum {string} */
@@ -6128,6 +6129,7 @@ export interface components {
             description?: string;
             /** Format: date */
             enteredServiceOn?: string;
+            fireClass?: string;
             /** @enum {string} */
             type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
         };
