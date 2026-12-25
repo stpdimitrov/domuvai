@@ -151,6 +151,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/imports/{id}/revert"),
                      ("POST", "/api/money/entrances/{entranceId}/payments"),
                      ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"),      # WEB-129: a credit or debit note from the unit statement
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"),       # WEB-91: a чл. 410 packet issued from the debts screen
@@ -212,6 +213,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
                      ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends"): 409,       # WEB-102: its protocol is not posted — a send goes only beside the posting (PM-SYS-007)
+                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"): 404,   # WEB-129: a charge line nothing has — no note issued, the demo stays as seeded (PM-FEE-015)
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -539,6 +541,9 @@ CALLS = {
         f"/api/intake/imports/{recorded(e, INTAKE_SHEET, INTAKE_RUN)}/revert", {"reason": "e2e: an import not committed"}),
     ("POST", "/api/money/entrances/{entranceId}/payments"): lambda e: (
         f"/api/money/entrances/{e}/payments", {"unitId": a_unit(e), "amountMinor": 100, "receivedInto": "CASH", "valueDate": "2026-01-01"},
+        {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/money/entrances/{entranceId}/charge-notes"): lambda e: (
+        f"/api/money/entrances/{e}/charge-notes", {"chargeLineId": NO_ONE, "kind": "CREDIT", "amountMinor": 100, "valueDate": "2026-10-01", "reason": "проверка"},
         {"Idempotency-Key": str(uuid.uuid4())}),
     ("POST", "/api/money/entrances/{entranceId}/remissions"): lambda e: (
         f"/api/money/entrances/{e}/remissions", {"unitId": a_unit(e), "amountMinor": 100, "decisionId": NO_REMISSION_DECISION, "valueDate": "2026-10-01"},
