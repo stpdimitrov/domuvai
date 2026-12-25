@@ -2666,7 +2666,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became */
+        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became. Each line carries its chargeLineId (what a credit or debit note names), the notes on it and what stands of it after them, the issued amount unchanged */
         get: operations["get_money_units_unitId_statement"];
         put?: never;
         post?: never;
@@ -6880,14 +6880,29 @@ export interface components {
             allocationKey: string;
             /** Format: int64 */
             amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
             component: string;
+            /** Format: int64 */
+            correctedMinor: number;
             derivation: string;
             derivationBg?: string;
             item?: string;
+            notes: components["schemas"]["StatementNote"][];
             period: string;
             quantity: number;
             /** Format: int64 */
             rateMinor?: number;
+        };
+        StatementNote: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** Format: uuid */
+            noteId: string;
+            reason: string;
+            valueDate: string;
         };
         StayEnded: {
             /** Format: uuid */

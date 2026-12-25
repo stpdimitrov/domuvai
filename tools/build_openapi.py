@@ -448,7 +448,7 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/charge-runs/{period}/headcount'):
    ("The units whose billed persons, in an issued period, are not the persons the book declares for it — nothing is changed; for the book's readers", ['PM-BOOK-012', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-SEC-004']),
  ('get', '/api/money/units/{unitId}/statement'):
-   ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became", ['PM-FEE-016', 'PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
+   ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became. Each line carries its chargeLineId (what a credit or debit note names), the notes on it and what stands of it after them, the issued amount unchanged", ['PM-FEE-015', 'PM-FEE-016', 'PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears'):
    ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears-by-owner'):

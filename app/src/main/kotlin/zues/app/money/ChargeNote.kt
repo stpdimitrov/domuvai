@@ -43,6 +43,7 @@ data class ChargeNoteRow(
 interface ChargeNoteRepository : ListCrudRepository<ChargeNoteRow, UUID> {
     fun findByEntranceIdAndIdempotencyKey(entranceId: UUID, idempotencyKey: String): ChargeNoteRow?
     fun findByChargeLineId(chargeLineId: UUID): List<ChargeNoteRow>
+    fun findByUnitId(unitId: UUID): List<ChargeNoteRow>
 }
 
 /** A note to issue: the charge line it corrects, which way, how much, on which day, and why. */

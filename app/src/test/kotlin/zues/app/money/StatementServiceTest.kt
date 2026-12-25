@@ -19,7 +19,8 @@ class StatementServiceTest {
     private val postings: PostingRepository = mock()
     private val chargeLines: ChargeLineRepository = mock()
     private val chargeRuns: ChargeRunRepository = mock()
-    private val service = StatementService(postings, chargeLines, chargeRuns, mock(), mock())
+    private val notes: ChargeNoteRepository = mock()
+    private val service = StatementService(postings, chargeLines, chargeRuns, mock(), mock(), notes)
 
     private val unitId = UUID.randomUUID()
     private val runId = UUID.randomUUID()
@@ -68,6 +69,31 @@ class StatementServiceTest {
         val line = service.forUnit(unitId).lines.single()
         assertThat(listOf(line.allocationKey, line.item)).containsExactly("METERED", "WATER")
         assertThat(line.quantity).isEqualByComparingTo("12.345")
+    }
+
+    private fun note(lineId: UUID, kind: NoteKind, amount: Long, day: Int) = ChargeNoteRow(
+        UUID.randomUUID(), UUID.randomUUID(), lineId, unitId, kind.name, amount, "EUR", LocalDate.of(2026, 5, day), "грешна площ",
+        JsonbValue("{}"), "hash", "1.9", "0.1.0", "key-$day", null,
+    )
+
+    @Test
+    fun `PM-FEE-015 each line carries its id, its notes oldest first, and what stands of it — the issued amount untouched`() {
+        val corrected = line("MANAGEMENT", 10_000, "derived")
+        val untouched = line("MAINTENANCE", 500, "derived")
+        whenever(chargeLines.findByUnitId(unitId)).thenReturn(listOf(corrected, untouched))
+        whenever(chargeRuns.findAllById(any())).thenReturn(listOf(run("2026-05")))
+        val debit = note(corrected.id, NoteKind.DEBIT, 700, 9)
+        val credit = note(corrected.id, NoteKind.CREDIT, 4_000, 5)
+        whenever(notes.findByUnitId(unitId)).thenReturn(listOf(debit, credit))
+
+        val (plain, noted) = service.forUnit(unitId).lines   // sorted: MAINTENANCE, MANAGEMENT
+
+        assertThat(listOf(plain.chargeLineId, noted.chargeLineId)).containsExactly(untouched.id, corrected.id)
+        assertThat(noted.amountMinor).isEqualTo(10_000)
+        assertThat(noted.correctedMinor).isEqualTo(6_700)
+        assertThat(noted.notes.map { it.noteId }).containsExactly(credit.id, debit.id)
+        assertThat(plain.correctedMinor).isEqualTo(500)
+        assertThat(plain.notes).isEmpty()
     }
 
     @Test

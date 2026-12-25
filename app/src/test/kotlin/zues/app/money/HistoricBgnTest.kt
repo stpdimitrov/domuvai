@@ -70,7 +70,7 @@ class HistoricBgnTest {
         whenever(postings.findByUnitIdAndAccount(unit, Ledger.RECEIVABLE)).thenReturn(listOf(receivable.posting))
         whenever(origins.findAllById(any())).thenReturn(listOf(receivable.origin))
 
-        val statement = StatementService(postings, mock(), mock(), mock(), origins).forUnit(unit)
+        val statement = StatementService(postings, mock(), mock(), mock(), origins, mock()).forUnit(unit)
 
         assertThat(statement.balanceMinor).isEqualTo(51_129L)
         assertThat(statement.bgnHistory).containsExactly(BgnOriginLine("2025-12-01", Ledger.RECEIVABLE, 100_000, "BGN", "1.95583", 51_129))
