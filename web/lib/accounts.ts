@@ -23,4 +23,6 @@ export const JOURNAL_SOURCE: Record<NonNullable<components["schemas"]["JournalEn
   FUND_PAYOUT: "Изплащане от фонда",
   REMISSION: "Опрощаване по решение на ОС",   // PM-DEBT-010: never a payment
   CHARGE_NOTE: "Кредитно/дебитно известие",
+  COMMON_INCOME: "Приход от общи части",                 // PM-FEE-020
+  COMMON_INCOME_USE: "Разходване на приход от общи части",   // PM-FEE-020
 };
