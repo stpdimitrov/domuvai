@@ -73,6 +73,7 @@ object Register {
                 Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
                 Purpose("договорът за управление на затворения комплекс и вписването му в Агенцията по вписванията", listOf("PM-ORG-006", "PM-ORG-007")),
                 Purpose("подаването на данните на етажната собственост в общинския регистър и потвърждението му", listOf("PM-REG-001", "PM-REG-002", "PM-REG-008")),
+                Purpose("каталогът на общите части на етажната собственост и кой е вписал всяка", listOf("PM-ORG-008")),
             ),
         ),
         RegisterEntry(
@@ -120,7 +121,9 @@ object Register {
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
             "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
+            "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
+            "registry.common_part_entry",   // names who entered each part of the catalogue of common parts (PM-ORG-008)
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
             "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
