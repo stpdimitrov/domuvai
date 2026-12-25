@@ -17,8 +17,8 @@ class CommonPartsTest {
 
     @Test
     fun `PM-ORG-008 roof, façade, stairwell and lift shaft are seeded per building type`() {
-        assertThat(CommonPartCatalogue.seed(BuildingType.WITH_LIFT)).containsExactly("покрив", "фасада", "стълбище", "асансьорна шахта")
-        assertThat(CommonPartCatalogue.seed(BuildingType.WITHOUT_LIFT)).containsExactly("покрив", "фасада", "стълбище")
+        assertThat(CommonPartCatalogue.seed(StructureType.WITH_LIFT)).containsExactly("покрив", "фасада", "стълбище", "асансьорна шахта")
+        assertThat(CommonPartCatalogue.seed(StructureType.WITHOUT_LIFT)).containsExactly("покрив", "фасада", "стълбище")
     }
 
     @Test

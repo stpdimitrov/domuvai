@@ -26,7 +26,7 @@ enum class CommonPartNature { BY_NATURE, BY_AGREEMENT }
  * The building type the catalogue is seeded for (PM-ORG-008). The rule names one distinction between types — the lift
  * shaft — so a type is a building with a lift or one without; nothing beyond the rule's own list is seeded.
  */
-enum class BuildingType { WITHOUT_LIFT, WITH_LIFT }
+enum class StructureType { WITHOUT_LIFT, WITH_LIFT }
 
 /**
  * One entry of a part's history (append-only, PM-SEC-004): the first entry is the part ([partId] = [id]); each later
@@ -51,7 +51,7 @@ data class CommonPart(val partId: UUID, val name: String, val nature: CommonPart
 /** What the manager or the board enters: a part, or a part's correction. Absent [withdrawn] is false. */
 data class RecordCommonPart(val name: String? = null, val nature: String? = null, val costCentre: String? = null, val withdrawn: Boolean? = null)
 
-data class SeedCommonParts(val buildingType: String? = null)
+data class SeedCommonParts(val structureType: String? = null)
 
 class CatalogueSeeded(message: String) : RuntimeException(message)
 
@@ -59,8 +59,8 @@ class CatalogueSeeded(message: String) : RuntimeException(message)
 object CommonPartCatalogue {
     /** The defaults the rule names, all common by nature: roof, façade, stairwell, and the lift shaft where there is a lift. */
     // Rule: PM-ORG-008
-    fun seed(type: BuildingType): List<String> =
-        listOf("покрив", "фасада", "стълбище") + if (type == BuildingType.WITH_LIFT) listOf("асансьорна шахта") else emptyList()
+    fun seed(type: StructureType): List<String> =
+        listOf("покрив", "фасада", "стълбище") + if (type == StructureType.WITH_LIFT) listOf("асансьорна шахта") else emptyList()
 
     /** Each part's entry in force — the one no other entry corrects — leaving out the parts it withdraws. */
     // Rule: PM-ORG-008
@@ -116,12 +116,12 @@ class CommonParts(
         return entries(entranceId)
     }
 
-    /** Seeds an empty catalogue with the rule's defaults for [SeedCommonParts.buildingType]; a catalogue with entries → 409. */
+    /** Seeds an empty catalogue with the rule's defaults for [SeedCommonParts.structureType]; a catalogue with entries → 409. */
     // Rule: PM-ORG-008
     @Transactional
     fun seed(entranceId: UUID, command: SeedCommonParts, who: Asking): List<CommonPart> {
         decide(Action.ENTER_BOOK, entranceId, who)
-        val type = enumOf<BuildingType>(command.buildingType, "the building type")
+        val type = enumOf<StructureType>(command.structureType, "the structure type, WITH_LIFT or WITHOUT_LIFT")
         lock(entranceId)
         if (entries(entranceId).isNotEmpty()) throw CatalogueSeeded("PM-ORG-008: the catalogue of entrance $entranceId has entries; it is seeded only empty")
         CommonPartCatalogue.seed(type).forEach { insert(entranceId, null, it, CommonPartNature.BY_NATURE, null, false, true, null, who) }

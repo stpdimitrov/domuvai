@@ -6,27 +6,21 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **205** (88%) |
-| Remaining | **28** |
-| Proposed slices at ~10 rules each | **9** |
+| Proved by a test named after the rule | **206** (88%) |
+| Remaining | **27** |
+| Proposed slices at ~10 rules each | **8** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-2 rule(s) remaining across 2 slice(s).
+1 rule(s) remaining across 1 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-SYS-015` | MUST | Budget is a dated config value; a bundle regression breaks the build, not the pilot. |
-
-### S-G1-02 · `registry` · ORG · 1 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-ORG-008` | SHOULD | Roof, façade, stairwell, lift shaft are seeded per building type. |
 
 ## Gate 2 — one lawful general assembly, end to end
 

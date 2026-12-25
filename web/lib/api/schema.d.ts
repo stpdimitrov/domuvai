@@ -6394,7 +6394,7 @@ export interface components {
             revertedBy?: string;
         };
         SeedCommonParts: {
-            buildingType?: string;
+            structureType?: string;
         };
         ServiceContract: {
             /** Format: uuid */
