@@ -18,7 +18,7 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
    that is not an address, and they offer neither.
 6. WEB-16, CHG-BIZ (PM-FEE-010): for the seeded entrance with a business unit, the shop pays the multiple its tariff
    version keeps, under the version's decision; a run sent a multiple is refused, and the charges screen shows the
-   API's figures, or its refusal of a typed one. No figure is typed here: the check reads the version's.
+   API's figures with the version's multiple in the shop's row, offering no field for one (WEB-127). No figure is typed here: the check reads the version's.
 7. WEB-19: the portfolio lists every seeded entrance with the API's figures, its filter leaves out what it should, and
    its links carry the entrance and the date.
 8. WEB-20: the entrance screen shows the entrance asked for — who is past the deadline to declare for the book, and its
@@ -978,8 +978,7 @@ def charges_multiple(api, web):
     Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's, kept per unit on the tariff version under its
     own decision (CHG-BIZ): a run takes none. The check reads the figure from the version in force, never types one: the
     API's preview charges the shop that figure under the version's decision, and a run sent any multiple — or a decision
-    of its own — is refused. The charges screen shows the API's figures with no multiple given, and the API's refusal
-    when one is.
+    of its own — is refused. The charges screen shows the API's figures and the version's multiple, with no field for one.
     """
     status, raw = fetch(api, "/api/registry/entrances", headers=as_person())    # the entrance's manager: it has no board (PM-GOV-006)
     entrance = next((e["id"] for e in json.loads(raw) if e["label"] == BUSINESS_LABEL), None) if status == 200 else None
@@ -1009,9 +1008,8 @@ def charges_multiple(api, web):
     text = visible_text(page)
     if run and (status != 200 or f"Общо за начисляване {eur(run['totalMinor'])}" not in text or "API отказа" in text):
         failures.append(f"PM-FEE-010: {screen} does not show the API's figures for the version's multiple")
-    status, page = fetch(web, f"{screen}&multiple={multiple}&decision={decision}")
-    if status != 200 or "API отказа изчислението" not in visible_text(page):
-        failures.append(f"PM-FEE-010: {screen}&multiple={multiple} does not show the API's refusal of a typed multiple")
+    if f"×{multiple}" not in text or 'name="multiple"' in page:
+        failures.append(f"PM-FEE-010: {screen} does not show the version's ×{multiple}, or still asks for a multiple")
     print(f"{'BAD' if failures else 'ok '} PM-FEE-010 the shop pays the version's ×{multiple} under its decision; a run sent a multiple is refused")
     return failures
 

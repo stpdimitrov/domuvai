@@ -45,10 +45,15 @@ export function splitRefusal(answer: { error?: unknown; response: { status: numb
 export const LINE_ROWS = 6;
 export const PRICE_ROWS = 3;
 
-/** What the form holds: one string per field, named `line-<field>-<n>`, `price-<field>-<n>`, `decision`, `keyDecision`, `validFrom`, `validTo`. */
+/** What the form holds: one string per field, named `line-<field>-<n>`, `price-<field>-<n>`, `decision`, `keyDecision`, `validFrom`, `validTo`, `multiple-<unitId>`. */
 export type TariffInput = Record<string, string>;
 
 const field = (input: TariffInput, name: string) => (input[name] ?? "").trim();
+
+/** The units a multiple may be set for: business or professional use reached through the common parts (Rule: PM-FEE-010). */
+// Rule: PM-FEE-010
+export const multipleUnits = <U extends Pick<Schemas["UnitView"], "businessUse" | "separateEntrance">>(units: U[]) =>
+  units.filter((u) => u.businessUse && !u.separateEntrance);
 
 /**
  * Rule: PM-FEE-012 — the version is the lines and metered prices the assembly adopted, under a decision of the entrance
@@ -58,8 +63,10 @@ const field = (input: TariffInput, name: string) => (input[name] ?? "").trim();
  * Rule: PM-FEE-002, PM-FEE-003 — `keyDecisionId` goes only where a management or maintenance line is keyed other than
  * per person, chosen from [splits]; none chosen leaves the API to read the version's own decision. A choice no line
  * needs is refused, not dropped.
+ * Rule: PM-FEE-010 — a unit's multiple goes out as typed, under the version's decision; an empty one is left out. Whether
+ * it is in the law's range, and whether the unit may have one, is the API's (400): no figure is held here.
  */
-// Rule: PM-FEE-012, PM-FEE-016, PM-FEE-002, PM-FEE-003
+// Rule: PM-FEE-012, PM-FEE-016, PM-FEE-002, PM-FEE-003, PM-FEE-010
 export function tariffOf(input: TariffInput, passed: string[], splits: string[] = []): TariffBody | { refused: string } {
   const decisionId = field(input, "decision");
   if (!decisionId) return { refused: "Изберете решението на общото събрание, по което е тарифата (PM-FEE-012)." };
@@ -92,5 +99,12 @@ export function tariffOf(input: TariffInput, passed: string[], splits: string[] 
   const keyDecisionId = field(input, "keyDecision");
   if (keyDecisionId && !lines.some(otherKey)) return { refused: "Всички редове за управление и поддръжка са „на живущ“ — махнете решението за разпределянето (PM-FEE-002)." };
   if (keyDecisionId && !splits.includes(keyDecisionId)) return { refused: "Решението за разпределянето не е сред предложените — изберете от списъка (PM-FEE-003)." };
-  return { decisionId, validFrom, ...(validTo && { validTo }), ...(keyDecisionId && { keyDecisionId }), lines, consumption };
+  const businessMultiples: Schemas["UnitMultiple"][] = [];
+  for (const name of Object.keys(input).filter((n) => n.startsWith("multiple-"))) {
+    const typed = field(input, name);
+    if (!typed) continue;
+    if (!/^\d{1,9}$/.test(typed)) return { refused: `Кратността „${typed}“ не е цяло число (PM-FEE-010).` };
+    businessMultiples.push({ unitId: name.slice("multiple-".length), multiple: Number(typed) });
+  }
+  return { decisionId, validFrom, ...(validTo && { validTo }), ...(keyDecisionId && { keyDecisionId }), lines, consumption, ...(businessMultiples.length > 0 && { businessMultiples }) };
 }

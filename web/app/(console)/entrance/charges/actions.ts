@@ -1,17 +1,14 @@
 "use server";
 
 import { api, type Schemas } from "@/lib/api/client";
-import { asPreviewed, notOffered, runKey, runRequest } from "@/lib/basis";
+import { asPreviewed, runKey, runRequest } from "@/lib/basis";
 import { monthName, reach } from "@/lib/console";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
-import { passedDecisions } from "./decisions";
 import { NONE_IN_FORCE, versionInForce } from "./version";
 
-/** What the issue form holds: the multiple as given, the API's preview, and the issued run or the API's refusal. */
+/** What the issue form holds: the API's preview, and the issued run or the API's refusal. */
 export type IssueState = {
   refused?: string;
-  multiple?: string;
-  decision?: string;                        // the GA decision that chose the multiple (PM-FEE-010)
   preview?: Schemas["ChargeRunResponse"];
   previewed?: string;                       // the version and run the preview was computed on — only that one may be issued
   issued?: Schemas["ChargeRunIssued"];
@@ -30,31 +27,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001, PM-FEE-010
 export async function issueRun(_: IssueState, form: FormData): Promise<IssueState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string) : "");
-  const [entranceId, period, step, multiple, decision] = [text("entrance"), text("period"), text("step"), text("multiple"), text("decision")];
-  const kept = { multiple, decision };
-  if (!UUID.test(entranceId) || !/^\d{4}-\d{2}$/.test(period)) return { ...kept, refused: "Входът или периодът не са посочени." };
-  const body = runRequest(period, multiple, decision);
-  if ("refused" in body) return { ...kept, refused: body.refused };
-  // Rule: PM-FEE-010 — the decision is read again on every step, so only one the entrance passed is sent
-  if (body.businessMultiplierDecisionId) {
-    const offered = await passedDecisions(entranceId);
-    const refused = "refused" in offered ? offered.refused : notOffered(body, offered.passed);
-    if (refused) return { ...kept, refused };
-  }
+  const [entranceId, period, step] = [text("entrance"), text("period"), text("step")];
+  if (!UUID.test(entranceId) || !/^\d{4}-\d{2}$/.test(period)) return { refused: "Входът или периодът не са посочени." };
+  const body = runRequest(period);   // Rule: PM-FEE-010 — no multiple: the version in force holds it
   const read = await versionInForce(entranceId, period);
-  if ("refused" in read) return { ...kept, refused: read.refused };
-  if ("none" in read) return { ...kept, refused: NONE_IN_FORCE(monthName(period)) };
+  if ("refused" in read) return { refused: read.refused };
+  if ("none" in read) return { refused: NONE_IN_FORCE(monthName(period)) };
 
   const path = { entranceId };
   const key = runKey(read.version.id, body);
   if (step !== "issue") {
     const answer = await reach(() => api.POST("/api/money/entrances/{entranceId}/charge-runs/preview", { params: { path }, body }));
-    if (!answer?.data) return { ...kept, refused: answer ? undoneBy(answer, "изчислите начисленията") : "Системата не отговори — нищо не е записано. Опитайте отново." };
-    return { ...kept, preview: answer.data, previewed: key };
+    if (!answer?.data) return { refused: answer ? undoneBy(answer, "изчислите начисленията") : "Системата не отговори — нищо не е записано. Опитайте отново." };
+    return { preview: answer.data, previewed: key };
   }
-  if (!asPreviewed(text("previewed"), read.version.id, body)) return { ...kept, refused: "Тарифата или кратността са променени след прегледа — прегледайте отново, преди да издадете." };
+  if (!asPreviewed(text("previewed"), read.version.id, body)) return { refused: "Тарифата е променена след прегледа — прегледайте отново, преди да издадете." };
   const answer = await reach(() => api.POST("/api/money/entrances/{entranceId}/charge-runs", { params: { path }, body }));
   // a run may be stored before its answer is lost: the person is told to look, not to issue again
-  if (!answer?.data) return { ...kept, refused: answer ? undoneBy(answer, "издадете начисленията") : unknownOutcome("издаването на начисленията") };
-  return { ...kept, issued: answer.data };
+  if (!answer?.data) return { refused: answer ? undoneBy(answer, "издадете начисленията") : unknownOutcome("издаването на начисленията") };
+  return { issued: answer.data };
 }
