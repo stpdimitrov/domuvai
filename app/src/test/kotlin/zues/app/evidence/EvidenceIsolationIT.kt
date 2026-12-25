@@ -58,7 +58,8 @@ class EvidenceIsolationIT {
             documents.store(StoreDocument(entrance, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", bytes, author, paper))
         }
         jdbc.update(
-            "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок')",
+            "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок', '{}', repeat('0', 64), '1.3', '0')",
             UUID.randomUUID(), entrance, document.entityRef, document.contentHash, author,
         )
         // a handover pack exported (PM-PMC-010): the archive's hash is checked by the table, so it is the archive's
@@ -129,7 +130,8 @@ class EvidenceIsolationIT {
             }.hasStackTraceContaining("violates row-level security policy")
             assertThatThrownBy {
                 jdbc.update(
-                    "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'x')",
+                    "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, basis, basis_hash, law_version, engine_version) " +
+                        "VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'x', '{}', repeat('0', 64), '1.3', '0')",
                     UUID.randomUUID(), b.id, b.document.entityRef, b.document.contentHash, b.author,
                 )
             }.hasStackTraceContaining("violates row-level security policy")

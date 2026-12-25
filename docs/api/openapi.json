@@ -6256,6 +6256,9 @@
             },
             "type": "array"
           },
+          "archiveMissing": {
+            "type": "boolean"
+          },
           "assemblyId": {
             "format": "uuid",
             "type": "string"
@@ -6302,6 +6305,7 @@
         },
         "required": [
           "agenda",
+          "archiveMissing",
           "assemblyId",
           "attendance",
           "complete",
@@ -8207,6 +8211,56 @@
         ],
         "type": "object"
       },
+      "ProtocolArchiveEntry": {
+        "properties": {
+          "custodian": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "location",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "ProtocolArchiveView": {
+        "properties": {
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ProtocolArchiveEntry"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolArchiveEntry"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assemblyId",
+          "history",
+          "missing"
+        ],
+        "type": "object"
+      },
       "ProtocolPostingView": {
         "properties": {
           "annulmentCloses": {
@@ -9262,6 +9316,17 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RecordProtocolArchive": {
+        "properties": {
+          "custodian": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -14300,6 +14365,220 @@
           "PM-SYS-013",
           "PM-SYS-014",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolArchiveView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Where the protocol's paper original is kept: the current record, its history oldest first, and missing true while none is recorded. Read as an assembly is; the custodian's name only to a reader of the offices, and each read that serves it is entered. No protocol (no sitting opened) is a 404",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-022",
+          "PM-DOC-007",
+          "PM-SEC-002",
+          "PM-SEC-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordProtocolArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolArchiveEntry"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record where the paper original of the sitting's protocol is kept and who keeps it — both required, a 400 naming PM-DOC-007 without one. Each move is a new record; the latest stands, the earlier ones are kept. By the management board or the manager; anybody else is a 403. An assembly none of whose sittings opened has no protocol: a 409. Sent under an Idempotency-Key: the same request again records nothing more; the same key for another request is a 409",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-022",
+          "PM-DOC-007",
+          "PM-SEC-001",
+          "PM-SYS-014"
         ]
       }
     },

@@ -331,4 +331,16 @@ class LawTest {
         assertFalse(m.reachedBy(0, 0))     // nobody present decides nothing
         assertNull(jointMeetingMajorityOn("2026-12-23"))   // not before the row is in force
     }
+
+    @Test
+    fun `PM-DOC-005 a document kind's retention period is read on the legal date, and none is held yet`() {
+        // no period is sourced for any kind: every kind answers none, so nothing is deleted
+        DOCUMENT_RETENTION_KINDS.forEach { assertNull(documentRetentionOn(it, on)) }
+        // a dated row is read on the legal date, never before it is in force
+        val row = Constant(documentRetentionCode("PROTOCOL"), "120", "2027-01-01", "a test's source", false, rule = "PM-DOC-005")
+        assertNull(documentRetentionOn("PROTOCOL", "2026-12-31", listOf(row)))
+        assertEquals(row, documentRetentionOn("PROTOCOL", "2027-01-01", listOf(row)))
+        // a kind the law does not name is an error, never a none
+        assertThrows(IllegalArgumentException::class.java) { documentRetentionOn("OTHER", on) }
+    }
 }

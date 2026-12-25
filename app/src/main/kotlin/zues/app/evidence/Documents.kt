@@ -82,8 +82,9 @@ class Documents internal constructor(
 
     // Rule: PM-DOC-005
     /**
-     * Mark a document for deletion at [retentionUntil]. The actual deletion is done by a background job (not in this
-     * slice) that writes [DeletionLog] and removes the row. Setting retention_until = null clears the mark.
+     * Mark a document for deletion at [retentionUntil]: it is kept at least until then, whatever its kind's period. The
+     * deletion is the [RetentionPass]'s, which marks a document when its period first applies, and which writes the
+     * deletion log before it removes the row. Setting retention_until = null clears the mark.
      */
     @Transactional
     fun markForDeletion(entranceId: UUID, documentId: UUID, retentionUntil: java.time.LocalDate?) {

@@ -247,6 +247,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the protocol's paper original is kept: the current record, its history oldest first, and missing true while none is recorded. Read as an assembly is; the custodian's name only to a reader of the offices, and each read that serves it is entered. No protocol (no sitting opened) is a 404 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive"];
+        put?: never;
+        /** Record where the paper original of the sitting's protocol is kept and who keeps it — both required, a 400 naming PM-DOC-007 without one. Each move is a new record; the latest stands, the earlier ones are kept. By the management board or the manager; anybody else is a 403. An assembly none of whose sittings opened has no protocol: a 409. Sent under an Idempotency-Key: the same request again records nothing more; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting": {
         parameters: {
             query?: never;
@@ -5067,6 +5085,7 @@ export interface components {
         };
         MinutesView: {
             agenda: components["schemas"]["MinutesItemView"][];
+            archiveMissing: boolean;
             /** Format: uuid */
             assemblyId: string;
             attendance: components["schemas"]["MinutesAttendanceView"][];
@@ -5646,6 +5665,21 @@ export interface components {
             missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE")[];
             unmappedColumns: string[];
         };
+        ProtocolArchiveEntry: {
+            custodian?: string;
+            /** Format: uuid */
+            id: string;
+            location: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        ProtocolArchiveView: {
+            /** Format: uuid */
+            assemblyId: string;
+            current?: components["schemas"]["ProtocolArchiveEntry"];
+            history: components["schemas"]["ProtocolArchiveEntry"][];
+            missing: boolean;
+        };
         ProtocolPostingView: {
             annulmentCloses: string;
             /** Format: uuid */
@@ -6011,6 +6045,10 @@ export interface components {
             /** @enum {string} */
             stage?: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
             workOrderIds?: string[];
+        };
+        RecordProtocolArchive: {
+            custodian?: string;
+            location?: string;
         };
         RecordRefusal: {
             /** Format: date */
@@ -8226,6 +8264,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeSendView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolArchiveView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProtocolArchive"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolArchiveEntry"];
                 };
             };
             /** @description Bad Request */

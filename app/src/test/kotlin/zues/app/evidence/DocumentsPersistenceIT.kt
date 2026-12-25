@@ -123,9 +123,10 @@ class DocumentsPersistenceIT {
         val entranceId = entrance()
         val stored = protocol(entranceId, party(entranceId), "assembly:${UUID.randomUUID()}", "оригинал".toByteArray())
 
-        // a document row: an update and a delete do nothing
+        // a document row: an update does nothing; a delete with no deletion logged is refused (PM-DOC-005)
         jdbc.update("UPDATE evidence.document SET entity_ref = 'assembly:00000000-0000-0000-0000-000000000000' WHERE id = ?", stored.id)
-        jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id)
+        assertThatThrownBy { jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id) }
+            .isInstanceOf(DataAccessException::class.java).hasMessageContaining("until its deletion is logged")
         assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
         // the bytes: refused outright
         assertThatThrownBy { jdbc.update("UPDATE evidence.blob SET bytes = ? WHERE content_hash = ?", "подмяна".toByteArray(), stored.contentHash) }
@@ -256,8 +257,8 @@ class DocumentsPersistenceIT {
         // the deletion log table exists and is immutable
         val logId = UUID.randomUUID()
         jdbc.update(
-            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, " +
+                "basis, basis_hash, law_version, engine_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', repeat('0', 64), '1.3', '0')",
             logId, stored.id, entranceId, entity, "PROTOCOL", stored.contentHash, author, "statutory retention period elapsed",
         )
         assertThatThrownBy { jdbc.update("UPDATE evidence.deletion_log SET reason = 'changed' WHERE id = ?", logId) }

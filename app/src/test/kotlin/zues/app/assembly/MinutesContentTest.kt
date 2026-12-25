@@ -121,7 +121,7 @@ class MinutesContentTest {
     private val decisions: DecisionRepository = mock { on { findByAgendaItemId(one.id) } doReturn closed }
     private val holdings: Holdings = mock { on { inForce(any(), any(), any()) } doReturn none }
     private val aggregates: JdbcAggregateTemplate = mock { on { insert(any<MinutesRead>()) } doAnswer { it.arguments[0] as MinutesRead } }
-    private val record = MinutesRecord(reads, assemblies, sittings, attendance, agenda, decisions, holdings, aggregates, Clock.fixed(at, ZoneOffset.UTC))
+    private val record = MinutesRecord(reads, assemblies, sittings, attendance, agenda, decisions, holdings, mock(), aggregates, Clock.fixed(at, ZoneOffset.UTC))
     private val who = Asking(null, UUID.randomUUID())
 
     private fun entries() = argumentCaptor<MinutesRead>().also { verify(aggregates, org.mockito.kotlin.atLeast(0)).insert(it.capture()) }.allValues
