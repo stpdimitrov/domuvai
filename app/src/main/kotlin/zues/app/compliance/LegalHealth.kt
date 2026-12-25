@@ -25,6 +25,10 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.kernel.toSofiaDate
+import zues.law.CatalogueSignOff
+import zues.law.GazetteSource
+import zues.law.SignOff
+import zues.law.catalogueSignOff
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -42,7 +46,18 @@ data class CheckResult(val check: HealthCheck, val state: CheckState, val reason
  * An entrance's legal health on a day (Rule: PM-SYS-008): the six checks, and the one number — [met] of [of] — a manager
  * acts on. No weights and no threshold: a check counts only when MET. Derived on every read; nothing is stored.
  */
-data class LegalHealth(val entranceId: UUID, val on: LocalDate, val met: Int, val of: Int, val unknown: Int, val score: String, val checks: List<CheckResult>)
+data class LegalHealth(val entranceId: UUID, val on: LocalDate, val met: Int, val of: Int, val unknown: Int, val score: String, val checks: List<CheckResult>, val catalogue: CatalogueStanding)
+
+/**
+ * The sign-off state of the rule catalogue the checks are read under (Rule: PM-LAW-006), for the screen to flag: the
+ * published version, how it was released, and — when approved — who approved it and the ДВ references. The release
+ * table's own record stays in the law module.
+ */
+data class CatalogueStanding(val version: String, val signOff: SignOff, val approvedBy: String?, val approvedOn: LocalDate?, val sources: List<GazetteSource>)
+
+// Rule: PM-LAW-006
+fun catalogueStanding(of: CatalogueSignOff = catalogueSignOff()): CatalogueStanding =
+    CatalogueStanding(of.version, of.signOff, of.approvedBy, of.approvedOn?.let(LocalDate::parse), of.sources)
 
 /** What the checks read, gathered from the modules that hold it. A null is "nothing on record to read". */
 data class HealthInputs(
@@ -66,7 +81,7 @@ fun legalHealth(entranceId: UUID, on: LocalDate, inputs: HealthInputs): LegalHea
         gaCadence(inputs.lastSweptOn, inputs.tasks, inputs.heldThisYear),
     )
     val met = checks.count { it.state == CheckState.MET }
-    return LegalHealth(entranceId, on, met, checks.size, checks.count { it.state == CheckState.UNKNOWN }, "$met of ${checks.size} met", checks)
+    return LegalHealth(entranceId, on, met, checks.size, checks.count { it.state == CheckState.UNKNOWN }, "$met of ${checks.size} met", checks, catalogueStanding())
 }
 
 /**

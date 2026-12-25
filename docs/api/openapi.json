@@ -2090,6 +2090,39 @@
         ],
         "type": "object"
       },
+      "CatalogueStanding": {
+        "properties": {
+          "approvedBy": {
+            "type": "string"
+          },
+          "approvedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "signOff": {
+            "enum": [
+              "APPROVED",
+              "RELEASED_WITHOUT_SIGN_OFF"
+            ],
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/GazetteSource"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "signOff",
+          "sources",
+          "version"
+        ],
+        "type": "object"
+      },
       "ChargeInterest": {
         "properties": {
           "debtDate": {
@@ -4428,6 +4461,24 @@
         ],
         "type": "object"
       },
+      "GazetteSource": {
+        "properties": {
+          "act": {
+            "type": "string"
+          },
+          "article": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "act",
+          "article"
+        ],
+        "type": "object"
+      },
       "HandoverPackView": {
         "properties": {
           "basisHash": {
@@ -5403,6 +5454,9 @@
       },
       "LegalHealth": {
         "properties": {
+          "catalogue": {
+            "$ref": "#/components/schemas/CatalogueStanding"
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/CheckResult"
@@ -5434,6 +5488,7 @@
           }
         },
         "required": [
+          "catalogue",
           "checks",
           "entranceId",
           "met",
@@ -16893,7 +16948,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else)",
+        "summary": "The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met', with the rule catalogue's version and its legal sign-off state; for the manager, the board and the controller (403 to anyone else)",
         "tags": [
           "compliance"
         ],
@@ -16905,7 +16960,8 @@
           "PM-MNT-005",
           "PM-FUND-011",
           "PM-GA-001",
-          "PM-GOV-008"
+          "PM-GOV-008",
+          "PM-LAW-006"
         ]
       }
     },

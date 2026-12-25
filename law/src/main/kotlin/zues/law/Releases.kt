@@ -137,11 +137,12 @@ data class CatalogueSignOff(
     val approvedBy: String?,
     val approvedOn: LegalDate?,
     val record: String,
+    val sources: List<GazetteSource>,
 )
 
 /** Rule: PM-LAW-006 — the published version's sign-off state; a version the gate refuses has none to show. */
 fun catalogueSignOff(version: String = CATALOGUE_VERSION, releases: List<CatalogueRelease> = CATALOGUE_RELEASES): CatalogueSignOff {
     releaseRefusal(version, releases)?.let { error(it) }
     val row = releases.single { it.version == version }
-    return CatalogueSignOff(row.version, row.signOff, row.approvedBy, row.approvedOn, row.record)
+    return CatalogueSignOff(row.version, row.signOff, row.approvedBy, row.approvedOn, row.record, row.sources)
 }
