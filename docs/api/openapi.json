@@ -11253,8 +11253,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "chargeLineId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "component": {
             "type": "string"
+          },
+          "correctedMinor": {
+            "format": "int64",
+            "type": "integer"
           },
           "derivation": {
             "type": "string"
@@ -11264,6 +11272,12 @@
           },
           "item": {
             "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/StatementNote"
+            },
+            "type": "array"
           },
           "period": {
             "type": "string"
@@ -11279,10 +11293,46 @@
         "required": [
           "allocationKey",
           "amountMinor",
+          "chargeLineId",
           "component",
+          "correctedMinor",
           "derivation",
+          "notes",
           "period",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "StatementNote": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "noteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "kind",
+          "noteId",
+          "reason",
+          "valueDate"
         ],
         "type": "object"
       },
@@ -30804,11 +30854,12 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became",
+        "summary": "The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became. Each line carries its chargeLineId (what a credit or debit note names), the notes on it and what stands of it after them, the issued amount unchanged",
         "tags": [
           "money"
         ],
         "x-rules": [
+          "PM-FEE-015",
           "PM-FEE-016",
           "PM-FEE-017",
           "PM-FEE-018",

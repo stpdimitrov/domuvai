@@ -121,6 +121,13 @@ class ChargeNoteIT {
             .andExpect(jsonPath("$.journals.length()").value(2))
             .andExpect(jsonPath("$.journals[?(@.journalId == '$noteId')].source").value("CHARGE_NOTE"))
         assertEquals(10_000, chargeLines.findById(line.id).orElseThrow().amountMinor)
+
+        // The statement names the line, so a note can be issued against it, and lists what was noted on it.
+        val statement = json.readTree(mvc.perform(get("/api/money/units/${line.unitId}/statement")).andExpect(status().isOk).andReturn().response.contentAsString)
+        val shown = statement.get("lines").single { it.get("chargeLineId").asText() == line.id.toString() }
+        assertEquals(10_000, shown.get("amountMinor").asLong())
+        assertEquals(6_500, shown.get("correctedMinor").asLong())
+        assertEquals(setOf("CREDIT", "DEBIT"), shown.get("notes").map { it.get("kind").asText() }.toSet())
         assertEquals(
             1,
             jdbc.queryForObject(

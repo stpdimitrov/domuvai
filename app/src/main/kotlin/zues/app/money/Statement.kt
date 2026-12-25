@@ -22,7 +22,16 @@ data class StatementLine(
     val rateMinor: Long? = null,
     /** The derivation in Bulgarian, from the run's stored basis (PM-FEE-018); null when the basis has no line to trace it to. */
     val derivationBg: String? = null,
+    /** The issued charge line's id — what a credit or debit note names (Rule: PM-FEE-015). */
+    val chargeLineId: UUID,
+    /** What stands of the charge: as issued (`amountMinor`), plus its debit notes, less its credit notes — payments do not lower it. */
+    val correctedMinor: Long,
+    /** The credit and debit notes against this line, oldest first; `amountMinor` above stays as issued. */
+    val notes: List<StatementNote>,
 )
+
+/** A credit or debit note on a statement line (Rule: PM-FEE-015): which way, how much, on which day, and why — not who recorded it. */
+data class StatementNote(val noteId: UUID, val kind: NoteKind, val amountMinor: Long, val valueDate: String, val reason: String)
 
 /** A remission of the unit's debt (Rule: PM-DEBT-010): its date, what it remitted and the GA decision it cites — never a payment. */
 data class RemissionLine(val valueDate: String, val amountMinor: Long, val decisionId: String)
@@ -54,6 +63,7 @@ class StatementService(
     private val chargeRuns: ChargeRunRepository,
     private val remissions: RemissionRepository,
     private val bgnOrigins: BgnOriginRepository,
+    private val chargeNotes: ChargeNoteRepository,
 ) {
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID): UnitStatement {
@@ -63,10 +73,13 @@ class StatementService(
         val runs = chargeRuns.findAllById(lines.map { it.chargeRunId }.distinct())
         val periodByRun = runs.associate { it.id to it.period }
         val basisByRun = runs.associate { it.id to DerivationBg.parse(it.basis.json) }
+        // Rule: PM-FEE-015 — a correction is a note beside the charge, never an edit of it: each line shows its own.
+        val notesByLine = chargeNotes.findByUnitId(unitId).sortedWith(compareBy({ it.valueDate }, { it.id.toString() })).groupBy { it.chargeLineId }
         val statementLines = lines
             .sortedWith(compareBy({ periodByRun[it.chargeRunId] ?: "?" }, { it.component }, { it.item ?: "" }))
             .map {
                 val (rateMinor, derivationBg) = basisByRun[it.chargeRunId]?.let { b -> DerivationBg.of(it, b) } ?: (null to null)
+                val onLine = notesByLine[it.id].orEmpty()
                 StatementLine(
                     period = periodByRun[it.chargeRunId] ?: "?",
                     component = it.component,
@@ -77,6 +90,9 @@ class StatementService(
                     item = it.item,
                     rateMinor = rateMinor,
                     derivationBg = derivationBg,
+                    chargeLineId = it.id,
+                    correctedMinor = ChargeNotes.standing(it.amountMinor, onLine),
+                    notes = onLine.map { n -> StatementNote(n.id, NoteKind.valueOf(n.kind), n.amountMinor, n.valueDate.toString(), n.reason) },
                 )
             }
         // Rule: PM-DEBT-010 — a remission is shown as a remission, with the decision it rests on.
