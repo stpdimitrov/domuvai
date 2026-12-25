@@ -677,6 +677,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/founding-filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step */
+        post: operations["post_compliance_entrances_entranceId_founding_filings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/health": {
         parameters: {
             query?: never;
@@ -4490,6 +4507,26 @@ export interface components {
             executive?: "BOARD" | "MANAGER";
             managementForm: string;
         };
+        FoundingFiling: {
+            basis: string;
+            basisHash: string;
+            /** Format: uuid */
+            documentId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            happenedOn: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            recordedBy: string;
+            /** @enum {string} */
+            step: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
+        };
         FundAccountRegistered: {
             /** Format: uuid */
             entranceId: string;
@@ -5804,6 +5841,14 @@ export interface components {
             documentId?: string;
             /** Format: date */
             givenOn: string;
+        };
+        RecordFoundingStep: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            happenedOn?: string;
+            /** @enum {string} */
+            step?: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
         };
         RecordHouseRules: {
             /** Format: date */
@@ -10165,6 +10210,54 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_founding_filings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordFoundingStep"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundingFiling"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

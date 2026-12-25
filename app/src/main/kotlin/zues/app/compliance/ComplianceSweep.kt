@@ -17,7 +17,9 @@ import zues.app.assembly.HeldInYear
 import zues.app.assembly.MinutesDue
 import zues.app.assembly.MinutesOwed
 import zues.app.assembly.YearlyAssembly
+import zues.app.identity_org.AssociationReading
 import zues.app.identity_org.EndedKeeping
+import zues.app.identity_org.FoundedAssociation
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
 import zues.app.identity_org.Governance
@@ -43,6 +45,8 @@ import zues.kernel.calendarDaysBetween
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.Constant
+import zues.law.FOUNDING_BULSTAT_TERM_DAYS
+import zues.law.FOUNDING_FILING_TERM_DAYS
 import zues.law.ENGINE_VERSION
 import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
 import zues.law.MUNICIPAL_FILING_TERM_MONTHS
@@ -166,7 +170,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
  * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book
- * (PM-BOOK-003).
+ * (PM-BOOK-003), and the municipal-register filing owed after an owners' association's founding meeting
+ * (PM-GOV-012; its BULSTAT task follows the certificate, [FoundingFilings]).
  */
 @Service
 class ComplianceSweep(
@@ -191,6 +196,7 @@ class ComplianceSweep(
     private val transactions: TransactionTemplate,
     private val clock: Clock,
     private val declarations: DeclarationsOwed,
+    private val associations: AssociationReading,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -229,7 +235,8 @@ class ComplianceSweep(
         val (electionRaised, electionMet) = sweepElections(entranceId, today, at)
         val auditRaised = sweepCashboxAudit(entranceId, today, at)
         val (declarationRaised, declarationMet) = sweepDeclarations(entranceId, today, at)
-        return (declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
+        val foundingRaised = sweepFounding(entranceId, today, at)
+        return (foundingRaised + declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
             (declarationMet + yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 
@@ -625,6 +632,22 @@ class ComplianceSweep(
         return raised to found
     }
 
+    /**
+     * The founding's filing on [today] (Rule: PM-GOV-012): an association whose founding meeting has been held owes the
+     * municipal register its filing, once. One already registered with BULSTAT with no task on record raises none: both
+     * steps are behind it. The sweep never finds the task met — only the evidence does ([FoundingFilings]). Returns how
+     * many it raised.
+     */
+    // Rule: PM-GOV-012
+    private fun sweepFounding(entranceId: UUID, today: LocalDate, at: Instant): Int {
+        val association = associations.foundedBy(entranceId, today) ?: return 0
+        if (association.bulstatRegisteredOn != null) return 0
+        val subject = foundingSubject(FoundingStep.REGISTER_FILED, association.agreementId)
+        if (tasks.findByEntranceIdAndRuleId(entranceId, GOV_FOUNDING).any { it.subject == subject }) return 0
+        aggregates.insert(registerFilingTask(entranceId, association, today, at) ?: return 0)
+        return 1
+    }
+
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -651,8 +674,38 @@ class ComplianceSweep(
         const val GOV_ELECTION = "PM-GOV-004"
         const val GOV_CASHBOX = "PM-GOV-007"
         const val BOOK_DECLARATION = "PM-BOOK-003"
+        const val GOV_FOUNDING = "PM-GOV-012"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
         private val ELECTION_OWED = setOf(StandingKind.ELECTION_DUE, StandingKind.EXPIRED_ACTING)
+
+        /** The task's subject: the step it waits for and the association's agreement (Rule: PM-GOV-012). */
+        fun foundingSubject(step: FoundingStep, agreementId: UUID): String =
+            (if (step == FoundingStep.REGISTER_FILED) "register/" else "bulstat/") + agreementId
+
+        /** The first of the founding's two tasks (Rule: PM-GOV-012), due the law's term after the founding meeting; none before the law holds one. */
+        // Rule: PM-GOV-012
+        // TODO(legal): PM-GOV-012 — FOUNDING_FILING_TERM_DAYS is unconfirmed.
+        fun registerFilingTask(entranceId: UUID, a: FoundedAssociation, today: LocalDate, at: Instant): StatutoryTask? =
+            foundingTask(
+                entranceId, foundingSubject(FoundingStep.REGISTER_FILED, a.agreementId), FOUNDING_FILING_TERM_DAYS, a.agreedOn,
+                "the chair files the association ${a.agreementId} for entry in the municipal register, after its founding meeting of ${a.agreedOn}; as of $today", at,
+            )
+
+        /** The second task, raised when the certificate is received (Rule: PM-GOV-012): the BULSTAT application, due the law's term after it. */
+        // Rule: PM-GOV-012
+        // TODO(legal): PM-GOV-012 — FOUNDING_BULSTAT_TERM_DAYS is unconfirmed.
+        fun bulstatTask(entranceId: UUID, agreementId: UUID, certificateOn: LocalDate, today: LocalDate, at: Instant): StatutoryTask? =
+            foundingTask(
+                entranceId, foundingSubject(FoundingStep.BULSTAT_APPLIED, agreementId), FOUNDING_BULSTAT_TERM_DAYS, certificateOn,
+                "the chair applies for the BULSTAT registration of the association $agreementId, its register certificate received on $certificateOn; as of $today", at,
+            )
+
+        private fun foundingTask(entranceId: UUID, subject: String, code: String, from: LocalDate, what: String, at: Instant): StatutoryTask? {
+            val term = constantInForce(code, from.toString()) ?: return null
+            val due = LocalDate.parse(statutoryDeadline(from.toString(), term.value.toInt(), from.toString()))   // PM-SYS-005
+            val basis = "$what; within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}), due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, GOV_FOUNDING, subject, due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
 
         /**
          * The minutes' task, once per assembly (Rule: PM-GA-019): due the last day to draw them up, counted from the day

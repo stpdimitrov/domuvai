@@ -16,7 +16,9 @@ import zues.app.assembly.MinutesDue
 import zues.app.assembly.MinutesOwed
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.TermStart
+import zues.app.identity_org.AssociationReading
 import zues.app.identity_org.EndedKeeping
+import zues.app.identity_org.FoundedAssociation
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.EntranceGovernance
 import zues.app.identity_org.ExecutiveForm
@@ -102,6 +104,8 @@ class ComplianceSweepTest {
     private val declarations = mock<DeclarationsOwed>()
     private val owedDeclarations = mutableListOf<OwedDeclaration>()     // as the registry's read lists them on a day
     private var declaredOn: LocalDate? = null                           // a declaration counted as filed from that day
+    private val associations = mock<AssociationReading>()
+    private var founded: FoundedAssociation? = null
 
     init {
         whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] && it.ruleId == a.arguments[1] } }
@@ -154,6 +158,7 @@ class ComplianceSweepTest {
         whenever(cashbox.findByEntranceIdOrderByAuditedOnAsc(any())).thenAnswer { a ->
             audited.sorted().map { CashboxReport(UUID.randomUUID(), a.arguments[0] as UUID, it, it.minusMonths(6), it, "in order", UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH, "b", "h", "v", "e") }
         }
+        whenever(associations.foundedBy(any(), any())).thenAnswer { a -> founded?.takeIf { it.agreedOn <= a.arguments[1] as LocalDate } }
         whenever(registrations.standingOf(any())).thenAnswer { firms.toList() }
         whenever(declarations.owed(any(), any())).thenAnswer { a ->
             val on = a.arguments[1] as LocalDate
@@ -178,10 +183,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -935,5 +940,25 @@ class ComplianceSweepTest {
         assertThat(mine()).hasSize(1)
         val closed = metRows.single { it.taskId == task.id }
         assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-06-20"))
+    }
+
+    @Test
+    fun `PM-GOV-012 the founding meeting raises one register filing task, due fourteen days after it`() {
+        entrances(entrance)
+        founded = FoundedAssociation(UUID.randomUUID(), "Сдружение", LocalDate.parse("2026-03-02"), null)
+        sweepAt("2026-03-03T12:00:00Z")
+        sweepAt("2026-03-04T12:00:00Z")
+        val task = stored.single { it.ruleId == ComplianceSweep.GOV_FOUNDING }
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-03-16"))
+        assertThat(task.subject).startsWith("register/")
+        assertThat(task.basis).contains("FOUNDING_FILING_TERM_DAYS 14", "чл. 29 ЗУЕС", "unconfirmed")
+    }
+
+    @Test
+    fun `PM-GOV-012 an association already registered with BULSTAT raises no filing task`() {
+        entrances(entrance)
+        founded = FoundedAssociation(UUID.randomUUID(), "Сдружение", LocalDate.parse("2026-03-02"), LocalDate.parse("2026-03-02"))
+        sweepAt("2026-03-03T12:00:00Z")
+        assertThat(stored.filter { it.ruleId == ComplianceSweep.GOV_FOUNDING }).isEmpty()
     }
 }

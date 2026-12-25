@@ -4461,6 +4461,68 @@
         ],
         "type": "object"
       },
+      "FoundingFiling": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "happenedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REGISTER_FILED",
+              "CERTIFICATE_RECEIVED",
+              "BULSTAT_APPLIED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "documentId",
+          "engineVersion",
+          "entranceId",
+          "happenedOn",
+          "id",
+          "lawVersion",
+          "recordedAt",
+          "recordedBy",
+          "step"
+        ],
+        "type": "object"
+      },
       "FundAccountRegistered": {
         "properties": {
           "entranceId": {
@@ -8730,6 +8792,27 @@
         "required": [
           "givenOn"
         ],
+        "type": "object"
+      },
+      "RecordFoundingStep": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "happenedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REGISTER_FILED",
+              "CERTIFICATE_RECEIVED",
+              "BULSTAT_APPLIED"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordHouseRules": {
@@ -17163,6 +17246,77 @@
           "PM-REG-001",
           "PM-REG-002",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/founding-filings": {
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_founding_filings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordFoundingStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundingFiling"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-GOV-012"
         ]
       }
     },

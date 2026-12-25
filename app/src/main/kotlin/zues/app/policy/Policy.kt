@@ -156,6 +156,9 @@ enum class Action(val governedBy: String) {
 
     /** filing the report of a cashbox audit to the general assembly — the control board's or the controller's own report */
     FILE_CASHBOX_REPORT("PM-GOV-007"),
+
+    /** recording, with its evidence, a step of an association's filing after its founding meeting */
+    FILE_FOUNDING_EVIDENCE("PM-GOV-012"),
 }
 
 /**
@@ -254,7 +257,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 36
+        const val MATRIX_VERSION = 37
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -311,7 +314,9 @@ class Policy(private val sources: List<RoleSource>) {
          * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
          * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
          * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008
-         * leaves it, its own reports (PM-GOV-007); no firm's staff line, since it is no manager's power (CMP-23).
+         * leaves it, its own reports (PM-GOV-007); no firm's staff line, since it is no manager's power (CMP-23). The
+         * evidence of an association's filing after its founding meeting: recorded by the manager and the board — the rule
+         * names the chair, and the policy holds no chair apart from the board (PM-GOV-012).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -469,6 +474,8 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
             Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
+            Permit(Action.FILE_FOUNDING_EVIDENCE, Role.BM, "PM-GOV-012"),
+            Permit(Action.FILE_FOUNDING_EVIDENCE, Role.MB, "PM-GOV-012"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
