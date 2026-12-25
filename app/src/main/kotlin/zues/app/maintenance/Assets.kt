@@ -21,6 +21,8 @@ import zues.law.LIFT_FIRST_INSPECTION_MONTHS
 import zues.law.LIFT_FUNCTION_CHECK_DEFAULT_DAYS
 import zues.law.LIFT_INSPECTION_INTERVAL_MONTHS
 import zues.law.constantInForce
+import zues.law.statutoryDeadline
+import zues.law.statutoryMonthDeadline
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
@@ -101,11 +103,17 @@ private fun Asset.latest(kind: InspectionKind, on: LocalDate? = null): Inspectio
 
 /**
  * The day a first periodic inspection is owed by (Rule: PM-MNT-007): [enteredServiceOn] and the law's months to it, in
- * force the day the asset entered service; none where either is missing — then it is owed from registration.
+ * force the day the asset entered service, rolled off a weekend or holiday; none where either is missing — then it is owed
+ * from registration.
  */
-// Rule: PM-MNT-007
+// Rule: PM-MNT-007, PM-SYS-004, PM-SYS-005
 fun firstInspectionDue(type: AssetType, enteredServiceOn: LocalDate?): LocalDate? =
-    enteredServiceOn?.let { e -> type.firstCode?.let { constantInForce(it, e.toString()) }?.let { e.plusMonths(it.value.toLong()) } }
+    enteredServiceOn?.let { monthsAfter(it, type.firstCode) }
+
+/** [from] and the months the law holds for [code] on [from], through the one deadline utility; none where no row is held. */
+// Rule: PM-SYS-004, PM-SYS-005
+private fun monthsAfter(from: LocalDate, code: String?): LocalDate? =
+    code?.let { constantInForce(it, from.toString()) }?.let { LocalDate.parse(statutoryMonthDeadline(from.toString(), it.value.toInt(), from.toString())) }
 
 /**
  * An asset's standing on the legal date [on] (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009): its latest periodic inspection by
@@ -139,13 +147,15 @@ fun assetStanding(asset: Asset, on: LocalDate): AssetStanding {
  * The next-due day of an inspection (Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009), each law row read in force on the
  * inspection day. Periodic: as the certificate states it, else the type's interval, else none — the caller must name it.
  * A check: as stated (the maker's interval), else the type's default days; never later than its most days allowed —
- * absent a stated day, that most. No interval is typed here.
+ * absent a stated day, that most. No interval is typed here. A day counted from the law's figure goes through the one
+ * deadline utility, so it never falls on a weekend or holiday; a day the certificate or maker states is kept as stated.
  */
-// Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
+// Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-SYS-004, PM-SYS-005
 // TODO(legal): PM-MNT-007, PM-MNT-008 — recommended answer, not confirmed by counsel: the intervals are the law module's rows of 2026-12-24.
 fun nextDue(type: AssetType, inspectedOn: LocalDate, stated: LocalDate?, kind: InspectionKind = InspectionKind.PERIODIC): LocalDate? {
-    fun days(code: String?) = code?.let { constantInForce(it, inspectedOn.toString()) }?.let { inspectedOn.plusDays(it.value.toLong()) }
-    if (kind == InspectionKind.PERIODIC) return stated ?: type.intervalCode?.let { constantInForce(it, inspectedOn.toString()) }?.let { inspectedOn.plusMonths(it.value.toLong()) }
+    fun days(code: String?) = code?.let { constantInForce(it, inspectedOn.toString()) }
+        ?.let { LocalDate.parse(statutoryDeadline(inspectedOn.toString(), it.value.toInt(), inspectedOn.toString())) }
+    if (kind == InspectionKind.PERIODIC) return stated ?: monthsAfter(inspectedOn, type.intervalCode)
     require(type.checked) { "no routine check is owed by a $type: record its inspection (${type.ruleId})" }
     val most = days(type.checkMaxCode)
     require(stated == null || most == null || !stated.isAfter(most)) { "a check of the $type is due at most on $most (${type.ruleId})" }
