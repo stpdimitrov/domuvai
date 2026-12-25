@@ -30,6 +30,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
+import zues.law.CATALOGUE_VERSION
+import zues.law.CatalogueSignOff
+import zues.law.GazetteSource
+import zues.law.SignOff
 
 /** The legal health derived from each module's answer, stubbed — no Spring, no database (PM-SYS-008). */
 class LegalHealthTest {
@@ -227,5 +231,21 @@ class LegalHealthTest {
         assertThat(stateOf(withOverdue, HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.NOT_MET)
         assertThat(stateOf(withOverdue, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.MET)
         assertThat(withOverdue.score).isEqualTo("5 of 6 met")
+    }
+
+    @Test
+    fun `PM-LAW-006 the health read says the published catalogue version has no legal sign-off, naming no approver`() {
+        val shown = legalHealth(entrance, today, healthy()).catalogue
+        assertThat(shown.version).isEqualTo(CATALOGUE_VERSION)
+        assertThat(shown.signOff).isEqualTo(SignOff.RELEASED_WITHOUT_SIGN_OFF)
+        assertThat(shown.approvedBy).isNull()
+        assertThat(shown.approvedOn).isNull()
+    }
+
+    @Test
+    fun `PM-LAW-006 an approved version is read with its approver, approval day and ДВ references`() {
+        val source = GazetteSource("ЗУЕС", "ДВ бр. 82/2023", "чл. 17")
+        val shown = catalogueStanding(CatalogueSignOff("2.0", SignOff.APPROVED, "A. Counsel", "2027-01-31", "a test record", listOf(source)))
+        assertThat(shown).isEqualTo(CatalogueStanding("2.0", SignOff.APPROVED, "A. Counsel", LocalDate.of(2027, 1, 31), listOf(source)))
     }
 }

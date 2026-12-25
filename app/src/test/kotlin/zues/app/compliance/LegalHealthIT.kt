@@ -81,6 +81,7 @@ class LegalHealthIT {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.on").value(today.toString()))
             .andExpect(jsonPath("$.score").value("3 of 6 met"))
+            .andExpect(jsonPath("$.catalogue.signOff").value("RELEASED_WITHOUT_SIGN_OFF"))   // PM-LAW-006
             .andExpect(jsonPath("$.checks[0].state").value("MET"))           // swept; nothing overdue
             .andExpect(jsonPath("$.checks[1].state").value("NOT_MET"))       // no internal rules
             .andExpect(jsonPath("$.checks[2].state").value("MET"))           // the manager in term

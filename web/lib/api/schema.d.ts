@@ -684,7 +684,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else) */
+        /** The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met', with the rule catalogue's version and its legal sign-off state; for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_health"];
         put?: never;
         post?: never;
@@ -3678,6 +3678,15 @@ export interface components {
             /** Format: date */
             periodTo: string;
         };
+        CatalogueStanding: {
+            approvedBy?: string;
+            /** Format: date */
+            approvedOn?: string;
+            /** @enum {string} */
+            signOff: "APPROVED" | "RELEASED_WITHOUT_SIGN_OFF";
+            sources: components["schemas"]["GazetteSource"][];
+            version: string;
+        };
         ChargeInterest: {
             /** Format: date */
             debtDate: string;
@@ -4409,6 +4418,11 @@ export interface components {
             holderName: string;
             iban: string;
         };
+        GazetteSource: {
+            act: string;
+            article: string;
+            issue?: string;
+        };
         HandoverPackView: {
             basisHash: string;
             contentHash: string;
@@ -4724,6 +4738,7 @@ export interface components {
             engineVersion: string;
         };
         LegalHealth: {
+            catalogue: components["schemas"]["CatalogueStanding"];
             checks: components["schemas"]["CheckResult"][];
             /** Format: uuid */
             entranceId: string;

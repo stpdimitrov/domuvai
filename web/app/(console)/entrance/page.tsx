@@ -9,13 +9,14 @@ import NoEntrance from "@/app/(console)/NoEntrance";
 import PartyName from "@/app/(console)/PartyName";
 import { countdowns, type Countdown } from "@/lib/electionCountdown";
 import { managerRow, type ManagerRow } from "@/lib/managerRow";
-import { rows, score, type Row } from "@/lib/legalHealth";
+import { catalogueNotice, rows, score, type CatalogueNotice, type Row } from "@/lib/legalHealth";
 import { registrationBanner, type Banner } from "@/lib/pmRegistration";
 
 export const metadata: Metadata = { title: "Вход — Етаж" };
 
 type Entrance = Schemas["EntranceView"];
 type Failed = { failed: string };
+type HealthCard = { score: string; rows: Row[]; catalogue: CatalogueNotice };   // PM-LAW-006: the catalogue's sign-off state
 
 type Loaded =
   | {
@@ -29,7 +30,7 @@ type Loaded =
       register: Banner | null;                                       // PM-PMC-001: null — the firm's entry is valid, or no firm runs the entrance
       elections: Countdown[] | Failed;                               // PM-GOV-005: the board's mandates and when an election is due
       manager: ManagerRow | null | Failed;                           // PM-GOV-004: who manages, until when; null: nobody stands
-      health: { score: string; rows: Row[] } | Failed;                // PM-SYS-008: the compliance module's six checks, as it counted them
+      health: HealthCard | Failed;                                   // PM-SYS-008: the compliance module's six checks, as it counted them
     }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Entrance; message: string; rules: Notice | null; register: Banner | null };
@@ -77,7 +78,7 @@ async function load(entranceId: string | undefined): Promise<Loaded> {
       ?? { failed: unansweredBy(overdue, "просрочените декларации") },
     elections: mandates?.data ? countdowns(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
     manager: mandates?.data ? managerRow(mandates.data) : { failed: unansweredBy(mandates, "мандатите на входа") },
-    health: health?.data ? { score: score(health.data), rows: rows(health.data) } : { failed: unansweredBy(health, "правното здраве на входа") },
+    health: health?.data ? { score: score(health.data), rows: rows(health.data), catalogue: catalogueNotice(health.data.catalogue) } : { failed: unansweredBy(health, "правното здраве на входа") },
     // The API's 404 says which account the entrance does not have — a fact about it, said as one. Any other refusal,
     // another 404 among them, is shown as it came.
     fund: fund?.data
@@ -390,8 +391,8 @@ function Elections({ elections, q }: { elections: Countdown[] | Failed; q: strin
  * The legal health card (WEB-88): the API's "N of 6 met" and each check with its state, reason and rule. The web
  * counts nothing; an UNKNOWN check reads as unknown, never as met. The read fails alone.
  */
-// Rule: PM-SYS-008
-function Health({ health }: { health: { score: string; rows: Row[] } | Failed }) {
+// Rule: PM-SYS-008, PM-LAW-006
+function Health({ health }: { health: HealthCard | Failed }) {
   return (
     <div className="kv-card">
       <div className="kv-head">Правно здраве</div>
@@ -408,6 +409,9 @@ function Health({ health }: { health: { score: string; rows: Row[] } | Failed })
                 <div style={NOTE}>{r.reason} · {r.rule}</div>
               </div>
             ))}
+            {health.catalogue.warn
+              ? <div role="alert" style={{ ...NOTE, ...FAILED, marginTop: 12, borderLeft: "3px solid #A32B23", paddingLeft: 8 }}>{health.catalogue.text} · PM-LAW-006</div>
+              : <div style={{ ...NOTE, marginTop: 12 }}>{health.catalogue.text} · PM-LAW-006</div>}
           </>
         )}
       </div>
