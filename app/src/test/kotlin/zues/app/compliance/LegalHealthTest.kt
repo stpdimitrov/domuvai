@@ -17,6 +17,7 @@ import zues.app.identity_org.Standing
 import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
 import zues.app.money.AdequacyYear
+import zues.app.money.FundAccountService
 import zues.app.money.FundAdequacies
 import zues.app.money.FundAdequacy
 import zues.app.money.MeasureRemaining
@@ -111,7 +112,7 @@ class LegalHealthTest {
     fun `PM-SYS-008 a check nothing on record can answer is unknown, never met`() {
         val nothing = legalHealth(entrance, today, HealthInputs(null, emptyList(), held(0), rules(), emptyList(), null, none))
         assertThat(nothing.checks.filter { it.state == CheckState.UNKNOWN }.map { it.check }).containsExactly(
-            HealthCheck.OVERDUE_FILINGS, HealthCheck.EXPIRED_MANDATES, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
+            HealthCheck.OVERDUE_FILINGS, HealthCheck.EXPIRED_MANDATES, HealthCheck.GA_CADENCE,
         )
         // no passport on record is a missing passport — the signal the rule names — not an unknown
         assertThat(stateOf(nothing, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.NOT_MET)
@@ -125,6 +126,17 @@ class LegalHealthTest {
         // the year's assembly not yet held, its task open within the year: the cadence holds
         val open = gaCadence(today, listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31"))), held(0))
         assertThat(open.state to open.reason).isEqualTo(CheckState.MET to "проведени 0 от 1 през 2026 досега; срок до 2026-12-31")
+    }
+
+    @Test
+    fun `PM-FUND-001 an entrance without a fund raises a compliance flag`() {
+        val none = legalHealth(entrance, today, healthy().copy(adequacy = null))
+        val flag = stateOf(none, HealthCheck.FUND_ADEQUACY)
+        assertThat(flag.state).isEqualTo(CheckState.NOT_MET)                         // a breach, never an unknown
+        assertThat(flag.rule).isEqualTo("PM-FUND-001")
+        assertThat(flag.reason).contains("Ремонт и обновяване")
+        assertThat(none.met to none.unknown).isEqualTo(5 to 0)
+        assertThat(stateOf(legalHealth(entrance, today, healthy()), HealthCheck.FUND_ADEQUACY).rule).isEqualTo("PM-FUND-011")
     }
 
     @Test
@@ -147,8 +159,9 @@ class LegalHealthTest {
         whenever(houseRules.inForceOn(entrance, sofiaDay)).thenReturn(rules())
         whenever(mandates.of(entrance, sofiaDay)).thenReturn(listOf(mandate(Role.MB, StandingKind.IN_TERM)))
         whenever(passports.standingOn(entrance, sofiaDay)).thenReturn(PassportOnDay(sofiaDay, PassportState.VALID, null))
-        whenever(adequacies.project(entrance)).thenThrow(NoSuchElementException("no fund account"))
-        val reading = LegalHealthReading(sweep, runs, yearly, houseRules, mandates, adequacies, passports, policy,
+        val fundAccounts = mock<FundAccountService>()
+        whenever(fundAccounts.list(entrance)).thenReturn(emptyList())              // no fund account on record
+        val reading = LegalHealthReading(sweep, runs, yearly, houseRules, mandates, adequacies, fundAccounts, passports, policy,
             Clock.fixed(Instant.parse("2026-12-07T22:30:00Z"), ZoneOffset.UTC))
 
         listOf(Role.BM, Role.MB, Role.CTL).forEach { role ->
@@ -157,12 +170,12 @@ class LegalHealthTest {
             assertThat(health.on).isEqualTo(sofiaDay)
             assertThat(health.score).isEqualTo("4 of 6 met")
             assertThat(stateOf(health, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.MET)   // read on the Sofia day, stubbed only for it
-            assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).isEqualTo("входът няма вписана сметка на фонда")
+            assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).isEqualTo("входът няма вписана сметка на фонда „Ремонт и обновяване“")
         }
         val owner = UUID.randomUUID().also { roles[it] = Role.OWN }
         assertThatThrownBy { reading.of(entrance, Asking(null, owner)) }.isInstanceOf(LegalHealthForbidden::class.java)
         assertThatThrownBy { reading.of(entrance, Asking(null, null)) }.isInstanceOf(LegalHealthForbidden::class.java)
-        verify(adequacies, org.mockito.kotlin.times(3)).project(any())
+        verify(adequacies, never()).project(any())                                    // no fund: nothing to project
         verify(sweep, never()).run()
     }
 
@@ -186,7 +199,7 @@ class LegalHealthTest {
         assertThat(expiredMandates(listOf(expired)).reason)
             .isEqualTo("действа след изтичане на мандата: член на управителния съвет — мандат ${expired.mandateId}, изтекъл на 2026-10-01")
         assertThat(expiredMandates(emptyList()).reason).isEqualTo("няма вписан действащ мандат на управител или член на управителния съвет")
-        assertThat(fundAdequacy(null).reason).isEqualTo("входът няма вписана сметка на фонда")
+        assertThat(fundAdequacy(null).reason).isEqualTo("входът няма вписана сметка на фонда „Ремонт и обновяване“")
         assertThat(fundAdequacy(adequacy(measures = false)).reason).isEqualTo("няма планирана мярка от паспорта, спрямо която да се прогнозира фондът")
         val short = adequacy(underfunded = 2028)
         assertThat(fundAdequacy(short).reason).isEqualTo("фондът не стига от 2028; най-голям недостиг ${short.largestGapMinor} евроцента")

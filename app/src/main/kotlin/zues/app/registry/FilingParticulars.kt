@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -39,7 +40,16 @@ interface FilingParticulars {
      * entrance — a party of another entrance is not this one's to read (ADR-005).
      */
     fun contacts(entranceId: UUID, partyId: UUID): FilingContacts?
+
+    /**
+     * Every contact entry of [entranceId]'s parties, oldest first: whose contact and when it was entered — not what it
+     * says (PM-BOOK-011). What compliance reads to know the filed contacts changed (PM-REG-002).
+     */
+    fun contactsEntered(entranceId: UUID): List<ContactEntered>
 }
+
+/** A contact entered for [partyId] at [enteredAt] (Rule: PM-REG-002): the entry's fact, never its content. */
+data class ContactEntered(val partyId: UUID, val enteredAt: Instant)
 
 /** The rows [FilingParticularsAdapter] reads, apart so the reading of them is tried without a database. */
 interface FilingRows {
@@ -47,6 +57,8 @@ interface FilingRows {
 
     /** The party's `contact` document as stored, or null when no such party is registered in the entrance. */
     fun contact(entranceId: UUID, partyId: UUID): String?
+
+    fun contactsEntered(entranceId: UUID): List<ContactEntered>
 }
 
 @Component
@@ -75,6 +87,14 @@ class JdbcFilingRows(private val jdbc: JdbcTemplate) : FilingRows {
             "SELECT contact::text FROM registry.party WHERE id = ? AND entrance_id = ?",
             String::class.java, partyId, entranceId,
         ).singleOrNull()
+
+    // Rule: PM-REG-002
+    override fun contactsEntered(entranceId: UUID): List<ContactEntered> =
+        jdbc.query(
+            "SELECT party_id, entered_at FROM registry.party_contact_entry WHERE entrance_id = ? ORDER BY entered_at, id",
+            { rs, _ -> ContactEntered(rs.getObject("party_id", UUID::class.java), rs.getTimestamp("entered_at").toInstant()) },
+            entranceId,
+        )
 }
 
 @Component
@@ -92,6 +112,10 @@ class FilingParticularsAdapter(private val rows: FilingRows, private val json: O
         val document = json.readTree(stored)
         return FilingContacts(phone = text(document, "phone"), email = text(document, "email"))
     }
+
+    // Rule: PM-REG-002
+    @Transactional(readOnly = true)
+    override fun contactsEntered(entranceId: UUID): List<ContactEntered> = rows.contactsEntered(entranceId)
 
     /** A key's value when it is stored as text with something in it; anything else is absent, never guessed at. */
     private fun text(document: JsonNode, key: String): String? =

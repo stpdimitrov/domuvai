@@ -17,8 +17,10 @@ import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
 import zues.app.identity_org.WhoAsks
+import zues.app.money.FundAccountService
 import zues.app.money.FundAdequacies
 import zues.app.money.FundAdequacy
+import zues.app.money.FundPurpose
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
@@ -170,11 +172,16 @@ fun technicalPassport(passport: PassportOnDay): CheckResult {
     }
 }
 
-/** FUND-11's projection: not met where a year is underfunded; unknown with no fund account, or no passport measure to project against. */
+/**
+ * FUND-11's projection: not met where a year is underfunded; unknown with no passport measure to project against. An
+ * entrance with no fund account on record ([adequacy] null) has no fund at all: not met, flagged under PM-FUND-001 —
+ * the fund is mandatory, so its absence is a breach, never an unknown.
+ */
 // Rule: PM-SYS-008, PM-FUND-011
+// Rule: PM-FUND-001
 fun fundAdequacy(adequacy: FundAdequacy?): CheckResult {
     val rule = "PM-FUND-011"
-    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "входът няма вписана сметка на фонда", rule)
+    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.NOT_MET, "входът няма вписана сметка на фонда „Ремонт и обновяване“", "PM-FUND-001")
     if (adequacy.measures.isEmpty()) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "няма планирана мярка от паспорта, спрямо която да се прогнозира фондът", rule)
     val first = adequacy.firstUnderfundedYear
         ?: return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.MET, "фондът покрива всяка планирана мярка от ${adequacy.from}", rule)
@@ -223,6 +230,7 @@ class LegalHealthReading(
     private val houseRules: HouseRulesReading,
     private val mandates: MandateStanding,
     private val adequacies: FundAdequacies,
+    private val fundAccounts: FundAccountService,
     private val passports: PassportStandingSource,
     private val policy: Policy,
     private val clock: Clock,
@@ -233,11 +241,8 @@ class LegalHealthReading(
         val today = LocalDate.parse(toSofiaDate(clock.instant()))               // the legal today (PM-SYS-004)
         val decision = policy.decide(who, Action.READ_DEVIATIONS, Resource.OfEntrance(entranceId), today)
         if (!decision.allowed) throw LegalHealthForbidden(decision.ruleId)
-        val adequacy = try {
-            adequacies.project(entranceId)
-        } catch (e: NoSuchElementException) {
-            null                                                                  // no fund account on record
-        }
+        // Rule: PM-FUND-001 — no repair and renewal account on record is no fund: nothing to project, and flagged
+        val adequacy = if (fundAccounts.list(entranceId).none { it.purpose == FundPurpose.REPAIR_RENEWAL.name }) null else adequacies.project(entranceId)
         val inputs = HealthInputs(
             runs.findFirstByOrderBySweptOnDesc()?.sweptOn,
             sweep.of(entranceId, today),
