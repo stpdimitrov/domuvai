@@ -137,7 +137,7 @@ object Register {
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
             "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
             "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
-            "assembly.paper_decision", "assembly.execution_court_act", "assembly.expulsion_step", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
+            "assembly.paper_decision", "assembly.protocol_archive", "assembly.execution_court_act", "assembly.expulsion_step", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
             "assembly.decision",
         ),
         DataCategory.PAYMENTS to setOf(
@@ -150,7 +150,7 @@ object Register {
         DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
-            "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
+            "assembly.paper_decision_read", "assembly.protocol_archive_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
             "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
