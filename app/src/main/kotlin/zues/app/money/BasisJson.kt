@@ -31,7 +31,13 @@ object BasisJson {
 
     private fun basisMap(basis: Basis, tariffVersionId: UUID?): Map<String, Any?> = sortedMapOf(
         "legalDate" to basis.legalDate,
-        "constants" to basis.constants,
+        // Rule: PM-LAW-002, PM-FEE-014 — every dated law row the run read, its value as the law's text. A basis stored
+        // before engine 0.28.0 holds an object of code → number here instead; a reader tells the two by that shape.
+        "constants" to basis.constants.map {
+            sortedMapOf<String, Any?>(
+                "code" to it.code, "value" to it.value, "inForceFrom" to it.inForceFrom, "source" to it.source, "verified" to it.verified,
+            )
+        },
         "units" to basis.units.map {
             sortedMapOf<String, Any?>(
                 "unitId" to it.unitId,
