@@ -1563,7 +1563,7 @@ export interface paths {
         /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_assets"];
         put?: never;
-        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed */
+        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_assets"];
         delete?: never;
         options?: never;
@@ -3696,14 +3696,15 @@ export interface components {
             inspections: components["schemas"]["Inspection"][];
             /** Format: date-time */
             recordedAt: string;
+            surveillance?: components["schemas"]["Surveillance"];
             /** @enum {string} */
-            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
         };
         AssetRegister: {
             assets: components["schemas"]["AssetStanding"][];
             /** Format: uuid */
             entranceId: string;
-            missingAssets: ("LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER")[];
+            missingAssets: ("LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER")[];
             /** Format: date */
             on: string;
             profile?: components["schemas"]["FeatureProfile"];
@@ -6580,12 +6581,16 @@ export interface components {
             animals: components["schemas"]["NewAnimalRequest"][];
         };
         RegisterAsset: {
+            decisionId?: string;
             description?: string;
             /** Format: date */
             enteredServiceOn?: string;
             fireClass?: string;
+            lawfulBasis?: string;
+            /** Format: uuid */
+            signageDocumentId?: string;
             /** @enum {string} */
-            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;
@@ -6860,7 +6865,7 @@ export interface components {
             /** Format: uuid */
             assetId: string;
             /** @enum {string} */
-            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
             /** Format: uuid */
             custodianEntranceId: string;
             /** Format: uuid */
@@ -7068,6 +7073,17 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             rule: string;
+        };
+        Surveillance: {
+            decisionId: string;
+            lawfulBasis: string;
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: date */
+            retentionInForceFrom: string;
+            retentionSource: string;
+            /** Format: uuid */
+            signageDocumentId: string;
         };
         TakeUrgentWorks: {
             decisionId?: string;
@@ -14452,6 +14468,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets: {
@@ -14511,6 +14538,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets_profile: {
@@ -14561,6 +14599,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14630,6 +14679,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets_assetId_inspections: {
@@ -14681,6 +14741,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

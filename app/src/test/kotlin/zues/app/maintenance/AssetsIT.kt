@@ -217,4 +217,24 @@ class AssetsIT {
             EntranceScope.within(EntranceScope.of(e.id)) { jdbc.update("UPDATE maintenance.feature_profile SET parking = true WHERE entrance_id = ?", e.id) }
         }.hasStackTraceContaining("permission denied")
     }
+
+    @Test
+    fun `PM-SEC-009 camera asset requires a decision reference, and the register holds none without its basis`() {
+        val e = entrance()
+        val assets = "/api/maintenance/entrances/${e.id}/assets"
+        val lawful = "\"lawfulBasis\":\"чл. 6 ал. 1 б. е ОРЗД\",\"signageDocumentId\":\"${e.document}\""
+        json(e.manager, assets, """{"type":"CAMERA","description":"Камера, фоайе",$lawful}""").andExpect(status().isBadRequest)
+        // an id the assembly does not answer as passed enables nothing
+        json(e.manager, assets, """{"type":"CAMERA","description":"Камера, фоайе",$lawful,"decisionId":"GA-unknown"}""")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-SEC-009"))
+        // a surveillance basis is a camera's only
+        json(e.manager, assets, """{"type":"OTHER","description":"Домофон","decisionId":"GA-unknown"}""").andExpect(status().isBadRequest)
+        mvc.perform(get(assets).with(signed(e.manager))).andExpect(status().isOk).andExpect(jsonPath("$.assets.length()").value(0))
+        // the database refuses a camera without its basis, and a basis on any other type
+        fun insert(type: String, basis: String?) = EntranceScope.within(EntranceScope.of(e.id)) {
+            jdbc.update("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, lawful_basis) VALUES (?, ?, ?, 'x', now(), ?)", UUID.randomUUID(), e.id, type, basis)
+        }
+        assertThatThrownBy { insert("CAMERA", null) }.hasStackTraceContaining("asset_camera_has_its_basis")
+        assertThatThrownBy { insert("LIFT", "ОРЗД") }.hasStackTraceContaining("asset_camera_has_its_basis")
+    }
 }

@@ -916,6 +916,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "surveillance": {
+            "$ref": "#/components/schemas/Surveillance"
+          },
           "type": {
             "enum": [
               "LIFT",
@@ -928,6 +931,7 @@
               "PLAYGROUND",
               "GREEN_AREA",
               "PARKING",
+              "CAMERA",
               "OTHER"
             ],
             "type": "string"
@@ -968,6 +972,7 @@
                 "PLAYGROUND",
                 "GREEN_AREA",
                 "PARKING",
+                "CAMERA",
                 "OTHER"
               ],
               "type": "string"
@@ -10142,6 +10147,9 @@
       },
       "RegisterAsset": {
         "properties": {
+          "decisionId": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -10150,6 +10158,13 @@
             "type": "string"
           },
           "fireClass": {
+            "type": "string"
+          },
+          "lawfulBasis": {
+            "type": "string"
+          },
+          "signageDocumentId": {
+            "format": "uuid",
             "type": "string"
           },
           "type": {
@@ -10164,6 +10179,7 @@
               "PLAYGROUND",
               "GREEN_AREA",
               "PARKING",
+              "CAMERA",
               "OTHER"
             ],
             "type": "string"
@@ -11061,6 +11077,7 @@
               "PLAYGROUND",
               "GREEN_AREA",
               "PARKING",
+              "CAMERA",
               "OTHER"
             ],
             "type": "string"
@@ -11709,6 +11726,40 @@
           "reference",
           "requestId",
           "rule"
+        ],
+        "type": "object"
+      },
+      "Surveillance": {
+        "properties": {
+          "decisionId": {
+            "type": "string"
+          },
+          "lawfulBasis": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "retentionInForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "retentionSource": {
+            "type": "string"
+          },
+          "signageDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisionId",
+          "lawfulBasis",
+          "retentionDays",
+          "retentionInForceFrom",
+          "retentionSource",
+          "signageDocumentId"
         ],
         "type": "object"
       },
@@ -23462,6 +23513,19 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "summary": "The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise)",
@@ -23549,16 +23613,30 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
-        "summary": "Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed",
+        "summary": "Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed",
         "tags": [
           "maintenance"
         ],
         "x-rules": [
           "PM-MNT-008",
           "PM-MNT-009",
-          "PM-MNT-010"
+          "PM-MNT-010",
+          "PM-SEC-009"
         ]
       }
     },
@@ -23635,6 +23713,19 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "summary": "Record the entrance's building profile — whether it has a playground, a common green area and parking, all three stated (400 otherwise; 404 for an unknown entrance). The latest recorded stands; only a feature stated present may be registered as an asset, and a present one with none registered is listed as missing. Assets already registered stay. By the manager or the board (403 otherwise). Never changed",
@@ -23728,6 +23819,19 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "summary": "Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed",
@@ -23821,6 +23925,19 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "summary": "Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). A fire-safety asset also records its evacuation signage, its evacuation plan (refused, 400, for a building of a class the law exempts) and its escape routes kept clear, each with its evidence and the day it states. The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed",
