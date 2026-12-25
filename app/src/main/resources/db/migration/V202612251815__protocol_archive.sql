@@ -49,3 +49,18 @@ ALTER TABLE assembly.vote_request_key ADD CONSTRAINT vote_request_key_operation_
   CHECK (operation IN ('RECORD_VOTE', 'ENTER_ABSENTEE_BALLOT', 'REGISTER_PROXY', 'RECORD_ATTENDANCE', 'RECORD_PAPER_DECISION',
                        'CLOSE_ITEM', 'MERGE_ABSENTEE', 'POST_PROTOCOL', 'ENTER_COURT_ACT', 'POST_PAPER_PROTOCOL', 'RECORD_NOTICE_SEND',
                        'RECORD_EXPULSION_STEP', 'RECORD_PROTOCOL_ARCHIVE'));
+
+GRANT SELECT, INSERT ON assembly.protocol_archive TO domuvai_scoped;
+REVOKE UPDATE, DELETE ON assembly.protocol_archive FROM domuvai_scoped;
+ALTER TABLE assembly.protocol_archive ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assembly.protocol_archive FORCE ROW LEVEL SECURITY;
+CREATE POLICY entrance_scope ON assembly.protocol_archive
+  USING (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system())
+  WITH CHECK (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system());
+GRANT SELECT, INSERT ON assembly.protocol_archive_read TO domuvai_scoped;
+REVOKE UPDATE, DELETE ON assembly.protocol_archive_read FROM domuvai_scoped;
+ALTER TABLE assembly.protocol_archive_read ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assembly.protocol_archive_read FORCE ROW LEVEL SECURITY;
+CREATE POLICY entrance_scope ON assembly.protocol_archive_read
+  USING (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system())
+  WITH CHECK (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system());
