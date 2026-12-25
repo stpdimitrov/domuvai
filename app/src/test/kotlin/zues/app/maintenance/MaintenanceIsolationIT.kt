@@ -57,6 +57,7 @@ class MaintenanceIsolationIT {
             "asset_contract" to ("id, asset_id, contractor, valid_from, recorded_at" to "'#', '#', 'x', current_date, now()"),
             "asset_inspection" to ("id, asset_id, inspected_on, inspector, document_id, outcome, next_due_on, task_id, recorded_at" to
                 "'#', '#', current_date, 'x', '#', 'PASSED', current_date, '#', now()"),
+            "feature_profile" to ("id, playground, green_area, parking, recorded_at" to "'#', true, false, false, now()"),
             "defect_report" to ("id, reported_by, common_part, description, photo_document_ids, reported_on, recorded_at" to
                 "'#', '#', 'x', 'x', ARRAY['#']::uuid[], current_date, now()"),
             "defect_report_entry" to ("defect_report_id, seq, status, recorded_at" to "'#', 1, 'RESOLVED', now()"),

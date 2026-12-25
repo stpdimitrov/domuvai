@@ -89,6 +89,7 @@ class SharedFacilitiesIT {
     @Test
     fun `PM-MNT-010 a playground is registered where present and held as the custodian's shared facility`() {
         val a = entrance("А")
+        json(a.manager, "/api/maintenance/entrances/${a.id}/assets/profile", """{"playground":true,"greenArea":false,"parking":false}""").andExpect(status().isOk)
         val asset = json(a.manager, "/api/maintenance/entrances/${a.id}/assets", """{"type":"PLAYGROUND","description":"Детска площадка в двора"}""")
             .andExpect(status().isOk).andExpect(jsonPath("$.asset.type").value("PLAYGROUND")).andExpect(jsonPath("$.lapses[0]").value("NEVER_INSPECTED"))
             .andReturn().response.contentAsString.let { id(it, "assetId") }
