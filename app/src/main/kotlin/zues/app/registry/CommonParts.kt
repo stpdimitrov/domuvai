@@ -172,6 +172,7 @@ class CommonParts(
         entrances.lockById(entranceId) ?: throw NoSuchElementException("no entrance $entranceId")
     }
 
+    /** Appends one entry and returns its id; a part's first entry's id is the part's. */
     private fun insert(
         entranceId: UUID, partId: UUID?, name: String, nature: CommonPartNature, costCentre: String?,
         withdrawn: Boolean, seeded: Boolean, corrects: UUID?, who: Asking,
@@ -183,7 +184,7 @@ class CommonParts(
             id, entranceId, partId ?: id, name, nature.name, costCentre, withdrawn, seeded, corrects, who.party,
             Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS)),
         )
-        return partId ?: id
+        return id
     }
 
     private fun entries(entranceId: UUID): List<CommonPartEntry> = jdbc.query(
