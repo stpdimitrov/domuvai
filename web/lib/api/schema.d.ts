@@ -2444,7 +2444,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item */
+        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became */
         get: operations["get_money_units_unitId_statement"];
         put?: never;
         post?: never;
@@ -3446,6 +3446,16 @@ export interface components {
             ownerPartyId: string;
             receivedOn: string;
             signature: string;
+        };
+        BgnOriginLine: {
+            account: string;
+            /** Format: int64 */
+            convertedMinor: number;
+            originalCurrency: string;
+            /** Format: int64 */
+            originalMinor: number;
+            rate: string;
+            valueDate: string;
         };
         BindingDecision: {
             adopted: boolean;
@@ -6578,6 +6588,7 @@ export interface components {
         UnitStatement: {
             /** Format: int64 */
             balanceMinor: number;
+            bgnHistory: components["schemas"]["BgnOriginLine"][];
             lines: components["schemas"]["StatementLine"][];
             remissions: components["schemas"]["RemissionLine"][];
             /** Format: uuid */
