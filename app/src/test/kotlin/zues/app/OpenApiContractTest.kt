@@ -94,6 +94,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var managementContracts: zues.app.registry.ManagementContracts
     @MockitoBean lateinit var filingParticularsEntries: zues.app.registry.FilingParticularsEntries
     @MockitoBean lateinit var municipalWaste: zues.app.registry.MunicipalWaste
+    @MockitoBean lateinit var commonParts: zues.app.registry.CommonParts
     @MockitoBean lateinit var absenteeMerges: zues.app.assembly.AbsenteeMergeService
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var attendance: AttendanceService
@@ -167,6 +168,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var filingPackets: zues.app.compliance.FilingPackets
     @MockitoBean lateinit var filingTasks: zues.app.compliance.FilingTasks
     @MockitoBean lateinit var cashboxAudits: zues.app.compliance.CashboxAudits
+    @MockitoBean lateinit var foundingFilings: zues.app.compliance.FoundingFilings
     @MockitoBean lateinit var processingRegister: zues.app.compliance.ProcessingRegisterReading
     @MockitoBean lateinit var declarations: DeclarationService
     @MockitoBean lateinit var declarationFiling: zues.app.registry.DeclarationFiling

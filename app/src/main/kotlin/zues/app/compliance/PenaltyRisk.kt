@@ -98,6 +98,7 @@ val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
         "RULES §6: Failure to file the declaration for the book (чл. 7 ал. 3) — natural person / legal person — чл. 55 ал. 3 ЗУЕС ⚠; " +
             "the fine falls on the declarant, not the manager, and the range spans both kinds of person",
     ),
+    ComplianceSweep.GOV_FOUNDING to NO_SANCTION,
 )
 
 /** Whether a task stands breached on its day: overdue, or an open insurance task, due the day it was found (PM-PMC-003). */

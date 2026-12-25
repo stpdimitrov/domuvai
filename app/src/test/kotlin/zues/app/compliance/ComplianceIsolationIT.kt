@@ -101,6 +101,11 @@ class ComplianceIsolationIT {
                 "VALUES (?, ?, ?, ?, ?, 'x', ?, ?, now(), 'x', repeat('0', 64), 'x', 'x')",
             UUID.randomUUID(), entrance, today, today, today, UUID.randomUUID(), controller,
         )
+        jdbc.update(
+            "INSERT INTO compliance.founding_filing (id, entrance_id, step, happened_on, document_id, recorded_by, recorded_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, 'REGISTER_FILED', ?, ?, ?, now(), 'x', repeat('0', 64), 'x', 'x')",
+            UUID.randomUUID(), entrance, today, UUID.randomUUID(), manager,
+        )
         repeat(200) {
             if (jdbc.queryForObject("SELECT count(*) FROM compliance.precondition_deviation WHERE id = ?", Long::class.java, taken.deviationId)!! > 0) return Entrance(entrance, task)
             Thread.sleep(50)
@@ -129,6 +134,7 @@ class ComplianceIsolationIT {
         assertThat(tables).containsExactlyInAnyOrder(
             "compliance.task", "compliance.registry_filing", "compliance.precondition_deviation", "compliance.statutory_task",
             "compliance.filing_acknowledgement", "compliance.filing_contact_read", "compliance.cashbox_report",
+            "compliance.founding_filing",
         )
         assertThat(bare).describedAs("no entrance_id, and not reached through a parent: the night's record only").containsExactly("sweep_run")
 
