@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Внасяне на таблица �
  */
 export default async function IntakePage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const view = await entranceAt((await searchParams).entrance);
-  // Rule: PM-FEE-010 — the business multiple is sent with a decision the entrance passed, offered as the charges screen offers it
+  // Rule: PM-FEE-010 — the business multiple is sent with a decision the entrance passed, offered as the tariff screen offers it
   const offered = view.kind === "ok" ? await passedDecisions(view.entrance.id) : { passed: [] };
   return (
     <>

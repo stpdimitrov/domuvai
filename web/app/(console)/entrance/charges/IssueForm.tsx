@@ -10,15 +10,13 @@ import { issueRun, type IssueState } from "./actions";
  * preview, the run issued, or the API's refusal and the form as it was. The page computes nothing: every figure is the API's.
  */
 // Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001, PM-FEE-010
-export default function IssueForm({ entrance, period, multiple, decision }: { entrance: string; period: string; multiple: string; decision: string }) {
+export default function IssueForm({ entrance, period }: { entrance: string; period: string }) {
   const [state, act, pending] = useActionState<IssueState, FormData>(issueRun, {});
   const { preview, issued } = state;
   return (
-    <form action={act} key={state.multiple ?? ""} className="as-form" style={{ margin: "16px 24px" }}>
+    <form action={act} className="as-form" style={{ margin: "16px 24px" }}>
       <input type="hidden" name="entrance" value={entrance} />
       <input type="hidden" name="period" value={period} />
-      <input type="hidden" name="multiple" value={state.multiple ?? multiple} />
-      <input type="hidden" name="decision" value={state.decision ?? decision} />
       {state.previewed && <input type="hidden" name="previewed" value={state.previewed} />}
       <div className="wide acct-title">Издаване на начисленията за {period}</div>
       <div className="wide as-hint">

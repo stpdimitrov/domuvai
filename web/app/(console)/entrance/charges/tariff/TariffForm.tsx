@@ -9,8 +9,10 @@ import { recordTariff, type TariffState } from "./actions";
  * answers with the API's refusal and the form as typed. Amounts are typed in euro; the decision is one of the entrance's
  * passed ones, never typed. A recorded version is never edited here: a changed tariff is a new version (PM-FEE-015).
  */
-// Rule: PM-FEE-012, PM-FEE-015, PM-FEE-002, PM-FEE-003, PM-SEC-001
-export default function TariffForm({ entrance, decisions, unread }: { entrance: string; decisions: { id: string; label: string; split: boolean }[]; unread?: string }) {
+// Rule: PM-FEE-012, PM-FEE-015, PM-FEE-002, PM-FEE-003, PM-FEE-010, PM-SEC-001
+export default function TariffForm({ entrance, decisions, business, unread, unitsUnread }: {
+  entrance: string; decisions: { id: string; label: string; split: boolean }[]; business: { id: string; designation: string }[]; unread?: string; unitsUnread?: string;
+}) {
   const [state, act, pending] = useActionState<TariffState, FormData>(recordTariff, {});
   const input = state.input ?? {};
   return (
@@ -70,6 +72,18 @@ export default function TariffForm({ entrance, decisions, unread }: { entrance: 
           </div>
         ))}
       </fieldset>
+      {unitsUnread && <div className="wide as-refused" role="alert">{unitsUnread}</div>}
+      {business.length > 0 && (
+        <fieldset className="wide">
+          <legend>Кратност за стопанска или професионална дейност</legend>
+          <div className="as-hint">Определя се с решението на тарифата по-горе, за всеки обект, ползван през общите части (PM-FEE-010).</div>
+          {business.map((u) => (
+            <label key={u.id} style={{ display: "flex", gap: 8, marginBottom: 6 }}>{u.designation}
+              <input name={`multiple-${u.id}`} defaultValue={input[`multiple-${u.id}`]} inputMode="numeric" />
+            </label>
+          ))}
+        </fieldset>
+      )}
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       <div className="wide">
         <button type="submit" className="chip active" disabled={pending}>{pending ? "Записва се…" : "Запиши тарифната версия"}</button>
