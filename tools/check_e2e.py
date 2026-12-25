@@ -1016,6 +1016,11 @@ def charges_multiple(api, web):
     return failures
 
 
+CLAIM = "Заявката е приета"                            # what the form said while it sent nothing (#79)
+SENDS_NOTHING = "Тази страница не изпраща нищо сама"   # what it says once the letter is written out
+NOT_YET = "Още не приемаме заявки през сайта"
+
+
 def entrance_screen(api, web, entrance):
     """
     WEB-20 — `/entrance` shows the entrance it is asked for and nothing of the design's sample: no sample figure or
