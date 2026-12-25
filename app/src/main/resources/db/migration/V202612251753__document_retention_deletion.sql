@@ -21,6 +21,9 @@ ALTER TABLE evidence.deletion_log ADD CONSTRAINT deletion_log_someone_or_its_bas
     AND law_version ~ '\S' AND engine_version ~ '\S'
   )
 );
+-- Every row written from now on is stamped (PM-SYS-010); a row from before keeps what it had (NOT VALID).
+ALTER TABLE evidence.deletion_log ADD CONSTRAINT deletion_log_stamped
+  CHECK (basis_hash IS NOT NULL AND law_version IS NOT NULL AND engine_version IS NOT NULL) NOT VALID;
 CREATE INDEX deletion_log_by_document ON evidence.deletion_log (document_id);
 
 -- A document row is deleted only once a log row names it and its bytes. V1's `document_no_delete … DO INSTEAD NOTHING`
