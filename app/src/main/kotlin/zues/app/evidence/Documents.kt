@@ -100,13 +100,9 @@ class Documents internal constructor(
     }
 
     // Rule: PM-DOC-006
-    /**
-     * Documents for a case file export: every document of [matterEntityRef] in [entranceId], ordered by stored_at.
-     * Returns metadata for bundle generation (PDF/ZIP generation is a later slice). [matter] names the case type
-     * (e.g., "arrears", "expulsion") for logging.
-     */
+    /** Every document of [matterEntityRef] in [entranceId], every version, oldest first — what [CaseFiles] bundles. */
     @Transactional(readOnly = true)
-    fun exportCaseFile(entranceId: UUID, matter: String, matterEntityRef: String): List<StoredDocument> =
+    fun exportCaseFile(entranceId: UUID, matterEntityRef: String): List<StoredDocument> =
         store.documentsForEntity(entranceId, matterEntityRef)
 }
 
@@ -163,7 +159,7 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
     }
 
     fun documentsForEntity(entranceId: UUID, entityRef: String): List<StoredDocument> =
-        jdbc.sql("SELECT $COLUMNS FROM evidence.document WHERE entrance_id = ? AND entity_ref = ? ORDER BY stored_at")
+        jdbc.sql("SELECT $COLUMNS FROM evidence.document WHERE entrance_id = ? AND entity_ref = ? ORDER BY stored_at, id")
             .params(entranceId, entityRef)
             .query { rs, _ -> row(rs) }
             .list()
