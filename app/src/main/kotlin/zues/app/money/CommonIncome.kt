@@ -110,7 +110,8 @@ class CommonIncomeService(
         lock(entranceId)
         incomes.findByEntranceIdAndIdempotencyKey(entranceId, idempotencyKey)?.let { prior ->
             val same = prior.kind == request.kind && prior.amountMinor == request.amountMinor && prior.valueDate.toString() == request.valueDate &&
-                prior.receivedInto == request.receivedInto && prior.contractRef == request.contractRef && prior.decisionId == request.decisionId
+                prior.receivedInto == request.receivedInto && prior.contractRef == request.contractRef?.takeIf { it.isNotBlank() } &&
+                prior.decisionId == request.decisionId?.takeIf { it.isNotBlank() }
             if (!same) throw IdempotencyKeyReused("Idempotency-Key $idempotencyKey was used for a different income")
             return CommonIncomeView(prior.id, entranceId, prior.amountMinor, prior.valueDate.toString(), prior.basisHash, unspent(entranceId, null))
         }
