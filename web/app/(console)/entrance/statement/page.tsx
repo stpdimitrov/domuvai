@@ -1,13 +1,16 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
+import { noteText } from "@/lib/chargeNote";
 import { entranceAt, eur, reach } from "@/lib/console";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { remissionText } from "@/lib/remission";
 import { AWAITING, chargeLines, interestOf } from "@/lib/defaultInterest";
-import { ageing, byPeriod, COMPONENT, KEY, oldest, type StatementLine } from "@/lib/statement";
+import { ageing, byPeriod, COMPONENT, KEY, oldest } from "@/lib/statement";
 import NoEntrance from "@/app/(console)/NoEntrance";
+import NoteForm from "./NoteForm";
 
 export const metadata: Metadata = { title: "Сметка на обект — Етаж" };
 
@@ -60,9 +63,13 @@ function Interest({ answer }: { answer: Parameters<typeof interestOf>[0] }) {
   );
 }
 
-// Rule: PM-FEE-018, PM-FEE-017
-function Line({ line }: { line: StatementLine }) {
+/** Where a line's note is issued from: the entrance, the unit and the date shown, and today in Sofia. */
+type NoteAt = { entrance: string; unit: string; asOf: string; today: string };
+
+// Rule: PM-FEE-018, PM-FEE-017, PM-FEE-015
+function Line({ line, at }: { line: Schemas["StatementLine"]; at: NoteAt }) {
   return (
+    <>
     <div style={ROW}>
       <div>{COMPONENT[line.component] ?? line.component}{line.item && <> · {line.item}</>}</div>
       <div>{KEY[line.allocationKey] ?? line.allocationKey} ({line.allocationKey})</div>
@@ -70,6 +77,14 @@ function Line({ line }: { line: StatementLine }) {
       <div>{line.derivation}</div>
       <div className="num">{eur(line.amountMinor)}</div>
     </div>
+    <div style={{ paddingLeft: 18 }}>
+      {/* Rule: PM-FEE-015 — the amount as issued stands above; each note and what stands after them are the API's */}
+      {line.notes.map((n) => <div key={n.noteId}>{noteText(n, eur)}</div>)}
+      {line.notes.length > 0 && <div>След известията: {eur(line.correctedMinor)}</div>}
+      {/* a note issued remounts the form, so the next one starts empty under a new key */}
+      <NoteForm key={`${line.chargeLineId}:${line.notes.length}`} {...at} chargeLineId={line.chargeLineId} mintedKey={randomUUID()} />
+    </div>
+    </>
   );
 }
 
@@ -79,7 +94,7 @@ function Line({ line }: { line: StatementLine }) {
  * balance is the API's, from the ledger — the web sums nothing.
  */
 // Rule: PM-FEE-018, PM-FEE-017, PM-DEBT-010
-function Statement({ statement }: { statement: Schemas["UnitStatement"] }) {
+function Statement({ statement, at }: { statement: Schemas["UnitStatement"]; at: NoteAt }) {
   const periods = byPeriod(statement.lines);
   return (
     <div style={BOX} role="region" aria-label="Извлечение">
@@ -93,9 +108,9 @@ function Statement({ statement }: { statement: Schemas["UnitStatement"] }) {
       {periods.map((p) => (
         <div key={p.period} style={{ marginTop: 10 }}>
           <div style={{ fontWeight: 500 }}>Период {p.period}</div>
-          {p.keyed.map((l, i) => <Line key={`k${i}`} line={l} />)}
+          {p.keyed.map((l, i) => <Line key={`k${i}`} line={l} at={at} />)}
           {p.metered.length > 0 && <div className="as-hint">По потребление — отделно от законовите ключове</div>}
-          {p.metered.map((l, i) => <Line key={`m${i}`} line={l} />)}
+          {p.metered.map((l, i) => <Line key={`m${i}`} line={l} at={at} />)}
         </div>
       ))}
       {/* Rule: PM-DEBT-010 — each remission apart, with the decision it cites: not a payment, and the web sums none */}
@@ -164,7 +179,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
             {arrears?.data && <Arrears arrears={arrears.data} />}
             {arrears && !arrears.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(arrears, "задълженията на обекта")}</div>}
             {interest !== null && interest !== undefined && <Interest answer={interest} />}
-            {statement?.data && <Statement statement={statement.data} />}
+            {statement?.data && unit && <Statement statement={statement.data} at={{ entrance: view.entrance.id, unit, asOf, today: sofiaToday() }} />}
             {statement && !statement.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(statement, "извлечението на обекта")}</div>}
           </>}
         </>
