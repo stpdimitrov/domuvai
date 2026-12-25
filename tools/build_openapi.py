@@ -66,6 +66,8 @@ RUNNING = {
    ('File an absence declaration — the long-absence exemption — entered in the book by the manager or the board of the entrance, with the day the paper was handed in when it came in earlier (never after today, a 400); as the sign-in says who is asking; anybody else is a 403', ['PM-FEE-006', 'PM-FEE-007', 'PM-BOOK-005']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end'):
    ('Record or correct the day a resident left — their occupancy range closes — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-008', 'PM-BOOK-005']),
+ ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month'):
+   ("Enter a resident's month and year of birth, YYYY-MM, never the day and never after this month, so a child is counted for the management and maintenance charges from the period after their sixth birthday. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a new entry replaces the one in force, which is kept with who entered it and when", ['PM-FEE-005', 'PM-BOOK-005', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/animals/{animalId}/end'):
    ('Record or correct the day an animal left the unit — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-005', 'PM-BOOK-008']),
  ('get', '/api/registry/entrances/{entranceId}/book'):

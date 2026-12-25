@@ -55,10 +55,11 @@ object Register {
             ),
         ),
         RegisterEntry(
-            DataCategory.OCCUPANTS, "членовете на домакинствата, временно пребиваващите, домашните животни и периодите на отсъствие",
+            DataCategory.OCCUPANTS, "членовете на домакинствата и месецът и годината им на раждане, временно пребиваващите, домашните животни и периодите на отсъствие",
             listOf(
                 Purpose("разделите на книгата на етажната собственост", listOf("PM-BOOK-002", "PM-BOOK-005", "PM-BOOK-008")),
                 Purpose("разпределянето на разходите на брой лица", listOf("PM-FEE-002")),
+                Purpose("децата под шест години не се броят за разходите за управление и поддържане", listOf("PM-FEE-005")),
             ),
         ),
         RegisterEntry(
@@ -111,7 +112,7 @@ object Register {
     // Rule: PM-SEC-005
     val TABLES: Map<DataCategory, Set<String>> = mapOf(
         DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights"),
-        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
+        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "compliance.task",
