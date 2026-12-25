@@ -533,6 +533,12 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/common-income'):
+   ("Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+    ['PM-FEE-020', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/common-income/uses'):
+   ("Record a use of the common parts' income — only as a passed GA decision of the entrance decided it, cited with its purpose — a 400 otherwise; never more than the income credited by its day less every earlier use — a 409; a balanced journal debiting EXPENSE:COMMON_PARTS and crediting the account it was paid from, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+    ['PM-FEE-020', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/charge-notes'):
    ("Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it",
     ['PM-FEE-015', 'PM-SEC-001']),

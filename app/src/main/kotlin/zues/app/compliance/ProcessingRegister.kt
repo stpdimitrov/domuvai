@@ -146,6 +146,7 @@ object Register {
             "money.fund_handover_statement", "money.fund_handover_signature", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
             "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
             "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
+            "money.common_income", "money.common_income_use",   // the common parts' income and its uses, and who recorded them (PM-FEE-020)
         ),
         DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
         DataCategory.ACCESS_AUDIT to setOf(
