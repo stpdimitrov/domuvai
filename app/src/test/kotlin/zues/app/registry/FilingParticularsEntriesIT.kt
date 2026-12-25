@@ -56,12 +56,13 @@ class FilingParticularsEntriesIT {
         assertThat(filing.condominium(a)).isEqualTo(FilingCondominium(condominium, "ул. Шипка 1", null, null))
         assertThat(filing.contacts(a, member)).isEqualTo(FilingContacts(null, null))
 
-        entries.identifiers(a, EnterIdentifiers(" 68134.501.12 ", "EIS-0"), nobody)
-        entries.identifiers(a, EnterIdentifiers("68134.501.12", "EIS-1"), nobody)
+        val code = "EIS-" + UUID.randomUUID() // the code is unique across every entrance (PM-REG-004), the database shared by the ITs
+        entries.identifiers(a, EnterIdentifiers(" 68134.501.12 ", "EIS-0-$code"), nobody)
+        entries.identifiers(a, EnterIdentifiers("68134.501.12", code), nobody)
         entries.contacts(a, member, EnterContacts("+359 88 000 0000", null), nobody)
         entries.contacts(a, member, EnterContacts("+359 88 123 4567", "anna@example.bg"), nobody)
 
-        assertThat(filing.condominium(a)).isEqualTo(FilingCondominium(condominium, "ул. Шипка 1", "68134.501.12", "EIS-1"))
+        assertThat(filing.condominium(a)).isEqualTo(FilingCondominium(condominium, "ул. Шипка 1", "68134.501.12", code))
         assertThat(filing.contacts(a, member)).isEqualTo(FilingContacts("+359 88 123 4567", "anna@example.bg"))
 
         // a party of another entrance is not this one's to write; an unknown entrance has no building
@@ -93,5 +94,48 @@ class FilingParticularsEntriesIT {
             .containsExactly("68134.501.12")
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.party_contact_entry") }.hasMessageContaining("not emptied")
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.condominium_identifier_entry") }.hasMessageContaining("not emptied")
+    }
+    @Test
+    fun `PM-REG-004 two entrances of one building keep two codes, an entry of the cadastral id alone keeps the code`() {
+        val condominium = condominium()
+        val a = entrance(condominium, "А")
+        val b = entrance(condominium, "Б")
+        val codeA = "EIS-A-" + UUID.randomUUID()
+        val codeB = "EIS-B-" + UUID.randomUUID()
+
+        entries.identifiers(a, EnterIdentifiers(null, codeA), nobody)
+        assertThat(entries.identifiers(b, EnterIdentifiers(null, codeB), nobody)).isEqualTo(EnterIdentifiers(null, codeB))
+        assertThat(filing.condominium(a)?.eisCode).isEqualTo(codeA)
+        assertThat(filing.condominium(b)?.eisCode).isEqualTo(codeB)
+
+        // the cadastral id is the building's: entered alone it keeps each entrance's code, and is read by both
+        assertThat(entries.identifiers(a, EnterIdentifiers("68134.501.12", null), nobody)).isEqualTo(EnterIdentifiers("68134.501.12", codeA))
+        assertThat(filing.condominium(a)).isEqualTo(FilingCondominium(condominium, "ул. Шипка 1", "68134.501.12", codeA))
+        assertThat(filing.condominium(b)).isEqualTo(FilingCondominium(condominium, "ул. Шипка 1", "68134.501.12", codeB))
+        // and a code entered alone keeps the cadastral id
+        assertThat(entries.identifiers(b, EnterIdentifiers(null, codeB), nobody)).isEqualTo(EnterIdentifiers("68134.501.12", codeB))
+        // an entry of nothing is refused, never read as "clear both"
+        assertThatThrownBy { entries.identifiers(a, EnterIdentifiers(null, null), nobody) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(filing.condominium(a)?.eisCode).isEqualTo(codeA)
+    }
+
+    @Test
+    fun `PM-REG-004 a code another entrance holds is refused, in this building or another, and nothing is written`() {
+        val a = entrance(condominium(), "А")
+        val sibling = entrance(jdbc.queryForObject("SELECT condominium_id FROM registry.entrance WHERE id = ?", UUID::class.java, a)!!, "Б")
+        val elsewhere = entrance(condominium(), "А")
+        val code = "EIS-" + UUID.randomUUID()
+        entries.identifiers(a, EnterIdentifiers(null, code), nobody)
+        entries.identifiers(a, EnterIdentifiers(null, code), nobody) // its own code again is no clash
+
+        for (other in listOf(sibling, elsewhere)) {
+            assertThatThrownBy { entries.identifiers(other, EnterIdentifiers("68134.9.9", code), nobody) }.isInstanceOf(EisCodeHeld::class.java)
+            assertThat(filing.condominium(other)?.eisCode).isNull()
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.condominium_identifier_entry WHERE entrance_id = ?", Int::class.java, other)).isZero()
+        }
+        assertThat(filing.condominium(sibling)?.cadastralId).isNull()
+        // the database refuses it too, whatever writes it
+        assertThatThrownBy { jdbc.update("UPDATE registry.entrance SET eis_code = ? WHERE id = ?", code, elsewhere) }
+            .isInstanceOf(org.springframework.dao.DuplicateKeyException::class.java)
     }
 }
