@@ -2888,6 +2888,39 @@
         ],
         "type": "object"
       },
+      "DataAgreement": {
+        "properties": {
+          "agreementDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "PROCESSOR",
+              "CONTROLLER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mandateId",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
       "DecideDeclarationRequest": {
         "properties": {
           "outcome": {
@@ -4326,6 +4359,29 @@
         "required": [
           "on",
           "warnings"
+        ],
+        "type": "object"
+      },
+      "FirmOnboarding": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingItem"
+            },
+            "type": "array"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "on"
         ],
         "type": "object"
       },
@@ -6660,6 +6716,39 @@
         ],
         "type": "object"
       },
+      "OnboardingItem": {
+        "properties": {
+          "dataAgreement": {
+            "$ref": "#/components/schemas/DataAgreement"
+          },
+          "item": {
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "DATA_ROLE",
+                "AGREEMENT"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "missing",
+          "open",
+          "rule"
+        ],
+        "type": "object"
+      },
       "OpenDebt": {
         "properties": {
           "debtDate": {
@@ -8411,6 +8500,22 @@
               "CONSTRUCTION_AND_FINISHING",
               "LOAD_BEARING_RESTORED",
               "LOAD_BEARING_NEW"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordDataAgreement": {
+        "properties": {
+          "agreementDocumentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "PROCESSOR",
+              "CONTROLLER"
             ],
             "type": "string"
           }
@@ -18749,6 +18854,103 @@
         ]
       }
     },
+    "/api/identity/entrances/{entranceId}/mandates/firm-onboarding": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_firm_onboarding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmOnboarding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The onboarding checklist of the firm managing the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate in force and its items. The DATA_AGREEMENT item (PM-SEC-006) is open until the firm's data role (PROCESSOR or CONTROLLER) and the agreement's evidence document are both recorded, naming what is missing (DATA_ROLE, AGREEMENT); the last record made by that day stands. No firm's mandate in force that day, or a self-managed deployment, and there are no items. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-SEC-006",
+          "PM-PMC-014",
+          "PM-SEC-001"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/mandates/pm-registration": {
       "get": {
         "operationId": "get_identity_entrances_entranceId_mandates_pm_registration",
@@ -19005,6 +19207,115 @@
         ],
         "x-rules": [
           "PM-GOV-009",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/data-agreement": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_mandateId_data_agreement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mandateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDataAgreement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataAgreement"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the firm's data role — PROCESSOR or CONTROLLER — and the evidence document of the corresponding agreement on the firm's own mandate, either still missing but never both (400 otherwise); only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-SEC-006; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: the latest record is how it stands. No text of the agreement is generated. On the record, refusals too",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-SEC-006",
+          "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004"
         ]
