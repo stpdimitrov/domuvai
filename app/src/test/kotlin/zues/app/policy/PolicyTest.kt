@@ -603,4 +603,30 @@ class PolicyTest {
         val owner = person().also { holdings += Dated(it.party!!, entrance, Held(Role.OWN, entrance, powers = setOf("READ_BOOK")), day.minusYears(1), null) }
         assertThat(policy.decide(owner, Action.READ_BOOK, Resource.OfEntrance(entrance), day).allowed).describedAs("powers carry only a staff line").isFalse()
     }
+
+    // Rule: PM-PMC-016
+    @Test
+    fun `PM-PMC-016 the controller reads the cashbox and accounts records a firm keeps for the entrance, and audits them — whatever the firm is delegated`() {
+        val records = mapOf(
+            Action.READ_FUND to "PM-GOV-008",               // the fund, its accounts, the income and expense book
+            Action.READ_FUND_PARTIES to "PM-GOV-008",       // who those records name
+            Action.READ_UNIT_CHARGES to "PM-GOV-008",
+            Action.READ_ENTRANCE_ARREARS to "PM-GOV-008",
+            Action.READ_DEVIATIONS to "PM-GOV-008",         // the gate the cashbox reports are read by
+            Action.FILE_CASHBOX_REPORT to "PM-GOV-007",     // the audit's report
+        )
+        // the firm keeps the accounts: its staff hold the most a checklist can give them
+        val everyPower = Action.entries.mapTo(mutableSetOf()) { it.name }
+        val firm = person().also { holdings += Dated(it.party!!, entrance, Held(Role.PMC_STAFF, entrance, powers = everyPower), day.minusYears(1), null) }
+        assertThat(policy.decide(firm, Action.KEEP_ACCOUNTS, Resource.OfEntrance(entrance), day).allowed).isTrue()
+        assertThat(policy.decide(firm, Action.FILE_CASHBOX_REPORT, Resource.OfEntrance(entrance), day).allowed).describedAs("the keeper does not audit itself").isFalse()
+
+        val controller = holder(Role.CTL)
+        val assignedByTheFirm = holder(Role.CTL).also { holds(it, Role.PMC_STAFF) }
+        for (who in listOf(controller, assignedByTheFirm)) for ((action, rule) in records) {
+            val resource = if (action == Action.READ_UNIT_CHARGES) Resource.OfUnit(entrance, flat1) else Resource.OfEntrance(entrance)
+            assertThat(policy.decide(who, action, resource, day)).describedAs("$action").isEqualTo(Decision(true, rule, Role.CTL, Policy.MATRIX_VERSION))
+            assertThat(policy.decide(who, action, Resource.OfEntrance(another), day).allowed).describedAs("$action in another entrance").isFalse()
+        }
+    }
 }

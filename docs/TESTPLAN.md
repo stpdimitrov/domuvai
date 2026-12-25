@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **207** (89%) |
-| Remaining | **26** |
+| Proved by a test named after the rule | **208** (89%) |
+| Remaining | **25** |
 | Proposed slices at ~10 rules each | **7** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -36,7 +36,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-22 rule(s) remaining across 5 slice(s).
+21 rule(s) remaining across 5 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -68,12 +68,11 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 5 rule(s)
+### S-G4-04 · `identity-org` · PMC · 4 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-PMC-009` | MUST | Two ledgers, two document series. |
-| `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
