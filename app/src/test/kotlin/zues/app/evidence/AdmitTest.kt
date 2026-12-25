@@ -92,4 +92,16 @@ class AdmitTest {
         // null display copy is allowed (no resized version yet)
         assertThat(admit(request("POSTING_ACT", photoMetadata = PhotoMetadata(captured, null)))).isEqualTo(DocumentKind.POSTING_ACT)
     }
+
+    @Test
+    fun `PM-DOC-008 a validation report names its validator and result and has content`() {
+        fun request(validator: String, result: String, content: ByteArray) = StoreDocument(
+            UUID.randomUUID(), "assembly:${UUID.randomUUID()}", "NOTICE", "application/pdf", byteArrayOf(1), UUID.randomUUID(),
+            signatureReport = SignatureReport(validator, java.time.Instant.parse("2026-10-22T14:00:00Z"), result, "application/xml", content),
+        )
+        assertThat(admit(request("Валидатор ООД", "INDETERMINATE", byteArrayOf(1)))).isEqualTo(DocumentKind.NOTICE)
+        listOf(request(" ", "x", byteArrayOf(1)), request("v", " ", byteArrayOf(1)), request("v", "x", byteArrayOf())).forEach {
+            assertThatThrownBy { admit(it) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-DOC-008")
+        }
+    }
 }

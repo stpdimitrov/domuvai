@@ -756,7 +756,7 @@ export interface paths {
         /** The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else) */
         get: operations["get_evidence_entrances_entranceId_documents"];
         put?: never;
-        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400 */
+        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may come with its signature validation report: the validator's output file as part `signatureReport`, with signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never validated or recomputed here */
         post: operations["post_evidence_entrances_entranceId_documents"];
         delete?: never;
         options?: never;
@@ -773,6 +773,23 @@ export interface paths {
         };
         /** A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; read as the list is (404 for one not among those the caller reads) */
         get: operations["get_evidence_entrances_entranceId_documents_documentId_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh validation; read as the document is (404 when there is none, or for a document not among those the caller reads) */
+        get: operations["get_evidence_entrances_entranceId_documents_documentId_signature_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6389,6 +6406,14 @@ export interface components {
             /** @enum {string} */
             side: "OUTGOING" | "INCOMING";
         };
+        SignatureEvidence: {
+            contentHash: string;
+            mediaType: string;
+            result: string;
+            /** Format: date-time */
+            validatedAt: string;
+            validator: string;
+        };
         SittingView: {
             basisHash: string;
             engineVersion: string;
@@ -6539,7 +6564,7 @@ export interface components {
             photoMetadata?: components["schemas"]["PhotoMetadata"];
             /** Format: date */
             retentionUntil?: string;
-            signatureValidationReport?: string;
+            signatureReport?: components["schemas"]["SignatureEvidence"];
             /** Format: date-time */
             storedAt: string;
             /** Format: uuid */
@@ -10544,6 +10569,9 @@ export interface operations {
                 paperLocation?: string;
                 paperCustodian?: string;
                 supersedes?: string;
+                signatureValidator?: string;
+                signatureValidatedAt?: string;
+                signatureResult?: string;
             };
             header?: never;
             path: {
@@ -10557,6 +10585,8 @@ export interface operations {
                     breach?: components["schemas"]["BreachUpload"];
                     /** Format: binary */
                     file: string;
+                    /** Format: binary */
+                    signatureReport?: string;
                 };
             };
         };
@@ -10628,6 +10658,84 @@ export interface operations {
         };
     };
     get_evidence_entrances_entranceId_documents_documentId_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents_documentId_signature_report: {
         parameters: {
             query?: never;
             header?: never;

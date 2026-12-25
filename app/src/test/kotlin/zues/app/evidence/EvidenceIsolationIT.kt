@@ -55,7 +55,12 @@ class EvidenceIsolationIT {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
         val author = ownership.registerParty(RegisterParty(entrance, "Мария Иванова"))
         val document = EntranceScope.within(EntranceScope.of(entrance)) {
-            documents.store(StoreDocument(entrance, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", bytes, author, paper))
+            documents.store(
+                StoreDocument(
+                    entrance, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", bytes, author, paper,
+                    signatureReport = SignatureReport("Валидатор ООД", java.time.Instant.parse("2026-10-22T14:00:00Z"), "TOTAL-PASSED", "application/xml", bytes),
+                ),
+            )
         }
         jdbc.update(
             "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, basis, basis_hash, law_version, engine_version) " +
@@ -104,6 +109,7 @@ class EvidenceIsolationIT {
             assertThat(documents.find(b.id, b.document.id)).isNull()
             assertThat(documents.content(b.id, b.document.id)).isNull()
             assertThat(documents.exportCaseFile(b.id, "arrears", b.document.entityRef)).isEmpty()
+            assertThat(documents.signatureReport(b.id, b.document.id)).isNull()
             assertThat(documents.find(a.id, a.document.id)).isEqualTo(a.document)
         }
     }

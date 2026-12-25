@@ -34,8 +34,11 @@ import java.util.UUID
 class Upload(
     val kind: String?, val entityRef: String?, val mediaType: String, val content: ByteArray,
     val capturedAt: Instant? = null, val paperLocation: String? = null, val paperCustodian: String? = null, val supersedes: UUID? = null,
-    val breach: BreachUpload? = null,
+    val breach: BreachUpload? = null, val signature: SignatureUpload? = null,
 )
+
+/** The signature validation report sent with a signed document (PM-DOC-008): the file and its three facts, all or none. */
+class SignatureUpload(val validator: String?, val validatedAt: Instant?, val result: String?, val mediaType: String, val content: ByteArray?)
 
 /** The breach of a constative protocol as sent: a JSON part of the body, so who and what never stand in a URL. */
 data class BreachUpload(val partyId: UUID? = null, val description: String? = null, val occurredAt: Instant? = null, val location: String? = null)
@@ -68,6 +71,7 @@ class DocumentUploads internal constructor(
     // Rule: PM-DOC-002
     // Rule: PM-DOC-004
     // Rule: PM-DOC-007
+    // Rule: PM-DOC-008
     // Rule: PM-DOC-009
     // Rule: PM-MNT-011
     // Rule: PM-MNT-014
@@ -79,9 +83,10 @@ class DocumentUploads internal constructor(
             if (!allowed(who, Action.REPORT_DEFECT, entranceId, today)) throw DocumentRefused(Action.REPORT_DEFECT.governedBy)
             require(u.entityRef == null || u.entityRef == entrance) { "a resident's defect photo belongs to the entrance, $entrance, until a report cites it (PM-MNT-014)" }
             require(u.supersedes == null) { "a resident's photo is not replaced: another photo is a document of its own (PM-DOC-001)" }
+            require(u.signature == null) { "a resident's defect photo carries no signature validation report (PM-DOC-008)" }
         }
         val author = who.party ?: throw DocumentRefused(Action.RECORD_WORK_ORDER.governedBy)
-        if (u.content.size > maxBytes) throw DocumentTooLarge(maxBytes)
+        if (u.content.size > maxBytes || (u.signature?.content?.size ?: 0) > maxBytes) throw DocumentTooLarge(maxBytes)
         require(u.mediaType in mediaTypes) { "a document is uploaded as one of ${mediaTypes.joinToString()} — not ${u.mediaType}" }
         val paper = if (u.paperLocation != null || u.paperCustodian != null) PaperOriginal(u.paperLocation.orEmpty(), u.paperCustodian.orEmpty()) else null
         // Rule: PM-DOC-004 — the person, the breach, the time and date, the place: all of them or nothing is stored
@@ -92,11 +97,20 @@ class DocumentUploads internal constructor(
                 requireNotNull(b.partyId) { complete }, b.description.orEmpty(), requireNotNull(b.occurredAt) { complete }, b.location.orEmpty(),
             )
         }
+        // Rule: PM-DOC-008 — the report file, the validator, the time and the result: all of them or nothing is stored
+        val report = u.signature?.let { s ->
+            val complete = "a signature validation report is sent as its file with the validator, the time of validation and the result (PM-DOC-008)"
+            SignatureReport(
+                requireNotNull(s.validator) { complete }, requireNotNull(s.validatedAt) { complete }, requireNotNull(s.result) { complete },
+                s.mediaType, requireNotNull(s.content) { complete },
+            )
+        }
         return documents.store(
             StoreDocument(
                 entranceId, u.entityRef ?: entrance, u.kind, u.mediaType, u.content, author, paper, u.supersedes,
                 photoMetadata = u.capturedAt?.let { PhotoMetadata(it, null) },
                 breach = breach,
+                signatureReport = report,
             ),
         )
     }
@@ -124,6 +138,16 @@ class DocumentUploads internal constructor(
         return document to checkNotNull(store.bytes(document.contentHash)) { "the bytes of document $documentId are missing" }
     }
 
+    /** The validation report as stored at upload, to whoever reads the document itself. */
+    // Rule: PM-DOC-008
+    @Transactional(readOnly = true)
+    fun signatureReport(who: Asking, entranceId: UUID, documentId: UUID): Pair<SignatureEvidence, ByteArray> {
+        val mine = readsOnlyOwn(who, entranceId)
+        val report = store.find(entranceId, documentId)?.takeIf { !mine || it.authorPartyId == who.party }?.signatureReport
+            ?: throw NoSuchElementException("no signature validation report of document $documentId in entrance $entranceId")
+        return report to checkNotNull(store.reportBytes(entranceId, documentId)) { "the report of document $documentId is missing" }
+    }
+
     /** False for whoever reads every document of the entrance, true for one who reads only their own; refused otherwise. */
     private fun readsOnlyOwn(who: Asking, entranceId: UUID): Boolean {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -147,6 +171,7 @@ class DocumentController(private val uploads: DocumentUploads, private val who: 
     // Rule: PM-DOC-002
     // Rule: PM-DOC-004
     // Rule: PM-DOC-007
+    // Rule: PM-DOC-008
     // Rule: PM-DOC-009
     // Rule: PM-MNT-011
     // Rule: PM-MNT-014
@@ -162,10 +187,19 @@ class DocumentController(private val uploads: DocumentUploads, private val who: 
         @RequestParam(required = false) paperCustodian: String?,
         @RequestParam(required = false) supersedes: UUID?,
         @RequestPart("breach", required = false) breach: BreachUpload?,
+        @RequestPart("signatureReport", required = false) signatureReport: MultipartFile?,
+        @RequestParam(required = false) signatureValidator: String?,
+        @RequestParam(required = false) signatureValidatedAt: Instant?,
+        @RequestParam(required = false) signatureResult: String?,
         signedIn: JwtAuthenticationToken?,
     ): StoredDocument {
-        val mediaType = file.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-        return uploads.upload(who.of(signedIn), entranceId, Upload(kind, entityRef, mediaType, file.bytes, capturedAt, paperLocation, paperCustodian, supersedes, breach))
+        val signature = if (listOf(signatureReport, signatureValidator, signatureValidatedAt, signatureResult).all { it == null }) null else {
+            SignatureUpload(signatureValidator, signatureValidatedAt, signatureResult, mediaTypeOf(signatureReport), signatureReport?.bytes)
+        }
+        return uploads.upload(
+            who.of(signedIn), entranceId,
+            Upload(kind, entityRef, mediaTypeOf(file), file.bytes, capturedAt, paperLocation, paperCustodian, supersedes, breach, signature),
+        )
     }
 
     // Rule: PM-DOC-001
@@ -183,13 +217,25 @@ class DocumentController(private val uploads: DocumentUploads, private val who: 
     @GetMapping("/{documentId}/content", produces = [MediaType.ALL_VALUE])
     fun content(@PathVariable entranceId: UUID, @PathVariable documentId: UUID, signedIn: JwtAuthenticationToken?): ResponseEntity<ByteArray> {
         val (document, bytes) = uploads.content(who.of(signedIn), entranceId, documentId)
-        return ResponseEntity.ok()
-            .contentType(MediaType.parseMediaType(document.mediaType))
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("${document.id}").build().toString())
-            .header("X-Content-Type-Options", "nosniff")
-            .eTag("\"${document.contentHash}\"")
-            .body(bytes)
+        return attachment(document.mediaType, "${document.id}", document.contentHash, bytes)
     }
+
+    // Rule: PM-DOC-008
+    @GetMapping("/{documentId}/signature-report", produces = [MediaType.ALL_VALUE])
+    fun signatureReport(@PathVariable entranceId: UUID, @PathVariable documentId: UUID, signedIn: JwtAuthenticationToken?): ResponseEntity<ByteArray> {
+        val (report, bytes) = uploads.signatureReport(who.of(signedIn), entranceId, documentId)
+        return attachment(report.mediaType, "$documentId-signature-report", report.contentHash, bytes)
+    }
+
+    private fun mediaTypeOf(file: MultipartFile?) = file?.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+
+    private fun attachment(mediaType: String, filename: String, hash: String, bytes: ByteArray): ResponseEntity<ByteArray> =
+        ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(mediaType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .eTag("\"$hash\"")
+            .body(bytes)
 
     @ExceptionHandler(DocumentRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
