@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **207** (89%) |
-| Remaining | **26** |
+| Proved by a test named after the rule | **208** (89%) |
+| Remaining | **25** |
 | Proposed slices at ~10 rules each | **7** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -24,13 +24,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-3 rule(s) remaining across 1 slice(s).
+2 rule(s) remaining across 1 slice(s).
 
-### S-G2-01 · `policy` · SEC · 3 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `policy` · SEC · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
 | `PM-SEC-010` | MUST | Encryption settings are asserted by an automated compliance check, not by documentation alone. |
 | `PM-SEC-012` | MUST NOT | A stolen phone exposes one household's data at most, never the building's. |
 
