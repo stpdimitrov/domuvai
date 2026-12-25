@@ -17,9 +17,32 @@ object BasisJson {
 
     private val mapper = ObjectMapper().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
 
-    /** [tariffVersionId] names the version in force the run billed (PM-FEE-012); absent, the basis hashes as before it. */
-    fun of(run: ChargeRun, tariffVersionId: UUID? = null): String =
-        mapper.writeValueAsString(basisMap(run.basis, tariffVersionId))
+    /**
+     * [tariffVersionId] names the version in force the run billed (PM-FEE-012); [counting], who the period counted and
+     * from what (PM-FEE-005). Each absent, or no resident counted, the basis hashes as before it.
+     */
+    fun of(run: ChargeRun, tariffVersionId: UUID? = null, counting: HouseholdCountingBasis? = null): String =
+        mapper.writeValueAsString(
+            basisMap(run.basis, tariffVersionId).apply {
+                counting?.takeIf { it.members.isNotEmpty() }?.let { put("householdCounting", countingMap(it)) }
+            },
+        )
+
+    /**
+     * Rule: PM-FEE-005, PM-FEE-014 — per resident, counted or not and on what: `BIRTH_MONTH`, the month of birth on
+     * record, or `HAND_SET_FLAG`, the flag kept where none is. The age is the law row registry read, as the constants are.
+     */
+    private fun countingMap(c: HouseholdCountingBasis): Map<String, Any?> = sortedMapOf(
+        "childAgeNotCounted" to sortedMapOf<String, Any?>(
+            "code" to c.childAge.code, "value" to c.childAge.value, "inForceFrom" to c.childAge.inForceFrom,
+            "source" to c.childAge.source, "verified" to c.childAge.verified,
+        ),
+        "members" to c.members.sortedWith(compareBy({ it.unitId.toString() }, { it.memberId.toString() })).map {
+            sortedMapOf<String, Any?>(
+                "memberId" to it.memberId.toString(), "unitId" to it.unitId.toString(), "counted" to it.counted, "basis" to it.basis.name,
+            )
+        },
+    )
 
     /** Any basis built from primitives, as canonical JSON — keys sorted, byte-stable. */
     fun canonical(basis: Map<String, Any?>): String = mapper.writeValueAsString(basis)
@@ -29,7 +52,7 @@ object BasisJson {
             .digest(json.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
-    private fun basisMap(basis: Basis, tariffVersionId: UUID?): Map<String, Any?> = sortedMapOf(
+    private fun basisMap(basis: Basis, tariffVersionId: UUID?): MutableMap<String, Any?> = sortedMapOf(
         "legalDate" to basis.legalDate,
         // Rule: PM-LAW-002, PM-FEE-014 — every dated law row the run read, its value as the law's text. A basis stored
         // before engine 0.28.0 holds an object of code → number here instead; a reader tells the two by that shape.
