@@ -48,6 +48,8 @@ data class MinutesContent(
     val decidingBody: String = DecidingBody.GENERAL_ASSEMBLY.name,
     /** The date and hour the assembly was convened for, as its notice states them (PM-GA-026): none where not gathered. */
     val scheduledAt: Instant? = null,
+    /** No record says where the paper original is kept (PM-GA-022): flagged on read, not one of the six the minutes record. */
+    val archiveMissing: Boolean = false,
 ) {
     /**
      * Which of the six are not there: the attendance without every line's ideal parts and the represented share, the votes
@@ -124,6 +126,7 @@ class MinutesRecord(
     private val agenda: AgendaItemRepository,
     private val decisions: DecisionRepository,
     private val holdings: Holdings,
+    private val archive: ProtocolArchiveRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val clock: Clock,
 ) {
@@ -132,6 +135,7 @@ class MinutesRecord(
     // Rule: PM-SEC-001
     // Rule: PM-SEC-002
     // Rule: PM-SEC-004
+    // Rule: PM-GA-022
     @Transactional(noRollbackFor = [ActRefused::class])
     fun read(who: Asking, entranceId: UUID, assemblyId: UUID): MinutesContent {
         val decision = reads.decided(entranceId, who, Action.READ_VOTES)
@@ -151,6 +155,7 @@ class MinutesRecord(
             agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map { MinutesItem(it, decisions.findByAgendaItemId(it.id)) },
             assembly.decidingBody,
             assembly.scheduledAt,
+            archiveMissing = !archive.existsByAssemblyId(assemblyId),
         )
     }
 
@@ -196,6 +201,8 @@ data class MinutesView(
     val complete: Boolean,
     /** The body whose protocol this is, GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
     val decidingBody: String,
+    /** No record says where the paper original of this protocol is kept (PM-GA-022). */
+    val archiveMissing: Boolean,
 )
 
 /** What an assembly's minutes must record (PM-GA-021), to the manager, the board and the controller only; anybody else is a 403 naming PM-SEC-002. */
@@ -211,7 +218,7 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     @GetMapping
     fun read(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): MinutesView =
         minutes.read(who.of(signedIn), entranceId, assemblyId).let { m ->
-            MinutesView(assemblyId, m.sessionNo, m.date, m.place, m.representedPct?.percent(), m.attendance.map(::view), m.agenda.map(::view), m.missing, m.complete, m.decidingBody)
+            MinutesView(assemblyId, m.sessionNo, m.date, m.place, m.representedPct?.percent(), m.attendance.map(::view), m.agenda.map(::view), m.missing, m.complete, m.decidingBody, m.archiveMissing)
         }
 
     /**
