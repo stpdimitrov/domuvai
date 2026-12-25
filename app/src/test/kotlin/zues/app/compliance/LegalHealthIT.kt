@@ -28,7 +28,7 @@ import java.util.UUID
 
 /**
  * The legal health served from real PostgreSQL and every module's real answer (PM-SYS-008): after a sweep, an entrance
- * with a manager in term, no internal rules and no fund account reads "3 of 6 met" for its controller, and is refused to
+ * with a manager in term, no internal rules, no technical passport and no fund account reads "3 of 6 met" for its controller, and is refused to
  * an owner. Docker-gated — skips locally, runs in CI.
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -84,7 +84,7 @@ class LegalHealthIT {
             .andExpect(jsonPath("$.checks[0].state").value("MET"))           // swept; nothing overdue
             .andExpect(jsonPath("$.checks[1].state").value("NOT_MET"))       // no internal rules
             .andExpect(jsonPath("$.checks[2].state").value("MET"))           // the manager in term
-            .andExpect(jsonPath("$.checks[3].state").value("UNKNOWN"))       // no passport held
+            .andExpect(jsonPath("$.checks[3].state").value("NOT_MET"))       // no passport recorded (PM-MNT-005)
             .andExpect(jsonPath("$.checks[4].state").value("UNKNOWN"))       // no fund account
             .andExpect(jsonPath("$.checks[5].state").value("MET"))           // this year's assembly due by 31 December
         mvc.perform(get("/api/compliance/entrances/$entrance/health").with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
