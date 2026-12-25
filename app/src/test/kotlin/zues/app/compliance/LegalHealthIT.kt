@@ -86,7 +86,9 @@ class LegalHealthIT {
             .andExpect(jsonPath("$.checks[1].state").value("NOT_MET"))       // no internal rules
             .andExpect(jsonPath("$.checks[2].state").value("MET"))           // the manager in term
             .andExpect(jsonPath("$.checks[3].state").value("NOT_MET"))       // no passport recorded (PM-MNT-005)
-            .andExpect(jsonPath("$.checks[4].state").value("UNKNOWN"))       // no fund account
+            .andExpect(jsonPath("$.checks[4].state").value("NOT_MET"))       // no fund account (PM-FUND-001)
+            .andExpect(jsonPath("$.checks[4].rule").value("PM-FUND-001"))
+            .andExpect(jsonPath("$.unknown").value(0))
             .andExpect(jsonPath("$.checks[5].state").value("MET"))           // this year's assembly due by 31 December
         mvc.perform(get("/api/compliance/entrances/$entrance/health").with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
             .andExpect(status().isForbidden)
