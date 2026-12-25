@@ -28,6 +28,8 @@ import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegisterParty
 import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
+import zues.law.statutoryDeadline
+import zues.law.statutoryMonthDeadline
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.security.MessageDigest
@@ -110,17 +112,17 @@ class AssetsIT {
         json(e.manager, "$base/$lift/contracts", """{"contractor":"Асансьор Сервиз ООД","licenceRef":"ДАМТН-123","validFrom":"${today.minusYears(2)}"}""").andExpect(status().isOk)
         // without the certificate's next-due day the law's 12 months are read (CNS-04)
         inspect(e, lift, today.minusDays(400), null)
-            .andExpect(status().isOk).andExpect(jsonPath("$.asset.inspections[0].nextDueOn").value(today.minusDays(400).plusMonths(12).toString()))
+            .andExpect(status().isOk).andExpect(jsonPath("$.asset.inspections[0].nextDueOn").value(statutoryMonthDeadline("${today.minusDays(400)}", 12, "${today.minusDays(400)}")))
             .andExpect(jsonPath("$.compliant").value(false)).andExpect(jsonPath("$.lapses[0]").value("INSPECTION_LAPSED"))
             .andExpect(jsonPath("$.asset.inspections[0].taskState").value("OVERDUE")).andExpect(jsonPath("$.asset.inspections[0].owner").value("BM"))
         inspect(e, lift, today.minusDays(500), today).andExpect(status().isBadRequest)
         inspect(e, lift, today.minusDays(30), today.plusDays(335))
             .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(false)).andExpect(jsonPath("$.lapses[0]").value("NEVER_CHECKED"))
             .andExpect(jsonPath("$.asset.inspections[0].taskState").value("MET")).andExpect(jsonPath("$.asset.inspections[1].taskState").value("UPCOMING"))
-        // Rule: PM-MNT-007 — a function check, with no maker's interval stated, is due 30 days on
+        // Rule: PM-MNT-007 — a function check, with no maker's interval stated, is due 30 days on, or the working day after
         inspect(e, lift, today.minusDays(1), null, "CHECK")
             .andExpect(status().isOk).andExpect(jsonPath("$.compliant").value(true))
-            .andExpect(jsonPath("$.asset.inspections[2].kind").value("CHECK")).andExpect(jsonPath("$.asset.inspections[2].nextDueOn").value(today.plusDays(29).toString()))
+            .andExpect(jsonPath("$.asset.inspections[2].kind").value("CHECK")).andExpect(jsonPath("$.asset.inspections[2].nextDueOn").value(statutoryDeadline("${today.minusDays(1)}", 30, "${today.minusDays(1)}")))
         mvc.perform(get(base).with(signed(e.controller))).andExpect(status().isOk)
             .andExpect(jsonPath("$.assets[0].nextDueOn").value(today.plusDays(335).toString()))
         mvc.perform(get(base).with(signed(e.stranger))).andExpect(status().isForbidden)
