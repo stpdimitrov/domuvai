@@ -77,10 +77,9 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
-### S-G4-05 · `law` · LAW · 2 rule(s)
+### S-G4-05 · `law` · LAW · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
-| `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
 

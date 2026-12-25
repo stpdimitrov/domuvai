@@ -55,7 +55,8 @@ domuvai:
 
   # The law watch (PM-LAW-004, PM-LAW-008): on in the worker only (DOMUVAI_WORKER_LAW_WATCH=on). Each source is
   # `id`, `name`, `url` and `schedule` (a cron, Sofia time), listed under domuvai.law-watch.sources by the deployment —
-  # tools/law-watch/sources.yml names the candidates. A source that fails `dead-after` runs in a row is an incident;
+  # tools/law-watch/sources.yml names the candidates. A list of bills in progress (PM-LAW-010) is a source with
+  # `kind: bills` and its `keywords`: a matching bill raises a low-priority watch item. A source that fails `dead-after` runs in a row is an incident;
   # an operational setting, not a legal number.
   worker:
     law-watch: ${DOMUVAI_WORKER_LAW_WATCH:off}

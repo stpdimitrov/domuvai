@@ -171,7 +171,7 @@ object Register {
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
         "compliance.registry_filing", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
-        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
+        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
     )
 }
 

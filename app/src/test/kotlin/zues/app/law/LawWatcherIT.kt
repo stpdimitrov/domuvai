@@ -104,6 +104,22 @@ class LawWatcherIT {
     } }
 
     @Test
+    fun `PM-LAW-010 a bill touching ЗУЕС raises one low-priority watch item, on the first read too, and no review task`() { sys {
+        val s = source().copy(kind = SourceKind.BILLS, keywords = listOf("етажната собственост"))
+        val bill = "<li>Законопроект за етажната собственост</li>"
+        val first = watcher.poll(s, answer("<ul>$bill<li>Законопроект за горите</li></ul>"), 3)
+        val later = watcher.poll(s, answer("<ul><li>Друг законопроект</li>$bill</ul>"), 3)
+
+        assertThat(first.watchItemIds).hasSize(1)
+        assertThat(later.watchItemIds).isEmpty()
+        assertThat(listOf(first, later).map { it.reviewTaskId }).containsOnlyNulls()
+        val item = jdbc.queryForMap("SELECT priority, entry, retrieval_id FROM law.watch_item WHERE source_id = ?", s.id)
+        assertThat(item["priority"]).isEqualTo("low")
+        assertThat(item["entry"]).isEqualTo("Законопроект за етажната собственост")
+        assertThat(item["retrieval_id"]).isEqualTo(first.retrievalId)
+    } }
+
+    @Test
     fun `PM-LAW-001 the watcher's database role writes its watch tables and nothing else, no rule, constant or majority`() { sys {
         val writable = jdbc.queryForList(
             """SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -112,7 +128,7 @@ class LawWatcherIT {
                     OR has_table_privilege(?, c.oid, 'DELETE') OR has_table_privilege(?, c.oid, 'TRUNCATE'))""",
             String::class.java, *Array(4) { LawWatcher.WATCHER_ROLE },
         )
-        assertThat(writable).containsExactlyInAnyOrder("law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident")
+        assertThat(writable).containsExactlyInAnyOrder("law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item")
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = ?", Int::class.java, LawWatcher.WATCHER_ROLE))
             .isZero()                                  // it inherits no other role's grants
 
