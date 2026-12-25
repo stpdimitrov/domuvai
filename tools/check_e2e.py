@@ -2189,7 +2189,7 @@ def adequacy_screen(api, web, entrance):
 def execution_screen(api, web, entrance):
     """
     WEB-74 (PM-GA-025, PM-GA-024) — `/entrance/execution`: every task the API lists is shown with its subject and its due
-    day, the recomputed one where served, a paper decision's said to be one (WEB-93) — never labelled a deadline while a court's stay holds (PM-GA-024). None listed — this chain posts no protocol on the seeded entrance — is said so.
+    day, the recomputed one where served, a paper decision's said to be one (WEB-93) — never labelled a deadline while a court's stay holds (PM-GA-024). None listed is said so; the run posts the seeded tariff decision's protocol (e2e.yml), so one is.
     """
     path = f"/entrance/execution?entrance={entrance}"
     e_status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/execution-tasks")
