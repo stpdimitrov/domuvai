@@ -22,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
 import zues.law.numberOn
+import zues.law.statutoryDeadline
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -160,7 +161,7 @@ class ArrearsIT {
         val units = registerUnits(entranceId)
         issueMay(entranceId)
         pay(entranceId, units[1], 12_000, "2026-05-10")                  // ап. 2 pays its 12_000 in full
-        val dueOn = LocalDate.parse("2026-05-01").plusDays(numberOn("PAYMENT_TERM_DAYS", "2026-05-01").toLong())   // PM-DEBT-002, the term on the debt's date
+        val dueOn = dueOn("2026-05-01")   // PM-DEBT-002, the term on the debt's date
 
         mvc.perform(get("/api/money/entrances/$entranceId/arrears").param("asOf", "2026-05-20"))
             .andExpect(status().isOk)
@@ -216,7 +217,31 @@ class ArrearsIT {
 
     private fun openDebts(unitId: UUID, asOf: String) = get("/api/money/units/$unitId/open-debts").param("asOf", asOf)
 
-    private fun dueOn(debtDate: String) = LocalDate.parse(debtDate).plusDays(numberOn("PAYMENT_TERM_DAYS", debtDate).toLong())   // PM-DEBT-002
+    // PM-DEBT-002, PM-SYS-005 — the term on the debt's date, through the one deadline utility
+    private fun dueOn(debtDate: String) = LocalDate.parse(statutoryDeadline(debtDate, numberOn("PAYMENT_TERM_DAYS", debtDate).toInt(), debtDate))
+
+    @Test
+    fun `PM-DEBT-002 a charge falls due the term after its decision's announcement, read through assembly's port — none before it is announced`() {
+        val entranceId = createEntrance()
+        val units = registerUnits(entranceId)
+        // the run's tariff rests on GA-2026-1 (the IT default): its protocol posted 2026-05-20, after May's value date
+        whenever(decisions.announcement(any(), org.mockito.kotlin.eq("GA-2026-1"))).thenReturn(announcedOn("GA-2026-1", LocalDate.parse("2026-05-20")))
+        issueMay(entranceId)
+        val due = statutoryDeadline("2026-05-20", numberOn("PAYMENT_TERM_DAYS", "2026-05-20").toInt(), "2026-05-20")   // 2026-06-03, never 05-15
+
+        mvc.perform(openDebts(units[0], "2026-06-20")).andExpect(status().isOk).andExpect(jsonPath("$[0].dueOn").value(due))
+        mvc.perform(get("/api/money/units/${units[0]}/arrears").param("asOf", "2026-06-01"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.buckets[0].amountMinor").value(18_000))       // still CURRENT on 01.06: not yet due
+            .andExpect(jsonPath("$.oldestDebt.dueOn").value(due))
+
+        // no recorded posting act: the decision is not announced, so nothing has fallen due
+        whenever(decisions.announcement(any(), org.mockito.kotlin.eq("GA-2026-1"))).thenReturn(announcedOn("GA-2026-1", null))
+        mvc.perform(openDebts(units[0], "2026-12-20")).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].debtDate").value("2026-05-01")).andExpect(jsonPath("$[0].dueOn").doesNotExist())
+        mvc.perform(get("/api/money/units/${units[0]}/arrears").param("asOf", "2026-12-20"))
+            .andExpect(jsonPath("$.buckets[0].amountMinor").value(18_000)).andExpect(jsonPath("$.oldestDebt").doesNotExist())
+    }
 
     @Test
     fun `PM-DEBT-008 every date the open-debts read offers is one a payment can designate — and a unit left with nothing open has an empty list`() {

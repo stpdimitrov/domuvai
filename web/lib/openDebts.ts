@@ -6,14 +6,15 @@
  */
 import { eur } from "./money.ts";
 
-export type OpenDebt = { debtDate: string; dueOn: string; outstandingMinor: number };
+/** `dueOn` is absent while the decision that set the charge is not announced: it has not fallen due (PM-DEBT-002). */
+export type OpenDebt = { debtDate: string; dueOn?: string; outstandingMinor: number };
 
 /** What the form is told: the API's list, or the words for why there is none — never an invented list. */
 export type Offered = { debts: OpenDebt[] } | { unread: string };
 
 /** One debt as an option: its date (the value the payer designates), the day it fell due and what is outstanding. */
 // Rule: PM-DEBT-008
-export const debtLabel = (d: OpenDebt) => `Задължение от ${d.debtDate} · падеж ${d.dueOn} · остава ${eur(d.outstandingMinor)}`;
+export const debtLabel = (d: OpenDebt) => `Задължение от ${d.debtDate} · ${d.dueOn ? `падеж ${d.dueOn}` : "без падеж — решението не е обявено"} · остава ${eur(d.outstandingMinor)}`;
 
 /** Whether there is anything to ask the API: a unit and the payment's value date, both chosen. */
 export const worthAsking = (unit: string, valueDate: string) => unit !== "" && valueDate !== "";
