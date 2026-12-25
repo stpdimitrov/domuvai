@@ -51,7 +51,8 @@ class EntranceRegistrationTest {
 
         val written = argumentCaptor<Any>()
         verify(aggregates, times(2)).insert(written.capture())
-        val founded = written.firstValue as Condominium
+        val founded = written.allValues.filterIsInstance<Condominium>().single()
+        assertThat(written.firstValue).isInstanceOf(Entrance::class.java)   // the entrance first: the building is reached through it (REG-13)
         assertThat(founded.address).isEqualTo("ул. Шипка 14")
         assertThat(created.condominiumId).isEqualTo(founded.id)
     }
