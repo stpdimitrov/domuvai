@@ -6,9 +6,9 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **206** (88%) |
-| Remaining | **27** |
-| Proposed slices at ~10 rules each | **8** |
+| Proved by a test named after the rule | **207** (89%) |
+| Remaining | **26** |
+| Proposed slices at ~10 rules each | **7** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
