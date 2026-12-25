@@ -169,6 +169,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var filingPackets: zues.app.compliance.FilingPackets
     @MockitoBean lateinit var filingTasks: zues.app.compliance.FilingTasks
     @MockitoBean lateinit var cashboxAudits: zues.app.compliance.CashboxAudits
+    @MockitoBean lateinit var agendaTemplate: zues.app.assembly.AgendaTemplate
     @MockitoBean lateinit var foundingFilings: zues.app.compliance.FoundingFilings
     @MockitoBean lateinit var obligations: zues.app.compliance.Obligations
     @MockitoBean lateinit var processingRegister: zues.app.compliance.ProcessingRegisterReading

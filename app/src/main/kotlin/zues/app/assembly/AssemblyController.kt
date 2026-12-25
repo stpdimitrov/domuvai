@@ -49,6 +49,8 @@ data class AgendaItemAdded(
     val necessaryReason: String? = null,
 )
 
+data class RemoveAgendaItemRequest(val reason: String)
+
 data class RescheduleRequest(val scheduledAt: Instant, val place: String)
 
 /** The posting act as certified: when, the photograph's SHA-256, and the owner who signed beside the convenor — who is the one signed in. */
@@ -69,6 +71,9 @@ data class NoticePostingView(
 data class AgendaItemView(
     val id: UUID, val ordinal: Int, val text: String, val itemType: String, val majorityRuleId: String, val absenteeEligible: Boolean,
     val respondentPartyId: UUID? = null, val necessaryReason: String? = null,
+    /** CONTROLLER_REPORT where the agenda template put it (PM-GOV-007): taken off only with a reason. */
+    val templateRef: String? = null,
+    val citedReportId: UUID? = null,
 )
 
 data class AssemblyView(
@@ -94,6 +99,8 @@ data class AssemblyView(
     val minutesLate: Boolean? = null,
     /** The posting act — the notice's delivery — and the electronic sends beside it (PM-SYS-007); none while not posted, and on the writes. */
     val notice: NoticeDeliveryView? = null,
+    /** The template items taken off the agenda, each with its reason (PM-GOV-007); on the read only. */
+    val removedItems: List<RemovedAgendaItem> = emptyList(),
 )
 
 /** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened, and which body decides at it (PM-GOV-014). */
@@ -114,6 +121,7 @@ class AssemblyController(
     private val reads: AssemblyReads,
     private val sends: NoticeSends,
     private val who: WhoAsks,
+    private val template: AgendaTemplate,
 ) {
 
     // Rule: PM-GA-002
@@ -137,6 +145,15 @@ class AssemblyController(
             .let { (item, majority, noticeVoided) ->
                 AgendaItemAdded(item.id, item.ordinal, item.text, item.itemType, view(majority), noticeVoided, item.absenteeEligible, item.respondentPartyId, item.necessaryReason)
         }
+
+    // Rule: PM-GOV-007
+    // Rule: PM-SEC-001
+    @PostMapping("/{assemblyId}/agenda/{itemId}/removal")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun removeAgendaItem(
+        @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID, @RequestBody request: RemoveAgendaItemRequest,
+        signedIn: JwtAuthenticationToken?,
+    ): RemovedAgendaItem = acts.removeAgendaItem(who.of(signedIn), entranceId, assemblyId, itemId, request.reason)
 
     // Rule: PM-SEC-001
     @PostMapping("/{assemblyId}/schedule")
@@ -173,7 +190,10 @@ class AssemblyController(
         reads.require(entranceId, who.of(signedIn))
         return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) ->
             view(assembly, agenda, minutes.of(assembly.id))
-                .copy(notice = sends.delivery(assembly)?.let { (posting, sent) -> NoticeDeliveryView(view(posting), sent.map(::view)) })
+                .copy(
+                    notice = sends.delivery(assembly)?.let { (posting, sent) -> NoticeDeliveryView(view(posting), sent.map(::view)) },
+                    removedItems = template.removedFrom(assembly.id),
+                )
         }
     }
 
@@ -181,7 +201,7 @@ class AssemblyController(
     // Rule: PM-GA-019
     private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, a.urgencyReason, a.noticePostedAt,
-        agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, it.necessaryReason) },
+        agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, it.necessaryReason, it.templateRef, it.citedReportId) },
         a.decidingBody, minutes?.dueOn, minutes?.overdue, minutes?.late,
     )
 

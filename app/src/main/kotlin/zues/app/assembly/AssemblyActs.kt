@@ -45,10 +45,12 @@ class AssemblyActs(
     private val attendance: AttendanceService,
     private val sittings: SittingService,
     private val pending: PendingAgendaAdapter,
+    private val template: AgendaTemplate,
 ) {
     // Rule: PM-GA-002
     // Rule: PM-SEC-001
     // Rule: PM-MNT-003
+    // Rule: PM-GOV-007
     @Transactional
     fun convene(who: Asking, entranceId: UUID, request: ConveneRequest): Assembly {
         // an office the policy does not know convenes nothing; one it knows must be this party's today
@@ -58,8 +60,20 @@ class AssemblyActs(
         val convened = convening.convene(
             entranceId, Convene(by.party, office.name, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason, request.decidingBody), by,
         )
-        // what waits for the next assembly goes on its agenda (PM-MNT-003); the assembly then reads as it now stands
-        return if (pending.carry(entranceId)) assemblies.findById(convened.id).orElseThrow() else convened
+        // the template's items (PM-GOV-007), then what waits for the next assembly (PM-MNT-003); the assembly then reads as it now stands
+        val templated = template.apply(convened)
+        val carried = pending.carry(entranceId)
+        return if (templated || carried) assemblies.findById(convened.id).orElseThrow() else convened
+    }
+
+    /** The controller's report item is taken off the agenda only by whoever runs the assembly, saying why. */
+    // Rule: PM-GOV-007
+    // Rule: PM-GA-002
+    @Transactional
+    fun removeAgendaItem(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, reason: String): RemovedAgendaItem {
+        val by = running(who, entranceId, assemblyId)
+        notOnceTheRegisterIsOpen(assemblyId)
+        return template.remove(entranceId, assemblyId, itemId, reason, by)
     }
 
     // Rule: PM-GA-002

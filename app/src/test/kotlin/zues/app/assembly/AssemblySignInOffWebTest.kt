@@ -45,6 +45,7 @@ class AssemblySignInOffWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
+    @MockitoBean lateinit var agendaTemplate: AgendaTemplate
     @MockitoBean lateinit var minutes: MinutesReading
     @MockitoBean lateinit var notices: NoticeService
     @MockitoBean lateinit var sends: NoticeSends

@@ -170,16 +170,18 @@ class WorkOrdersIT {
             .andExpect(jsonPath("$.history[1].fundedFrom").value("REPAIR_FUND")).andExpect(jsonPath("$.history[1].actedBy").isNotEmpty)
             .andExpect(jsonPath("$.ratification.rule").value("PM-MNT-003")).andExpect(jsonPath("$.ratification.agendaItemId").doesNotExist())
         take(e, id, "GA-standing").andExpect(status().isConflict)   // taken once
-        // no assembly was convened: the item waits, and the next one convened carries it as its agenda's first item
+        // no assembly was convened: the item waits, and the next one convened carries it, after the agenda template's
+        // controller's report (PM-GOV-007): this entrance has a controller in office
         val assemblyId = convene(e)
-        agenda(e, assemblyId).andExpect(jsonPath("$.agenda[0].text").value(org.hamcrest.Matchers.containsString("Покривът тече над ап. 12")))
-            .andExpect(jsonPath("$.agenda[0].itemType").value("GENERAL"))
+        agenda(e, assemblyId).andExpect(jsonPath("$.agenda.length()").value(2))
+            .andExpect(jsonPath("$.agenda[1].text").value(org.hamcrest.Matchers.containsString("Покривът тече над ап. 12")))
+            .andExpect(jsonPath("$.agenda[1].itemType").value("GENERAL"))
         mvc.perform(get("/api/maintenance/entrances/${e.id}/work-orders").with(signed(e.controller)))
             .andExpect(jsonPath("$[0].ratification.assemblyId").value(assemblyId))
         // an assembly already a draft gets the next one at once, and the ratification approves the taken order
         val second = orderId(e, "URGENT")
         take(e, second, "GA-standing").andExpect(jsonPath("$.ratification.assemblyId").value(assemblyId))
-        agenda(e, assemblyId).andExpect(jsonPath("$.agenda.length()").value(2))
+        agenda(e, assemblyId).andExpect(jsonPath("$.agenda.length()").value(3))
         val item = ratificationItem(e, id)
         // a passed decision on another item decides nothing on it
         whenever(decisions.passed(e.id, "GA-other")).thenReturn(true)

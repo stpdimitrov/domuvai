@@ -140,7 +140,7 @@ class AssemblyService(
     @Transactional
     fun addAgendaItem(
         entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null,
-        necessaryReason: String? = null, pendingItemId: UUID? = null,
+        necessaryReason: String? = null, pendingItemId: UUID? = null, templateRef: String? = null, citedReportId: UUID? = null,
     ): AgendaItemBound {
         require(text.isNotBlank()) { "an agenda item needs its text" }
         require(necessaryReason == null || necessaryReason.isNotBlank()) { "a necessary and urgent item says why, in words (PM-VOTE-008)" }
@@ -164,15 +164,33 @@ class AssemblyService(
         require(necessaryReason == null || majority.itemType in NECESSARY_WORKS) {
             "only works on the common parts (${NECESSARY_WORKS.sorted().joinToString()}) are marked necessary and urgent (PM-VOTE-008), not $itemType"
         }
-        val ordinal = (agenda.findByAssemblyIdOrderByOrdinal(assemblyId).maxOfOrNull { it.ordinal } ?: 0) + 1
+        val ordinal = maxOf(agenda.findByAssemblyIdOrderByOrdinal(assemblyId).maxOfOrNull { it.ordinal } ?: 0, agenda.lastRemovedOrdinal(assemblyId) ?: 0) + 1
         val item = try {
-            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim(), pendingItemId))
+            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim(), pendingItemId, templateRef, citedReportId))
         } catch (e: DbActionExecutionException) {
             if (missingReference(e)?.contains("respondent_party_id") == true) throw IllegalArgumentException("the respondent $respondentPartyId is not a registered party")
             throw e
         }
         aggregates.insert(binding(item, majority, toSofiaDate(assembly.scheduledAt), BindingCause.ADDED, clock.instant()))
         return AgendaItemBound(item, majority, noticeVoided = noticeContentChanged(assembly))
+    }
+
+    /**
+     * Takes a template item off a draft or posted agenda — only [AgendaTemplate] calls it, and records why. A posted
+     * notice stated the item, so it is void (PM-GA-006). Every other item stays where it was put.
+     */
+    // Rule: PM-GOV-007
+    // Rule: PM-GA-006
+    @Transactional
+    fun takeOff(entranceId: UUID, assemblyId: UUID, itemId: UUID): AgendaItem {
+        val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
+        check(assembly.status in AGENDA_OPEN) { "the agenda of an assembly that is ${assembly.status} is closed" }
+        val item = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).singleOrNull { it.id == itemId }
+            ?: throw NoSuchElementException("no item $itemId on the agenda of assembly $assemblyId")
+        check(item.templateRef != null) { "only an item the agenda template put there is taken off" }
+        agenda.delete(item)
+        noticeContentChanged(assembly)
+        return item
     }
 
     /**

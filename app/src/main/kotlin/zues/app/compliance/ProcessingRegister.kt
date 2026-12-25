@@ -120,6 +120,7 @@ object Register {
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
+            "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
             "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
             "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",

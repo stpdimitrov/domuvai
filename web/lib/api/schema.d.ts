@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the controller's report item, which the agenda template put there, off a draft or posted agenda — by the office that convened the assembly, saying why; the reason is kept, and a posted notice is void */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_removal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/votes": {
         parameters: {
             query?: never;
@@ -3473,6 +3490,8 @@ export interface components {
         AgendaItemView: {
             absenteeEligible: boolean;
             /** Format: uuid */
+            citedReportId?: string;
+            /** Format: uuid */
             id: string;
             itemType: string;
             majorityRuleId: string;
@@ -3481,6 +3500,7 @@ export interface components {
             ordinal: number;
             /** Format: uuid */
             respondentPartyId?: string;
+            templateRef?: string;
             text: string;
         };
         AllocatedPart: {
@@ -3588,6 +3608,7 @@ export interface components {
             /** Format: date-time */
             noticePostedAt?: string;
             place: string;
+            removedItems: components["schemas"]["RemovedAgendaItem"][];
             /** Format: date-time */
             scheduledAt: string;
             status: string;
@@ -6539,6 +6560,24 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        RemoveAgendaItemRequest: {
+            reason: string;
+        };
+        RemovedAgendaItem: {
+            /** Format: uuid */
+            agendaItemId: string;
+            /** Format: uuid */
+            assemblyId: string;
+            /** Format: int32 */
+            ordinal: number;
+            reason: string;
+            /** Format: date-time */
+            removedAt: string;
+            /** Format: uuid */
+            removedBy: string;
+            templateRef: string;
+            text: string;
+        };
         Remuneration: {
             /** Format: int64 */
             amountMinor: number;
@@ -7936,6 +7975,89 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_removal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveAgendaItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedAgendaItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
