@@ -86,6 +86,15 @@ class LawTest {
     }
 
     @Test
+    fun `PM-DOC-003 with no board the protocol is signed by the manager and two owners or users, a confirmed figure of чл 57`() {
+        val c = constantOn(CONSTATIVE_PROTOCOL_OWNER_SIGNATORIES, "2026-12-25")
+        assertEquals("2" to "PM-DOC-003", c.value to c.rule)
+        assertEquals("чл. 57 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertTrue(runCatching { constantOn(CONSTATIVE_PROTOCOL_OWNER_SIGNATORIES, "2009-04-30") }.isFailure)
+    }
+
+    @Test
     fun `PM-GOV-007 the cashbox is audited at least once a year, a confirmed figure of чл 24`() {
         val c = constantOn(CASHBOX_AUDITS_PER_YEAR, "2026-12-31")
         assertEquals("1" to "PM-GOV-007", c.value to c.rule)

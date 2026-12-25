@@ -162,6 +162,9 @@ enum class Action(val governedBy: String) {
     /** the defects one has reported oneself, each with its status — another's reports are not among them */
     READ_OWN_DEFECTS("PM-MNT-014"),
 
+    /** signing, as oneself, the constative protocol of a breach — as a member of the board, the manager, or an owner or user */
+    SIGN_CONSTATIVE_PROTOCOL("PM-DOC-003"),
+
     /** filing the report of a cashbox audit to the general assembly — the control board's or the controller's own report */
     FILE_CASHBOX_REPORT("PM-GOV-007"),
 
@@ -265,7 +268,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 39
+        const val MATRIX_VERSION = 40
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -326,7 +329,10 @@ class Policy(private val sources: List<RoleSource>) {
          * evidence of an association's filing after its founding meeting: recorded by the manager and the board — the rule
          * names the chair, and the policy holds no chair apart from the board (PM-GOV-012). An entrance's compliance
          * calendar: the manager and the board, who keep it — reassigning an obligation and naming its evidence — and the
-         * controller, who reads everything (PM-GOV-008); a firm's staff only as delegated (PM-PMC-005) (PM-MNT-006).
+         * controller, who reads everything (PM-GOV-008); a firm's staff only as delegated (PM-PMC-005) (PM-MNT-006). The
+         * constative protocol of a breach: signed, each for themselves, by the board's members, the manager, an owner or a
+         * user — the signatories the law names (PM-DOC-003); which of them a given protocol needs is evidence's to say from
+         * the governance in office, not the matrix's.
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -494,6 +500,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_OBLIGATIONS, Role.CTL, "PM-GOV-008"),
             Permit(Action.KEEP_OBLIGATIONS, Role.BM, "PM-MNT-006"),
             Permit(Action.KEEP_OBLIGATIONS, Role.MB, "PM-MNT-006"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.MB, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.BM, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.OWN, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.USR, "PM-DOC-003"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

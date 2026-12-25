@@ -50,7 +50,7 @@ class EvidenceIsolationIT {
 
     private val paper = PaperOriginal("архивът в стаята на УС", "председателят на УС")
 
-    /** An entrance with a row in every evidence table: a document stored in its own scope, a deletion logged, a pack exported, a case file exported. */
+    /** An entrance with a row in every evidence table: a document stored in its own scope, a deletion logged, a pack exported, a case file exported, a protocol drawn and signed. */
     private fun entranceWithEvidence(bytes: ByteArray = "протокол ${UUID.randomUUID()}".toByteArray()): Entrance {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
         val author = ownership.registerParty(RegisterParty(entrance, "Мария Иванова"))
@@ -79,6 +79,16 @@ class EvidenceIsolationIT {
                 "VALUES (?, ?, 'ARREARS', ?, ?, 'PM-MNT-001', ARRAY[?]::uuid[], repeat('0', 64), repeat('0', 64))",
             UUID.randomUUID(), entrance, document.entityRef, author, document.id,
         )
+        // a constative protocol drawn and signed (PM-DOC-003)
+        jdbc.update(
+            "INSERT INTO evidence.constative_protocol (document_id, content_hash, entrance_id, violation_id, executive, board_members, manager_party, owners_or_users, drawn_on, drawn_by, recorded_at) " +
+                "VALUES (?, ?, ?, ?, 'MANAGER', '{}', ?, 2, current_date, ?, now())",
+            document.id, document.contentHash, entrance, UUID.randomUUID(), author, author,
+        )
+        jdbc.update(
+            "INSERT INTO evidence.constative_protocol_signature (document_id, entrance_id, party_id, capacity, signed_hash, signed_at) VALUES (?, ?, ?, 'MANAGER', ?, now())",
+            document.id, entrance, author, document.contentHash,
+        )
         return Entrance(entrance, author, document)
     }
 
@@ -102,7 +112,9 @@ class EvidenceIsolationIT {
                  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))""",
             String::class.java,
         )
-        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export")
+        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export",
+            "evidence.constative_protocol", "evidence.constative_protocol_signature",
+        )
         assertThat(bare).describedAs("every evidence table is under a policy: blob through its documents").isEmpty()
 
         EntranceScope.within(EntranceScope.of(a.id)) {

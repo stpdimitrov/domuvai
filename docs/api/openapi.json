@@ -2918,6 +2918,47 @@
         ],
         "type": "object"
       },
+      "ConstativeProtocol": {
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drawnOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "required": {
+            "$ref": "#/components/schemas/RequiredSignatories"
+          },
+          "signatures": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolSignature"
+            },
+            "type": "array"
+          },
+          "violationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "complete",
+          "contentHash",
+          "documentId",
+          "drawnOn",
+          "required",
+          "signatures",
+          "violationId"
+        ],
+        "type": "object"
+      },
       "ConsumptionLineRequest": {
         "properties": {
           "decisionId": {
@@ -3746,6 +3787,29 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DrawProtocol": {
+        "properties": {
+          "breachingPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "BG",
+              "EN"
+            ],
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "violationId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -8540,6 +8604,36 @@
         ],
         "type": "object"
       },
+      "ProtocolSignature": {
+        "properties": {
+          "capacity": {
+            "enum": [
+              "BOARD_MEMBER",
+              "MANAGER",
+              "OWNER_OR_USER"
+            ],
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "signedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signedHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "capacity",
+          "partyId",
+          "signedAt",
+          "signedHash"
+        ],
+        "type": "object"
+      },
       "ProxyRefused": {
         "properties": {
           "error": {
@@ -10718,6 +10812,39 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "RequiredSignatories": {
+        "properties": {
+          "boardMembers": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "executive": {
+            "enum": [
+              "BOARD",
+              "MANAGER"
+            ],
+            "type": "string"
+          },
+          "manager": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ownersOrUsers": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "boardMembers",
+          "executive",
+          "ownersOrUsers"
+        ],
         "type": "object"
       },
       "RescheduleRequest": {
@@ -18792,6 +18919,297 @@
         "x-rules": [
           "PM-DOC-006",
           "PM-DOC-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/constative-protocols": {
+      "post": {
+        "operationId": "post_evidence_entrances_entranceId_constative_protocols",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawProtocol"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstativeProtocol"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that day by the governance in office: every member of the board, or, with no board, the manager and the law's number of owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-003",
+          "PM-SYS-003"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}": {
+      "get": {
+        "operationId": "get_evidence_entrances_entranceId_constative_protocols_documentId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstativeProtocol"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation register is, by the manager, the board and the controller",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-003"
+        ]
+      }
+    },
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures": {
+      "post": {
+        "operationId": "post_evidence_entrances_entranceId_constative_protocols_documentId_signatures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstativeProtocol"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete once every required signature is recorded",
+        "tags": [
+          "evidence"
+        ],
+        "x-rules": [
+          "PM-DOC-003",
           "PM-SEC-004"
         ]
       }
