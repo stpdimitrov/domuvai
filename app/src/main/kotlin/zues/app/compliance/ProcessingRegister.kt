@@ -120,6 +120,7 @@ object Register {
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
+            "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
             "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
             "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
@@ -171,7 +172,7 @@ object Register {
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
         "compliance.registry_filing", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
-        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
+        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
     )
 }
 

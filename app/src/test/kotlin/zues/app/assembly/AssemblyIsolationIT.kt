@@ -83,6 +83,12 @@ class AssemblyIsolationIT {
                 sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, current_date - 30, current_date + 300)"),
                 entrance, manager,
             )
+            val controller = UUID.randomUUID()
+            jdbc.update("INSERT INTO registry.party (id, full_name, entrance_id) VALUES (?, 'Мария Иванова', ?)", controller, entrance)
+            jdbc.update(
+                sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'CTL', ?, current_date - 30, current_date + 300)"),
+                entrance, controller,
+            )
         }
         fun recorded(extra: String) = idOf(
             mvc.perform(
@@ -100,6 +106,17 @@ class AssemblyIsolationIT {
                     .content("""{"convenedBy":"$manager","convenedAs":"BM","scheduledAt":"$meets","place":"фоайето","mode":"IN_PERSON","urgent":false}"""),
             ).andExpect(status().isCreated).andReturn().response.contentAsString,
         )
+        // PM-GOV-007: a controller in office, so the agenda starts with their report
+        val read = mvc.perform(get("$assemblies/$assembly").with(as_("login-$manager")))
+            .andExpect(status().isOk).andExpect(jsonPath("$.agenda[0].templateRef").value(CONTROLLER_REPORT)).andReturn().response.contentAsString
+        val report = idOf(read.substringAfter("\"agenda\":["))
+        mvc.perform(
+            post("$assemblies/$assembly/agenda/$report/removal").contentType(MediaType.APPLICATION_JSON).with(as_("login-$manager"))
+                .content("""{"reason":"Контрольорът подаде оставка"}"""),
+        ).andExpect(status().isCreated)
+        mvc.perform(get("$assemblies/$assembly").with(as_("login-$manager")))
+            .andExpect(status().isOk).andExpect(jsonPath("$.agenda.length()").value(0))
+            .andExpect(jsonPath("$.removedItems[0].reason").value("Контрольорът подаде оставка"))
         mvc.perform(
             post("$assemblies/$assembly/agenda").contentType(MediaType.APPLICATION_JSON).with(as_("login-$manager"))
                 .content("""{"text":"Ремонт на покрива","itemType":"GENERAL"}"""),
@@ -207,7 +224,7 @@ class AssemblyIsolationIT {
             }
         }
         EntranceScope.within(EntranceScope.System("test: the rows are there")) {
-            (listOf("assembly.assembly", "assembly.agenda_item", "assembly.paper_decision") + lines)
+            (listOf("assembly.assembly", "assembly.agenda_item", "assembly.agenda_removal", "assembly.paper_decision") + lines)
                 .forEach { table -> assertThat(jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java)).describedAs(table).isPositive() }
         }
     }

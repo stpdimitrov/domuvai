@@ -14,10 +14,20 @@ import java.util.UUID
  * One statute source the watcher polls — configuration (`domuvai.law-watch.sources`), never a site named in code.
  * [law] is the abbreviation the catalogue cites the source's statute by (`source` in docs/rules.json), so a change to it
  * reports the rules that cite that law (PM-LAW-005); the platform's statute unless the deployment says otherwise.
+ * A [SourceKind.BILLS] source is a list of bills in progress (PM-LAW-010): [keywords] pick the ones that touch the statute.
  */
-data class WatchedSource(val id: String, val name: String, val url: String, val schedule: String, val law: String = "ЗУЕС") {
-    init { require(id.isNotBlank() && url.isNotBlank() && schedule.isNotBlank() && law.isNotBlank()) { "a watched source names its id, url, schedule and law" } }
+data class WatchedSource(
+    val id: String, val name: String, val url: String, val schedule: String, val law: String = "ЗУЕС",
+    val kind: SourceKind = SourceKind.STATUTE, val keywords: List<String> = emptyList(),
+) {
+    init {
+        require(id.isNotBlank() && url.isNotBlank() && schedule.isNotBlank() && law.isNotBlank()) { "a watched source names its id, url, schedule and law" }
+        require(kind != SourceKind.BILLS || (keywords.isNotEmpty() && keywords.none { it.isBlank() })) { "a bills source names the keywords that pick its bills" }
+    }
 }
+
+/** What a source publishes: the law itself, whose changes are reviewed, or bills that are not law yet. */
+enum class SourceKind { STATUTE, BILLS }
 
 /** What a poll got back: the document's bytes, or why there were none. */
 sealed interface Fetched {
@@ -32,8 +42,11 @@ fun interface SourceFetcher {
     fun fetch(source: WatchedSource): Fetched
 }
 
-/** One poll, as stored: the retrieval, and the review task or incident it opened, if any. `changed` is null when nothing was read. */
-data class Poll(val retrievalId: UUID, val contentSha256: String?, val changed: Boolean?, val reviewTaskId: UUID?, val incidentId: UUID?)
+/** One poll, as stored: the retrieval, and what it opened, if anything. `changed` is null when nothing was read. */
+data class Poll(
+    val retrievalId: UUID, val contentSha256: String?, val changed: Boolean?, val reviewTaskId: UUID?, val incidentId: UUID?,
+    val watchItemIds: List<UUID> = emptyList(),
+)
 
 /**
  * The law watcher (ADR-003: the worker runs it). It detects and archives; it applies nothing. Every write here is made
@@ -45,7 +58,7 @@ class LawWatcher(private val jdbc: JdbcTemplate, transactions: PlatformTransacti
     private val tx = TransactionTemplate(transactions)
     private val log = LoggerFactory.getLogger(LawWatcher::class.java)
 
-    // Rule: PM-LAW-004, PM-LAW-008
+    // Rule: PM-LAW-004, PM-LAW-008, PM-LAW-010
     fun poll(source: WatchedSource, fetcher: SourceFetcher, deadAfter: Int): Poll {
         require(deadAfter > 0) { "a source is dead after at least one failed run" }
         val fetched = runCatching { fetcher.fetch(source) }.getOrElse { Fetched.Unreachable(it.toString()) }   // the network is outside the transaction
@@ -76,7 +89,9 @@ class LawWatcher(private val jdbc: JdbcTemplate, transactions: PlatformTransacti
             "INSERT INTO law.source_retrieval (id, source_id, url, retrieved_at, content_sha256, changed) VALUES (?, ?, ?, ?, ?, ?)",
             retrieval, source.id, source.url, java.sql.Timestamp.from(at), sha, changed,
         )
-        val task = if (changed) UUID.randomUUID().also {
+        // Rule: PM-LAW-010 — a bills list is not the statute: it opens watch items, never a review of a change in force
+        val items = if (source.kind == SourceKind.BILLS) watchBills(source, content, retrieval, at) else emptyList()
+        val task = if (changed && source.kind == SourceKind.STATUTE) UUID.randomUUID().also {
             val impact = impact(source, previous!!, content.bytes)
             jdbc.update(
                 """INSERT INTO law.review_task (id, source_id, retrieval_id, previous_sha256, content_sha256, opened_at, impact)
@@ -87,8 +102,20 @@ class LawWatcher(private val jdbc: JdbcTemplate, transactions: PlatformTransacti
                 source.id, source.url, it, impact.articles ?: "unknown", impact.rules.size)
         } else null
         jdbc.update("UPDATE law.source_incident SET closed_at = ? WHERE source_id = ? AND closed_at IS NULL", java.sql.Timestamp.from(at), source.id)
-        return Poll(retrieval, sha, changed, task, null)
+        return Poll(retrieval, sha, changed, task, null, items)
     }
+
+    // Rule: PM-LAW-010 — one low-priority item per matching bill, on first sight (the first read included), never again
+    private fun watchBills(source: WatchedSource, content: Fetched.Content, retrieval: UUID, at: Instant): List<UUID> =
+        Bills.matching(content.bytes, content.mediaType, source.keywords).mapNotNull { entry ->
+            val id = UUID.randomUUID()
+            val inserted = jdbc.update(
+                """INSERT INTO law.watch_item (id, source_id, retrieval_id, opened_at, priority, entry, entry_sha256)
+                   VALUES (?, ?, ?, ?, 'low', ?, ?) ON CONFLICT (source_id, entry_sha256) DO NOTHING""",
+                id, source.id, retrieval, java.sql.Timestamp.from(at), entry, sha256(entry.lowercase().toByteArray()),
+            )
+            id.takeIf { inserted == 1 }?.also { log.info("law watch: {} ({}) lists a bill — low-priority watch item {}: {}", source.id, source.url, it, entry) }
+        }
 
     // Rule: PM-LAW-005 — the review task carries what the change touches: article → rule IDs → files and tests
     private fun impact(source: WatchedSource, previousSha: String, current: ByteArray): ImpactReport {

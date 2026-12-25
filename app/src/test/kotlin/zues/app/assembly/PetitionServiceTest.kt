@@ -3,6 +3,7 @@ package zues.app.assembly
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
@@ -75,7 +76,8 @@ class PetitionServiceTest {
         on { findByPetitionId(any()) } doAnswer { call -> convened.firstOrNull { it.petitionId == call.arguments[0] } }
     }
     private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock, { "GA" })
-    private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock)
+    private val template: AgendaTemplate = mock()
+    private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock, template)
 
     private fun owner(parts: String, role: TitleRole = TitleRole.OWN, unit: UUID = UUID.randomUUID(), from: String = "2026-01-01",
                       to: String? = null, derived: Boolean = false, share: String = "1"): UUID =
@@ -199,7 +201,7 @@ class PetitionServiceTest {
         val staying = owner("12")
         val selling = owner("10", to = "2026-10-10")                                 // sells on the 10th: an owner on the 9th, not on the 10th
         val signedOnThe9th = PetitionService(
-            aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC),
+            aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC), template,
         )
         val petition = signedOnThe9th.open(entranceId, actor(staying), "Ремонт на покрива")
         signedOnThe9th.sign(entranceId, petition.id, actor(selling))
@@ -215,7 +217,7 @@ class PetitionServiceTest {
     fun `PM-GA-003 a signatory who has sold does not convene, even when the others still hold enough`() {
         val (a, b) = listOf(owner("15"), owner("10"))
         val sold = owner("5", to = "2026-10-10")
-        val onThe9th = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC))
+        val onThe9th = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC), template)
         val petition = onThe9th.open(entranceId, actor(sold), "Ремонт на покрива")
         onThe9th.sign(entranceId, petition.id, actor(a))
         onThe9th.sign(entranceId, petition.id, actor(b))
@@ -224,6 +226,7 @@ class PetitionServiceTest {
         assertThatThrownBy { service.convene(entranceId, petition.id, actor(sold), meeting()) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no longer owns")
         assertThat(service.convene(entranceId, petition.id, actor(a), meeting()).first.convenedBy).isEqualTo(a)
+        verify(template).apply(org.mockito.kotlin.any())                             // PM-GOV-007: the owners' assembly gets the template too
     }
 
     @Test
@@ -333,7 +336,7 @@ class PetitionServiceTest {
         assertThat(weight.cannotWeigh).singleElement().asString().contains(unitOf(other).toString())
         assertThat(weight.unlocked).isFalse()
 
-        val tomorrow = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC))
+        val tomorrow = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC), template)
         assertThat(tomorrow.read(entranceId, petition.id).weight.cannotWeigh).isEmpty()              // owners only again: weighed in full
         assertThat(tomorrow.read(entranceId, petition.id).weight.unlocked).isTrue()
         assertThat(later).isNotNull()

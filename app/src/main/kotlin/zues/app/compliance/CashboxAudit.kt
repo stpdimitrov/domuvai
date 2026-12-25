@@ -6,6 +6,7 @@ import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.Repository
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -15,6 +16,8 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.assembly.CashboxReportSource
+import zues.app.assembly.CitedCashboxReport
 import zues.app.evidence.Documents
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
@@ -153,6 +156,16 @@ class CashboxAudits(
     private companion object {
         const val FINDINGS_MAX = 10_000                                                       // the column's cap, not a legal number
     }
+}
+
+/** The reports as the assembly's agenda cites them (Rule: PM-GOV-007): the latest by audit day, the later filed of two alike. */
+@Component
+class CashboxReportCitations(private val reports: CashboxReportRepository) : CashboxReportSource {
+    // Rule: PM-GOV-007
+    override fun latest(entranceId: UUID): CitedCashboxReport? =
+        reports.findByEntranceIdOrderByAuditedOnAsc(entranceId)
+            .maxWithOrNull(compareBy<CashboxReport> { it.auditedOn }.thenBy { it.filedAt })
+            ?.let { CitedCashboxReport(it.id, it.auditedOn, it.periodFrom, it.periodTo) }
 }
 
 @RestController

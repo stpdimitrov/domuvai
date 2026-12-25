@@ -1371,7 +1371,10 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
     if stored.get("place") != place or stored.get("convenedAs") != "MB" or stored.get("status") != "DRAFT":
         failures.append(f"{path}: the API stored {stored or status} — not the assembly the form asked for")
     wanted = [f"Кога {date(str(day))} 18:30", f"Къде {place}", "Начин присъствено", "Свикано от член на управителния съвет",
-              "Покана не е обявена", "Неотложно не", "чернова — поканата не е обявена", "Дневният ред е празен."]
+              "Покана не е обявена", "Неотложно не", "чернова — поканата не е обявена",
+              # PM-GOV-007: with a controller in office the template has already put their report on the new agenda
+              "Доклад на контролния съвет (контрольора)" if any(m["role"] == "CTL" and m["standing"]["kind"] == "IN_TERM" for m in mandates)
+              else "Дневният ред е празен."]
     failures += [f"{path}: the new assembly does not show {w!r}" for w in wanted if w not in shown]
     status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/assemblies/{made.group(1)}/quorum")
     if status == 200:

@@ -40,7 +40,8 @@ sources:
     url: https://www.parliament.bg/bg/bills
     kind: index
     schedule: "0 8 * * 1"
-    priority: medium     # PM-LAW-010
+    priority: medium
+    # PM-LAW-010 — in the worker this source is `kind: bills`, its `keywords` those listed above.
 
   - id: minimum_wage
     name: Минимална работна заплата (ПМС)

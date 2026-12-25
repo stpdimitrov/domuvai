@@ -35,7 +35,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-22 rule(s) remaining across 5 slice(s).
+21 rule(s) remaining across 5 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -67,20 +67,18 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 5 rule(s)
+### S-G4-04 · `identity-org` · PMC · 4 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-PMC-009` | MUST | Two ledgers, two document series. |
-| `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
-### S-G4-05 · `law` · LAW · 2 rule(s)
+### S-G4-05 · `law` · LAW · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
-| `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
 

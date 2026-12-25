@@ -128,6 +128,7 @@ class PetitionService(
     private val convening: AssemblyService,
     private val holdings: Holdings,
     private val clock: Clock,
+    private val template: AgendaTemplate,
 ) {
     // Rule: PM-GA-003
     @Transactional
@@ -205,7 +206,9 @@ class PetitionService(
         )
         // a meeting the notice period forbids, or an unknown mode, fails here and takes the unlock record with it
         val convene = Convene(by.party, OWNERS, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason)
-        return convening.conveneByOwners(entranceId, convene, by) { it.copy(petitionId = petition.id) } to unlock
+        val convened = convening.conveneByOwners(entranceId, convene, by) { it.copy(petitionId = petition.id) }
+        // the owners' assembly is a general assembly like any other: the template applies (PM-GOV-007), and it reads as it then stands
+        return (if (template.apply(convened)) assemblies.findById(convened.id).orElseThrow() else convened) to unlock
     }
 
     /**
