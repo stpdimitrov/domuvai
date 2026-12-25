@@ -18,14 +18,19 @@ import java.util.UUID
 @RequestMapping("/api/maintenance/entrances/{entranceId}/assets")
 class AssetController(private val assets: Assets, private val who: WhoIsAsking) {
 
-    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-008, PM-MNT-009
+    // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-MNT-010
     @GetMapping
     fun register(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): AssetRegister = assets.register(who.of(signedIn), entranceId)
 
-    // Rule: PM-MNT-008, PM-MNT-009
+    // Rule: PM-MNT-008, PM-MNT-009, PM-MNT-010
     @PostMapping
     fun add(@PathVariable entranceId: UUID, @RequestBody asset: RegisterAsset, signedIn: JwtAuthenticationToken?): AssetStanding =
         assets.register(who.of(signedIn), entranceId, asset)
+
+    // Rule: PM-MNT-010
+    @PostMapping("/profile")
+    fun profile(@PathVariable entranceId: UUID, @RequestBody profile: RecordFeatureProfile, signedIn: JwtAuthenticationToken?): AssetRegister =
+        assets.profile(who.of(signedIn), entranceId, profile)
 
     // Rule: PM-MNT-007
     @PostMapping("/{assetId}/contracts")
