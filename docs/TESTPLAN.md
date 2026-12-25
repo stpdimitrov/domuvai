@@ -24,15 +24,9 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 2 — one lawful general assembly, end to end
 
-4 rule(s) remaining across 2 slice(s).
+3 rule(s) remaining across 1 slice(s).
 
-### S-G2-01 · `identity-org` · GOV · 1 rule(s) · ⚠ 1 unconfirmed
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-GOV-012` | MUST ⚠ | Two chained statutory tasks with hard due dates and evidence upload. |
-
-### S-G2-02 · `policy` · SEC · 3 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `policy` · SEC · 3 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
