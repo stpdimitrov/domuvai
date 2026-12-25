@@ -9,8 +9,8 @@ import java.util.UUID
 
 /**
  * The building an entrance belongs to, as the registry stores it: its [address], and the identifiers it may carry —
- * the cadastral identifier and the code in the unified construction register. An identifier not stored is null,
- * never a default (Rule: PM-REG-003).
+ * the building's cadastral identifier and the entrance's own ЕИСЕС code. An identifier not stored is null,
+ * never a default (Rule: PM-REG-003, PM-REG-004).
  */
 data class FilingCondominium(
     val condominiumId: UUID,
@@ -52,9 +52,10 @@ interface FilingRows {
 @Component
 class JdbcFilingRows(private val jdbc: JdbcTemplate) : FilingRows {
     // Rule: PM-REG-003
+    // Rule: PM-REG-004 — the code is the entrance's own, never its building's
     override fun condominium(entranceId: UUID): FilingCondominium? =
         jdbc.query(
-            """SELECT c.id, c.address, c.cadastral_id, c.eis_code
+            """SELECT c.id, c.address, c.cadastral_id, e.eis_code
                  FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id
                 WHERE e.id = ?""",
             { rs, _ ->
