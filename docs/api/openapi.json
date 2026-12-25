@@ -14405,13 +14405,15 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again",
+        "summary": "Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-004",
           "PM-GA-006",
+          "PM-SYS-002",
+          "PM-GA-012",
           "PM-SEC-001"
         ]
       }
