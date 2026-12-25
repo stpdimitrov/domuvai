@@ -38,6 +38,15 @@ def call(method, path, body=None, headers=None):
         sys.exit(f"seed: {method} {path} → {e.code} {e.read().decode()}")
 
 
+# The announcement of a tariff decision, as the manager enters it: its protocol posted on the entrance's board the day
+# after the meeting (PM-GA-020). A charge falls due a term after that announcement (PM-DEBT-002), so a tariff decision
+# with none recorded would leave every charge it set not yet due. The other paper decisions stay unposted on purpose:
+# check_e2e reads the latest one as a decision with no announcement act (WEB-91, WEB-92).
+def announce(where, decision):
+    call("POST", f"/api/assembly/entrances/{where}/paper-decisions/{decision}/protocol-posting",
+         {"postedOn": "2026-03-13", "place": "Таблото за обявления на входа"}, {"Idempotency-Key": str(uuid.uuid4())})
+
+
 def iban(bban):
     """A Bulgarian IBAN with a correct mod-97 check (ISO 13616) for a demo BBAN."""
     digits = "".join(str(int(c, 36)) for c in bban + "BG00")
@@ -64,6 +73,7 @@ if BUSINESS_LABEL not in existing:
                         "магазинът — четирикратно, за стопанска дейност през общите части.",
         "protocolDate": "2026-03-12", "protocolRef": "Протокол на ОС от 12.03.2026, т. 4",
         "archiveLocation": "Папка „Протоколи“ у управителя", "custodian": "Мария Иванова"}, {"Idempotency-Key": str(uuid.uuid4())})["id"]
+    announce(business, decided)
     call("POST", f"/api/money/entrances/{business}/tariff-versions", {"decisionId": decided, "validFrom": "2026-09", "lines": [
         {"stream": "MANAGEMENT", "key": "PER_PERSON", "rateMinor": 600},
         {"stream": "MAINTENANCE", "key": "PER_PERSON", "rateMinor": 450},
@@ -124,6 +134,7 @@ def paper_decision(text, item, spending=None):
     return call("POST", f"/api/assembly/entrances/{entrance}/paper-decisions", body, {"Idempotency-Key": str(uuid.uuid4())})["id"]
 
 tariff = paper_decision("Месечни вноски: управление 6,00 € на лице, поддръжка 4,50 € на лице, фонд „Ремонт и обновяване“ 600,00 € на вход.", 4)
+announce(entrance, tariff)
 
 # The tariff version adopted under that decision, in force from September: the runs bill it, never amounts of their own (PM-FEE-012)
 call("POST", f"/api/money/entrances/{entrance}/tariff-versions", {"decisionId": tariff, "validFrom": "2026-09", "lines": [
