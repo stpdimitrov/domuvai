@@ -22,7 +22,7 @@ class AssetController(private val assets: Assets, private val who: WhoIsAsking) 
     @GetMapping
     fun register(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): AssetRegister = assets.register(who.of(signedIn), entranceId)
 
-    // Rule: PM-MNT-008, PM-MNT-009, PM-MNT-010
+    // Rule: PM-MNT-008, PM-MNT-009, PM-MNT-010, PM-SEC-009
     @PostMapping
     fun add(@PathVariable entranceId: UUID, @RequestBody asset: RegisterAsset, signedIn: JwtAuthenticationToken?): AssetStanding =
         assets.register(who.of(signedIn), entranceId, asset)
@@ -45,6 +45,10 @@ class AssetController(private val assets: Assets, private val who: WhoIsAsking) 
     @ExceptionHandler(WorkOrderForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: WorkOrderForbidden): Map<String, String> = mapOf("error" to "recorded by the entrance's manager and board, read by them and its controller", "rule" to e.ruleId)
+
+    @ExceptionHandler(SurveillanceRefused::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onConflict(e: SurveillanceRefused): Map<String, String> = mapOf("error" to (e.message ?: "conflict"), "rule" to "PM-SEC-009")
 
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)

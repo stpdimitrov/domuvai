@@ -1,9 +1,16 @@
 package zues.app.maintenance
 
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.assembly.GaDecisions
 import zues.app.compliance.ScheduleTask
 import zues.app.compliance.ScheduledTasks
 import zues.app.compliance.TaskState
@@ -16,21 +23,17 @@ import zues.app.policy.Role
 import zues.app.registry.Units
 import zues.kernel.addCalendarDays
 import zues.kernel.toSofiaDate
+import zues.law.Constant
 import zues.law.EVACUATION_PLAN_EXEMPT_CLASSES
 import zues.law.FIRE_EXTINGUISHER_CHECK_MAX_DAYS
 import zues.law.FIRE_SAFETY_SERVICE_INTERVAL_MONTHS
 import zues.law.LIFT_FIRST_INSPECTION_MONTHS
 import zues.law.LIFT_FUNCTION_CHECK_DEFAULT_DAYS
 import zues.law.LIFT_INSPECTION_INTERVAL_MONTHS
+import zues.law.VIDEO_FOOTAGE_RETENTION_DAYS
 import zues.law.constantInForce
 import zues.law.statutoryDeadline
 import zues.law.statutoryMonthDeadline
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /**
  * An installation of the common parts, by the rule that governs its inspection and the law's codes, if any: [intervalCode]
@@ -56,6 +59,9 @@ enum class AssetType(
     PLAYGROUND(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
     GREEN_AREA(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
     PARKING(ScheduledTasks.MNT_OUTDOOR_INSPECTION, null),
+    // Rule: PM-SEC-009 — video surveillance of the common parts: registered only on its basis ([Surveillance]); it owes no
+    // inspection on the register, so it raises no task.
+    CAMERA(ScheduledTasks.MNT_INSTALLATION_INSPECTION, null),
     OTHER(ScheduledTasks.MNT_INSTALLATION_INSPECTION, null);
 
     /** Whether the type owes routine checks between its periodic inspections: a lift's function checks, the extinguishers'. */
@@ -87,8 +93,23 @@ enum class AssetLapse {
     ESCAPE_ROUTE_NEVER_CHECKED, ESCAPE_ROUTE_BLOCKED, ESCAPE_ROUTE_LAPSED,
 }
 
-/** [fireClass]: a fire-safety asset's building class of functional fire hazard, as its fire-safety documents name it (e.g. Ф1.3). */
-data class RegisterAsset(val type: AssetType? = null, val description: String? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null)
+/**
+ * [fireClass]: a fire-safety asset's building class of functional fire hazard, as its fire-safety documents name it (e.g. Ф1.3).
+ * A camera's [lawfulBasis], [decisionId] and [signageDocumentId]: what its surveillance rests on (PM-SEC-009); no other type's.
+ */
+data class RegisterAsset(
+    val type: AssetType? = null, val description: String? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null,
+    val lawfulBasis: String? = null, val decisionId: String? = null, val signageDocumentId: UUID? = null,
+)
+
+/**
+ * What a camera's surveillance of the common parts rests on (Rule: PM-SEC-009): the lawful basis stated, the general
+ * assembly's passed decision, the signage's stored evidence, and the most days its footage may be kept — the law's row in
+ * force the day it was registered, named by its day in force and source. The platform stores no footage.
+ */
+data class Surveillance(
+    val lawfulBasis: String, val decisionId: String, val signageDocumentId: UUID, val retentionDays: Int, val retentionInForceFrom: LocalDate, val retentionSource: String,
+)
 data class RecordServiceContract(val contractor: String? = null, val licenceRef: String? = null, val validFrom: LocalDate? = null, val validUntil: LocalDate? = null)
 data class RecordInspection(
     val inspectedOn: LocalDate? = null, val inspector: String? = null, val documentId: UUID? = null, val outcome: InspectionOutcome? = null, val nextDueOn: LocalDate? = null,
@@ -110,7 +131,7 @@ data class Inspection(
  */
 data class Asset(
     val assetId: UUID, val type: AssetType, val description: String, val recordedAt: Instant, val contracts: List<ServiceContract>, val inspections: List<Inspection>,
-    val firstInspectionTaskId: UUID? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null,
+    val firstInspectionTaskId: UUID? = null, val enteredServiceOn: LocalDate? = null, val fireClass: String? = null, val surveillance: Surveillance? = null,
 )
 
 /** An asset on a day: compliant only with none of [lapses]; [nextDueOn] its latest inspection's next-due day. */
@@ -144,6 +165,31 @@ fun registrable(type: AssetType, profile: FeatureProfile?): Boolean = !type.opti
 /** The features [profile] states present that no asset of [registered] covers. */
 // Rule: PM-MNT-010
 fun missingAssets(profile: FeatureProfile?, registered: Collection<AssetType>): List<AssetType> = enabledTypes(profile).filter { it !in registered }
+
+/**
+ * A camera's surveillance basis on [on] (Rule: PM-SEC-009): a lawful basis stated, a decision named and the signage's
+ * document named, else refused (IllegalArgumentException); the decision one [passed] answers true for, and a footage
+ * retention the law holds in force on [on], else refused ([SurveillanceRefused]) — a retention not held is never
+ * defaulted. [table] is the law's own; a test passes another.
+ */
+/** A camera refused on its basis (Rule: PM-SEC-009): its decision is no passed one, or no footage retention is held. */
+class SurveillanceRefused(message: String) : RuntimeException(message)
+
+// Rule: PM-SEC-009, PM-SYS-002
+// TODO(legal): PM-SEC-009 — the footage retention is the law module's row VIDEO_FOOTAGE_RETENTION_DAYS; none is sourced, so none is registered.
+fun surveillanceBasis(
+    lawfulBasis: String?, decisionId: String?, signageDocumentId: UUID?, on: LocalDate, passed: (String) -> Boolean, table: List<Constant>? = null,
+): Surveillance {
+    val basis = lawfulBasis.orEmpty().filterNot { it.isISOControl() }.trim()
+    require(basis.isNotEmpty() && basis.length <= 500) { "a camera states its lawful basis for the surveillance, in at most 500 characters (PM-SEC-009)" }   // not-legal: a column width
+    val decision = decisionId?.trim().orEmpty()
+    require(decision.isNotEmpty() && decision.length <= 100) { "a camera is enabled by a general-assembly decision: name it by its id (PM-SEC-009)" }   // not-legal: a column width
+    val signage = requireNotNull(signageDocumentId) { "a camera's signage is evidenced by a stored document: name it (PM-SEC-009)" }
+    if (!passed(decision)) throw SurveillanceRefused("video surveillance is enabled by the general assembly: $decision is no passed decision of it (PM-SEC-009)")
+    val retention = (if (table == null) constantInForce(VIDEO_FOOTAGE_RETENTION_DAYS, on.toString()) else constantInForce(VIDEO_FOOTAGE_RETENTION_DAYS, on.toString(), table))
+        ?: throw SurveillanceRefused("no footage retention is held in force on $on: a camera is registered only once one is configured (PM-SEC-009)")
+    return Surveillance(basis, decision, signage, retention.value.toInt(), LocalDate.parse(retention.inForceFrom), retention.source)
+}
 
 /** The latest inspection of [kind] held by [on], if any. */
 private fun Asset.latest(kind: InspectionKind, on: LocalDate? = null): Inspection? =
@@ -180,6 +226,7 @@ fun evacuationPlanExempt(fireClass: String?, on: LocalDate): Boolean =
 // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009
 fun owedKinds(asset: Asset, on: LocalDate): List<InspectionKind> = InspectionKind.entries.filter {
     when {
+        asset.type == AssetType.CAMERA -> false   // Rule: PM-SEC-009 — its basis, not an inspection, is what it owes
         it == InspectionKind.CHECK -> asset.type.checked
         it == InspectionKind.EVACUATION_PLAN -> asset.type == AssetType.FIRE_SAFETY && !evacuationPlanExempt(asset.fireClass, on)
         it.fireItem -> asset.type == AssetType.FIRE_SAFETY
@@ -261,8 +308,11 @@ fun firstInspectionTask(asset: Asset, registeredOn: LocalDate): ScheduleTask {
 class AssetStore(private val jdbc: JdbcClient) {
 
     fun addAsset(entranceId: UUID, a: Asset, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by, first_inspection_task_id, entered_service_on, fire_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn, a.fireClass).update()
+        val v = a.surveillance
+        jdbc.sql("INSERT INTO maintenance.asset (id, entrance_id, asset_type, description, recorded_at, acted_by, first_inspection_task_id, entered_service_on, fire_class, " +
+            "lawful_basis, surveillance_decision_id, signage_document_id, footage_retention_days, footage_retention_from, footage_retention_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn, a.fireClass,
+                v?.lawfulBasis, v?.decisionId, v?.signageDocumentId, v?.retentionDays, v?.retentionInForceFrom, v?.retentionSource).update()
     }
 
     fun addProfile(entranceId: UUID, p: FeatureProfile, actedBy: UUID?) {
@@ -303,11 +353,16 @@ class AssetStore(private val jdbc: JdbcClient) {
                     kind = InspectionKind.valueOf(rs.getString("kind")),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        return jdbc.sql("SELECT id, asset_type, description, recorded_at, first_inspection_task_id, entered_service_on, fire_class FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
+        return jdbc.sql("SELECT id, asset_type, description, recorded_at, first_inspection_task_id, entered_service_on, fire_class, lawful_basis, surveillance_decision_id, signage_document_id, " +
+            "footage_retention_days, footage_retention_from, footage_retention_source FROM maintenance.asset WHERE entrance_id = ? ORDER BY recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
+                val surveillance = rs.getString("surveillance_decision_id")?.let {
+                    Surveillance(rs.getString("lawful_basis"), it, rs.getObject("signage_document_id", UUID::class.java), rs.getInt("footage_retention_days"),
+                        rs.getObject("footage_retention_from", LocalDate::class.java), rs.getString("footage_retention_source"))
+                }
                 Asset(id, AssetType.valueOf(rs.getString("asset_type")), rs.getString("description"), rs.getTimestamp("recorded_at").toInstant(), contracts[id].orEmpty(), inspections[id].orEmpty(), rs.getObject("first_inspection_task_id", UUID::class.java),
-                    rs.getObject("entered_service_on", LocalDate::class.java), rs.getString("fire_class"))
+                    rs.getObject("entered_service_on", LocalDate::class.java), rs.getString("fire_class"), surveillance)
             }.list()
     }
 }
@@ -320,10 +375,11 @@ class AssetStore(private val jdbc: JdbcClient) {
  */
 @Service
 class Assets(
-    private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val units: Units, private val clock: Clock,
+    private val store: AssetStore, private val policy: Policy, private val documents: Documents, private val calendar: ScheduledTasks, private val units: Units,
+    private val decisions: GaDecisions, private val clock: Clock,
 ) {
 
-    // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-MNT-010
+    // Rule: PM-MNT-007, PM-MNT-008, PM-MNT-009, PM-MNT-010, PM-SEC-009
     @Transactional
     fun register(by: Asking, entranceId: UUID, asset: RegisterAsset): AssetStanding {
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
@@ -334,9 +390,12 @@ class Assets(
         require(fireClass == null || type == AssetType.FIRE_SAFETY) { "a building's fire-hazard class is stated on its fire-safety asset (PM-MNT-008)" }
         if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         require(registrable(type, store.profile(entranceId))) { "a $type is registered only where the entrance's building profile states it present (PM-MNT-010)" }
+        require(type == AssetType.CAMERA || (asset.lawfulBasis == null && asset.decisionId == null && asset.signageDocumentId == null)) { "a surveillance basis is a camera's (PM-SEC-009)" }
+        val surveillance = if (type != AssetType.CAMERA) null else surveillanceBasis(asset.lawfulBasis, asset.decisionId, asset.signageDocumentId, today, { decisions.passed(entranceId, it) })
+            .also { documents.find(entranceId, it.signageDocumentId) ?: throw NoSuchElementException("no document ${it.signageDocumentId} in entrance $entranceId") }
         val id = UUID.randomUUID()
-        val draft = Asset(id, type, description, now(), emptyList(), emptyList(), enteredServiceOn = asset.enteredServiceOn, fireClass = fireClass)
-        store.addAsset(entranceId, draft.copy(firstInspectionTaskId = calendar.schedule(entranceId, firstInspectionTask(draft, today)).id), by.party)
+        val draft = Asset(id, type, description, now(), emptyList(), emptyList(), enteredServiceOn = asset.enteredServiceOn, fireClass = fireClass, surveillance = surveillance)
+        store.addAsset(entranceId, if (surveillance != null) draft else draft.copy(firstInspectionTaskId = calendar.schedule(entranceId, firstInspectionTask(draft, today)).id), by.party)
         return standing(entranceId, id, today)
     }
 
@@ -372,6 +431,7 @@ class Assets(
     fun inspect(by: Asking, entranceId: UUID, assetId: UUID, r: RecordInspection): AssetStanding {
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
         val asset = asset(entranceId, assetId)
+        require(asset.type != AssetType.CAMERA) { "a camera owes no inspection on the register: its basis is its decision, signage and retention (PM-SEC-009)" }
         val on = requireNotNull(r.inspectedOn) { "the day of the inspection is required (PM-MNT-009)" }
         require(!on.isAfter(today)) { "an inspection is recorded once held: not after today" }
         val kind = r.kind ?: InspectionKind.PERIODIC
