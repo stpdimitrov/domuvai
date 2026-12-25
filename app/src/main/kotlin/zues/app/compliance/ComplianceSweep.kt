@@ -33,6 +33,8 @@ import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
 import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
+import zues.app.registry.DeclarationsOwed
+import zues.app.registry.OwedDeclaration
 import zues.app.registry.FilingParticulars
 import zues.app.registry.OwnershipChanges
 import zues.app.registry.RegistryService
@@ -163,7 +165,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * or of the executive's form (PM-REG-002), and the renewal of the managing firm's registration
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
- * and the controller's yearly cashbox audit (PM-GOV-007).
+ * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book
+ * (PM-BOOK-003).
  */
 @Service
 class ComplianceSweep(
@@ -187,6 +190,7 @@ class ComplianceSweep(
     private val aggregates: JdbcAggregateTemplate,
     private val transactions: TransactionTemplate,
     private val clock: Clock,
+    private val declarations: DeclarationsOwed,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -224,8 +228,9 @@ class ComplianceSweep(
         val (minutesRaised, minutesMet) = sweepMinutes(entranceId, today, at)
         val (electionRaised, electionMet) = sweepElections(entranceId, today, at)
         val auditRaised = sweepCashboxAudit(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
-            (yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
+        val (declarationRaised, declarationMet) = sweepDeclarations(entranceId, today, at)
+        return (declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
+            (declarationMet + yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 
     /**
@@ -591,6 +596,35 @@ class ComplianceSweep(
         return 1
     }
 
+    /**
+     * The declarations for the book on [today] (Rule: PM-BOOK-003): "day 16 without declaration raises an overdue task
+     * assigned to the manager". Each one registry's published read ([DeclarationsOwed]) finds owed — past its last day,
+     * nothing of the declarant's counted as filed — gets one task per unit, declarant and day of acquisition, due that
+     * last day, so it reads OVERDUE at once; it sits on the entrance's calendar, which is the manager's — no assignee is
+     * copied onto it (ADR-002). An open task is recorded met on the day a declaration of theirs first counted as filed.
+     * A title ending meets nothing: the rule releases nobody. A change of the declared data raises none: the registry
+     * records no day on which the data changed, only the filing that declares it. Returns how many were raised and met.
+     */
+    // Rule: PM-BOOK-003
+    private fun sweepDeclarations(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, BOOK_DECLARATION)
+        val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
+        var found = 0
+        known.filter { it.id !in metIds }.forEach { task ->
+            val (unit, party, acquired) = task.subject.split('/')
+            val filedOn = declarations.filedSince(entranceId, UUID.fromString(unit), UUID.fromString(party), LocalDate.parse(acquired), today) ?: return@forEach
+            aggregates.insert(StatutoryTaskMet(task.id, filedOn, "a declaration of party $party for unit $unit counted as filed on $filedOn; as swept on $today", at))
+            found++
+        }
+        val subjects = known.map { it.subject }.toMutableSet()
+        var raised = 0
+        declarations.owed(entranceId, today).filter { subjects.add(declarationSubject(it)) }.forEach { owed ->
+            aggregates.insert(declarationTask(entranceId, owed, today, at))
+            raised++
+        }
+        return raised to found
+    }
+
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -616,6 +650,7 @@ class ComplianceSweep(
         const val GA_MINUTES = "PM-GA-019"
         const val GOV_ELECTION = "PM-GOV-004"
         const val GOV_CASHBOX = "PM-GOV-007"
+        const val BOOK_DECLARATION = "PM-BOOK-003"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
         private val ELECTION_OWED = setOf(StandingKind.ELECTION_DUE, StandingKind.EXPIRED_ACTING)
 
@@ -657,6 +692,22 @@ class ComplianceSweep(
             val basis = "cashbox audit by the control board or controller, reported to the general assembly: ${owed.code} ${owed.value} " +
                 "in calendar year $year (${owed.source}); in office on $today: $who; $audited report(s) audited in $year as swept on $today; due $due"
             return StatutoryTask(UUID.randomUUID(), entranceId, GOV_CASHBOX, year.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /** A declaration task's subject: the unit, the declarant and the day title or use was acquired. */
+        fun declarationSubject(owed: OwedDeclaration) = "${owed.unitId}/${owed.partyId}/${owed.acquiredOn}"
+
+        /**
+         * The declaration's task (Rule: PM-BOOK-003): due the last day to file, as the registry counted it, with the
+         * period in force on the day of acquisition read from `law`. Ids only, no name (PM-BOOK-011).
+         */
+        // Rule: PM-BOOK-003
+        fun declarationTask(entranceId: UUID, owed: OwedDeclaration, today: LocalDate, at: Instant): StatutoryTask {
+            val term = constantInForce("BOOK_DECLARATION_DAYS", owed.acquiredOn.toString())
+                ?.let { "${it.code} ${it.value} (${it.source}${if (it.verified) "" else ", unconfirmed"})" } ?: "no period in force"
+            val basis = "declaration for the book owed to the manager by party ${owed.partyId} for unit ${owed.unitId}, acquired on ${owed.acquiredOn}, " +
+                "within $term; ${if (owed.pending) "filed, not yet approved" else "none filed"} as swept on $today; due ${owed.dueOn}"
+            return StatutoryTask(UUID.randomUUID(), entranceId, BOOK_DECLARATION, declarationSubject(owed), owed.dueOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */

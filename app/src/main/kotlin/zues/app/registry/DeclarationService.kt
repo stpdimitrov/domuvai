@@ -43,8 +43,8 @@ data class DeclarationView(
 /**
  * Declarations for entry in the book (Rule: PM-BOOK-003) and who owes one. Filing records the
  * template version in force that day (Rule: PM-BOOK-004). Overdue is derived on demand from titles
- * and filings, never stored, so it cannot drift from them; raising a task for the manager from it
- * waits for a task module (PM-SYS-011).
+ * and filings, never stored, so it cannot drift from them; compliance raises the manager's task from
+ * it through [DeclarationsOwed].
  */
 @Service
 class DeclarationService(
@@ -55,7 +55,7 @@ class DeclarationService(
     private val titles: TitleRepository,
     private val parties: PartyRepository,
     private val clock: Clock,
-) {
+) : DeclarationsOwed {
     /**
      * Writes the declaration as told — it checks no one. Every caller goes through [DeclarationFiling], which says who the
      * declarant is and whether they may file (PM-BOOK-003, PM-BOOK-005).
@@ -138,24 +138,45 @@ class DeclarationService(
      */
     @Transactional(readOnly = true)
     fun overdue(entranceId: UUID, on: LocalDate): List<OverdueDeclaration> {
-        val answer = decisions.findByEntranceId(entranceId).associateBy { it.declarationId }
-        val filed = declarations.findByEntranceId(entranceId).map { it to state(it, answer[it.id], on) }
-        fun theirs(title: Title) = filed.filter { (it, _) -> it.unitId == title.unitId && it.partyId == title.partyId && it.filedOn in title.validFrom..on }
-        val owing = titles.findByEntranceId(entranceId)
-            .filter { it.validFrom <= on && (it.validTo == null || on < it.validTo) }
-            .filter { title -> theirs(title).none { (_, state) -> state in COUNTS } }
-            .map { title -> title to dueOn(title.validFrom) }
-            .filter { (_, due) -> on > due }
+        val owing = owing(entranceId, on)
         val designation = units.findByEntranceId(entranceId).associate { it.id to it.designation }
         val name = parties.findAllById(owing.map { it.first.partyId }.distinct()).associate { it.id to it.fullName }
         return owing
-            .map { (title, due) ->
+            .map { (title, owed) ->
                 OverdueDeclaration(
-                    title.unitId, designation[title.unitId] ?: "?", name[title.partyId] ?: "?", title.titleRole, title.validFrom, due,
-                    pending = theirs(title).any { (_, state) -> state == DeclarationState.PENDING },
+                    title.unitId, designation[title.unitId] ?: "?", name[title.partyId] ?: "?", title.titleRole, title.validFrom, owed.dueOn, owed.pending,
                 )
             }
             .sortedWith(compareBy({ it.dueOn }, { it.designation }))
+    }
+
+    // Rule: PM-BOOK-003
+    @Transactional(readOnly = true)
+    override fun owed(entranceId: UUID, on: LocalDate): List<OwedDeclaration> = owing(entranceId, on).map { it.second }
+
+    // Rule: PM-BOOK-003
+    // Rule: PM-BOOK-009
+    @Transactional(readOnly = true)
+    override fun filedSince(entranceId: UUID, unitId: UUID, partyId: UUID, acquiredOn: LocalDate, on: LocalDate): LocalDate? {
+        val answer = decisions.findByEntranceId(entranceId).associateBy { it.declarationId }
+        return declarations.findByEntranceId(entranceId)
+            .filter { it.unitId == unitId && it.partyId == partyId && it.filedOn in acquiredOn..on && state(it, answer[it.id], on) in COUNTS }
+            .minOfOrNull { answer[it.id]?.decidedOn ?: it.filedOn }
+    }
+
+    /** Each title in force on [on] whose declaration is owed, with what is owed. */
+    private fun owing(entranceId: UUID, on: LocalDate): List<Pair<Title, OwedDeclaration>> {
+        val answer = decisions.findByEntranceId(entranceId).associateBy { it.declarationId }
+        val filed = declarations.findByEntranceId(entranceId).map { it to state(it, answer[it.id], on) }
+        fun theirs(title: Title) = filed.filter { (it, _) -> it.unitId == title.unitId && it.partyId == title.partyId && it.filedOn in title.validFrom..on }
+        return titles.findByEntranceId(entranceId)
+            .filter { it.validFrom <= on && (it.validTo == null || on < it.validTo) }
+            .filter { title -> theirs(title).none { (_, state) -> state in COUNTS } }
+            .map { title ->
+                val pending = theirs(title).any { (_, state) -> state == DeclarationState.PENDING }
+                title to OwedDeclaration(title.unitId, title.partyId, title.validFrom, dueOn(title.validFrom), pending)
+            }
+            .filter { (_, owed) -> on > owed.dueOn }
     }
 
     /** Where [filed] stands — as of [on] when given: an answer given after it was not yet given then. */

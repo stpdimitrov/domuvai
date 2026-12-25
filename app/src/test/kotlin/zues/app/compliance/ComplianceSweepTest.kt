@@ -39,6 +39,8 @@ import zues.app.money.MonthlyReports
 import zues.app.policy.Role
 import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
+import zues.app.registry.DeclarationsOwed
+import zues.app.registry.OwedDeclaration
 import zues.app.registry.ContactEntered
 import zues.app.registry.Entrance
 import zues.app.registry.FilingParticulars
@@ -97,6 +99,9 @@ class ComplianceSweepTest {
     private val met = mock<StatutoryTaskMetRepository>()
     private val aggregates = mock<JdbcAggregateTemplate>()
     private val transactions = mock<TransactionTemplate>()
+    private val declarations = mock<DeclarationsOwed>()
+    private val owedDeclarations = mutableListOf<OwedDeclaration>()     // as the registry's read lists them on a day
+    private var declaredOn: LocalDate? = null                           // a declaration counted as filed from that day
 
     init {
         whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] && it.ruleId == a.arguments[1] } }
@@ -150,6 +155,11 @@ class ComplianceSweepTest {
             audited.sorted().map { CashboxReport(UUID.randomUUID(), a.arguments[0] as UUID, it, it.minusMonths(6), it, "in order", UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH, "b", "h", "v", "e") }
         }
         whenever(registrations.standingOf(any())).thenAnswer { firms.toList() }
+        whenever(declarations.owed(any(), any())).thenAnswer { a ->
+            val on = a.arguments[1] as LocalDate
+            owedDeclarations.filter { on > it.dueOn && declaredOn?.let { d -> d > on } != false }
+        }
+        whenever(declarations.filedSince(any(), any(), any(), any(), any())).thenAnswer { a -> declaredOn?.takeIf { it <= a.arguments[4] as LocalDate } }
         whenever(tasks.findById(any())).thenAnswer { a -> stored.firstOrNull { it.id == a.arguments[0] } }
         whenever(ownership.changedOn(any(), any())).thenAnswer { a -> changes.filter { it <= a.arguments[1] as LocalDate }.sorted() }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
@@ -168,10 +178,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -898,5 +908,32 @@ class ComplianceSweepTest {
         audited += LocalDate.parse("2025-11-30")                                          // another year's audit counts for that year only
         sweepAt("2026-02-11T22:15:00Z")
         assertThat(audits()).isEmpty()
+    }
+
+    @Test
+    fun `PM-BOOK-003 day 16 without a declaration raises one overdue task for the manager, met when it is filed`() {
+        entrances(entrance)
+        val owed = OwedDeclaration(UUID.randomUUID(), UUID.randomUUID(), LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-16"), false)
+        owedDeclarations += owed
+        fun mine() = stored.filter { it.ruleId == "PM-BOOK-003" }
+
+        sweepAt("2026-06-15T22:15:00Z")                                   // 00:15 on 16 June in Sofia, the last day to file
+        assertThat(mine()).isEmpty()
+        sweepAt("2026-06-16T22:15:00Z")                                   // day 16
+        sweepAt("2026-06-17T22:15:00Z")
+
+        val task = mine().single()
+        assertThat(task.subject).isEqualTo("${owed.unitId}/${owed.partyId}/2026-06-01")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-06-16"))
+        assertThat(task.basis).contains("owed to the manager", "BOOK_DECLARATION_DAYS 15", "чл. 7 ал. 3 ЗУЕС", "none filed", "swept on 2026-06-17")
+        assertThat(task.basisHash).isEqualTo(ComplianceSweep.sha256(task.basis))
+        assertThat(stateOn("2026-06-17").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+
+        declaredOn = LocalDate.parse("2026-06-20")
+        sweepAt("2026-06-20T22:15:00Z")
+        sweepAt("2026-06-21T22:15:00Z")
+        assertThat(mine()).hasSize(1)
+        val closed = metRows.single { it.taskId == task.id }
+        assertThat(closed.metOn).isEqualTo(LocalDate.parse("2026-06-20"))
     }
 }
