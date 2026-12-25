@@ -965,7 +965,7 @@
             "type": "string"
           },
           "profile": {
-            "$ref": "#/components/schemas/BuildingProfile"
+            "$ref": "#/components/schemas/FeatureProfile"
           }
         },
         "required": [
@@ -2092,30 +2092,6 @@
         ],
         "type": "object"
       },
-      "BuildingProfile": {
-        "properties": {
-          "greenArea": {
-            "type": "boolean"
-          },
-          "parking": {
-            "type": "boolean"
-          },
-          "playground": {
-            "type": "boolean"
-          },
-          "recordedAt": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "greenArea",
-          "parking",
-          "playground",
-          "recordedAt"
-        ],
-        "type": "object"
-      },
       "CancelDisbursementRequest": {
         "properties": {
           "reason": {
@@ -2700,6 +2676,95 @@
           "rowsChanged",
           "rowsCreated",
           "status"
+        ],
+        "type": "object"
+      },
+      "CommonPart": {
+        "properties": {
+          "costCentre": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nature": {
+            "enum": [
+              "BY_NATURE",
+              "BY_AGREEMENT"
+            ],
+            "type": "string"
+          },
+          "partId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seeded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entryId",
+          "name",
+          "nature",
+          "partId",
+          "seeded"
+        ],
+        "type": "object"
+      },
+      "CommonPartEntry": {
+        "properties": {
+          "corrects": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "costCentre": {
+            "type": "string"
+          },
+          "enteredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enteredBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nature": {
+            "enum": [
+              "BY_NATURE",
+              "BY_AGREEMENT"
+            ],
+            "type": "string"
+          },
+          "partId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seeded": {
+            "type": "boolean"
+          },
+          "withdrawn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enteredAt",
+          "id",
+          "name",
+          "nature",
+          "partId",
+          "seeded",
+          "withdrawn"
         ],
         "type": "object"
       },
@@ -4192,6 +4257,30 @@
         ],
         "type": "object"
       },
+      "FeatureProfile": {
+        "properties": {
+          "greenArea": {
+            "type": "boolean"
+          },
+          "parking": {
+            "type": "boolean"
+          },
+          "playground": {
+            "type": "boolean"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "greenArea",
+          "parking",
+          "playground",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
       "FeeSheetDryRunRequest": {
         "properties": {
           "businessMultiplier": {
@@ -4517,6 +4606,68 @@
         },
         "required": [
           "managementForm"
+        ],
+        "type": "object"
+      },
+      "FoundingFiling": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "happenedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REGISTER_FILED",
+              "CERTIFICATE_RECEIVED",
+              "BULSTAT_APPLIED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "documentId",
+          "engineVersion",
+          "entranceId",
+          "happenedOn",
+          "id",
+          "lawVersion",
+          "recordedAt",
+          "recordedBy",
+          "step"
         ],
         "type": "object"
       },
@@ -8684,15 +8835,18 @@
         ],
         "type": "object"
       },
-      "RecordBuildingProfile": {
+      "RecordCommonPart": {
         "properties": {
-          "greenArea": {
-            "type": "boolean"
+          "costCentre": {
+            "type": "string"
           },
-          "parking": {
-            "type": "boolean"
+          "name": {
+            "type": "string"
           },
-          "playground": {
+          "nature": {
+            "type": "string"
+          },
+          "withdrawn": {
             "type": "boolean"
           }
         },
@@ -8860,6 +9014,41 @@
         "required": [
           "givenOn"
         ],
+        "type": "object"
+      },
+      "RecordFeatureProfile": {
+        "properties": {
+          "greenArea": {
+            "type": "boolean"
+          },
+          "parking": {
+            "type": "boolean"
+          },
+          "playground": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RecordFoundingStep": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "happenedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "REGISTER_FILED",
+              "CERTIFICATE_RECEIVED",
+              "BULSTAT_APPLIED"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordHouseRules": {
@@ -10315,6 +10504,14 @@
         "required": [
           "reason"
         ],
+        "type": "object"
+      },
+      "SeedCommonParts": {
+        "properties": {
+          "structureType": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ServiceContract": {
@@ -17527,6 +17724,77 @@
         ]
       }
     },
+    "/api/compliance/entrances/{entranceId}/founding-filings": {
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_founding_filings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordFoundingStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundingFiling"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-GOV-012"
+        ]
+      }
+    },
     "/api/compliance/entrances/{entranceId}/health": {
       "get": {
         "operationId": "get_compliance_entrances_entranceId_health",
@@ -21958,7 +22226,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecordBuildingProfile"
+                "$ref": "#/components/schemas/RecordFeatureProfile"
               }
             }
           },
@@ -31403,6 +31671,490 @@
           "PM-BOOK-006",
           "PM-BOOK-007",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/common-parts": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_common_parts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommonPart"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's catalogue of common parts as it stands: each part common by nature (общи по предназначение) or by agreement, with its cost centre where one is named. Read by anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_common_parts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommonPart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonPart"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Enter a common part: its name (held once among the parts in force, else a 400), common BY_NATURE or BY_AGREEMENT, and its cost centre where one is named. By the manager or the board; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/common-parts/history": {
+      "get": {
+        "operationId": "get_registry_entrances_entranceId_common_parts_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommonPartEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every entry of the catalogue of common parts, corrected and withdrawn ones too, with who entered each and when. Read by anyone holding a role in the entrance; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-008",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/common-parts/seed": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_common_parts_seed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedCommonParts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommonPart"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Seed an empty catalogue with the defaults for the building type, all common by nature: roof, façade, stairwell, and the lift shaft WITH_LIFT. By the manager or the board; anybody else is a 403. A catalogue with entries is a 409",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-008"
+        ]
+      }
+    },
+    "/api/registry/entrances/{entranceId}/common-parts/{partId}/entries": {
+      "post": {
+        "operationId": "post_registry_entrances_entranceId_common_parts_partId_entries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommonPart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonPartEntry"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Correct a common part — all its particulars restated — or withdraw it from the catalogue. Never edited: a new entry replaces the one in force, which is kept with who entered it and when. By the manager or the board; anybody else is a 403; a correction racing another is a 409",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-ORG-008",
+          "PM-SEC-004"
         ]
       }
     },

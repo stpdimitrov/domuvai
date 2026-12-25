@@ -29,7 +29,7 @@ class AssetController(private val assets: Assets, private val who: WhoIsAsking) 
 
     // Rule: PM-MNT-010
     @PostMapping("/profile")
-    fun profile(@PathVariable entranceId: UUID, @RequestBody profile: RecordBuildingProfile, signedIn: JwtAuthenticationToken?): AssetRegister =
+    fun profile(@PathVariable entranceId: UUID, @RequestBody profile: RecordFeatureProfile, signedIn: JwtAuthenticationToken?): AssetRegister =
         assets.profile(who.of(signedIn), entranceId, profile)
 
     // Rule: PM-MNT-007

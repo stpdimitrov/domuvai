@@ -214,7 +214,7 @@ class AssetsIT {
             .andExpect(jsonPath("$.missingAssets.length()").value(0)).andExpect(jsonPath("$.assets.length()").value(1))
         json(e.manager, assets, parking).andExpect(status().isBadRequest)
         assertThatThrownBy {
-            EntranceScope.within(EntranceScope.of(e.id)) { jdbc.update("UPDATE maintenance.building_profile SET parking = true WHERE entrance_id = ?", e.id) }
+            EntranceScope.within(EntranceScope.of(e.id)) { jdbc.update("UPDATE maintenance.feature_profile SET parking = true WHERE entrance_id = ?", e.id) }
         }.hasStackTraceContaining("permission denied")
     }
 }

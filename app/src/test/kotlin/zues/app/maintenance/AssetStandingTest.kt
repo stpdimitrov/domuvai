@@ -229,7 +229,7 @@ class AssetStandingTest {
         assertThat(AssetType.entries.filter { it.optional }).containsExactlyElementsOf(optional)
         optional.forEach { assertThat(registrable(it, null)).isFalse() }
         assertThat(registrable(AssetType.LIFT, null)).isTrue()
-        val profile = BuildingProfile(playground = true, greenArea = false, parking = true, recordedAt = java.time.Instant.EPOCH)
+        val profile = FeatureProfile(playground = true, greenArea = false, parking = true, recordedAt = java.time.Instant.EPOCH)
         assertThat(optional.filter { registrable(it, profile) }).containsExactly(AssetType.PLAYGROUND, AssetType.PARKING)
         assertThat(missingAssets(profile, listOf(AssetType.PARKING, AssetType.LIFT))).containsExactly(AssetType.PLAYGROUND)
         assertThat(missingAssets(null, emptyList())).isEmpty()

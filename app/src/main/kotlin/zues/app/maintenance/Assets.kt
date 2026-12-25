@@ -117,21 +117,21 @@ data class Asset(
 data class AssetStanding(val asset: Asset, val on: LocalDate, val compliant: Boolean, val lapses: List<AssetLapse>, val nextDueOn: LocalDate?)
 
 /** The optional features an entrance states present or absent (Rule: PM-MNT-010); all three, so silence is never "absent". */
-data class RecordBuildingProfile(val playground: Boolean? = null, val greenArea: Boolean? = null, val parking: Boolean? = null)
+data class RecordFeatureProfile(val playground: Boolean? = null, val greenArea: Boolean? = null, val parking: Boolean? = null)
 
-data class BuildingProfile(val playground: Boolean, val greenArea: Boolean, val parking: Boolean, val recordedAt: Instant)
+data class FeatureProfile(val playground: Boolean, val greenArea: Boolean, val parking: Boolean, val recordedAt: Instant)
 
 /**
  * [profile]: the latest building profile recorded, none until one is (Rule: PM-MNT-010). [missingAssets]: the features it
  * states present with no asset of their type on the register — a lapse of the register, not of any one asset.
  */
 data class AssetRegister(
-    val entranceId: UUID, val on: LocalDate, val assets: List<AssetStanding>, val profile: BuildingProfile? = null, val missingAssets: List<AssetType> = emptyList(),
+    val entranceId: UUID, val on: LocalDate, val assets: List<AssetStanding>, val profile: FeatureProfile? = null, val missingAssets: List<AssetType> = emptyList(),
 )
 
 /** The optional asset types [profile] enables (Rule: PM-MNT-010): none until a profile is recorded. */
 // Rule: PM-MNT-010
-fun enabledTypes(profile: BuildingProfile?): List<AssetType> = listOfNotNull(
+fun enabledTypes(profile: FeatureProfile?): List<AssetType> = listOfNotNull(
     AssetType.PLAYGROUND.takeIf { profile?.playground == true },
     AssetType.GREEN_AREA.takeIf { profile?.greenArea == true },
     AssetType.PARKING.takeIf { profile?.parking == true },
@@ -139,11 +139,11 @@ fun enabledTypes(profile: BuildingProfile?): List<AssetType> = listOfNotNull(
 
 /** Whether an asset of [type] may be registered under [profile]: an optional type only where stated present. */
 // Rule: PM-MNT-010
-fun registrable(type: AssetType, profile: BuildingProfile?): Boolean = !type.optional || type in enabledTypes(profile)
+fun registrable(type: AssetType, profile: FeatureProfile?): Boolean = !type.optional || type in enabledTypes(profile)
 
 /** The features [profile] states present that no asset of [registered] covers. */
 // Rule: PM-MNT-010
-fun missingAssets(profile: BuildingProfile?, registered: Collection<AssetType>): List<AssetType> = enabledTypes(profile).filter { it !in registered }
+fun missingAssets(profile: FeatureProfile?, registered: Collection<AssetType>): List<AssetType> = enabledTypes(profile).filter { it !in registered }
 
 /** The latest inspection of [kind] held by [on], if any. */
 private fun Asset.latest(kind: InspectionKind, on: LocalDate? = null): Inspection? =
@@ -265,16 +265,16 @@ class AssetStore(private val jdbc: JdbcClient) {
             .params(a.assetId, entranceId, a.type.name, a.description, Timestamp.from(a.recordedAt), actedBy, a.firstInspectionTaskId, a.enteredServiceOn, a.fireClass).update()
     }
 
-    fun addProfile(entranceId: UUID, p: BuildingProfile, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.building_profile (id, entrance_id, playground, green_area, parking, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    fun addProfile(entranceId: UUID, p: FeatureProfile, actedBy: UUID?) {
+        jdbc.sql("INSERT INTO maintenance.feature_profile (id, entrance_id, playground, green_area, parking, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .params(UUID.randomUUID(), entranceId, p.playground, p.greenArea, p.parking, Timestamp.from(p.recordedAt), actedBy).update()
     }
 
     /** The latest profile recorded, if any. */
-    fun profile(entranceId: UUID): BuildingProfile? =
-        jdbc.sql("SELECT playground, green_area, parking, recorded_at FROM maintenance.building_profile WHERE entrance_id = ? ORDER BY recorded_at DESC, id LIMIT 1")
+    fun profile(entranceId: UUID): FeatureProfile? =
+        jdbc.sql("SELECT playground, green_area, parking, recorded_at FROM maintenance.feature_profile WHERE entrance_id = ? ORDER BY recorded_at DESC, id LIMIT 1")
             .param(entranceId).query { rs, _ ->
-                BuildingProfile(rs.getBoolean("playground"), rs.getBoolean("green_area"), rs.getBoolean("parking"), rs.getTimestamp("recorded_at").toInstant())
+                FeatureProfile(rs.getBoolean("playground"), rs.getBoolean("green_area"), rs.getBoolean("parking"), rs.getTimestamp("recorded_at").toInstant())
             }.optional().orElse(null)
 
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
@@ -343,10 +343,10 @@ class Assets(
     /** Records the entrance's optional features; the latest recorded stands. Assets already registered stay, and keep owing. */
     // Rule: PM-MNT-010
     @Transactional
-    fun profile(by: Asking, entranceId: UUID, r: RecordBuildingProfile): AssetRegister {
+    fun profile(by: Asking, entranceId: UUID, r: RecordFeatureProfile): AssetRegister {
         val today = gate(by, Action.RECORD_WORK_ORDER, entranceId)
         val stated = "state whether the entrance has a playground, a common green area and parking: all three (PM-MNT-010)"
-        val profile = BuildingProfile(requireNotNull(r.playground) { stated }, requireNotNull(r.greenArea) { stated }, requireNotNull(r.parking) { stated }, now())
+        val profile = FeatureProfile(requireNotNull(r.playground) { stated }, requireNotNull(r.greenArea) { stated }, requireNotNull(r.parking) { stated }, now())
         if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         store.addProfile(entranceId, profile, by.party)
         return registerOn(entranceId, today)
