@@ -2023,6 +2023,73 @@
         ],
         "type": "object"
       },
+      "CashboxReport": {
+        "properties": {
+          "auditedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "filedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "filedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "findings": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "periodTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "auditedOn",
+          "basis",
+          "basisHash",
+          "documentId",
+          "engineVersion",
+          "entranceId",
+          "filedAt",
+          "filedBy",
+          "findings",
+          "id",
+          "lawVersion",
+          "periodFrom",
+          "periodTo"
+        ],
+        "type": "object"
+      },
       "ChargeInterest": {
         "properties": {
           "debtDate": {
@@ -3946,6 +4013,30 @@
           "lines",
           "period"
         ],
+        "type": "object"
+      },
+      "FileCashboxReport": {
+        "properties": {
+          "auditedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "findings": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "periodTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "FileContainerApplicationRequest": {
@@ -6486,7 +6577,6 @@
         },
         "required": [
           "debtDate",
-          "dueOn",
           "outstandingMinor"
         ],
         "type": "object"
@@ -8943,6 +9033,12 @@
       },
       "RecordTariffVersion": {
         "properties": {
+          "businessMultiples": {
+            "items": {
+              "$ref": "#/components/schemas/UnitMultiple"
+            },
+            "type": "array"
+          },
           "consumption": {
             "items": {
               "$ref": "#/components/schemas/MeteredPrice"
@@ -10584,6 +10680,12 @@
           "basisSupersededBy": {
             "type": "string"
           },
+          "businessMultiples": {
+            "items": {
+              "$ref": "#/components/schemas/UnitMultiple"
+            },
+            "type": "array"
+          },
           "consumption": {
             "items": {
               "$ref": "#/components/schemas/MeteredPrice"
@@ -10611,6 +10713,7 @@
           }
         },
         "required": [
+          "businessMultiples",
           "consumption",
           "decisionId",
           "id",
@@ -10994,6 +11097,22 @@
           "designation",
           "ourMinor",
           "theirMinor"
+        ],
+        "type": "object"
+      },
+      "UnitMultiple": {
+        "properties": {
+          "multiple": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "multiple",
+          "unitId"
         ],
         "type": "object"
       },
@@ -14377,13 +14496,15 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again",
+        "summary": "Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then",
         "tags": [
           "assembly"
         ],
         "x-rules": [
           "PM-GA-004",
           "PM-GA-006",
+          "PM-SYS-002",
+          "PM-GA-012",
           "PM-SEC-001"
         ]
       }
@@ -16406,6 +16527,141 @@
         "x-rules": [
           "PM-GA-001",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/cashbox-reports": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_cashbox_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CashboxReport"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-GOV-007",
+          "PM-GOV-008"
+        ]
+      },
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_cashbox_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCashboxReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashboxReport"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-GOV-007",
+          "PM-GOV-008"
         ]
       }
     },
@@ -30441,14 +30697,28 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
-        "summary": "Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands",
+        "summary": "Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands",
         "tags": [
           "registry"
         ],
         "x-rules": [
           "PM-REG-003",
+          "PM-REG-004",
           "PM-BOOK-005",
           "PM-SEC-004"
         ]
@@ -30823,6 +31093,19 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "summary": "Enter a party's phone and e-mail, each a trimmed text or left out, as the municipal filing names a member of the management body's contacts; a party of another entrance is the same 404 as an unknown one. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; contacts are never in a list other residents read",

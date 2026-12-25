@@ -16,6 +16,7 @@ import zues.kernel.toSofiaDate
 import zues.law.ACCESS_NOTICE_PERIOD_DAYS
 import zues.law.ACCESS_REFUSAL_SIGNING_OWNERS
 import zues.law.MAYOR_ACCESS_ORDER_MONTHS
+import zues.law.statutoryDeadline
 import zues.law.statutoryMonthDeadline
 import zues.law.constantInForce
 import java.sql.Timestamp
@@ -80,14 +81,14 @@ fun accessStatus(r: AccessRequest, on: LocalDate): AccessStatus = when {
 
 /**
  * The day an owner's answer is due (Rule: PM-MNT-004): the notice period in force on the notice day, if the law module
- * holds one, counted in calendar days — a stated day earlier than that is refused; with none held, the day the manager
+ * holds one, counted in calendar days and rolled off a weekend or holiday — a stated day earlier than that is refused; with none held, the day the manager
  * states, never a typed default. Null when neither is there: the caller must name it.
  */
-// Rule: PM-MNT-004
+// Rule: PM-MNT-004, PM-SYS-004, PM-SYS-005
 // TODO(legal): PM-MNT-004 — the rule states no notice period; none is sourced (zues.law ACCESS_NOTICE_PERIOD_DAYS).
 fun answerDue(noticeGivenOn: LocalDate, stated: LocalDate?): Pair<LocalDate?, Int?> {
     val period = constantInForce(ACCESS_NOTICE_PERIOD_DAYS, noticeGivenOn.toString())?.value?.toInt()
-    val earliest = period?.let { noticeGivenOn.plusDays(it.toLong()) }
+    val earliest = period?.let { LocalDate.parse(statutoryDeadline(noticeGivenOn.toString(), it, noticeGivenOn.toString())) }
     require(stated == null || earliest == null || !stated.isBefore(earliest)) { "the owner is given the notice period of $period days: the answer is due no earlier than $earliest (PM-MNT-004)" }
     return (stated ?: earliest) to period
 }

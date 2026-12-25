@@ -309,7 +309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again */
+        /** Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_schedule"];
         delete?: never;
         options?: never;
@@ -602,6 +602,24 @@ export interface paths {
         get: operations["get_assembly_entrances_entranceId_years_year"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/cashbox-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_cashbox_reports"];
+        put?: never;
+        /** File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report */
+        post: operations["post_compliance_entrances_entranceId_cashbox_reports"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2705,7 +2723,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
+        /** Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
         put: operations["put_registry_entrances_entranceId_identifiers"];
         post?: never;
         delete?: never;
@@ -3637,6 +3655,29 @@ export interface components {
         CancelDisbursementRequest: {
             reason: string;
         };
+        CashboxReport: {
+            /** Format: date */
+            auditedOn: string;
+            basis: string;
+            basisHash: string;
+            /** Format: uuid */
+            documentId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date-time */
+            filedAt: string;
+            /** Format: uuid */
+            filedBy: string;
+            findings: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+        };
         ChargeInterest: {
             /** Format: date */
             debtDate: string;
@@ -4234,6 +4275,17 @@ export interface components {
                 [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
             };
             period: string;
+        };
+        FileCashboxReport: {
+            /** Format: date */
+            auditedOn?: string;
+            /** Format: uuid */
+            documentId?: string;
+            findings?: string;
+            /** Format: date */
+            periodFrom?: string;
+            /** Format: date */
+            periodTo?: string;
         };
         FileContainerApplicationRequest: {
             /** Format: int32 */
@@ -5018,7 +5070,7 @@ export interface components {
             /** Format: date */
             debtDate: string;
             /** Format: date */
-            dueOn: string;
+            dueOn?: string;
             /** Format: int64 */
             outstandingMinor: number;
         };
@@ -5816,6 +5868,7 @@ export interface components {
             reference?: string;
         };
         RecordTariffVersion: {
+            businessMultiples?: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             keyDecisionId?: string;
@@ -6332,6 +6385,7 @@ export interface components {
         };
         TariffVersionView: {
             basisSupersededBy?: string;
+            businessMultiples: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             /** Format: uuid */
@@ -6462,6 +6516,11 @@ export interface components {
             ourMinor: number;
             /** Format: int64 */
             theirMinor: number;
+        };
+        UnitMultiple: {
+            /** Format: int32 */
+            multiple: number;
+            unitId: string;
         };
         UnitRequest: {
             /** Format: int32 */
@@ -9738,6 +9797,98 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_cashbox_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashboxReport"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_cashbox_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileCashboxReport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashboxReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19373,6 +19524,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_registry_entrances_entranceId_management_contracts: {
@@ -19628,6 +19790,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

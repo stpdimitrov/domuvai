@@ -60,8 +60,11 @@ class LegalHealthTest {
     private fun healthy() = HealthInputs(
         LocalDate.parse("2026-12-07"),
         listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31"), met = LocalDate.parse("2026-05-11"))),
-        held(1), rules(), listOf(mandate(Role.BM, StandingKind.IN_TERM), mandate(Role.CTL, StandingKind.IN_TERM)), adequacy(),
+        held(1), rules(), listOf(mandate(Role.BM, StandingKind.IN_TERM), mandate(Role.CTL, StandingKind.IN_TERM)), adequacy(), valid(),
     )
+
+    private fun valid(until: String? = "2036-03-01") = PassportOnDay(today, PassportState.VALID, until?.let(LocalDate::parse))
+    private val none = PassportOnDay(today, PassportState.NONE, null)
 
     private fun stateOf(h: LegalHealth, check: HealthCheck) = h.checks.single { it.check == check }
 
@@ -70,12 +73,11 @@ class LegalHealthTest {
         val good = legalHealth(entrance, today, healthy())
         assertThat(good.checks.map { it.check }).containsExactly(*HealthCheck.values())
         assertThat(good.checks.map { it.state }).containsExactly(
-            CheckState.MET, CheckState.MET, CheckState.MET, CheckState.UNKNOWN, CheckState.MET, CheckState.MET,
+            CheckState.MET, CheckState.MET, CheckState.MET, CheckState.MET, CheckState.MET, CheckState.MET,
         )
         assertThat(good.checks.map { it.rule }).containsExactly("PM-SYS-011", "PM-GOV-016", "PM-GOV-004", "PM-MNT-005", "PM-FUND-011", "PM-GA-001")
-        assertThat(good.score).isEqualTo("5 of 6 met")
-        assertThat(good.met to good.unknown).isEqualTo(5 to 1)
-        assertThat(stateOf(good, HealthCheck.TECHNICAL_PASSPORT).reason).contains("ADR-004")
+        assertThat(good.score).isEqualTo("6 of 6 met")
+        assertThat(good.met to good.unknown).isEqualTo(6 to 0)
 
         val bad = legalHealth(
             entrance, today,
@@ -86,12 +88,13 @@ class LegalHealthTest {
                     onDay(task(ComplianceSweep.GA_YEARLY, "2025", "2025-12-31")),
                     onDay(task(ComplianceSweep.GA_YEARLY, "2026", "2026-12-31")),
                 ),
-                held(0), null, listOf(mandate(Role.BM, StandingKind.EXPIRED_ACTING, validTo = "2026-10-01")), adequacy(underfunded = 2028),
+                held(0), null, listOf(mandate(Role.BM, StandingKind.EXPIRED_ACTING, validTo = "2026-10-01")), adequacy(underfunded = 2028), none,
             ),
         )
         assertThat(bad.score).isEqualTo("0 of 6 met")
         assertThat(bad.checks.filter { it.state == CheckState.NOT_MET }.map { it.check }).containsExactly(
-            HealthCheck.OVERDUE_FILINGS, HealthCheck.INTERNAL_RULES, HealthCheck.EXPIRED_MANDATES, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
+            HealthCheck.OVERDUE_FILINGS, HealthCheck.INTERNAL_RULES, HealthCheck.EXPIRED_MANDATES, HealthCheck.TECHNICAL_PASSPORT,
+            HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
         )
         // the overdue assembly is the cadence's, not counted again as a filing
         assertThat(stateOf(bad, HealthCheck.OVERDUE_FILINGS).reason).contains("просрочени законови задължения: 1", "PM-GOV-018 със срок 2026-11-01").doesNotContain("PM-GA-001")
@@ -102,13 +105,15 @@ class LegalHealthTest {
 
     @Test
     fun `PM-SYS-008 a check nothing on record can answer is unknown, never met`() {
-        val nothing = legalHealth(entrance, today, HealthInputs(null, emptyList(), held(0), rules(), emptyList(), null))
+        val nothing = legalHealth(entrance, today, HealthInputs(null, emptyList(), held(0), rules(), emptyList(), null, none))
         assertThat(nothing.checks.filter { it.state == CheckState.UNKNOWN }.map { it.check }).containsExactly(
-            HealthCheck.OVERDUE_FILINGS, HealthCheck.EXPIRED_MANDATES, HealthCheck.TECHNICAL_PASSPORT, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
+            HealthCheck.OVERDUE_FILINGS, HealthCheck.EXPIRED_MANDATES, HealthCheck.FUND_ADEQUACY, HealthCheck.GA_CADENCE,
         )
+        // no passport on record is a missing passport — the signal the rule names — not an unknown
+        assertThat(stateOf(nothing, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.NOT_MET)
         assertThat(nothing.score).isEqualTo("1 of 6 met")
         // swept before this entrance was registered: no task of its own yet, so nothing is known of its filings
-        val unswept = legalHealth(entrance, today, HealthInputs(today, emptyList(), held(0), rules(), emptyList(), null))
+        val unswept = legalHealth(entrance, today, HealthInputs(today, emptyList(), held(0), rules(), emptyList(), null, none))
         assertThat(stateOf(unswept, HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.UNKNOWN)
         assertThat(fundAdequacy(adequacy(measures = false)).state).isEqualTo(CheckState.UNKNOWN)
         // a controller alone is no manager or board to read
@@ -131,20 +136,23 @@ class LegalHealthTest {
         val houseRules = mock<HouseRulesReading>()
         val mandates = mock<MandateStanding>()
         val adequacies = mock<FundAdequacies>()
+        val passports = mock<PassportStandingSource>()
         val sofiaDay = LocalDate.parse("2026-12-08")                       // 22:30 UTC on 7 December is 8 December in Sofia
         whenever(sweep.of(entrance, sofiaDay)).thenReturn(emptyList())
         whenever(yearly.heldIn(entrance, 2026)).thenReturn(held(1))
         whenever(houseRules.inForceOn(entrance, sofiaDay)).thenReturn(rules())
         whenever(mandates.of(entrance, sofiaDay)).thenReturn(listOf(mandate(Role.MB, StandingKind.IN_TERM)))
+        whenever(passports.standingOn(entrance, sofiaDay)).thenReturn(PassportOnDay(sofiaDay, PassportState.VALID, null))
         whenever(adequacies.project(entrance)).thenThrow(NoSuchElementException("no fund account"))
-        val reading = LegalHealthReading(sweep, runs, yearly, houseRules, mandates, adequacies, policy,
+        val reading = LegalHealthReading(sweep, runs, yearly, houseRules, mandates, adequacies, passports, policy,
             Clock.fixed(Instant.parse("2026-12-07T22:30:00Z"), ZoneOffset.UTC))
 
         listOf(Role.BM, Role.MB, Role.CTL).forEach { role ->
             val party = UUID.randomUUID().also { roles[it] = role }
             val health = reading.of(entrance, Asking(null, party))
             assertThat(health.on).isEqualTo(sofiaDay)
-            assertThat(health.score).isEqualTo("3 of 6 met")
+            assertThat(health.score).isEqualTo("4 of 6 met")
+            assertThat(stateOf(health, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.MET)   // read on the Sofia day, stubbed only for it
             assertThat(stateOf(health, HealthCheck.FUND_ADEQUACY).reason).isEqualTo("входът няма вписана сметка на фонда")
         }
         val owner = UUID.randomUUID().also { roles[it] = Role.OWN }
@@ -162,7 +170,7 @@ class LegalHealthTest {
             HealthCheck.OVERDUE_FILINGS to (CheckState.MET to "няма просрочено законово задължение към проверката от $on"),
             HealthCheck.INTERNAL_RULES to (CheckState.MET to "в сила е версия 2 от 2026-03-01"),
             HealthCheck.EXPIRED_MANDATES to (CheckState.MET to "всеки действащ мандат на управител и член на управителния съвет е в срок"),
-            HealthCheck.TECHNICAL_PASSPORT to (CheckState.UNKNOWN to "техническият паспорт още не се води в системата (поддръжката чака ADR-004)"),
+            HealthCheck.TECHNICAL_PASSPORT to (CheckState.MET to "техническият паспорт е валиден до 2036-03-01"),
             HealthCheck.FUND_ADEQUACY to (CheckState.MET to "фондът покрива всяка планирана мярка от ${adequacy().from}"),
             HealthCheck.GA_CADENCE to (CheckState.MET to "проведени 1 от 1 през 2026, първото на ${held(1).firstHeldOn}"),
         ))
@@ -197,5 +205,27 @@ class LegalHealthTest {
             .contains("не е представена в срок", "(LATE_SUBMISSION)")
         val cured = healthy().let { it.copy(tasks = it.tasks + onDay(gap, met = LocalDate.parse("2026-12-07"))) }
         assertThat(stateOf(legalHealth(entrance, today, cured), HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.MET)
+    }
+
+    @Test
+    fun `PM-MNT-005 PM-SYS-008 the passport check is met while valid, not met with none, and not met once expired, naming its validity, on the legal date`() {
+        val valid = technicalPassport(valid("2026-12-07"))
+        assertThat(valid.state to valid.reason).isEqualTo(CheckState.MET to "техническият паспорт е валиден до 2026-12-07")
+        val noTerm = technicalPassport(valid(null))
+        assertThat(noTerm.state to noTerm.reason).isEqualTo(CheckState.MET to "има технически паспорт; в него не е посочен срок на валидност")
+        val missing = technicalPassport(none)
+        assertThat(missing.state to missing.reason).isEqualTo(CheckState.NOT_MET to "няма технически паспорт към 2026-12-07")
+        val expired = technicalPassport(PassportOnDay(today, PassportState.EXPIRED, LocalDate.parse("2026-12-06")))
+        assertThat(expired.state to expired.reason).isEqualTo(CheckState.NOT_MET to "техническият паспорт е изтекъл — валиден беше до 2026-12-06")
+        assertThat(listOf(valid, missing, expired).map { it.rule }.distinct()).containsExactly("PM-MNT-005")
+        // an expired passport no longer scores as a valid one
+        val lapsed = healthy().copy(passport = PassportOnDay(today, PassportState.EXPIRED, LocalDate.parse("2026-12-06")))
+        assertThat(legalHealth(entrance, today, lapsed).score).isEqualTo("5 of 6 met")
+        // a valid passport's overdue measure is the overdue filings' to name, not counted again here
+        val measure = onDay(task(ScheduledTasks.MNT_PASSPORT_MEASURE, "p/1", "2026-11-01"))
+        val withOverdue = legalHealth(entrance, today, healthy().let { it.copy(tasks = it.tasks + measure) })
+        assertThat(stateOf(withOverdue, HealthCheck.OVERDUE_FILINGS).state).isEqualTo(CheckState.NOT_MET)
+        assertThat(stateOf(withOverdue, HealthCheck.TECHNICAL_PASSPORT).state).isEqualTo(CheckState.MET)
+        assertThat(withOverdue.score).isEqualTo("5 of 6 met")
     }
 }

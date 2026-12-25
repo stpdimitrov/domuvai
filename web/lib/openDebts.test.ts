@@ -14,6 +14,10 @@ test("PM-DEBT-008 an offered debt shows its date, the day it fell due and what i
   assert.equal(debtLabel(offered.debts[0]), "Задължение от 2026-08-01 · падеж 2026-08-20 · остава €120,50");
 });
 
+test("PM-DEBT-002 a debt whose decision is not announced shows no due day, never an invented one", () => {
+  assert.equal(debtLabel({ debtDate: "2026-08-01", outstandingMinor: 12050 }), "Задължение от 2026-08-01 · без падеж — решението не е обявено · остава €120,50");
+});
+
 test("PM-DEBT-008 nothing chosen is nothing designated: the payment goes oldest debt first, and no date is sent", () => {
   assert.equal(designationOf("", offered), "");
   const body = paymentOf({ unit: "u-1", amount: "50", valueDate: "2026-10-28", receivedInto: "CASH", designated: designationOf("", offered) });

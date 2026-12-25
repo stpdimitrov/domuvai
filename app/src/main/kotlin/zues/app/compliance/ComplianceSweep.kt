@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.EntranceScope
 import zues.app.assembly.HeldInYear
+import zues.app.assembly.MinutesDue
+import zues.app.assembly.MinutesOwed
 import zues.app.assembly.YearlyAssembly
 import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.EndedMandates
@@ -23,6 +25,8 @@ import zues.app.identity_org.InsuranceStanding
 import zues.app.identity_org.InsuranceStatus
 import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.PmRegistrationEntries
+import zues.app.identity_org.StandingKind
+import zues.app.identity_org.StandingMandate
 import zues.app.money.FundHandovers
 import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
@@ -154,7 +158,9 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
  * after an election of a manager or a board (PM-REG-001, PM-REG-002), and the renewal of the managing firm's registration
- * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003).
+ * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
+ * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
+ * and the controller's yearly cashbox audit (PM-GOV-007).
  */
 @Service
 class ComplianceSweep(
@@ -168,6 +174,8 @@ class ComplianceSweep(
     private val ownership: OwnershipChanges,
     private val standing: MandateStanding,
     private val registrations: PmRegistrationEntries,
+    private val minutesDue: MinutesDue,
+    private val cashbox: CashboxReportRepository,
     private val tasks: StatutoryTaskRepository,
     private val met: StatutoryTaskMetRepository,
     private val aggregates: JdbcAggregateTemplate,
@@ -207,8 +215,11 @@ class ComplianceSweep(
         val filingRaised = sweepMunicipalFiling(entranceId, today, at)
         val (renewalRaised, renewalMet) = sweepRenewals(entranceId, today, at)
         val (insuranceRaised, insuranceMet) = sweepInsurance(entranceId, today, at)
-        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised) to
-            (yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet)
+        val (minutesRaised, minutesMet) = sweepMinutes(entranceId, today, at)
+        val (electionRaised, electionMet) = sweepElections(entranceId, today, at)
+        val auditRaised = sweepCashboxAudit(entranceId, today, at)
+        return (yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
+            (yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 
     /**
@@ -467,6 +478,80 @@ class ComplianceSweep(
             "its liability insurance is no longer required (PM-PMC-003), as swept on $today"
     }
 
+    /**
+     * The minutes of every assembly that met, on [today] (Rule: PM-GA-019): "day 8 without minutes raises an overdue
+     * compliance task". Once the last day ([MinutesDue], counted under the period in force on the day it met) has passed
+     * with no protocol posted by it, the assembly gets one task, due that last day, so it reads OVERDUE at once. Minutes
+     * posted late, after the last day, still get it — the breach was on record on day 8, whenever the sweep ran — and an
+     * open task is recorded met on the day the protocol was posted. Minutes posted in time raise none. Returns how many
+     * tasks were raised and how many found met.
+     */
+    // Rule: PM-GA-019
+    private fun sweepMinutes(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, GA_MINUTES).associateBy { it.subject }
+        val metIds = met.findAllById(known.values.map { it.id }).map { it.taskId }.toSet()
+        var raised = 0
+        var found = 0
+        minutesDue.of(entranceId).filter { today > it.dueOn && (it.postedOn == null || it.postedOn > it.dueOn) }.forEach { owed ->
+            val task = known[owed.assemblyId.toString()] ?: minutesTask(entranceId, owed, today, at).also { aggregates.insert(it); raised++ }
+            if (task.id in metIds || owed.postedOn == null) return@forEach
+            aggregates.insert(StatutoryTaskMet(task.id, owed.postedOn, "the protocol of assembly ${owed.assemblyId} was posted on ${owed.postedOn}, after its last day ${owed.dueOn}; as swept on $today", at))
+            found++
+        }
+        return raised to found
+    }
+
+    /**
+     * The election of a successor, on [today] (Rule: PM-GOV-004): "an election task is raised 60 days before expiry". A
+     * manager's or a board member's mandate whose standing ([MandateStanding]) is ELECTION_DUE — within the reminder
+     * period of the day the office is left — or EXPIRED_ACTING — past its term, the incumbent continuing — with no
+     * successor on record gets one task, due that day ([Standing.electBy]). An open task is recorded met on the sweep
+     * that finds a successor on record ([MandateStanding.successorOf], the one reading of "a successor is elected"); a
+     * recorded end with nobody to follow meets nothing, since the office still needs its election. Returns how many
+     * tasks were raised and how many found met.
+     */
+    // Rule: PM-GOV-004
+    private fun sweepElections(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, GOV_ELECTION)
+        val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
+        var found = 0
+        known.filter { it.id !in metIds }.forEach { task ->
+            val successor = standing.successorOf(entranceId, UUID.fromString(task.subject)) ?: return@forEach
+            aggregates.insert(StatutoryTaskMet(task.id, today, "mandate ${successor.mandateId} from ${successor.validFrom} succeeds mandate ${task.subject}, on record as swept on $today", at))
+            found++
+        }
+        val subjects = known.map { it.subject }.toSet()
+        var raised = 0
+        standing.of(entranceId, today)
+            .filter { it.role in EXECUTIVE && it.standing.kind in ELECTION_OWED && it.mandateId.toString() !in subjects }
+            .filter { standing.successorOf(entranceId, it.mandateId) == null }
+            .forEach { m ->
+                aggregates.insert(electionTask(entranceId, m, today, at))
+                raised++
+            }
+        return raised to found
+    }
+
+    /**
+     * The controller's cashbox audit on [today] (Rule: PM-GOV-007): "annual audit task auto-created". In a calendar year
+     * in which a control board or controller is in office on a sweep day ([MandateStanding], CTL), the entrance gets one
+     * task, due the year's last day, unless the reports audited in that year already reach the count the law holds in
+     * force on that day ([auditsOwed]). The controller's report meets it ([CashboxAudits.file]); the sweep never does. A
+     * year with no controller in office raises none, and none where the law holds no count. Returns how many it raised.
+     */
+    // Rule: PM-GOV-007
+    private fun sweepCashboxAudit(entranceId: UUID, today: LocalDate, at: Instant): Int {
+        val year = today.year
+        if (tasks.findByEntranceIdAndRuleId(entranceId, GOV_CASHBOX).any { it.subject == year.toString() }) return 0
+        val controllers = standing.of(entranceId, today).filter { it.role == Role.CTL }
+        if (controllers.isEmpty()) return 0
+        val owed = auditsOwed(year) ?: return 0
+        val audited = cashbox.findByEntranceIdOrderByAuditedOnAsc(entranceId).count { it.auditedOn.year == year }
+        if (audited >= owed.value.toInt()) return 0
+        aggregates.insert(auditTask(entranceId, year, owed, controllers, audited, today, at))
+        return 1
+    }
+
     /** The entrance's tasks as they stand on [on], by due day, an open renewal with its reminder stage — for compliance reporting. */
     // Rule: PM-SYS-011
     @Transactional(readOnly = true)
@@ -489,7 +574,51 @@ class ComplianceSweep(
         const val REG_CHANGE = "PM-REG-002"
         const val PMC_RENEWAL = "PM-PMC-002"
         const val PMC_INSURANCE = "PM-PMC-003"
+        const val GA_MINUTES = "PM-GA-019"
+        const val GOV_ELECTION = "PM-GOV-004"
+        const val GOV_CASHBOX = "PM-GOV-007"
         private val EXECUTIVE = setOf(Role.BM, Role.MB)
+        private val ELECTION_OWED = setOf(StandingKind.ELECTION_DUE, StandingKind.EXPIRED_ACTING)
+
+        /**
+         * The minutes' task, once per assembly (Rule: PM-GA-019): due the last day to draw them up, counted from the day
+         * the assembly met under the period in force that day — the law's number, read from `law`, never restated.
+         */
+        // Rule: PM-GA-019
+        fun minutesTask(entranceId: UUID, owed: MinutesOwed, today: LocalDate, at: Instant): StatutoryTask {
+            val basis = "minutes of assembly ${owed.assemblyId}, which met on ${owed.metOn}, drawn up within ${owed.termCode} ${owed.termDays} " +
+                "(${owed.termSource}) of that day; protocol ${owed.postedOn?.let { "posted on $it" } ?: "not posted"} as swept on $today; due ${owed.dueOn}"
+            return StatutoryTask(UUID.randomUUID(), entranceId, GA_MINUTES, owed.assemblyId.toString(), owed.dueOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The election task, once per manager's or board member's mandate (Rule: PM-GOV-004): due the day the office is
+         * left — no later than which PM-GOV-005 wants the election — with the reminder period in force that day.
+         */
+        // Rule: PM-GOV-004
+        // TODO(legal): PM-GOV-004 — MANDATE_ELECTION_REMINDER_DAYS is the catalogue's reminder, not a statutory period; unconfirmed.
+        fun electionTask(entranceId: UUID, m: StandingMandate, today: LocalDate, at: Instant): StatutoryTask {
+            val due = requireNotNull(m.standing.electBy) { "an election owed names the day the office is left" }
+            val reminder = constantInForce("MANDATE_ELECTION_REMINDER_DAYS", due.toString())
+                ?.let { "${it.code} ${it.value} (${it.source}${if (it.verified) "" else ", unconfirmed"})" } ?: "no reminder period in force"
+            val basis = "election of the successor to the ${m.role} (mandate ${m.mandateId}, party ${m.partyId ?: "none named"}; ${m.validFrom}..${m.validTo}), " +
+                "${m.standing.kind} on $today, called due $reminder before the office is left on $due; the incumbent continues until a successor " +
+                "is elected; no successor on record as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, GOV_ELECTION, m.mandateId.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /**
+         * The year's cashbox audit task, once per entrance and calendar year (Rule: PM-GOV-007): due the year's last day,
+         * with the count owed as the law holds it then and the controllers in office on the day it was raised.
+         */
+        // Rule: PM-GOV-007
+        fun auditTask(entranceId: UUID, year: Int, owed: Constant, controllers: List<StandingMandate>, audited: Int, today: LocalDate, at: Instant): StatutoryTask {
+            val due = LocalDate.of(year, 12, 31)
+            val who = controllers.joinToString(", ") { "mandate ${it.mandateId} (party ${it.partyId ?: "none named"}; ${it.validFrom}..${it.validTo})" }
+            val basis = "cashbox audit by the control board or controller, reported to the general assembly: ${owed.code} ${owed.value} " +
+                "in calendar year $year (${owed.source}); in office on $today: $who; $audited report(s) audited in $year as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, GOV_CASHBOX, year.toString(), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
         // Rule: PM-GA-001

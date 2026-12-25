@@ -88,6 +88,9 @@ val PENALTY_MAP: Map<String, PenaltyMapping> = linkedMapOf(
         listOf(ART_56V),
         "RULES §6: Professional manager without valid liability insurance — trader — чл. 56в ЗУЕС ⚠ (recommended answer 2026-12-24, 5.3)",
     ),
+    ComplianceSweep.GA_MINUTES to NO_SANCTION,
+    ComplianceSweep.GOV_ELECTION to NO_SANCTION,
+    ComplianceSweep.GOV_CASHBOX to NO_SANCTION,
 )
 
 /** Whether a task stands breached on its day: overdue, or an open insurance task, due the day it was found (PM-PMC-003). */

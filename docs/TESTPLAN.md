@@ -75,11 +75,10 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 | `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
-### S-G4-03 · `compliance` · REG · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G4-03 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-REG-004` | MUST | Each entrance stores its unique EIS identification code once assigned. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
 ### S-G4-04 · `identity-org` · PMC · 5 rule(s)

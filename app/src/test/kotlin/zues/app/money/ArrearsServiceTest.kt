@@ -315,7 +315,7 @@ class ArrearsServiceTest {
 
         val debts = twoTerms.openDebts(unitId, asOf)
 
-        assertThat(debts.map { it.dueOn }).containsExactly(LocalDate.of(2026, 4, 11), LocalDate.of(2026, 6, 10))
+        assertThat(debts.map { it.dueOn }).containsExactly(LocalDate.of(2026, 4, 13), LocalDate.of(2026, 6, 10))   // 04-11 is a Saturday: moved to Monday (PM-SYS-005)
         assertThat(twoTerms.forUnit(unitId, asOf).oldestDebt?.dueOn).isEqualTo(debts.first().dueOn)
     }
 

@@ -1,5 +1,7 @@
 package zues.app.money
 
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.springframework.dao.DuplicateKeyException
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
 import zues.app.registry.Units
+import zues.charges.requireBusinessMultiple
 import zues.law.AllocationKey
 import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
@@ -32,6 +35,7 @@ import zues.law.MajorityNotInForce
 import zues.law.defaultKey
 import zues.law.keyIsChangeableByAssembly
 import zues.law.majorityRuleOn
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -48,6 +52,17 @@ data class AdoptedLine(
 /** A metered cost's adopted price per unit of measure (PM-FEE-017). */
 data class MeteredPrice(val item: String, val priceMinor: Long)
 
+/** The multiple the assembly set for one business unit (PM-FEE-010): a registry unit's id and a whole number. */
+data class UnitMultiple(val unitId: String, val multiple: Int) {
+    companion object {
+        /** As a request sends it: a multiple with a fraction is refused, never cut to a whole one. */
+        @JvmStatic
+        @JsonCreator
+        fun of(@JsonProperty("unitId") unitId: String, @JsonProperty("multiple") multiple: BigDecimal): UnitMultiple =
+            UnitMultiple(unitId, runCatching { multiple.intValueExact() }.getOrElse { _ -> throw IllegalArgumentException("a business multiple is a whole number, not $multiple (PM-FEE-010)") })
+    }
+}
+
 data class RecordTariffVersion(
     val decisionId: String,    // the rule's protocol_id: the GA decision the version is adopted under
     val validFrom: String,     // YYYY-MM, the first month in force
@@ -56,6 +71,8 @@ data class RecordTariffVersion(
     val consumption: List<MeteredPrice> = emptyList(),
     /** The decision that adopted a split key other than per person (PM-FEE-003); the version's own [decisionId] when absent. */
     val keyDecisionId: String? = null,
+    /** The multiple of each business unit, set by the version's own decision (PM-FEE-010); none where no unit pays one. */
+    val businessMultiples: List<UnitMultiple>? = null,
 )
 
 data class TariffVersionView(
@@ -67,10 +84,12 @@ data class TariffVersionView(
     val consumption: List<MeteredPrice>,
     /** The correction that stands in place of [decisionId] where one supersedes it (DEC-02), else none: the version stays as recorded (PM-SEC-004). */
     val basisSupersededBy: String? = null,
+    /** Each business unit's multiple, under [decisionId] (PM-FEE-010); empty where the version sets none. */
+    val businessMultiples: List<UnitMultiple> = emptyList(),
 )
 
-/** The adopted tariff as stored in the row's `lines` column. */
-data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>)
+/** The adopted tariff as stored in the row's `lines` column; a row recorded before CHG-BIZ reads with no multiples. */
+data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>, val businessMultiples: List<UnitMultiple> = emptyList())
 
 /**
  * Mapped unqualified; the search_path resolves `tariff_version` to `money.tariff_version`. Never altered. A version
@@ -140,6 +159,7 @@ class TariffVersions(
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
         val splitKey = splitKeyBasis(entranceId, request, from)                            // Rule: PM-FEE-002, PM-FEE-003
+        requireMultiples(entranceId, request, from)                                        // Rule: PM-FEE-010
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
             entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
@@ -149,11 +169,14 @@ class TariffVersions(
                 "entranceId" to entranceId.toString(), "decisionId" to request.decisionId, "legalDate" to from.toString(),
                 "validFrom" to request.validFrom, "validTo" to request.validTo,
                 "lines" to request.lines, "consumption" to request.consumption, "fundFloor" to fundFloor,
-            ).apply { if (splitKey != null) put("splitKey", splitKey) },                    // only where one is needed: older bases unchanged
+            ).apply {
+                if (splitKey != null) put("splitKey", splitKey)                            // only where one is needed: older bases unchanged
+                if (!request.businessMultiples.isNullOrEmpty()) put("businessMultiples", request.businessMultiples.sortedBy { it.unitId })   // Rule: PM-FEE-010, PM-FEE-014
+            },
         )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
-            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption))),
+            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption, request.businessMultiples.orEmpty()))),
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION,
         )
         aggregates.insert(row)
@@ -201,6 +224,32 @@ class TariffVersions(
         return sortedMapOf("decisionId" to keyDecision, "majorityRuleId" to met)
     }
 
+    /**
+     * The multiples a version adopts (чл. 51 ал. 5): each is set by the version's own decision — the passed decision that
+     * sets the amounts (PM-FEE-012), so no unrelated decision is cited for the figure — for a unit of this entrance that
+     * is in business use reached through the common parts on the version's first day (a separate street entrance pays
+     * the standard rate), once per unit, inside the law's range on that day, and only beside a management or
+     * maintenance line it multiplies. A multiple no unit would pay is refused, never frozen into the record.
+     */
+    // Rule: PM-FEE-010
+    private fun requireMultiples(entranceId: UUID, request: RecordTariffVersion, from: LocalDate) {
+        val multiples = request.businessMultiples.orEmpty()
+        if (multiples.isEmpty()) return
+        require(request.lines.any { it.stream != CostStream.REPAIR_FUND.name }) {
+            "a business multiple applies to management and maintenance only, and this version adopts none of them (PM-FEE-010)"
+        }
+        val byId = units.forEntrance(entranceId, from).associateBy { it.unitId.toString() }
+        require(multiples.map { it.unitId }.toSet().size == multiples.size) { "a business unit's multiple is set once per version (PM-FEE-010)" }
+        for (m in multiples) {
+            val unit = byId[m.unitId] ?: throw IllegalArgumentException("unit ${m.unitId} is not a unit of this entrance (PM-FEE-010)")
+            require(unit.businessUse && !unit.separateEntrance) {
+                "${unit.designation} is not in business use reached through the common parts: it pays the standard rate, " +
+                    "and no multiple is set for it (PM-FEE-010)"
+            }
+            requireBusinessMultiple(m.multiple, from.toString())
+        }
+    }
+
     /** The entrance's versions, the latest begun first — or, for a [period], only the one in force then; each says whether its decision was corrected. */
     // Rule: PM-FEE-012
     fun list(entranceId: UUID, period: String?): List<TariffVersionView> {
@@ -214,6 +263,7 @@ class TariffVersions(
         return TariffVersionView(
             id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption,
             decisions.supersededBy(entranceId, decisionId),                                  // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
+            tariff.businessMultiples,
         )
     }
 

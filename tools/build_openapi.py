@@ -55,7 +55,7 @@ RUNNING = {
  ('get', '/api/registry/entrances/{entranceId}/container-applications'):
    ("The entrance's container applications, each with its decision, the number requested, the day filed, its status (SUBMITTED or ACKNOWLEDGED) and the acknowledgement. For the manager, the board and the controller (403 to anyone else)", ['PM-REG-007']),
  ('put', '/api/registry/entrances/{entranceId}/identifiers'):
-   ("Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands", ['PM-REG-003', 'PM-BOOK-005', 'PM-SEC-004']),
+   ("Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands", ['PM-REG-003', 'PM-REG-004', 'PM-BOOK-005', 'PM-SEC-004']),
  ('put', '/api/registry/entrances/{entranceId}/parties/{partyId}/contact'):
    ("Enter a party's phone and e-mail, each a trimmed text or left out, as the municipal filing names a member of the management body's contacts; a party of another entrance is the same 404 as an unknown one. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; contacts are never in a list other residents read", ['PM-REG-003', 'PM-BOOK-005', 'PM-BOOK-011', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants'):
@@ -95,6 +95,12 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/filings/{taskId}/packet'):
    ("The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task",
     ['PM-REG-003', 'PM-REG-001', 'PM-REG-002', 'PM-GOV-008']),
+ ('post', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
+   ("File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report",
+    ['PM-GOV-007', 'PM-GOV-008']),
+ ('get', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
+   ("The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-GOV-007', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/processing-register'):
    ("The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
     ['PM-SEC-005', 'PM-SYS-006']),
@@ -147,8 +153,8 @@ RUNNING = {
    ("How each owner voted on an item, row by row in the order recorded — corrections, what they reverse and whether a row is in effect; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-002. Each row carries the owner's name beside the id, given by the book and entered in its access log once a read",
     ['PM-VOTE-014', 'PM-SEC-001', 'PM-SEC-002', 'PM-GOV-008', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-BOOK-011']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/schedule'):
-   ('Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again',
-    ['PM-GA-004', 'PM-GA-006', 'PM-SEC-001']),
+   ('Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then',
+    ['PM-GA-004', 'PM-GA-006', 'PM-SYS-002', 'PM-GA-012', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting'):
    ('Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting',
     ['PM-GA-004', 'PM-GA-005', 'PM-GA-006', 'PM-GA-007', 'PM-SYS-013', 'PM-SEC-001']),

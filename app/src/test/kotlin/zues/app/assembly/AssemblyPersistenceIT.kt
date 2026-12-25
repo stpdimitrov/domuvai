@@ -407,6 +407,34 @@ class AssemblyPersistenceIT {
     }
 
     @Test
+    fun `PM-SYS-002 a move to another day binds the items again, each binding kept with its basis and never edited`() {
+        val entranceId = entrance()
+        val convenor = manager(entranceId)
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val id = created(base, convening(convenor)).get("id").asText()
+        val item = created("$base/$id/agenda", """{"text":"Отчет","itemType":"GENERAL"}""").get("id").asText()
+        val nextDay = meets.plus(1, ChronoUnit.DAYS)
+        mvc.perform(post("$base/$id/schedule").contentType(MediaType.APPLICATION_JSON).content("""{"scheduledAt":"$nextDay","place":"двора"}"""))
+            .andExpect(status().isOk)
+
+        val rows = jdbc.queryForList(
+            "SELECT cause, legal_date::text AS day, majority_rule_id, basis, basis_hash, law_version, engine_version FROM assembly.agenda_binding WHERE agenda_item_id = ?::uuid ORDER BY bound_at, cause",
+            item,
+        )
+        assertThat(rows.map { it["cause"] to it["day"] }).containsExactly("ADDED" to zues.kernel.toSofiaDate(meets), "MOVED" to zues.kernel.toSofiaDate(nextDay))
+        assertThat(rows).allSatisfy {
+            assertThat(it["majority_rule_id"]).isEqualTo(jdbc.queryForObject("SELECT majority_rule_id FROM assembly.agenda_item WHERE id = ?::uuid", String::class.java, item))
+            assertThat(it["basis"] as String).contains("majority GENERAL@").contains("quorum GA_QUORUM_PCT@")
+            assertThat(it["basis_hash"] as String).hasSize(64)
+            assertThat(it["law_version"]).isEqualTo(zues.law.CATALOGUE_VERSION)
+            assertThat(it["engine_version"]).isEqualTo(zues.law.ENGINE_VERSION)
+        }
+        for (change in listOf("UPDATE assembly.agenda_binding SET cause = 'ADDED'", "DELETE FROM assembly.agenda_binding", "TRUNCATE assembly.agenda_binding")) {
+            assertThatThrownBy { jdbc.execute(change) }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("append-only")
+        }
+    }
+
+    @Test
     fun `PM-GA-004 an assembly cannot be scheduled, or moved, closer than the notice period`() {
         val entranceId = entrance()
         val convenor = manager(entranceId)

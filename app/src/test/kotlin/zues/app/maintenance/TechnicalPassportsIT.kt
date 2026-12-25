@@ -147,4 +147,16 @@ class TechnicalPassportsIT {
             assertThat(seen(EntranceScope.None, table)).isZero()
         }
     }
+
+    @Test
+    fun `PM-SYS-008 PM-MNT-005 legal health reads the recorded passport on the legal today, and its overdue measure only as a filing`() {
+        val e = entrance()
+        fun health() = mvc.perform(get("/api/compliance/entrances/${e.id}/health").with(signed(e.controller))).andExpect(status().isOk)
+        health().andExpect(jsonPath("$.checks[3].state").value("NOT_MET")).andExpect(jsonPath("$.checks[3].reason").value("няма технически паспорт към $today"))
+        whenever(decisions.passed(e.id, "GA-passport")).thenReturn(true)
+        record(e, e.manager, "GA-passport").andExpect(status().isOk)
+        health().andExpect(jsonPath("$.on").value(today.toString()))
+            .andExpect(jsonPath("$.checks[3].state").value("MET"))
+            .andExpect(jsonPath("$.checks[3].reason").value("техническият паспорт е валиден до ${today.plusYears(5)}"))
+    }
 }

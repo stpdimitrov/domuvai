@@ -153,6 +153,9 @@ enum class Action(val governedBy: String) {
 
     /** the defects one has reported oneself, each with its status — another's reports are not among them */
     READ_OWN_DEFECTS("PM-MNT-014"),
+
+    /** filing the report of a cashbox audit to the general assembly — the control board's or the controller's own report */
+    FILE_CASHBOX_REPORT("PM-GOV-007"),
 }
 
 /**
@@ -251,7 +254,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 35
+        const val MATRIX_VERSION = 36
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -307,6 +310,8 @@ class Policy(private val sources: List<RoleSource>) {
          * delegable until counsel answers, so a firm's staff may still do nothing (#957). An entrance's work orders: raised,
          * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
          * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
+         * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008
+         * leaves it, its own reports (PM-GOV-007); no firm's staff line, since it is no manager's power (CMP-23).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -463,6 +468,7 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.REPORT_DEFECT, Role.USR, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
+            Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

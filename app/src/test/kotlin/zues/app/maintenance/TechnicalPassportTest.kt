@@ -2,6 +2,10 @@ package zues.app.maintenance
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import zues.app.compliance.PassportOnDay
+import zues.app.compliance.PassportState
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -42,5 +46,16 @@ class TechnicalPassportTest {
         assertThat(task.subject).isEqualTo("$id/2")
         assertThat(task.dueOn).isEqualTo(LocalDate.of(2027, 6, 30))   // the passport's own deadline, never a computed one
         assertThat(task.basis).contains("fund estimate 1250000 EUR minor units", "Укрепване на козирката", "decision GA-7", "document $document", "due 2027-06-30")
+    }
+
+    @Test
+    fun `PM-MNT-005 PM-SYS-008 the standing is published to legal health on the date it asks, ungated, with the validity it states`() {
+        val store = mock<PassportStore>()
+        val stated = passport(issued, LocalDate.of(2031, 2, 28))
+        whenever(store.passports(entrance)).thenReturn(listOf(stated))
+        val source = PassportHealthSource(store)
+        assertThat(source.standingOn(entrance, LocalDate.of(2026, 2, 28))).isEqualTo(PassportOnDay(LocalDate.of(2026, 2, 28), PassportState.NONE, null))
+        assertThat(source.standingOn(entrance, LocalDate.of(2031, 2, 28))).isEqualTo(PassportOnDay(LocalDate.of(2031, 2, 28), PassportState.VALID, LocalDate.of(2031, 2, 28)))
+        assertThat(source.standingOn(entrance, LocalDate.of(2031, 3, 1))).isEqualTo(PassportOnDay(LocalDate.of(2031, 3, 1), PassportState.EXPIRED, LocalDate.of(2031, 2, 28)))
     }
 }
