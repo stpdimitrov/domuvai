@@ -7459,6 +7459,44 @@
         },
         "type": "object"
       },
+      "OpenWork": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "raisedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RAISED",
+              "TAKEN",
+              "APPROVED",
+              "ESCALATED",
+              "COMPLETED",
+              "CONTRACTOR_WARRANTY"
+            ],
+            "type": "string"
+          },
+          "workClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "raisedOn",
+          "status",
+          "workClass"
+        ],
+        "type": "object"
+      },
       "OperatingAccountView": {
         "properties": {
           "balanceMinor": {
@@ -8376,6 +8414,33 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PlanSummary": {
+        "properties": {
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "openWorks": {
+            "items": {
+              "$ref": "#/components/schemas/OpenWork"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SummaryPlan"
+          }
+        },
+        "required": [
+          "entranceId",
+          "on",
+          "openWorks"
+        ],
         "type": "object"
       },
       "PlanYear": {
@@ -12116,6 +12181,84 @@
           "reference",
           "requestId",
           "rule"
+        ],
+        "type": "object"
+      },
+      "SummaryPlan": {
+        "properties": {
+          "adoptedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "fromYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryPlanItem"
+            },
+            "type": "array"
+          },
+          "toYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adoptedOn",
+          "decisionId",
+          "fromYear",
+          "items",
+          "toYear",
+          "version"
+        ],
+        "type": "object"
+      },
+      "SummaryPlanItem": {
+        "properties": {
+          "commonPart": {
+            "type": "string"
+          },
+          "estimateMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "plannedYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "works": {
+            "enum": [
+              "REPAIR",
+              "RECONSTRUCTION",
+              "CONVERSION"
+            ],
+            "type": "string"
+          },
+          "worksClass": {
+            "enum": [
+              "NECESSARY",
+              "URGENT",
+              "USEFUL",
+              "LUXURY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "commonPart",
+          "estimateMinor",
+          "plannedYear",
+          "works",
+          "worksClass"
         ],
         "type": "object"
       },
@@ -25852,6 +25995,56 @@
         ],
         "x-rules": [
           "PM-MNT-012"
+        ]
+      }
+    },
+    "/api/maintenance/entrances/{entranceId}/plan-summary": {
+      "get": {
+        "operationId": "get_maintenance_entrances_entranceId_plan_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "What the entrance's owners and holders of a right of use see of its outstanding plans: the repair plan in force today in Sofia — its version, the decision that adopted it, the day, its years and its items, none before the first is adopted — and each work not completed, with only its description, class, state and the day it was raised; no actor, contractor, price history, earlier version or document. Reads only. Read by the entrance's owners and users (403 otherwise)",
+        "tags": [
+          "maintenance"
+        ],
+        "x-rules": [
+          "PM-ORG-012",
+          "PM-MNT-001",
+          "PM-SEC-001"
         ]
       }
     },
