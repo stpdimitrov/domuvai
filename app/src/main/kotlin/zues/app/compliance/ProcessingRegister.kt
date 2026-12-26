@@ -107,7 +107,7 @@ object Register {
     )
 
     /** The schemas whose every table is classified here: every schema a migration creates a table in. */
-    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy")
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy", "agent")
 
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
@@ -166,6 +166,7 @@ object Register {
             "registry.condominium_identifier_entry",
             "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
             "maintenance.shared_facility_disclosure",   // who of a participating entrance read the custodian's facility (PM-ORG-010, ADR-004 §4.4)
+            "agent.capability_class_log",   // who made an assistant capability stricter for the entrance, and when (PM-AI-003)
         ),
     )
 
