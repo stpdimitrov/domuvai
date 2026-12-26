@@ -19,7 +19,8 @@ class FundHandoverBlockTest {
     private val ended: EndedMandates = mock()
     private val statements: FundHandoverRepository = mock()
     private val signatures: HandoverSignatureRepository = mock()
-    private val block = FundHandoverBlock(ended, statements, signatures)
+    private val paperActs: HandoverPaperActRepository = mock()
+    private val block = FundHandoverBlock(ended, statements, signatures, paperActs, LocalDate.parse("2026-11-01"))
 
     private val entrance = UUID.randomUUID()
     private val ivan = UUID.randomUUID()
@@ -71,6 +72,31 @@ class FundHandoverBlockTest {
         val act = statement(ivan, "2026-12-01")
         whenever(statements.findByEntranceIdOrderByIssuedAtDesc(entrance)).thenReturn(listOf(act))
         signed(act, HandoverSide.OUTGOING, ivan)
+        assertThat(block.open(entrance, today)).isEmpty()
+        assertThatCode { refuse() }.doesNotThrowAnyException()
+    }
+
+    @Test
+    fun `PM-GOV-018 a keeping ended before the block took effect is not retro-blocked, one ended on that day is`() {
+        val before = keeping.copy(mandateId = UUID.randomUUID(), endedOn = LocalDate.parse("2026-10-31"))
+        val onTheDay = keeping.copy(endedOn = LocalDate.parse("2026-11-01"))
+        whenever(ended.endedBy(entrance, today)).thenReturn(listOf(before))
+        assertThatCode { refuse() }.doesNotThrowAnyException()
+        whenever(ended.endedBy(entrance, today)).thenReturn(listOf(before, onTheDay))
+        assertThat(block.open(entrance, today)).containsExactly(onTheDay)
+    }
+
+    @Test
+    fun `PM-GOV-018 a paper act recorded over the act's own hash counts as the outgoing side's signature, over another hash it does not`() {
+        whenever(ended.endedBy(entrance, today)).thenReturn(listOf(keeping))
+        val act = statement(ivan, "2026-12-01")
+        whenever(statements.findByEntranceIdOrderByIssuedAtDesc(entrance)).thenReturn(listOf(act))
+        fun paper(hash: String) = HandoverPaperActRow(
+            UUID.randomUUID(), act.id, entrance, hash, "evidence:doc-42", today, "INCOMING", maria, null, null, today, Instant.EPOCH,
+        )
+        whenever(paperActs.findByStatementId(act.id)).thenReturn(paper("another hash"))
+        assertThat(block.open(entrance, today)).containsExactly(keeping)
+        whenever(paperActs.findByStatementId(act.id)).thenReturn(paper(act.basisHash))
         assertThat(block.open(entrance, today)).isEmpty()
         assertThatCode { refuse() }.doesNotThrowAnyException()
     }

@@ -2450,6 +2450,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A fund handover statement's paper act as recorded; read as the fund is, an owner without who recorded it; 404 when none */
+        get: operations["get_money_entrances_entranceId_fund_handover_statements_statementId_paper_act"];
+        put?: never;
+        /** The outgoing side signed the handover act on paper: recorded by the incoming party the statement names, or by the administrator, with the evidence document's reference and the statement's hash it covers. Once per statement, never changed. It counts as the outgoing side's signature for releasing the open-handover block on fund payments */
+        post: operations["post_money_entrances_entranceId_fund_handover_statements_statementId_paper_act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures": {
         parameters: {
             query?: never;
@@ -5140,6 +5158,22 @@ export interface components {
             /** Format: date */
             onDate: string;
         };
+        HandoverPaperActView: {
+            evidenceRef: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            recordedAs: "INCOMING" | "ADMINISTRATOR";
+            /** Format: uuid */
+            recordedByParty?: string;
+            /** Format: date */
+            recordedOn: string;
+            signedHash: string;
+            /** Format: date */
+            signedOn: string;
+            /** Format: uuid */
+            statementId: string;
+        };
         HandoverSignatureView: {
             provider: string;
             /** @enum {string} */
@@ -5963,6 +5997,11 @@ export interface components {
             merged: boolean;
             represented: string;
             thresholdPct: string;
+        };
+        PaperActRequest: {
+            evidenceRef: string;
+            signedHash: string;
+            signedOn: string;
         };
         PaperDecisionReadView: {
             /** Format: uuid */
@@ -18913,6 +18952,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HandoverStatementView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_fund_handover_statements_statementId_paper_act: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverPaperActView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_fund_handover_statements_statementId_paper_act: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperActRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverPaperActView"];
                 };
             };
             /** @description Bad Request */

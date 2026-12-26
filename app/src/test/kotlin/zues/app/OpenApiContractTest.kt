@@ -155,6 +155,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var monthlyReportCorrections: zues.app.money.MonthlyReportCorrections
     @MockitoBean lateinit var fundHandover: FundHandoverService
     @MockitoBean lateinit var handoverSigning: HandoverSignatureService
+    @MockitoBean lateinit var handoverPaperActs: zues.app.money.HandoverPaperActService
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService

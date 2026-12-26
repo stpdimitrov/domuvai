@@ -34,6 +34,7 @@ class FundReadWebTest {
     @MockitoBean lateinit var accounts: FundAccountService
     @MockitoBean lateinit var handovers: FundHandoverService
     @MockitoBean lateinit var signing: HandoverSignatureService
+    @MockitoBean lateinit var paper: HandoverPaperActService
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var headcount: HeadcountCheckService
     @MockitoBean lateinit var access: MoneyAccess

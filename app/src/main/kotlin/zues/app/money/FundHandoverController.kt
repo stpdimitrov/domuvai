@@ -29,6 +29,9 @@ data class IssueHandoverRequest(
 /** Which side signs (PM-FUND-010): OUTGOING or INCOMING. Who signs is the sign-in's party, never a body's word. */
 data class SignHandoverRequest(val side: HandoverSide)
 
+/** The outgoing side's paper signature of the act (PM-GOV-018): the hash it covers, the evidence document's reference, the ISO day signed. */
+data class PaperActRequest(val signedHash: String, val evidenceRef: String, val signedOn: String)
+
 /**
  * The repair fund's handover statements (Rule: PM-FUND-010): issued once, read back as issued, listed newest first.
  * Issuing takes an `Idempotency-Key` (DEVBRIEF §8): a repeat returns the statement first issued, never a second one.
@@ -38,6 +41,7 @@ data class SignHandoverRequest(val side: HandoverSide)
 class FundHandoverController(
     private val handovers: FundHandoverService,
     private val signing: HandoverSignatureService,
+    private val paper: HandoverPaperActService,
     private val access: MoneyAccess,
     private val who: WhoAsks,
 ) {
@@ -90,6 +94,25 @@ class FundHandoverController(
         val asking = who.of(signedIn)
         access.fund(entranceId, asking)
         return signing.signing(entranceId, statementId).let { if (access.seesFundParties(entranceId, asking)) it else it.withoutParties() }
+    }
+
+    /** Rule: PM-GOV-018 — the outgoing side signed on paper: recorded by the incoming party the statement names, or the administrator. */
+    @PostMapping("/{statementId}/paper-act")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun recordPaperAct(
+        @PathVariable entranceId: UUID, @PathVariable statementId: UUID, @RequestBody request: PaperActRequest, signedIn: JwtAuthenticationToken?,
+    ): HandoverPaperActView = paper.record(
+        entranceId, statementId, RecordPaperAct(request.signedHash, request.evidenceRef, LocalDate.parse(request.signedOn)),
+        access.paperRecorder(entranceId, who.of(signedIn)),
+    )
+
+    /** Rule: PM-GOV-018 — the statement's paper act, read as the fund is: an owner without who recorded it (PM-SEC-002). 404 when none. */
+    @GetMapping("/{statementId}/paper-act")
+    fun paperAct(@PathVariable entranceId: UUID, @PathVariable statementId: UUID, signedIn: JwtAuthenticationToken?): HandoverPaperActView {
+        val asking = who.of(signedIn)
+        access.fund(entranceId, asking)
+        val act = paper.find(entranceId, statementId) ?: throw NoSuchElementException("statement $statementId has no paper act recorded")
+        return if (access.seesFundParties(entranceId, asking)) act else act.withoutParties()
     }
 
     /** Signed in as another party than the one the statement names on that side, or as no party → 403. */

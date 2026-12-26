@@ -570,6 +570,10 @@ RUNNING = {
   ("One side signs a fund handover statement's basis hash through the provider-neutral signing port (ADR-015) — only the party the statement names on that side, signed in as that party; once a side; a signature over another hash is refused and not recorded; no signing provider configured is a 503; the statement reads SIGNED only with both sides", ['PM-FUND-010', 'PM-SEC-004']),
  ('get', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures'):
   ("A fund handover statement's signatures as recorded, and whether it is SIGNED by both parties or still only issued; read as the fund is, an owner without who signed", ['PM-FUND-010', 'PM-GOV-008', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act'):
+  ("The outgoing side signed the handover act on paper: recorded by the incoming party the statement names, or by the administrator, with the evidence document's reference and the statement's hash it covers. Once per statement, never changed. It counts as the outgoing side's signature for releasing the open-handover block on fund payments", ['PM-GOV-018', 'PM-SEC-004']),
+ ('get', '/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act'):
+  ("A fund handover statement's paper act as recorded; read as the fund is, an owner without who recorded it; 404 when none", ['PM-GOV-018', 'PM-GOV-008', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/payments'):
    ('Record a payment — oldest debt first unless the payer designates one; the rule applied is stored',
     ['PM-DEBT-008', 'PM-SEC-001']),

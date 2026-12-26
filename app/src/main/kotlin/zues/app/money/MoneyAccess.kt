@@ -10,6 +10,7 @@ import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
+import zues.app.policy.Role
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import java.time.Clock
@@ -126,6 +127,19 @@ class MoneyAccess(
     fun signer(who: Asking): UUID? {
         if (unasked(who)) return null
         return who.party ?: throw NotTheNamedParty("a handover statement is signed by a party it names, signed in as that party")
+    }
+
+    /**
+     * Rule: PM-GOV-018 — who records that the outgoing side signed a handover act on paper: the policy's
+     * RECORD_PAPER_HANDOVER line — the administrator, or a keeper of the entrance, who must then be the statement's
+     * incoming party (checked against the statement). Null only with sign-in switched off.
+     */
+    fun paperRecorder(entranceId: UUID, who: Asking): PaperRecorder? {
+        if (unasked(who)) return null
+        val decision = policy.decide(who, Action.RECORD_PAPER_HANDOVER, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) throw MoneyWriteForbidden(decision.ruleId)
+        return if (decision.role == Role.SYS_ADMIN) PaperRecorder(PaperRecordedAs.ADMINISTRATOR, who.party, who.login)
+        else PaperRecorder(PaperRecordedAs.INCOMING, who.party ?: throw MoneyWriteForbidden(decision.ruleId), who.login)
     }
 
     /**

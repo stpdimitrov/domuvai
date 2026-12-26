@@ -51,7 +51,7 @@ class FundServiceTest {
     private val signatures: HandoverSignatureRepository = mock()
     private val service = FundService(
         aggregates, accounts, disbursements, postings, FundRequestKeys(keyRows, aggregates), decisions, jdbc, lateNight,
-        FundHandoverBlock(ended, statements, signatures),
+        FundHandoverBlock(ended, statements, signatures, mock(), LocalDate.parse("2026-09-01")),
     )
 
     private val entranceId = UUID.randomUUID()

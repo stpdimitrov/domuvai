@@ -63,6 +63,11 @@ domuvai:
   law-watch:
     dead-after: ${DOMUVAI_LAW_WATCH_DEAD_AFTER:3}
 
+  # The day the open-handover block of the fund takes effect (PM-GOV-018, GOV-HAND): a keeping of the book and fund
+  # that ended before it does not block payments out of the fund. A product cut-over date of the deployment, not law.
+  money:
+    handover-block-from: ${DOMUVAI_HANDOVER_BLOCK_FROM:2026-12-27}
+
   # Documents uploaded over HTTP (EVD-01): the largest file accepted, in bytes, and the media types accepted — product
   # settings of the deployment, not law. The servlet's own multipart limits below follow the first.
   evidence:
