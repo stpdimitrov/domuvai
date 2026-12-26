@@ -53,7 +53,16 @@ class OwnershipController(
     private val lists: BookLists,
     private val book: BookEntries,
     private val who: WhoAsks,
+    private val unattached: PartyEntranceTie,
 ) {
+
+    /**
+     * The parties registered in no entrance that the start-up tie could not resolve — each by id, with the entrances its
+     * mandates show it in (none, or several); no name, identity number or address. The deployment's administrator only;
+     * anybody else is a 403 (PM-SEC-001, PM-BOOK-011; the owner's decision on #451).
+     */
+    @GetMapping("/parties/unattached")
+    fun unattachedParties(signedIn: JwtAuthenticationToken?): List<UnattachedParty> = unattached.unattached(who.of(signedIn))
 
     /** A party, registered in an entrance by the administrator or by the manager or the board of that entrance; anybody else is a 403 (PM-SEC-001, PM-BOOK-005, PM-BOOK-011). */
     @PostMapping("/parties")

@@ -253,6 +253,17 @@ class MandateStanding(private val mandates: MandateStore) {
     }
 
     /**
+     * The parties an entrance's mandates name, each with the mandates that name it — every mandate on record, standing
+     * or ended (Rule: PM-BOOK-002). A mandate is recorded in one entrance, so this is the entrance it shows its party in;
+     * registry ties a party registered with no entrance by it (#451). Read in the caller's scope: one that does not
+     * cover the entrance sees no mandate of it.
+     */
+    // Rule: PM-BOOK-002
+    @Transactional(readOnly = true)
+    fun partiesNamed(entranceId: UUID): Map<UUID, List<UUID>> =
+        mandates.ofEntrance(entranceId).filter { it.partyId != null }.groupBy({ it.partyId!! }, { it.id })
+
+    /**
      * How long before an office is left the election is called due: the law module's value in force on that day
      * (Rule: PM-SYS-002) — or null on a day the law holds none, when no reminder is given and none is invented.
      */

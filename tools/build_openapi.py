@@ -142,6 +142,8 @@ RUNNING = {
    ("Owners and users past their declaration deadline on a date — names only; read by the entrance's manager, board and controller, as the sign-in says who is asking, and logged whether served or refused (403)", ['PM-BOOK-003', 'PM-BOOK-011', 'PM-BOOK-006', 'PM-BOOK-007']),
  ('post', '/api/registry/parties'):
    ("Register a party — a person or company that can hold a title — in an entrance, whose book alone may name them, by the deployment's administrator, or by the manager or the board of that entrance, as the sign-in says who is asking; anybody else is a 403", ['PM-BOOK-002', 'PM-BOOK-005', 'PM-BOOK-011', 'PM-SEC-001']),
+ ('get', '/api/registry/parties/unattached'):
+   ("The parties registered in no entrance that the start-up tie could not resolve (#451) — each by id, with the entrances its mandates show it in: none, or more than one; no name, identity number or address. The deployment's administrator only, as the sign-in says who is asking; anybody else is a 403", ['PM-BOOK-002', 'PM-BOOK-011', 'PM-SEC-001']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/titles'):
    ('Record a title to a unit — effective-dated, with its share, naming a party of the entrance (one of another entrance is answered as unknown, 400) — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403, the owner themself included', ['PM-ORG-005', 'PM-ORG-011', 'PM-BOOK-005', 'PM-BOOK-011']),
  ('get', '/api/registry/entrances/{entranceId}/owners'):
