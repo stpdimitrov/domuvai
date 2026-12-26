@@ -19,6 +19,7 @@ import zues.app.policy.RoleSource
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -32,6 +33,7 @@ private const val AN_ISSUER = "https://id.example.test/realms/domuvai"
 class BookHeadcountsTest {
 
     private val units: Units = mock()
+    private val household: HouseholdCounting = mock()
     private val entrances: EntranceRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
@@ -43,7 +45,7 @@ class BookHeadcountsTest {
     private val policy = Policy(listOf(RoleSource { who, at, _ -> setOfNotNull(holdings[who.party]?.takeIf { at == entranceId }) }))
 
     private fun headcounts(mode: String = "") =
-        BookHeadcountsAdapter(units, BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode))
+        BookHeadcountsAdapter(units, household, BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode))
 
     private fun person(subject: String, role: Role) =
         Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { holdings[it.party!!] = Held(role, entranceId, setOf(UUID.randomUUID())) }
@@ -51,12 +53,18 @@ class BookHeadcountsTest {
     private val on = LocalDate.parse("2026-05-01")
     private val flat = UnitForCharging(UUID.randomUUID(), "ап. 1", "100.0000", separateEntrance = false, occupants = 3, childrenUnder6 = 1, animals = 2)
     private val theCounts = listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))
+    private val residents = listOf(
+        MemberCounted(UUID.randomUUID(), flat.unitId, counted = true, basis = CountingBasis.HAND_SET_FLAG),
+        MemberCounted(UUID.randomUUID(), flat.unitId, counted = true, basis = CountingBasis.BIRTH_MONTH),
+        MemberCounted(UUID.randomUUID(), flat.unitId, counted = false, basis = CountingBasis.HAND_SET_FLAG),
+    )
     private val written = mutableListOf<BookAccessRow>()
 
     @BeforeEach
     fun onRecord() {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
         whenever(units.forEntrance(entranceId, on)).thenReturn(listOf(flat))
+        whenever(household.forPeriod(entranceId, YearMonth.parse("2026-05"), on)).thenReturn(residents)
         whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
@@ -125,5 +133,26 @@ class BookHeadcountsTest {
         assertThat(headcounts("off").declared(entranceId, person("login-owner", Role.OWN), on)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         assertThat(headcounts("off").declared(entranceId, person("login-owner", Role.OWN), null)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         assertThat(written.map { it.outcome }).containsExactly("REFUSED", "REFUSED")
+    }
+    @Test
+    fun `PM-FEE-005 the declared children are the residents the period does not count — by the month of birth on record, by the flag only where none is`() {
+        val flagged = flat.copy(childrenUnder6 = 2)   // the flag still says two children: one is past the sixth birthday on record
+        whenever(units.forEntrance(entranceId, on)).thenReturn(listOf(flagged))
+        val manager = person("login-manager", Role.BM)
+
+        assertThat(headcounts().declared(entranceId, manager, on)).isEqualTo(BookAnswer.Served(listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))))
+        verify(household).forPeriod(entranceId, YearMonth.parse("2026-05"), on)   // the period of the run's legal date, read on it
+    }
+
+    @Test
+    fun `PM-BOOK-012 the book declares the count the charge run billed, so a flag the month of birth overrides is no mismatch`() {
+        val other = UnitForCharging(UUID.randomUUID(), "ап. 2", "0.0000", separateEntrance = false, occupants = 1, childrenUnder6 = 1, animals = 0)
+        whenever(units.forEntrance(entranceId, on)).thenReturn(listOf(flat.copy(childrenUnder6 = 2), other))
+        // the run's own reading (ChargeRunService): the residents HouseholdCounting does not count, per unit
+        val billed = residents.filter { !it.counted }.groupingBy { it.unitId }.eachCount()
+
+        val declared = (headcounts().declared(entranceId, person("login-manager", Role.BM), on) as BookAnswer.Served).value
+
+        assertThat(declared.associate { it.unitId to it.childrenUnder6 }).isEqualTo(mapOf(flat.unitId to billed.getValue(flat.unitId), other.unitId to 0))
     }
 }
