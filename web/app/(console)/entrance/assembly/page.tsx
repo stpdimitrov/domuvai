@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
-import { entranceAt, reach, type EntranceAt } from "@/lib/console";
+import { entranceAt, isProfessional, reach, type EntranceAt } from "@/lib/console";
 import { nameFor } from "@/lib/partyName";
 import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
@@ -170,6 +170,7 @@ export default async function AssemblyPage({ searchParams }: { searchParams: Pro
     typeof query.assembly === "string" ? query.assembly : undefined,   // a repeated parameter is a list, and no assembly
   );
   const entrance = view.kind === "ok" ? view.entrance : undefined;
+  const professional = await isProfessional();   // Rule: PM-PMC-015 — the guide is the self-managed mode's
 
   return (
     <>
@@ -178,6 +179,7 @@ export default async function AssemblyPage({ searchParams }: { searchParams: Pro
           <Link href="/portfolio" className="crumb">Портфейл /</Link>
           <span className="entrance-pill"><span className="name">{entrance?.label ?? "—"}</span></span>
           <span className="meta">Общи събрания</span>
+          {!professional && entrance && <Link href={`/entrance/assembly/wizard?entrance=${entrance.id}${typeof query.assembly === "string" ? `&assembly=${encodeURIComponent(query.assembly)}` : ""}`} className="chip active">Водач стъпка по стъпка</Link>}
         </div>
       </div>
 
