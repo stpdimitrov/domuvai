@@ -84,6 +84,11 @@ class DefectStore(private val jdbc: JdbcClient) {
                 DefectSla(rs.getObject("id", UUID::class.java), UrgencyClass.valueOf(rs.getString("urgency")), rs.getObject("effective_from", LocalDate::class.java), rs.getInt("days"), rs.getTimestamp("recorded_at").toInstant())
             }.list()
 
+    /** When each of the entrance's reports was recorded: the moment a firm's service level counts from (PM-PMC-012). */
+    fun reportedAt(entranceId: UUID): Map<UUID, Instant> =
+        jdbc.sql("SELECT id, recorded_at FROM maintenance.defect_report WHERE entrance_id = ?").param(entranceId)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getTimestamp("recorded_at").toInstant() }.list().toMap()
+
     /** The entrance's reports — only [reportedBy]'s when named — as read on [today]. */
     fun reports(entranceId: UUID, today: LocalDate, reportedBy: UUID? = null): List<DefectReport> {
         val entries = jdbc.sql("SELECT defect_report_id, seq, status, urgency, work_order_id, recorded_at FROM maintenance.defect_report_entry WHERE entrance_id = ? ORDER BY seq")

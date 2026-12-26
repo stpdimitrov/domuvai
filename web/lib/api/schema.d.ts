@@ -1194,6 +1194,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/service-tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tier of a firm's service catalogue the entrance's firm's mandates named, earliest first — the mandate, the day it is in force from (until a later tier of the same mandate), the tier's name and its services, each with the kind and class of item it covers and a response or resolution target in hours or Sofia calendar days, as the contract states it. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_mandates_service_tiers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/data-agreement": {
         parameters: {
             query?: never;
@@ -1273,6 +1290,40 @@ export interface paths {
         put?: never;
         /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number, the last day it is valid and, optionally, the day the certificate was received, from which the insurance term of PM-PMC-003 runs; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_registration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/service-tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the tier of the firm's service catalogue its mandate names, in force from a day, with each service's target — contractual, stored as stated, never a legal number. Only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A change is a new tier from a later day (409 otherwise); nothing is edited */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_service_tiers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/service-breaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's SLA breach report as at now: the firm's mandate in force today, the tier it names, and every open defect report or work order whose response or resolution target has passed (BREACHED) or passes within the next day (DUE_SOON) — so a breach is seen before the client raises it. Read by whoever reads the entrance's work orders (403 otherwise); empty in a self-managed deployment */
+        get: operations["get_identity_entrances_entranceId_service_breaches"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6573,6 +6624,12 @@ export interface components {
             /** Format: date */
             validUntil?: string;
         };
+        RecordServiceTier: {
+            /** Format: date */
+            inForceFrom?: string;
+            levels?: components["schemas"]["ServiceLevel"][];
+            tier?: string;
+        };
         RecordShareAgreement: {
             /** @enum {string} */
             basis?: "SEPARATE" | "JOINT_MEETING";
@@ -6918,6 +6975,30 @@ export interface components {
         SeedCommonParts: {
             structureType?: string;
         };
+        ServiceBreach: {
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date */
+            dueOn?: string;
+            itemClass?: string;
+            /** Format: uuid */
+            itemId: string;
+            /** @enum {string} */
+            kind: "DEFECT_REPORT" | "WORK_ORDER";
+            service: string;
+            /** @enum {string} */
+            state: "BREACHED" | "DUE_SOON";
+            /** @enum {string} */
+            target: "RESPONSE" | "RESOLUTION";
+        };
+        ServiceBreachReport: {
+            breaches: components["schemas"]["ServiceBreach"][];
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: date */
+            on: string;
+            tier?: string;
+        };
         ServiceContract: {
             /** Format: uuid */
             contractId: string;
@@ -6929,6 +7010,26 @@ export interface components {
             validFrom: string;
             /** Format: date */
             validUntil?: string;
+        };
+        ServiceLevel: {
+            /** Format: int32 */
+            amount: number;
+            itemClass?: string;
+            /** @enum {string} */
+            kind: "DEFECT_REPORT" | "WORK_ORDER";
+            service: string;
+            /** @enum {string} */
+            target: "RESPONSE" | "RESOLUTION";
+            /** @enum {string} */
+            unit: "HOURS" | "DAYS";
+        };
+        ServiceTier: {
+            /** Format: date */
+            inForceFrom: string;
+            levels: components["schemas"]["ServiceLevel"][];
+            /** Format: uuid */
+            mandateId: string;
+            tier: string;
         };
         SetRemuneration: {
             /** Format: int64 */
@@ -13164,6 +13265,72 @@ export interface operations {
             };
         };
     };
+    get_identity_entrances_entranceId_mandates_service_tiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTier"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_identity_entrances_entranceId_mandates_mandateId_data_agreement: {
         parameters: {
             query?: never;
@@ -13471,6 +13638,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PmRegistrationEntry"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_service_tiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordServiceTier"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTier"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_service_breaches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceBreachReport"];
                 };
             };
             /** @description Bad Request */

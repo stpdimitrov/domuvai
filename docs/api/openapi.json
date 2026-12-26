@@ -9923,6 +9923,24 @@
         },
         "type": "object"
       },
+      "RecordServiceTier": {
+        "properties": {
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceLevel"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecordShareAgreement": {
         "properties": {
           "basis": {
@@ -11020,6 +11038,83 @@
         },
         "type": "object"
       },
+      "ServiceBreach": {
+        "properties": {
+          "dueAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "itemClass": {
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "DEFECT_REPORT",
+              "WORK_ORDER"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "BREACHED",
+              "DUE_SOON"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "RESPONSE",
+              "RESOLUTION"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "kind",
+          "service",
+          "state",
+          "target"
+        ],
+        "type": "object"
+      },
+      "ServiceBreachReport": {
+        "properties": {
+          "breaches": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceBreach"
+            },
+            "type": "array"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "breaches",
+          "on"
+        ],
+        "type": "object"
+      },
       "ServiceContract": {
         "properties": {
           "contractId": {
@@ -11050,6 +11145,77 @@
           "contractor",
           "recordedAt",
           "validFrom"
+        ],
+        "type": "object"
+      },
+      "ServiceLevel": {
+        "properties": {
+          "amount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "itemClass": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "DEFECT_REPORT",
+              "WORK_ORDER"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "RESPONSE",
+              "RESOLUTION"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "kind",
+          "service",
+          "target",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "ServiceTier": {
+        "properties": {
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceLevel"
+            },
+            "type": "array"
+          },
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inForceFrom",
+          "levels",
+          "mandateId",
+          "tier"
         ],
         "type": "object"
       },
@@ -21595,6 +21761,97 @@
         ]
       }
     },
+    "/api/identity/entrances/{entranceId}/mandates/service-tiers": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_mandates_service_tiers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceTier"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every tier of a firm's service catalogue the entrance's firm's mandates named, earliest first — the mandate, the day it is in force from (until a later tier of the same mandate), the tier's name and its services, each with the kind and class of item it covers and a response or resolution target in hours or Sofia calendar days, as the contract states it. Read by whoever reads the entrance's mandates (403 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-012",
+          "PM-SEC-001"
+        ]
+      }
+    },
     "/api/identity/entrances/{entranceId}/mandates/{mandateId}/data-agreement": {
       "post": {
         "operationId": "post_identity_entrances_entranceId_mandates_mandateId_data_agreement",
@@ -22138,6 +22395,204 @@
           "PM-PMC-014",
           "PM-SEC-001",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/service-tiers": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_mandates_mandateId_service_tiers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mandateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordServiceTier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceTier"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the tier of the firm's service catalogue its mandate names, in force from a day, with each service's target — contractual, stored as stated, never a legal number. Only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A change is a new tier from a later day (409 otherwise); nothing is edited",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-012",
+          "PM-PMC-014",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/service-breaches": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_service_breaches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceBreachReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's SLA breach report as at now: the firm's mandate in force today, the tier it names, and every open defect report or work order whose response or resolution target has passed (BREACHED) or passes within the next day (DUE_SOON) — so a breach is seen before the client raises it. Read by whoever reads the entrance's work orders (403 otherwise); empty in a self-managed deployment",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-PMC-012",
+          "PM-PMC-014",
+          "PM-MNT-001"
         ]
       }
     },
