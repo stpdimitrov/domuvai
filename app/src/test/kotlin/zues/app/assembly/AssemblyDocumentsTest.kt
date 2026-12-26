@@ -1,6 +1,7 @@
 package zues.app.assembly
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
 import org.springframework.core.annotation.AnnotatedElementUtils
@@ -8,6 +9,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import zues.kernel.Language
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -96,5 +98,22 @@ class AssemblyDocumentsTest {
         for (body in bodies) {
             assertThat(body.declaredFields.map { it.name.lowercase() }).noneMatch { "agenda" in it || "text" in it || "item" in it }
         }
+    }
+
+    @Test
+    fun `PM-SYS-003 the five assembly papers are refused in any language but Bulgarian`() {
+        assertThatThrownBy { renderDocuments(at, dataset(first, second), null, Language.EN) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-SYS-003")
+    }
+
+    @Test
+    fun `PM-SYS-003 the notice, attendance sheet, ballot, protocol and extract are produced in Bulgarian`() {
+        val absentee = dataset(first, second).let { m -> m.copy(agenda = m.agenda.map { it.copy(decision = it.decision?.copy(absenteeHeld = true)) }) }
+        val papers = renderDocuments(at, absentee, mapOf(owner to "Ана Колева"))
+        // every word the producer writes: the data given above is Bulgarian, so no Latin letter may appear in any paper
+        val all = listOf(papers.notice, papers.attendanceSheet, papers.protocol) + (papers.ballots + papers.extracts).map { it.text }
+        assertThat(all).hasSize(6).allSatisfy { assertThat(it).doesNotContainPattern("[A-Za-z]") }
+        assertThat(all.map { it.lineSequence().first() }.distinct())
+            .containsExactly("ПОКАНА", "ПРИСЪСТВЕН СПИСЪК", "ПРОТОКОЛ", "БЮЛЕТИНА", "ИЗВЛЕЧЕНИЕ ОТ ПРОТОКОЛ")
     }
 }
