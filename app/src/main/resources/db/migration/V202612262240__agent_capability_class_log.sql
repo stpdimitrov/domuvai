@@ -40,6 +40,10 @@ END $$;
 GRANT domuvai_agent TO CURRENT_USER;
 GRANT USAGE ON SCHEMA agent, app TO domuvai_agent;
 GRANT SELECT, INSERT ON agent.capability_class_log TO domuvai_agent;
+-- The entrance-scoped role reads the class log of the entrances in scope (the policy below bounds it); it writes none —
+-- a class is recorded as the agent's role only.
+GRANT USAGE ON SCHEMA agent TO domuvai_scoped;
+GRANT SELECT ON agent.capability_class_log TO domuvai_scoped;
 
 -- A SYSTEM setting never widens the agent: app.scope_is_system() is false for it here, whatever the setting says.
 ALTER TABLE agent.capability_class_log ENABLE ROW LEVEL SECURITY;
