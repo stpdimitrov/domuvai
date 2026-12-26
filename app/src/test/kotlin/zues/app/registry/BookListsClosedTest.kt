@@ -63,6 +63,7 @@ class BookListsClosedTest {
     }
 
     @Autowired lateinit var mvc: MockMvc
+    @MockitoBean lateinit var unattached: PartyEntranceTie
     @MockitoBean lateinit var ownership: OwnershipService
     @MockitoBean lateinit var declarations: DeclarationService
     @MockitoBean lateinit var declarationFiling: zues.app.registry.DeclarationFiling

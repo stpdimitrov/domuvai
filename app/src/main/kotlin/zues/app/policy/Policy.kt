@@ -114,6 +114,9 @@ enum class Action(val governedBy: String) {
     /** registering a party — the person a title, a mandate or a login will name */
     REGISTER_PARTY("PM-SEC-001"),
 
+    /** the parties registered in no entrance, by id, with the entrances their mandates show — the deployment's to resolve (#451) */
+    LIST_UNATTACHED_PARTIES("PM-SEC-001"),
+
     /** registering an entrance — a new building's, or another of a building already registered (PM-ORG-001) */
     REGISTER_ENTRANCE("PM-SEC-001"),
 
@@ -274,7 +277,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 42
+        const val MATRIX_VERSION = 43
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -340,7 +343,9 @@ class Policy(private val sources: List<RoleSource>) {
          * user — the signatories the law names (PM-DOC-003); which of them a given protocol needs is evidence's to say from
          * the governance in office, not the matrix's. The firm's own revenue ledger and its invoice series — the firm's
          * books, not any entrance's: kept by the deployment's administrator, on the deployment, and by no office of an
-         * entrance nor a firm's staff, pending the owner (PM-PMC-009).
+         * entrance nor a firm's staff, pending the owner (PM-PMC-009). The parties registered in no
+         * entrance — ids, and the entrances their mandates show: the deployment's administrator, who registers parties
+         * and records mandates, and nobody else; no name is in it, so it reads no book (the owner's decision on #451, 2026-12-26).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -353,6 +358,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.READ_MANDATES to Resource.OfEntrance::class.java,
             Action.LIST_ENTRANCE to Resource.OfEntrance::class.java,
             Action.REGISTER_PARTY to Resource.Deployment::class.java,
+            Action.LIST_UNATTACHED_PARTIES to Resource.Deployment::class.java,
             Action.REGISTER_ENTRANCE to Resource.Deployment::class.java,
             Action.RECORD_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
@@ -455,6 +461,7 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.REGISTER_PARTY, Role.BM, "PM-BOOK-005"),
             Permit(Action.REGISTER_PARTY, Role.MB, "PM-BOOK-005"),
             Permit(Action.REGISTER_PARTY, Role.SYS_ADMIN, "PM-SEC-001"),
+            Permit(Action.LIST_UNATTACHED_PARTIES, Role.SYS_ADMIN, "PM-SEC-001"),
             Permit(Action.REGISTER_ENTRANCE, Role.SYS_ADMIN, "PM-SEC-001"),
             Permit(Action.READ_PAPER_DECISION_READS, Role.BM, "PM-SEC-001"),
             Permit(Action.READ_PAPER_DECISION_READS, Role.MB, "PM-SEC-001"),

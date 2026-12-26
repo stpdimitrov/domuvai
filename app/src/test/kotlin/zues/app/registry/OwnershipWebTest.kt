@@ -23,6 +23,7 @@ class OwnershipWebTest {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
 
+    @MockitoBean lateinit var unattached: PartyEntranceTie
     @MockitoBean lateinit var ownership: OwnershipService
     @MockitoBean lateinit var ownerUserRights: OwnerUserRightsEntries
     @MockitoBean lateinit var temporaryOccupants: TemporaryOccupantEntries

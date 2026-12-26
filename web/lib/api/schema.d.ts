@@ -3553,6 +3553,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/parties/unattached": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parties registered in no entrance that the start-up tie could not resolve (#451) — each by id, with the entrances its mandates show it in: none, or more than one; no name, identity number or address. The deployment's administrator only, as the sign-in says who is asking; anybody else is a 403 */
+        get: operations["get_registry_parties_unattached"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7505,6 +7522,11 @@ export interface components {
         TriageDefect: {
             /** @enum {string} */
             urgency?: "EMERGENCY" | "URGENT" | "ROUTINE";
+        };
+        UnattachedParty: {
+            entrancesShown: string[];
+            /** Format: uuid */
+            partyId: string;
         };
         UnitArrears: {
             /** Format: int64 */
@@ -24117,6 +24139,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartyRegisteredResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_parties_unattached: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnattachedParty"][];
                 };
             };
             /** @description Bad Request */

@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            42 to listOf(
+            43 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -131,6 +131,7 @@ class PolicyTest {
                 "REGISTER_PARTY BM PM-BOOK-005",
                 "REGISTER_PARTY MB PM-BOOK-005",
                 "REGISTER_PARTY SYS_ADMIN PM-SEC-001",
+                "LIST_UNATTACHED_PARTIES SYS_ADMIN PM-SEC-001",
                 "REGISTER_ENTRANCE SYS_ADMIN PM-SEC-001",
                 "READ_PAPER_DECISION_READS BM PM-SEC-001",
                 "READ_PAPER_DECISION_READS MB PM-SEC-001",
@@ -203,7 +204,7 @@ class PolicyTest {
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
-                Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
+                Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.LIST_UNATTACHED_PARTIES to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
                 Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance", Action.RECORD_STAFF_ASSIGNMENT to "OfEntrance",
                 Action.KEEP_FIRM_LEDGER to "Deployment",
             ),

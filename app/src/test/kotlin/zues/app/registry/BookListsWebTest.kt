@@ -74,6 +74,7 @@ class BookListsWebTest {
     }
 
     @Autowired lateinit var mvc: MockMvc
+    @MockitoBean lateinit var unattached: PartyEntranceTie
     @MockitoBean lateinit var lists: BookLists
     @MockitoBean lateinit var disclosures: BookDisclosures
     @MockitoBean lateinit var access: BookAccessService

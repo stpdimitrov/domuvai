@@ -12631,6 +12631,26 @@
         },
         "type": "object"
       },
+      "UnattachedParty": {
+        "properties": {
+          "entrancesShown": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entrancesShown",
+          "partyId"
+        ],
+        "type": "object"
+      },
       "UnitArrears": {
         "properties": {
           "advanceMinor": {
@@ -37725,6 +37745,87 @@
         "x-rules": [
           "PM-BOOK-002",
           "PM-BOOK-005",
+          "PM-BOOK-011",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/registry/parties/unattached": {
+      "get": {
+        "operationId": "get_registry_parties_unattached",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnattachedParty"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The parties registered in no entrance that the start-up tie could not resolve (#451) — each by id, with the entrances its mandates show it in: none, or more than one; no name, identity number or address. The deployment's administrator only, as the sign-in says who is asking; anybody else is a 403",
+        "tags": [
+          "registry"
+        ],
+        "x-rules": [
+          "PM-BOOK-002",
           "PM-BOOK-011",
           "PM-SEC-001"
         ]
