@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            42 to listOf(
+            43 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -191,6 +191,9 @@ class PolicyTest {
                 "SIGN_CONSTATIVE_PROTOCOL BM PM-DOC-003",
                 "SIGN_CONSTATIVE_PROTOCOL OWN PM-DOC-003",
                 "SIGN_CONSTATIVE_PROTOCOL USR PM-DOC-003",
+                "RECORD_PAPER_HANDOVER BM PM-GOV-018",
+                "RECORD_PAPER_HANDOVER MB PM-GOV-018",
+                "RECORD_PAPER_HANDOVER SYS_ADMIN PM-GOV-018",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
@@ -198,14 +201,14 @@ class PolicyTest {
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
-                "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL",
+                "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL", "RECORD_PAPER_HANDOVER",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
                 Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
                 Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance", Action.RECORD_STAFF_ASSIGNMENT to "OfEntrance",
-                Action.KEEP_FIRM_LEDGER to "Deployment",
+                Action.KEEP_FIRM_LEDGER to "Deployment", Action.RECORD_PAPER_HANDOVER to "OfEntrance",
             ),
         )
         assertThat(Policy.MATRIX.filter { it.role == Role.SYS_ADMIN }.map { it.action }).containsExactlyInAnyOrderElementsOf(Policy.ADMINISTERED.keys)

@@ -28,6 +28,7 @@ class FundHandoverWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var handovers: FundHandoverService
     @MockitoBean lateinit var signing: HandoverSignatureService
+    @MockitoBean lateinit var paper: HandoverPaperActService
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
@@ -166,5 +167,24 @@ class FundHandoverWebTest {
             mvc.perform(sign("OUTGOING")).andExpect(status().`is`(expected))
         }
         mvc.perform(sign("BOTH")).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `PM-GOV-018 a paper act is recorded by whom the policy lets record it, read back without who recorded it by an owner, and 404 when none`() {
+        val by = PaperRecorder(PaperRecordedAs.INCOMING, successor, null)
+        val recorded = HandoverPaperActView(UUID.randomUUID(), view.id, "ab12", "evidence:doc-42", LocalDate.parse("2026-09-20"), PaperRecordedAs.INCOMING, successor, LocalDate.parse("2026-09-21"))
+        whenever(access.paperRecorder(eq(entranceId), anyOrNull())).thenReturn(by)
+        whenever(paper.record(entranceId, view.id, RecordPaperAct("ab12", "evidence:doc-42", LocalDate.parse("2026-09-20")), by)).thenReturn(recorded)
+        val url = "/api/money/entrances/$entranceId/fund/handover-statements/${view.id}/paper-act"
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("""{"signedHash":"ab12","evidenceRef":"evidence:doc-42","signedOn":"2026-09-20"}"""))
+            .andExpect(status().isCreated).andExpect(jsonPath("$.recordedAs").value("INCOMING"))
+        whenever(paper.find(entranceId, view.id)).thenReturn(recorded)
+        mvc.perform(get(url)).andExpect(status().isOk)
+            .andExpect(jsonPath("$.evidenceRef").value("evidence:doc-42")).andExpect(jsonPath("$.recordedByParty").doesNotExist())
+        whenever(paper.find(entranceId, view.id)).thenReturn(null)
+        mvc.perform(get(url)).andExpect(status().isNotFound)
+        whenever(paper.record(eq(entranceId), eq(view.id), any(), anyOrNull())).thenThrow(SignatureRefused("another hash"))
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("""{"signedHash":"x","evidenceRef":"e","signedOn":"2026-09-20"}"""))
+            .andExpect(status().isConflict)
     }
 }

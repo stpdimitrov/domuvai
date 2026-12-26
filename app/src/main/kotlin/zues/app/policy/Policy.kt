@@ -176,6 +176,9 @@ enum class Action(val governedBy: String) {
 
     /** the firm's own revenue ledger: issuing a management-fee invoice in the firm's own series, and reading the series */
     KEEP_FIRM_LEDGER("PM-PMC-009"),
+
+    /** recording that the outgoing side signed a fund handover act on paper, with its evidence and the hash it covers — by the incoming keeper or the administrator */
+    RECORD_PAPER_HANDOVER("PM-GOV-018"),
 }
 
 /**
@@ -274,7 +277,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 42
+        const val MATRIX_VERSION = 43
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -358,6 +361,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
             Action.KEEP_FIRM_LEDGER to Resource.Deployment::class.java,
+            Action.RECORD_PAPER_HANDOVER to Resource.OfEntrance::class.java,
         )
 
         // Rule: PM-PMC-005
@@ -518,6 +522,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.BM, "PM-DOC-003"),
             Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.OWN, "PM-DOC-003"),
             Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.USR, "PM-DOC-003"),
+            // the outgoing side's paper signature of the handover act, recorded by the incoming keeper or the administrator (PM-GOV-018)
+            Permit(Action.RECORD_PAPER_HANDOVER, Role.BM, "PM-GOV-018"),
+            Permit(Action.RECORD_PAPER_HANDOVER, Role.MB, "PM-GOV-018"),
+            Permit(Action.RECORD_PAPER_HANDOVER, Role.SYS_ADMIN, "PM-GOV-018"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
