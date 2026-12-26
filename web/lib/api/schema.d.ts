@@ -1829,6 +1829,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/plan-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the entrance's owners and holders of a right of use see of its outstanding plans: the repair plan in force today in Sofia — its version, the decision that adopted it, the day, its years and its items, none before the first is adopted — and each work not completed, with only its description, class, state and the day it was raised; no actor, contractor, price history, earlier version or document. Reads only. Read by the entrance's owners and users (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_plan_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maintenance/entrances/{entranceId}/repair-plans": {
         parameters: {
             query?: never;
@@ -5847,6 +5864,15 @@ export interface components {
             /** @enum {string} */
             source?: "STATE" | "EU";
         };
+        OpenWork: {
+            description: string;
+            /** Format: date */
+            raisedOn: string;
+            /** @enum {string} */
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
         OperatingAccountView: {
             /** Format: int64 */
             balanceMinor: number;
@@ -6128,6 +6154,14 @@ export interface components {
             works?: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
             /** @enum {string} */
             worksClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        PlanSummary: {
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            on: string;
+            openWorks: components["schemas"]["OpenWork"][];
+            plan?: components["schemas"]["SummaryPlan"];
         };
         PlanYear: {
             budgetDecisionId?: string;
@@ -7326,6 +7360,29 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             rule: string;
+        };
+        SummaryPlan: {
+            /** Format: date */
+            adoptedOn: string;
+            decisionId: string;
+            /** Format: int32 */
+            fromYear: number;
+            items: components["schemas"]["SummaryPlanItem"][];
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            version: number;
+        };
+        SummaryPlanItem: {
+            commonPart: string;
+            /** Format: int64 */
+            estimateMinor: number;
+            /** Format: int32 */
+            plannedYear: number;
+            /** @enum {string} */
+            works: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
         };
         Surveillance: {
             decisionId: string;
@@ -12271,9 +12328,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -12354,9 +12411,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -12437,9 +12494,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -12520,9 +12577,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -16051,6 +16108,39 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_plan_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSummary"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
