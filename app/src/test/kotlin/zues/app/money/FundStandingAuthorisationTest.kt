@@ -37,7 +37,7 @@ class FundStandingAuthorisationTest {
     private val keyRows: FundRequestKeyRepository = mock()
     private val decisions: GaDecisions = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-09-28T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 29 September in Sofia
-    private val service = FundService(aggregates, accounts, disbursements, postings, FundRequestKeys(keyRows, aggregates), decisions, mock<JdbcTemplate>(), lateNight)
+    private val service = FundService(aggregates, accounts, disbursements, postings, FundRequestKeys(keyRows, aggregates), decisions, mock<JdbcTemplate>(), lateNight, mock<FundHandoverBlock>())
 
     private val entranceId = UUID.randomUUID()
     private val chair = UUID.randomUUID()

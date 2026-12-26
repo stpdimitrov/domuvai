@@ -5135,6 +5135,53 @@
         ],
         "type": "object"
       },
+      "HandoverPaperActView": {
+        "properties": {
+          "evidenceRef": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAs": {
+            "enum": [
+              "INCOMING",
+              "ADMINISTRATOR"
+            ],
+            "type": "string"
+          },
+          "recordedByParty": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "signedHash": {
+            "type": "string"
+          },
+          "signedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "statementId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidenceRef",
+          "id",
+          "recordedAs",
+          "recordedOn",
+          "signedHash",
+          "signedOn",
+          "statementId"
+        ],
+        "type": "object"
+      },
       "HandoverSignatureView": {
         "properties": {
           "provider": {
@@ -7879,6 +7926,25 @@
           "merged",
           "represented",
           "thresholdPct"
+        ],
+        "type": "object"
+      },
+      "PaperActRequest": {
+        "properties": {
+          "evidenceRef": {
+            "type": "string"
+          },
+          "signedHash": {
+            "type": "string"
+          },
+          "signedOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidenceRef",
+          "signedHash",
+          "signedOn"
         ],
         "type": "object"
       },
@@ -30238,6 +30304,235 @@
           "PM-FUND-010",
           "PM-GOV-008",
           "PM-SEC-002"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_fund_handover_statements_statementId_paper_act",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "statementId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverPaperActView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "A fund handover statement's paper act as recorded; read as the fund is, an owner without who recorded it; 404 when none",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-GOV-018",
+          "PM-GOV-008",
+          "PM-SEC-002"
+        ]
+      },
+      "post": {
+        "operationId": "post_money_entrances_entranceId_fund_handover_statements_statementId_paper_act",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "statementId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperActRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverPaperActView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "The outgoing side signed the handover act on paper: recorded by the incoming party the statement names, or by the administrator, with the evidence document's reference and the statement's hash it covers. Once per statement, never changed. It counts as the outgoing side's signature for releasing the open-handover block on fund payments",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-GOV-018",
+          "PM-SEC-004"
         ]
       }
     },

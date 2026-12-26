@@ -83,6 +83,14 @@ class FundWebTest {
             .andExpect(jsonPath("$.error").value("the disbursement conflicts with the fund's records"))   // the database's text stays inside
     }
 
+    @Test
+    fun `PM-GOV-018 a disbursement refused while a handover is open is a 409 naming the handover`() {
+        whenever(fund.commit(eq(entranceId), any(), any())).thenThrow(HandoverOpen("a handover is open — mandate M (PM-GOV-018)"))
+        mvc.perform(postDisbursement())
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error").value("a handover is open — mandate M (PM-GOV-018)"))
+    }
+
     private val disbursementId = UUID.randomUUID()
 
     private fun act(verb: String, body: String) = post("/api/money/entrances/$entranceId/fund/disbursements/$disbursementId/$verb")

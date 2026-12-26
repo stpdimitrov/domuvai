@@ -108,9 +108,9 @@ class FundController(private val fund: FundService, private val access: MoneyAcc
     /**
      * An emergency the available balance does not cover, a decided one past its decision's ceiling or an urgent one past its
      * standing authorisation's cap, a standing authorisation not in force today, an account holder nobody can sign for,
-     * or a disbursement already closed → 409.
+     * a disbursement already closed, or a keeper's handover still open (PM-GOV-018) → 409.
      */
-    @ExceptionHandler(FundShortfall::class, OverCeiling::class, AuthorisationNotInForce::class, FundUnsignable::class, DisbursementClosed::class)
+    @ExceptionHandler(FundShortfall::class, OverCeiling::class, AuthorisationNotInForce::class, FundUnsignable::class, DisbursementClosed::class, HandoverOpen::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "conflicts with the fund's state"))
 
