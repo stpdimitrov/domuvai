@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domuvai.bg/events/DeviationTaken.schema.json",
+  "title": "DeviationTaken",
+  "description": "Produced by `compliance`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "act",
+    "act_id",
+    "basis",
+    "basis_hash",
+    "deviation_id",
+    "engine_version",
+    "law_version",
+    "module",
+    "precondition",
+    "reason",
+    "recorded_at",
+    "recorded_by"
+  ],
+  "properties": {
+    "deviation_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "module": {
+      "type": "string",
+      "minLength": 1
+    },
+    "act": {
+      "type": "string",
+      "minLength": 1
+    },
+    "act_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "precondition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recorded_by": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "recorded_at": {
+      "$ref": "#/$defs/Instant"
+    },
+    "basis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "basis_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "law_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "Instant": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant"
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

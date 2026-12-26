@@ -46,6 +46,7 @@ class AccountsWriteWebTest {
     @MockitoBean lateinit var fund: FundService
     @MockitoBean lateinit var handovers: FundHandoverService
     @MockitoBean lateinit var signing: HandoverSignatureService
+    @MockitoBean lateinit var paper: HandoverPaperActService
     @MockitoBean lateinit var tariffs: TariffVersions
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: WhoAsks

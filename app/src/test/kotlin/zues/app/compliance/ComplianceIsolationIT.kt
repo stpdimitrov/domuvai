@@ -91,7 +91,7 @@ class ComplianceIsolationIT {
         filings.acknowledge(entrance, task, AcknowledgeFiling("АО-1", null, today), manager)   // filing_acknowledgement, statutory_task_met
         val taken = DeviationTaken(
             UUID.randomUUID(), entrance, "assembly", "convene", UUID.randomUUID(),
-            PreconditionOutcome.Deviation("notice posted 7 days before", "late", manager.toString(), Instant.now().truncatedTo(ChronoUnit.MICROS)),
+            PreconditionOutcome.Deviation(PaperworkPrecondition.LATE_UPLOAD.code, "late", manager.toString(), Instant.now().truncatedTo(ChronoUnit.MICROS)),
         )
         transactions.executeWithoutResult { events.publishEvent(taken) }             // precondition_deviation, kept on the listener's thread
         jdbc.update("INSERT INTO compliance.task (id, entrance_id, obligation_code, rule_id, due_date) VALUES (?, ?, 'X', 'PM-REG-001', ?)", UUID.randomUUID(), entrance, today)
