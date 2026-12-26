@@ -42,9 +42,9 @@ class DefaultInterestAwaitingValue(on: LocalDate) :
 
 /**
  * Rule: PM-DEBT-006 — statutory default interest on a unit's arrears, read-only. Each charge (the receivable debits of
- * one date) falls due as the arrears read has it: the payment term in force on the day its term begins — the later of
- * its date and its decision's announcement — through the one deadline utility (Rule: PM-DEBT-002, PM-SYS-002,
- * PM-SYS-005); its unpaid remainder bears interest from the day after that moved due day through [forUnit]'s day. A
+ * one date) falls due as the arrears read has it: on the term its decision states, or the payment term in force on the
+ * day its term begins — the later of its date and its decision's announcement — through the one deadline utility (Rule:
+ * PM-DEBT-001, PM-DEBT-002, PM-SYS-002, PM-SYS-005), the basis naming which set it; its unpaid remainder bears interest from the day after that moved due day through [forUnit]'s day. A
  * charge whose decision is not yet announced has no due day: it bears none and is not listed. Every
  * credit that settled the charge — a payment's allocation, a remission — lowers the base from its own value date, that
  * day included, so a partial payment recalculates the interest from then on; a credit valued after the asked day has
@@ -82,18 +82,19 @@ class DefaultInterestService(
         }
         val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).filter { !it.valueDate.isAfter(day) }
         val begun = if (receivables.isEmpty()) emptyMap() else starts.of(receivables)
+        val due = HashMap<LocalDate, Due>()
         val charges = receivables
             .groupBy(Ledger::debtDate)
             .filterKeys { !it.isAfter(day) }
             .toSortedMap()
-            .mapNotNull { (debtDate, rows) -> dueOn(begun[debtDate], termOn)?.let { accrue(debtDate, it, rows, day) } }
+            .mapNotNull { (debtDate, rows) -> dueOf(begun[debtDate], termOn)?.let { due[debtDate] = it; accrue(debtDate, it.on, rows, day) } }
             .filter { it.unpaidMinor > 0 || it.interestMinor > 0 }
         val basis = BasisJson.canonical(
             mapOf(
                 "rule" to "PM-DEBT-006", "unitId" to unitId.toString(), "legalDate" to day.toString(),
                 "charges" to charges.map { c ->
                     mapOf(
-                        "debtDate" to c.debtDate.toString(), "dueOn" to c.dueOn.toString(),
+                        "debtDate" to c.debtDate.toString(), "dueOn" to c.dueOn.toString(), "dueBy" to due.getValue(c.debtDate).by.name,   // PM-DEBT-001
                         "segments" to c.segments.map {
                             mapOf("from" to it.from.toString(), "through" to it.through.toString(), "baseMinor" to it.baseMinor, "interestMinor" to it.interestMinor)
                         },
