@@ -112,7 +112,7 @@ object Register {
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
     val TABLES: Map<DataCategory, Set<String>> = mapOf(
-        DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights"),
+        DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights", "registry.party_entrance_tie"),
         DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
