@@ -3,6 +3,7 @@ package zues.app.assembly
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
@@ -75,7 +76,8 @@ class PetitionServiceTest {
         on { findByPetitionId(any()) } doAnswer { call -> convened.firstOrNull { it.petitionId == call.arguments[0] } }
     }
     private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock, { "GA" })
-    private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock)
+    private val template: AgendaTemplate = mock()
+    private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock, template)
 
     private fun owner(parts: String, role: TitleRole = TitleRole.OWN, unit: UUID = UUID.randomUUID(), from: String = "2026-01-01",
                       to: String? = null, derived: Boolean = false, share: String = "1"): UUID =
@@ -83,8 +85,8 @@ class PetitionServiceTest {
 
     private fun unitOf(party: UUID) = book.first { it.party == party }.unit
 
-    private fun meeting(demandUnmet: String = "Искането е връчено на управителя на 1 септември; събрание не е свикано.") =
-        ConveneOnPetition(Instant.parse("2026-11-20T16:00:00Z"), "фоайето на вх. А", "IN_PERSON", demandUnmet)
+    private fun meeting(demandUnmet: String = "Искането е връчено на управителя на 1 септември; събрание не е свикано.", served: String? = "2026-09-01") =
+        ConveneOnPetition(Instant.parse("2026-11-20T16:00:00Z"), "фоайето на вх. А", "IN_PERSON", demandUnmet, demandServedOn = served?.let(LocalDate::parse))
 
     private fun actor(party: UUID) = Actor(party, "https://id.example.test/realms/domuvai", "login-$party")
 
@@ -128,6 +130,7 @@ class PetitionServiceTest {
         assertThat(assembly.convenedLoginSubject).isEqualTo("login-$b")                         // the sign-in that convened, on the record
         assertThat(signed.map { it.partyId to it.loginSubject }).containsExactly(a to "login-$a", b to "login-$b", c to "login-$c")
         assertThat(unlock.demandUnmetNote).startsWith("Искането е връчено")
+        assertThat(unlock.demandServedOn).isEqualTo(LocalDate.parse("2026-09-01"))
         assertThat(unlock.heldPct).isEqualByComparingTo("20")
         assertThat(unlock.thresholdPct).isEqualByComparingTo("20")
         assertThat(unlock.weighedOn).isEqualTo(today)
@@ -159,6 +162,27 @@ class PetitionServiceTest {
     }
 
     @Test
+    fun `PM-GA-003 the petitioners convene only after the board's 10 days from the demand's service have run`() {
+        val term = constantOn("GA_PETITION_CONVENE_DAYS", "2026-09-30")
+        assertThat(term.verified).isFalse()                                          // TODO(legal): PM-GA-003 — a recommended answer
+        assertThat(term.value).isEqualTo("10")
+        val (a, b) = listOf(owner("15"), owner("10"))
+        val petition = service.open(entranceId, actor(a), "Ремонт на покрива").also { service.sign(entranceId, it.id, actor(b)) }
+
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = null)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("the day the demand reached it")
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-10-11")) }   // tomorrow in Sofia
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("up to today")
+        // served on 30 September: the 10 days end on Saturday 10 October, today, rolled to Monday the 12th (PM-SYS-005) — the board may still convene
+        assertThatThrownBy { service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-09-30")) }
+            .isInstanceOf(PetitionLocked::class.java).hasMessageContaining("until 2026-10-12").hasMessageContaining("чл. 12 ал. 3 и 4 ЗУЕС")
+        assertThat(unlocks).isEmpty()
+        // served on 29 September: the 10 days ended on Friday the 9th — today, the day after, the petitioners convene
+        val (_, unlock) = service.convene(entranceId, petition.id, actor(a), meeting(served = "2026-09-29"))
+        assertThat(unlock.demandServedOn).isEqualTo(LocalDate.parse("2026-09-29"))
+    }
+
+    @Test
     fun `PM-GA-003 only an owner in the entrance signs, once - a holder of use, a stranger and a second signature are refused`() {
         val a = owner("25")
         val holderOfUse = owner("25", role = TitleRole.USR)
@@ -177,7 +201,7 @@ class PetitionServiceTest {
         val staying = owner("12")
         val selling = owner("10", to = "2026-10-10")                                 // sells on the 10th: an owner on the 9th, not on the 10th
         val signedOnThe9th = PetitionService(
-            aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC),
+            aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC), template,
         )
         val petition = signedOnThe9th.open(entranceId, actor(staying), "Ремонт на покрива")
         signedOnThe9th.sign(entranceId, petition.id, actor(selling))
@@ -193,7 +217,7 @@ class PetitionServiceTest {
     fun `PM-GA-003 a signatory who has sold does not convene, even when the others still hold enough`() {
         val (a, b) = listOf(owner("15"), owner("10"))
         val sold = owner("5", to = "2026-10-10")
-        val onThe9th = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC))
+        val onThe9th = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC), template)
         val petition = onThe9th.open(entranceId, actor(sold), "Ремонт на покрива")
         onThe9th.sign(entranceId, petition.id, actor(a))
         onThe9th.sign(entranceId, petition.id, actor(b))
@@ -202,6 +226,7 @@ class PetitionServiceTest {
         assertThatThrownBy { service.convene(entranceId, petition.id, actor(sold), meeting()) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no longer owns")
         assertThat(service.convene(entranceId, petition.id, actor(a), meeting()).first.convenedBy).isEqualTo(a)
+        verify(template).apply(org.mockito.kotlin.any())                             // PM-GOV-007: the owners' assembly gets the template too
     }
 
     @Test
@@ -311,7 +336,7 @@ class PetitionServiceTest {
         assertThat(weight.cannotWeigh).singleElement().asString().contains(unitOf(other).toString())
         assertThat(weight.unlocked).isFalse()
 
-        val tomorrow = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC))
+        val tomorrow = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC), template)
         assertThat(tomorrow.read(entranceId, petition.id).weight.cannotWeigh).isEmpty()              // owners only again: weighed in full
         assertThat(tomorrow.read(entranceId, petition.id).weight.unlocked).isTrue()
         assertThat(later).isNotNull()

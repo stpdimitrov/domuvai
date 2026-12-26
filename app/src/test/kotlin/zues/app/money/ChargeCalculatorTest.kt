@@ -90,13 +90,15 @@ class ChargeCalculatorTest {
     }
 
     @Test
-    fun `PM-FEE-010 the preview refuses a run with a business unit and no multiple, and charges the multiple once it is given`() {
+    fun `PM-FEE-010 the preview refuses a run with a business unit and no multiple or no decision for it, and charges the multiple once both are given`() {
         val withShop = request().let { it.copy(units = it.units + UnitRequest("u3", "магазин", idealParts = "0.0000", occupants = 1, businessUse = true)) }
         assertThatThrownBy { ChargeCalculator.run(withShop) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-010").hasMessageContaining("магазин")
 
         val multiple = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2026-05-01").toInt()
-        val shop = ChargeCalculator.run(withShop.copy(businessMultiplier = multiple)).charges.single { it.unitId == "u3" }
+        assertThatThrownBy { ChargeCalculator.run(withShop.copy(businessMultiplier = multiple)) }         // the figure names its decision
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("businessMultiplierDecisionId").hasMessageContaining("магазин")
+        val shop = ChargeCalculator.run(withShop.copy(businessMultiplier = multiple, businessMultiplierDecisionId = "GA-2026-7")).charges.single { it.unitId == "u3" }
         assertThat(shop.lines.single { it.stream == "MANAGEMENT" }.amountMinor).isEqualTo(500L * multiple)   // 500 a person, one person
     }
 }

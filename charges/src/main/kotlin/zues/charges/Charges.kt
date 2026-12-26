@@ -11,10 +11,14 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
 import zues.law.CostStream
 import zues.law.ENGINE_VERSION
+import zues.law.AbsenceRegime
+import zues.law.Constant
+import zues.law.LawReads
 import zues.law.LegalDate
+import zues.law.absenceRegimeOn
 import zues.law.defaultKey
 import zues.law.keyIsChangeableByAssembly
-import zues.law.numberOn
+import java.time.LocalDate
 
 /**
  * Charge computation. Pure: no clock, no I/O, no database, no model. ADR-001.
@@ -37,10 +41,15 @@ data class PropertyUnit(
     val childrenUnder6: Int = 0,
     /** Rule: PM-FEE-009 — each adds one occupant equivalent */
     val animals: Int = 0,
-    /** days absent in the period, with a filed declaration. Rule: PM-FEE-006/007 */
+    /** days of the legal date's calendar year the unit is declared not used, with a filed declaration. Rule: PM-FEE-006/007 */
     val absentDays: Int = 0,
     /** pays the assembly's multiple: business or professional use reached through the common parts — not through a separate street entrance. Rule: PM-FEE-010 */
     val businessUse: Boolean = false,
+    /**
+     * the multiple the assembly set for this unit, as the tariff version in force adopted it under its decision; none
+     * where the tariff's own [Tariff.businessMultiplier] is the figure (a calculator's request). Rule: PM-FEE-010
+     */
+    val businessMultiple: Int? = null,
     /** what the unit's own meters read for the period, in thousandths of the unit of measure, by metered item. Rule: PM-FEE-017 */
     val readings: Map<CostItem, Long> = emptyMap(),
 )
@@ -79,6 +88,8 @@ data class Tariff(
     val businessMultiplier: Int? = null,
     /** metered costs, billed per unit from its reading. Rule: PM-FEE-017 */
     val consumption: List<ConsumptionLine> = emptyList(),
+    /** the reasoned GA decision that chose [businessMultiplier] (чл. 51 ал. 5). Rule: PM-FEE-010 */
+    val businessMultiplierDecisionId: String? = null,
 )
 
 /** A unit a consumption line could not bill: no reading for it. Nothing is estimated. Rule: PM-FEE-017 */
@@ -103,12 +114,15 @@ data class UnitCharge(
     val chargeablePersons: Int,
 )
 
-/** The frozen snapshot the run computed from. Rule: PM-FEE-014 */
+/**
+ * The frozen snapshot the run computed from. Rule: PM-FEE-014, PM-LAW-002 — [constants] is every dated law row the run
+ * read, as the law holds it (value as text, in-force-from, source, verified), so [recomputeChargeRun] needs nothing else.
+ */
 data class Basis(
     val legalDate: LegalDate,
     val units: List<PropertyUnit>,
     val tariff: Tariff,
-    val constants: Map<String, Double>,
+    val constants: List<Constant>,
 )
 
 data class ChargeRun(
@@ -124,41 +138,62 @@ data class ChargeRun(
     val missingReadings: List<MissingReading> = emptyList(),
 )
 
-/** Rule: PM-FEE-005, PM-FEE-006, PM-FEE-008, PM-FEE-009 */
-fun chargeablePersons(u: PropertyUnit, on: LegalDate): Int {
-    val exemptionDays = numberOn("ABSENCE_EXEMPTION_DAYS", on).toInt()
-    val animalEquiv = numberOn("ANIMAL_OCCUPANT_EQUIVALENT", on).toInt()
-    // TODO(legal): PM-FEE-006 — full exemption vs reduced share is unconfirmed.
-    // Implemented as full exemption; the number and the mode both live in config.
-    val present = if (u.absentDays > exemptionDays) 0 else u.occupants
-    val adults = maxOf(0, present - (if (present > 0) u.childrenUnder6 else 0))
-    return adults + u.animals * animalEquiv
+/**
+ * Rule: PM-FEE-005, PM-FEE-006, PM-FEE-008, PM-FEE-009, PM-FEE-010 — the persons a unit is charged for on [on]. What a
+ * declared absence does is the regime in force then (PM-FEE-006): an exemption before 2023-09-29, nothing between, and
+ * from 2023-12-31 one person for a unit used up to the law's days in the calendar year. A unit paying the multiple is
+ * charged for at least the law's minimum of persons, once that row is in force (PM-FEE-010): never zero.
+ */
+fun chargeablePersons(u: PropertyUnit, on: LegalDate, law: LawReads = LawReads.live()): Int {
+    val animalEquiv = law.intOn("ANIMAL_OCCUPANT_EQUIVALENT", on)
+    // TODO(legal): PM-FEE-006 — the regimes and their days are the recommended answer of 2026-12-24, not confirmed by
+    // counsel; before 2023-09-29 the exemption is full, the GA's reduced share not built.
+    val regime = absenceRegimeOn(on, law)
+    val persons = if (regime == AbsenceRegime.ONE_PERSON &&
+        LocalDate.parse(on).lengthOfYear() - u.absentDays <= law.intOn("ONE_PERSON_USE_DAYS", on)
+    ) {
+        1
+    } else {
+        val exempt = regime == AbsenceRegime.EXEMPTION && u.absentDays > law.intOn("ABSENCE_EXEMPTION_DAYS", on)
+        val present = if (exempt) 0 else u.occupants
+        maxOf(0, present - (if (present > 0) u.childrenUnder6 else 0)) + u.animals * animalEquiv
+    }
+    // TODO(legal): PM-FEE-010 — the floor is a recommended answer by analogy, not confirmed by counsel.
+    val floor = if (u.businessUse) law.inForce("BUSINESS_UNIT_MIN_PERSONS", on) else null
+    return if (floor != null) maxOf(persons, floor.value.toBigDecimal().intValueExact()) else persons
 }
 
-private fun weightFor(u: PropertyUnit, key: AllocationKey, on: LegalDate): Long = when (key) {
-    AllocationKey.PER_PERSON -> chargeablePersons(u, on).toLong()
+private fun weightFor(u: PropertyUnit, key: AllocationKey, on: LegalDate, law: LawReads): Long = when (key) {
+    AllocationKey.PER_PERSON -> chargeablePersons(u, on, law).toLong()
     AllocationKey.BY_IDEAL_PARTS -> u.idealParts.ppmPct.toLong()
     AllocationKey.PER_UNIT -> 1L
     AllocationKey.METERED -> throw IllegalStateException("METERED is not a statutory key (PM-FEE-017)")
 }
 
-/** Rule: PM-FEE-010 — business use pays a multiple, on management and maintenance only */
-private fun multiplierFor(u: PropertyUnit, t: Tariff, stream: CostStream): Int {
+/** Rule: PM-FEE-010 — business use pays a multiple, on management and maintenance only: the unit's own figure, else the tariff's — never a default */
+private fun multiplierFor(u: PropertyUnit, t: Tariff, stream: CostStream, law: LawReads): Int {
     if (!u.businessUse || stream == CostStream.REPAIR_FUND) return 1
-    val min = numberOn("BUSINESS_USE_MULTIPLIER_MIN", t.legalDate).toInt()
-    val max = numberOn("BUSINESS_USE_MULTIPLIER_MAX", t.legalDate).toInt()
-    // TODO(legal): PM-FEE-010 — range unconfirmed; the chosen value must come
-    // from a GA decision and must sit inside it.
-    val chosen = t.businessMultiplier ?: min
-    if (chosen < min || chosen > max) {
-        throw IllegalArgumentException("business multiplier $chosen is outside the statutory range $min–$max (PM-FEE-010)")
-    }
+    val chosen = u.businessMultiple ?: t.businessMultiplier
+        ?: throw IllegalArgumentException("the assembly sets the multiple for business use, and unit ${u.designation} has none (PM-FEE-010)")
+    requireBusinessMultiple(chosen, t.legalDate, law)
     return chosen
 }
 
-private fun fmtWeight(key: AllocationKey, u: PropertyUnit, on: LegalDate): String = when (key) {
+/**
+ * Rule: PM-FEE-010 — the one check that a business multiple sits inside the statutory range in force on [on]; the range
+ * is the law's dated rows, never a literal. Every edge that takes a figure asks this, whether or not a unit pays it.
+ */
+// TODO(legal): PM-FEE-010 — the range is unconfirmed by counsel.
+// Rule: PM-FEE-010
+fun requireBusinessMultiple(multiple: Int, on: LegalDate, law: LawReads = LawReads.live()) {
+    val min = law.intOn("BUSINESS_USE_MULTIPLIER_MIN", on)
+    val max = law.intOn("BUSINESS_USE_MULTIPLIER_MAX", on)
+    require(multiple in min..max) { "business multiplier $multiple is outside the statutory range $min–$max (PM-FEE-010)" }
+}
+
+private fun fmtWeight(key: AllocationKey, u: PropertyUnit, on: LegalDate, law: LawReads): String = when (key) {
     AllocationKey.BY_IDEAL_PARTS -> "${u.idealParts.format()}%"
-    AllocationKey.PER_PERSON -> "${chargeablePersons(u, on)} person(s)"
+    AllocationKey.PER_PERSON -> "${chargeablePersons(u, on, law)} person(s)"
     AllocationKey.PER_UNIT -> "1 unit"
     AllocationKey.METERED -> throw IllegalStateException("METERED is not a statutory key (PM-FEE-017)")
 }
@@ -171,7 +206,12 @@ private fun thousandths(q: Long): String {
 
 private fun roundDiv(a: Long, b: Long): Long = (a + b / 2) / b
 
-fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tariff): ChargeRun {
+/**
+ * Rule: PM-FEE-014, PM-LAW-002 — [law] is read for every legal number, and the rows it handed out become the basis's
+ * constants; the live law by default.
+ */
+// Rule: PM-FEE-014, PM-LAW-002
+fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tariff, law: LawReads = LawReads.live()): ChargeRun {
     assertPartsSumTo100(units.map { it.idealParts })                 // PM-ORG-002
     for (line in tariff.lines) {
         if (line.decisionId.isBlank()) {
@@ -224,14 +264,14 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
     val perUnit: Map<String, MutableList<ChargeLine>> = units.associate { it.unitId to mutableListOf<ChargeLine>() }
 
     for (line in tariff.lines) {
-        val weights = units.map { weightFor(it, line.key, on) * multiplierFor(it, tariff, line.stream) }
+        val weights = units.map { weightFor(it, line.key, on, law) * multiplierFor(it, tariff, line.stream, law) }
         val total = line.totalMinor
         val rate = line.rateMinor
         val amounts: List<Money>
         val how: (PropertyUnit) -> String
         if (total != null) {
             amounts = allocateByWeight(eur(total), weights)
-            how = { u -> "${eur(total).format()} split by ${line.key.name.lowercase()} · ${fmtWeight(line.key, u, on)}" }
+            how = { u -> "${eur(total).format()} split by ${line.key.name.lowercase()} · ${fmtWeight(line.key, u, on, law)}" }
         } else if (rate != null) {
             amounts = weights.map { w ->
                 if (line.key == AllocationKey.BY_IDEAL_PARTS) {
@@ -240,7 +280,7 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
                     eur(rate * w)
                 }
             }
-            how = { u -> "${eur(rate).format()} × ${fmtWeight(line.key, u, on)}" }
+            how = { u -> "${eur(rate).format()} × ${fmtWeight(line.key, u, on, law)}" }
         } else {
             throw IllegalStateException("tariff line ${line.stream} has neither a rate nor a total")
         }
@@ -248,7 +288,8 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
         val label = line.item?.let { "${it.name.lowercase()} · " } ?: ""
         units.forEachIndexed { i, u ->
             val note = if (u.businessUse && line.stream != CostStream.REPAIR_FUND) {
-                " · business ×${multiplierFor(u, tariff, line.stream)}"
+                " · business ×${multiplierFor(u, tariff, line.stream, law)}" +
+                    (tariff.businessMultiplierDecisionId?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
             } else {
                 ""
             }
@@ -282,7 +323,7 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
 
     val charges = units.map { u ->
         val lines = perUnit.getValue(u.unitId).toList()
-        UnitCharge(u.unitId, u.designation, lines, sumMoney(lines.map { it.amount }), chargeablePersons(u, on))
+        UnitCharge(u.unitId, u.designation, lines, sumMoney(lines.map { it.amount }), chargeablePersons(u, on, law))
     }
 
     return ChargeRun(
@@ -297,11 +338,16 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
             legalDate = on,
             units = units,
             tariff = tariff,
-            constants = listOf(
-                "ABSENCE_EXEMPTION_DAYS", "ANIMAL_OCCUPANT_EQUIVALENT",
-                "BUSINESS_USE_MULTIPLIER_MIN", "BUSINESS_USE_MULTIPLIER_MAX",
-            ).associateWith { numberOn(it, on) },
+            constants = law.rows,                                       // what the run read, not a list kept beside it
         ),
         missingReadings = missing,
     )
 }
+
+/**
+ * Rule: PM-FEE-014, PM-LAW-002 — a past run recomputed from its stored basis alone: its units, its tariff and the law
+ * rows it froze. A row the law gained since cannot reach it, so the figures come back to the cent.
+ */
+// Rule: PM-FEE-014, PM-LAW-002
+fun recomputeChargeRun(entranceId: String, basis: Basis): ChargeRun =
+    computeChargeRun(entranceId, basis.units, basis.tariff, LawReads.replaying(basis.constants))

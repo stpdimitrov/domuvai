@@ -9,8 +9,9 @@ import java.math.RoundingMode
  *
  * [unpaidMinor] is in EUR minor units (PM-FEE-016). Days are Europe/Sofia calendar days, [from] and [through] both
  * counted; the caller names the first day of delay from the due date — this function does not decide it. Each day bears
- * the rate in force on that day divided by the day basis in force on that day, so a new dated row mid-period splits the
- * sum at its in-force day (PM-SYS-002, PM-LAW-003).
+ * the rate in force on that day ([defaultInterestRateOn]: from 2026-01-01 the half-year's ECB reference plus the margin)
+ * divided by the day basis in force on that day, so a new dated row or a new half-year mid-period splits the sum at its
+ * first day (PM-SYS-002, PM-LAW-003).
  *
  * Rounding: the exact sum is rounded once, to the minor unit, half-up. Each day's term is carried at [SCALE] decimal
  * places of a minor unit before that, so no day is rounded on its own.
@@ -20,16 +21,16 @@ import java.math.RoundingMode
  * [table] is the law's own; a test passes another.
  */
 // Rule: PM-DEBT-006, PM-SYS-002
-// TODO(legal): PM-DEBT-006 — no rate and no day basis are sourced: until they are, no interest is computed for any day.
+// TODO(legal): PM-DEBT-006 — the rate and day basis from 2026 are a recommended answer, unverified; none before 2026.
 fun defaultInterestOn(unpaidMinor: Long, from: LegalDate, through: LegalDate, table: List<Constant>? = null): Long? {
     require(unpaidMinor >= 0) { "an unpaid amount is never negative" }
     if (through < from) return 0L
     var sum = BigDecimal.ZERO
     var day = from
     while (day <= through) {
-        val rate = inForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, day, table) ?: return null
+        val rate = defaultInterestRateOn(day, table ?: CONSTANTS) ?: return null
         val basis = inForce(DEFAULT_INTEREST_DAY_BASIS, day, table) ?: return null
-        sum += BigDecimal(unpaidMinor).multiply(BigDecimal(rate.value))
+        sum += BigDecimal(unpaidMinor).multiply(rate.annualPct)
             .divide(BigDecimal(basis.value).movePointRight(2), SCALE, RoundingMode.HALF_UP)   // percent → share; a year → a day
         day = addCalendarDays(day, 1)
     }

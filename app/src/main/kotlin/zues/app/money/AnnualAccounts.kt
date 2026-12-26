@@ -86,7 +86,9 @@ class AccountsConflict(message: String) : RuntimeException(message)
 // Rule: PM-FEE-013, PM-FEE-016
 fun annualAccounts(postings: List<PostingRow>, budget: List<BudgetLine>?): List<AccountsLine> {
     check(postings.all { it.currency == "EUR" }) { "a posting not in EUR is not summed with EUR (PM-FEE-016)" }
-    val kinds = CostStream.entries.map { it.name }
+    // Rule: PM-FEE-020 — the common parts' income and its uses are a line of the accounts once the year holds any.
+    val common = Ledger.COMMON_PARTS.takeIf { postings.any { it.account.substringAfter(':', "") == Ledger.COMMON_PARTS } }
+    val kinds = CostStream.entries.map { it.name } + listOfNotNull(common)
     val unknown = postings.map { it.account }.filter { a -> (a.startsWith("INCOME:") || a.startsWith("EXPENSE:")) && a.substringAfter(':') !in kinds }
     check(unknown.isEmpty()) { "an income or expense of no charge kind (${unknown.distinct()}) would be left out of the accounts" }
     val held = postings.groupBy { it.account }.mapValues { (_, ps) -> ps.sumOf { it.amountMinor } }

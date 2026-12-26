@@ -9,15 +9,14 @@ import { issueRun, type IssueState } from "./actions";
  * No tariff is typed — the API bills the version in force. Works without a script — the server's action answers with the
  * preview, the run issued, or the API's refusal and the form as it was. The page computes nothing: every figure is the API's.
  */
-// Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001
-export default function IssueForm({ entrance, period, multiple }: { entrance: string; period: string; multiple: string }) {
+// Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001, PM-FEE-010
+export default function IssueForm({ entrance, period }: { entrance: string; period: string }) {
   const [state, act, pending] = useActionState<IssueState, FormData>(issueRun, {});
   const { preview, issued } = state;
   return (
-    <form action={act} key={state.multiple ?? ""} className="as-form" style={{ margin: "16px 24px" }}>
+    <form action={act} className="as-form" style={{ margin: "16px 24px" }}>
       <input type="hidden" name="entrance" value={entrance} />
       <input type="hidden" name="period" value={period} />
-      <input type="hidden" name="multiple" value={state.multiple ?? multiple} />
       {state.previewed && <input type="hidden" name="previewed" value={state.previewed} />}
       <div className="wide acct-title">Издаване на начисленията за {period}</div>
       <div className="wide as-hint">

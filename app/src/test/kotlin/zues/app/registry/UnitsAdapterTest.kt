@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import zues.law.numberOn
+import zues.law.statutoryDeadline
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -15,7 +16,8 @@ import java.util.UUID
  * The occupancy the port exposes, with the repositories mocked — no Spring, no database.
  * Proves the counts a per-person charge depends on, as of the billing period: the headcount
  * on that date (PM-FEE-008), children separated (PM-FEE-005), animals (PM-BOOK-005), and the
- * qualifying absence a filed declaration puts on record for the year (PM-FEE-006/007).
+ * qualifying absence a filed declaration puts on record for the year (PM-FEE-006/007), whose window is counted from
+ * the change from 31.12.2023 and from the end of the absence before it.
  */
 class UnitsAdapterTest {
 
@@ -47,7 +49,6 @@ class UnitsAdapterTest {
         AbsenceDeclaration(UUID.randomUUID(), entranceId, unitId, from, to, filedOn, handedInOn)
 
     private val exemptionDays = numberOn("ABSENCE_EXEMPTION_DAYS", period.toString()).toInt()
-    private val graceDays = numberOn("ABSENCE_DECLARATION_GRACE_DAYS", period.toString()).toLong()
 
     @Test
     fun `PM-FEE-008 occupants are counted as of the billing period, not today`() {
@@ -126,43 +127,67 @@ class UnitsAdapterTest {
         assertThat(unit.absentDays).isEqualTo(0)
     }
 
+    /** The last day a declaration counted from [anchor] is in time, for the period [on]. */
+    private fun cutoffFrom(anchor: LocalDate, on: LocalDate = period) = LocalDate.parse(
+        statutoryDeadline(anchor.toString(), numberOn("ABSENCE_DECLARATION_GRACE_DAYS", on.toString()).toInt(), on.toString()),
+    )
+
+    private fun absentDaysFor(declaration: AbsenceDeclaration, on: LocalDate = period): Int {
+        whenever(absences.findByUnitId(unitId)).thenReturn(listOf(declaration))
+        return adapter.forEntrance(entranceId, on).single().absentDays
+    }
+
+    private fun days(from: LocalDate, to: LocalDate) = ChronoUnit.DAYS.between(from, to).toInt()
+
     @Test
-    fun `PM-FEE-007 a declaration filed beyond the grace window is not applied`() {
-        val from = LocalDate.of(2026, 2, 1)
-        val to = LocalDate.of(2026, 3, 1)               // 28 days, first day back 1 Mar
-        val cutoff = to.plusDays(graceDays)             // the last day a filing is still timely
+    fun `PM-FEE-007 from 2023-12-31 the window runs from the change, not from the end of the absence`() {
+        val from = LocalDate.of(2026, 2, 2)
+        val to = LocalDate.of(2026, 4, 1)
+        val cutoff = cutoffFrom(from)
 
-        // filed one day past the window: dropped, as if never filed
-        whenever(absences.findByUnitId(unitId)).thenReturn(listOf(absence(from, to, filedOn = cutoff.plusDays(1))))
-        assertThat(adapter.forEntrance(entranceId, period).single().absentDays).isEqualTo(0)
+        assertThat(absentDaysFor(absence(from, to, filedOn = cutoff))).isEqualTo(days(from, to))
+        assertThat(absentDaysFor(absence(from, to, filedOn = cutoff.plusDays(1)))).isEqualTo(0)
+        assertThat(absentDaysFor(absence(from, to, filedOn = to))).isEqualTo(0)   // in time under the old anchor only
+    }
 
-        // filed exactly on the cutoff: still applied
-        whenever(absences.findByUnitId(unitId)).thenReturn(listOf(absence(from, to, filedOn = cutoff)))
-        assertThat(adapter.forEntrance(entranceId, period).single().absentDays)
-            .isEqualTo(ChronoUnit.DAYS.between(from, to).toInt())
+    @Test
+    fun `PM-FEE-007 the period's legal date picks the anchor on each side of 2023-12-31`() {
+        val from = LocalDate.of(2023, 11, 1)
+        val to = LocalDate.of(2023, 12, 1)
+        val declared = absence(from, to, filedOn = LocalDate.of(2023, 12, 20))   // 19 days after the end, 49 after the change
+
+        assertThat(absentDaysFor(declared, LocalDate.of(2023, 12, 30))).isEqualTo(days(from, to))
+        assertThat(absentDaysFor(declared, LocalDate.of(2023, 12, 31))).isEqualTo(0)
+    }
+
+    @Test
+    fun `PM-FEE-007 PM-SYS-005 a window ending on a weekend runs to the next working day`() {
+        val from = LocalDate.of(2026, 2, 6)                       // 15 days on is Saturday 21 February
+        val to = LocalDate.of(2026, 4, 1)
+        val monday = LocalDate.of(2026, 2, 23)
+
+        assertThat(absentDaysFor(absence(from, to, filedOn = monday))).isEqualTo(days(from, to))
+        assertThat(absentDaysFor(absence(from, to, filedOn = monday.plusDays(1)))).isEqualTo(0)
     }
 
     @Test
     fun `PM-FEE-007 a declaration handed in on time and entered after the window earns the exemption`() {
         val from = LocalDate.of(2026, 1, 1)
         val to = LocalDate.of(2026, 3, 1)
-        val cutoff = to.plusDays(graceDays)
+        val cutoff = cutoffFrom(from)
         val enteredLate = cutoff.plusDays(10)
 
-        whenever(absences.findByUnitId(unitId)).thenReturn(listOf(absence(from, to, filedOn = enteredLate, handedInOn = cutoff)))
-        assertThat(adapter.forEntrance(entranceId, period).single().absentDays)
-            .isEqualTo(ChronoUnit.DAYS.between(from, to).toInt())
+        assertThat(absentDaysFor(absence(from, to, filedOn = enteredLate, handedInOn = cutoff)))
+            .isEqualTo(days(from, to))
             .isGreaterThan(exemptionDays)
     }
 
     @Test
     fun `PM-FEE-007 a declaration handed in after the window is not applied, however soon it was entered`() {
         val from = LocalDate.of(2026, 1, 1)
-        val to = LocalDate.of(2026, 3, 1)
-        val oneDayLate = to.plusDays(graceDays + 1)
+        val oneDayLate = cutoffFrom(from).plusDays(1)
 
-        whenever(absences.findByUnitId(unitId)).thenReturn(listOf(absence(from, to, filedOn = oneDayLate, handedInOn = oneDayLate)))
-        assertThat(adapter.forEntrance(entranceId, period).single().absentDays).isEqualTo(0)
+        assertThat(absentDaysFor(absence(from, LocalDate.of(2026, 3, 1), filedOn = oneDayLate))).isEqualTo(0)
     }
 
     @Test

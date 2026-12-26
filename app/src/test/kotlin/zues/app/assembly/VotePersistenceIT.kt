@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -52,6 +53,9 @@ import java.util.UUID
 class VotePersistenceIT {
 
     companion object {
+        /** A close stating the sitting's decision to hold absentee voting on the item (PM-GA-017). */
+        private const val HELD = """{"absenteeHeld":true}"""
+
         /** The writes made under an Idempotency-Key (PM-SYS-014): a proxy, an attendance, an item's close, an absentee merge, a protocol posting, a court's act. */
         private val KEYED = listOf("/proxies", "/attendance", "/decision", "/absentee-merge", "/protocol-posting", "/court-acts", "/expulsion/warning", "/expulsion/filing")
 
@@ -121,10 +125,11 @@ class VotePersistenceIT {
         .also { logins.tie(realm, "login-$it", it) }
 
     /** An entrance of one unit of 100% — owned a half by the first owner, a quarter by each of the next two. */
-    private class Meeting(val entranceId: UUID, val base: String, val item: String, val manager: UUID, val owners: List<UUID>, val unit: UUID)
+    private class Meeting(val entranceId: UUID, val base: String, val item: String, val manager: UUID, val owners: List<UUID>, val unit: UUID, val absentee: Boolean = false)
 
     /** Convened by the manager, noticed a month ahead, then made to meet today; the second owner's proxy names the first, who is present; the sitting opened. */
-    private fun opened(absenteeEligible: Boolean = false, itemType: String = "GENERAL", respondent: Int? = null, necessary: String? = null): Meeting {
+    // an item tagged for absentee ballots is of a type under чл. 17 ал. 2 т. 3–6 (PM-GA-017): major repair, unless the test says
+    private fun opened(absenteeEligible: Boolean = false, itemType: String = if (absenteeEligible) "MAJOR_REPAIR" else "GENERAL", respondent: Int? = null, necessary: String? = null): Meeting {
         val entranceId = UUID.fromString(registered("/api/registry/entrances", """{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}""").get("entranceId").asText())
         val unit = UUID.fromString(
             created("/api/registry/entrances/$entranceId/units", """{"units":[{"designation":"ап. 1","unitType":"FLAT","idealParts":"100.0000","separateEntrance":false}]}""")
@@ -138,7 +143,7 @@ class VotePersistenceIT {
             sofiaDated("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, current_date - 30, current_date + 300)"),
             entranceId, manager,
         )
-        val meets = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+        val meets = ordinaryMeetingAt()
         val base = "/api/assembly/entrances/$entranceId/assemblies"
         val id = signedIn(manager) {
             created(base, """{"convenedAs":"BM","scheduledAt":"$meets","place":"фоайето","mode":"IN_PERSON","urgent":false}""").get("id").asText()
@@ -154,7 +159,7 @@ class VotePersistenceIT {
             created("$of/attendance", """{"attendeePartyId":"${owners[0]}","channel":"IN_PERSON"}""")
             assertThat(created("$of/sittings", "{}").get("quorumMet").asBoolean()).isTrue()                  // 75% present
         }
-        return Meeting(entranceId, of, item, manager, owners, unit)
+        return Meeting(entranceId, of, item, manager, owners, unit, absenteeEligible)
     }
 
     /** A vote sent under [key] — a fresh one each time unless the test replays one; null sends none. */
@@ -233,7 +238,7 @@ class VotePersistenceIT {
         val other = opened()
         signedIn(m.manager) {
             // an item of another assembly of the same entrance, convened by the same manager
-            val later = Instant.now().plus(60, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+            val later = ordinaryMeetingAt(60)
             val sibling = created(m.base.substringBeforeLast("/"), """{"convenedAs":"BM","scheduledAt":"$later","place":"двора","mode":"IN_PERSON","urgent":false}""").get("id").asText()
             val itsItem = created("${m.base.substringBeforeLast("/")}/$sibling/agenda", """{"text":"Друго","itemType":"GENERAL"}""").get("id").asText()
             vote(m, m.owners[0], "FOR", item = itsItem).andExpect(status().isNotFound)
@@ -311,7 +316,8 @@ class VotePersistenceIT {
         assertThat(rows(other)).hasSize(1)
     }
 
-    private fun close(m: Meeting, key: String? = UUID.randomUUID().toString(), body: String = ""): ResultActions = mvc.perform(post("${m.base}/agenda/${m.item}/decision", body, key))
+    /** An item tagged for absentee ballots is closed with the sitting's decision to hold absentee voting on it (PM-GA-017), unless the test says. */
+    private fun close(m: Meeting, key: String? = UUID.randomUUID().toString(), body: String = if (m.absentee) HELD else ""): ResultActions = mvc.perform(post("${m.base}/agenda/${m.item}/decision", body, key))
 
     private fun decisions(m: Meeting) = jdbc.queryForList("SELECT * FROM assembly.decision WHERE agenda_item_id = ?::uuid", m.item)
 
@@ -1027,9 +1033,9 @@ class VotePersistenceIT {
         signedIn(m.manager) {
             vote(m, m.owners[0], "FOR").andExpect(status().isCreated)           // 50% for, the proxy's 25% votes AGAINST
             vote(m, m.owners[1], "AGAINST").andExpect(status().isCreated)
-            close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))        // 50 of 75 represented
+            close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("NOT_PASSED"))    // 50 of all the parts: not 51 (MAJOR_REPAIR, TOTAL)
             postProtocol(m, today).andExpect(status().isCreated)
-            ballot(m, m.owners[2], today, choice = "AGAINST").andExpect(status().isCreated)
+            ballot(m, m.owners[2], today, choice = "FOR").andExpect(status().isCreated)
             merge(m).andExpect(status().isConflict)                                    // day 7 is not over
         }
         clock.by = Duration.ofDays(12)
@@ -1038,8 +1044,8 @@ class VotePersistenceIT {
         signedIn(m.manager) {
             merge(m).andExpect(status().isCreated)
                 .andExpect(jsonPath("$.supersedes").value(provisional)).andExpect(jsonPath("$.represented").value("100"))
-                .andExpect(jsonPath("$.tallyFor").value("50")).andExpect(jsonPath("$.tallyAgainst").value("50"))
-                .andExpect(jsonPath("$.outcome").value("NOT_PASSED")).andExpect(jsonPath("$.result").value(org.hamcrest.Matchers.endsWith("NOT PASSED")))   // 50 of 100: the ballot turns it
+                .andExpect(jsonPath("$.tallyFor").value("75")).andExpect(jsonPath("$.tallyAgainst").value("25"))
+                .andExpect(jsonPath("$.outcome").value("PASSED")).andExpect(jsonPath("$.result").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("NOT PASSED"))))   // 75 of 100: the ballot turns it
                 .andExpect(jsonPath("$.mergedBy").value(m.manager.toString()))
                 .andExpect(jsonPath("$.status").value("PROVISIONAL")).andExpect(jsonPath("$.finalOn").isNotEmpty)
             merge(m).andExpect(status().isConflict)                                    // once
@@ -1048,13 +1054,45 @@ class VotePersistenceIT {
         val basis = row["basis"].toString()
         assertThat(basis).contains("supersedes $provisional ${decisions(m).single()["basis_hash"]}").contains("absentee ${m.owners[2]}")
         assertThat(row["basis_hash"]).isEqualTo(MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) })
-        assertThat(decisions(m).single()["outcome"]).isEqualTo("PASSED")                       // the provisional one stays as it was
-        jdbc.update("UPDATE assembly.merged_decision SET outcome = 'PASSED' WHERE agenda_item_id = ?::uuid", m.item)
+        assertThat(decisions(m).single()["outcome"]).isEqualTo("NOT_PASSED")                   // the provisional one stays as it was
+        jdbc.update("UPDATE assembly.merged_decision SET outcome = 'NOT_PASSED' WHERE agenda_item_id = ?::uuid", m.item)
         jdbc.update("DELETE FROM assembly.merged_decision WHERE agenda_item_id = ?::uuid", m.item)
-        assertThat(jdbc.queryForList("SELECT outcome FROM assembly.merged_decision WHERE agenda_item_id = ?::uuid", m.item).single()["outcome"]).isEqualTo("NOT_PASSED")
+        assertThat(jdbc.queryForList("SELECT outcome FROM assembly.merged_decision WHERE agenda_item_id = ?::uuid", m.item).single()["outcome"]).isEqualTo("PASSED")
         assertThatThrownBy { jdbc.execute("TRUNCATE assembly.merged_decision") }.isInstanceOf(DataIntegrityViolationException::class.java)
         clock.by = Duration.ofDays(45)
         signedIn(m.manager) { read("${m.base}/agenda/${m.item}/decision").andExpect(jsonPath("$.status").value("FINAL")).andExpect(jsonPath("$.supersedes").value(provisional)) }
+    }
+
+    @Test
+    fun `PM-GA-017 absent owners vote only where the sitting decided to hold absentee voting on the item and the minutes record it - otherwise a 409 naming the rule`() {
+        val today = toSofiaDate(Instant.now())
+        val untagged = opened()
+        signedIn(untagged.manager) {
+            close(untagged, body = HELD).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-017"))   // tagging any other item is refused
+            assertThat(decisions(untagged)).isEmpty()
+        }
+        val notHeld = opened(absenteeEligible = true)
+        signedIn(notHeld.manager) {
+            close(notHeld, body = "").andExpect(status().isCreated).andExpect(jsonPath("$.absenteeHeld").value(false))   // tagged, but the sitting did not decide to hold it
+            ballot(notHeld, notHeld.owners[2], today).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-017"))
+            read("${notHeld.base}/minutes").andExpect(jsonPath("$.agenda[0].decision.absenteeHeld").value(false))
+            postProtocol(notHeld, today).andExpect(status().isCreated)
+        }
+        assertThat(ballotRows(notHeld)).isEmpty()
+        val held = opened(absenteeEligible = true)
+        signedIn(held.manager) {
+            close(held).andExpect(status().isCreated).andExpect(jsonPath("$.absenteeHeld").value(true))
+            read("${held.base}/minutes").andExpect(jsonPath("$.agenda[0].decision.absenteeHeld").value(true))
+            read("${held.base}/minutes/documents").andExpect(jsonPath("$.protocol").value(org.hamcrest.Matchers.containsString("неприсъствено гласуване")))
+            ballot(held, held.owners[2], today).andExpect(status().isCreated)                                 // recorded: the ballot is entered
+        }
+        assertThat(jdbc.queryForObject("SELECT basis FROM assembly.decision WHERE agenda_item_id = ?::uuid", String::class.java, held.item)).contains("absentee voting held")
+        assertThat(jdbc.update("UPDATE assembly.decision SET absentee_held = true WHERE agenda_item_id = ?::uuid", notHeld.item)).isZero()   // never edited in later
+        clock.by = Duration.ofDays(45)
+        signedIn(notHeld.manager) {
+            merge(notHeld).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-017"))       // nothing to merge
+            read("${notHeld.base}/agenda/${notHeld.item}/decision").andExpect(jsonPath("$.status").value("FINAL"))   // awaits no ballot
+        }
     }
 
     @Test
@@ -1256,7 +1294,8 @@ class VotePersistenceIT {
         val m = opened(absenteeEligible = true)
         signedIn(m.manager) {
             vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
-            close(m, body = """{"spending":{"purpose":"WORKS","ceilingMinor":30000}}""").andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))
+            vote(m, m.owners[1], "FOR").andExpect(status().isCreated)            // 75 of all the parts: passes at the sitting (MAJOR_REPAIR, TOTAL)
+            close(m, body = """{"spending":{"purpose":"WORKS","ceilingMinor":30000},"absenteeHeld":true}""").andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))
             postProtocol(m, today).andExpect(status().isCreated)
             ballot(m, m.owners[2], today, choice = "FOR").andExpect(status().isCreated)
         }
@@ -1349,6 +1388,7 @@ class VotePersistenceIT {
         val m = opened(absenteeEligible = true)
         signedIn(m.manager) {
             vote(m, m.owners[0], "FOR").andExpect(status().isCreated)
+            vote(m, m.owners[1], "FOR").andExpect(status().isCreated)            // 75 of all the parts: passes at the sitting (MAJOR_REPAIR, TOTAL)
             close(m).andExpect(status().isCreated).andExpect(jsonPath("$.outcome").value("PASSED"))
             postProtocol(m, today).andExpect(status().isCreated)
             ballot(m, m.owners[2], today, choice = "FOR").andExpect(status().isCreated)

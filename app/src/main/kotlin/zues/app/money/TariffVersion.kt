@@ -1,5 +1,7 @@
 package zues.app.money
 
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.springframework.dao.DuplicateKeyException
@@ -23,11 +25,17 @@ import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
 import zues.app.registry.Units
+import zues.charges.requireBusinessMultiple
 import zues.law.AllocationKey
 import zues.law.CATALOGUE_VERSION
 import zues.law.CostItem
 import zues.law.CostStream
 import zues.law.ENGINE_VERSION
+import zues.law.MajorityNotInForce
+import zues.law.defaultKey
+import zues.law.keyIsChangeableByAssembly
+import zues.law.majorityRuleOn
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -44,12 +52,27 @@ data class AdoptedLine(
 /** A metered cost's adopted price per unit of measure (PM-FEE-017). */
 data class MeteredPrice(val item: String, val priceMinor: Long)
 
+/** The multiple the assembly set for one business unit (PM-FEE-010): a registry unit's id and a whole number. */
+data class UnitMultiple(val unitId: String, val multiple: Int) {
+    companion object {
+        /** As a request sends it: a multiple with a fraction is refused, never cut to a whole one. */
+        @JvmStatic
+        @JsonCreator
+        fun of(@JsonProperty("unitId") unitId: String, @JsonProperty("multiple") multiple: BigDecimal): UnitMultiple =
+            UnitMultiple(unitId, runCatching { multiple.intValueExact() }.getOrElse { _ -> throw IllegalArgumentException("a business multiple is a whole number, not $multiple (PM-FEE-010)") })
+    }
+}
+
 data class RecordTariffVersion(
     val decisionId: String,    // the rule's protocol_id: the GA decision the version is adopted under
     val validFrom: String,     // YYYY-MM, the first month in force
     val validTo: String? = null,   // YYYY-MM, the last month in force; open when absent
     val lines: List<AdoptedLine> = emptyList(),
     val consumption: List<MeteredPrice> = emptyList(),
+    /** The decision that adopted a split key other than per person (PM-FEE-003); the version's own [decisionId] when absent. */
+    val keyDecisionId: String? = null,
+    /** The multiple of each business unit, set by the version's own decision (PM-FEE-010); none where no unit pays one. */
+    val businessMultiples: List<UnitMultiple>? = null,
 )
 
 data class TariffVersionView(
@@ -61,10 +84,12 @@ data class TariffVersionView(
     val consumption: List<MeteredPrice>,
     /** The correction that stands in place of [decisionId] where one supersedes it (DEC-02), else none: the version stays as recorded (PM-SEC-004). */
     val basisSupersededBy: String? = null,
+    /** Each business unit's multiple, under [decisionId] (PM-FEE-010); empty where the version sets none. */
+    val businessMultiples: List<UnitMultiple> = emptyList(),
 )
 
-/** The adopted tariff as stored in the row's `lines` column. */
-data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>)
+/** The adopted tariff as stored in the row's `lines` column; a row recorded before CHG-BIZ reads with no multiples. */
+data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>, val businessMultiples: List<UnitMultiple> = emptyList())
 
 /**
  * Mapped unqualified; the search_path resolves `tariff_version` to `money.tariff_version`. Never altered. A version
@@ -90,6 +115,12 @@ interface TariffVersionRepository : ListCrudRepository<TariffVersionRow, UUID> {
 }
 
 class TariffVersionConflict(message: String) : RuntimeException(message)
+
+/** A management or maintenance key other than per person with no decision that carried it → 409 naming PM-FEE-003. */
+class SplitKeyNotCarried(message: String) : RuntimeException(message)
+
+/** The item type under which the assembly splits running costs (чл. 17 ал. 2 т. 8), as an agenda item names it. */
+internal const val RUNNING_COST_SPLIT = "RUNNING_COST_SPLIT"
 
 /**
  * Rule: PM-FEE-012 — the version in force for [period]: the one begun latest on or before it, unless its own
@@ -127,6 +158,8 @@ class TariffVersions(
         if (versions.findByEntranceId(entranceId).any { it.validFrom == from }) {
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
+        val splitKey = splitKeyBasis(entranceId, request, from)                            // Rule: PM-FEE-002, PM-FEE-003
+        requireMultiples(entranceId, request, from)                                        // Rule: PM-FEE-010
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
             entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
@@ -136,15 +169,85 @@ class TariffVersions(
                 "entranceId" to entranceId.toString(), "decisionId" to request.decisionId, "legalDate" to from.toString(),
                 "validFrom" to request.validFrom, "validTo" to request.validTo,
                 "lines" to request.lines, "consumption" to request.consumption, "fundFloor" to fundFloor,
-            ),
+            ).apply {
+                if (splitKey != null) put("splitKey", splitKey)                            // only where one is needed: older bases unchanged
+                if (!request.businessMultiples.isNullOrEmpty()) put("businessMultiples", request.businessMultiples.sortedBy { it.unitId })   // Rule: PM-FEE-010, PM-FEE-014
+            },
         )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
-            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption))),
+            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption, request.businessMultiples.orEmpty()))),
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION,
         )
         aggregates.insert(row)
         return row.view()
+    }
+
+    /**
+     * A version in force once the law binds the running-cost split to a majority (чл. 17 ал. 2 т. 8, the law row's own
+     * date) whose management or maintenance line takes a key other than per person (PM-FEE-002's default) rests on a
+     * passed decision of type [RUNNING_COST_SPLIT] that is shown to have met that majority — a sitting's counted tally, or
+     * a paper protocol's stated parts in favour; a typed paper record without them does not show it. That decision is
+     * [RecordTariffVersion.keyDecisionId], else the version's own. Before that date, or with per-person keys only, none
+     * is asked and none is kept. Otherwise a [SplitKeyNotCarried]; what it rests on is kept in the basis.
+     */
+    // Rule: PM-FEE-002
+    // Rule: PM-FEE-003
+    private fun splitKeyBasis(entranceId: UUID, request: RecordTariffVersion, from: LocalDate): Map<String, String>? {
+        val keyed = request.lines.filter { line ->
+            val stream = CostStream.valueOf(line.stream)
+            keyIsChangeableByAssembly(stream) && line.key != defaultKey(stream).name
+        }
+        if (keyed.isEmpty()) {
+            require(request.keyDecisionId == null) { "every management and maintenance line keys per person: a key decision is not cited (PM-FEE-002)" }
+            return null
+        }
+        val rule = try {
+            majorityRuleOn(RUNNING_COST_SPLIT, from.toString())
+        } catch (e: MajorityNotInForce) {
+            if (request.keyDecisionId != null) throw IllegalArgumentException("no majority binds a split key on ${request.validFrom}: a key decision is not cited (PM-FEE-003)")
+            return null                                                                    // earlier versions as they were
+        }
+        val keyDecision = request.keyDecisionId ?: request.decisionId
+        decisions.supersededBy(entranceId, keyDecision)?.let { correction ->
+            throw IllegalArgumentException("decision $keyDecision is superseded by its correction $correction: cite $correction (PM-FEE-003)")
+        }
+        val met = if (decisions.itemType(entranceId, keyDecision) == RUNNING_COST_SPLIT) decisions.itemMajority(entranceId, keyDecision) else null
+        if (met?.substringBefore('@') != RUNNING_COST_SPLIT) {
+            val lines = keyed.joinToString { "${it.stream} ${it.key}" }
+            throw SplitKeyNotCarried(
+                "$lines: a key other than per person rests on a passed $RUNNING_COST_SPLIT decision shown to meet ${rule.id} " +
+                    "(${rule.comparison.name.lowercase().replace('_', ' ')} ${rule.thresholdPct}% of ${rule.denominator.name.lowercase()} ideal parts) — " +
+                    "a sitting's counted result, or a paper protocol stating the parts in favour; $keyDecision is not one (PM-FEE-003)",
+            )
+        }
+        return sortedMapOf("decisionId" to keyDecision, "majorityRuleId" to met)
+    }
+
+    /**
+     * The multiples a version adopts (чл. 51 ал. 5): each is set by the version's own decision — the passed decision that
+     * sets the amounts (PM-FEE-012), so no unrelated decision is cited for the figure — for a unit of this entrance that
+     * is in business use reached through the common parts on the version's first day (a separate street entrance pays
+     * the standard rate), once per unit, inside the law's range on that day, and only beside a management or
+     * maintenance line it multiplies. A multiple no unit would pay is refused, never frozen into the record.
+     */
+    // Rule: PM-FEE-010
+    private fun requireMultiples(entranceId: UUID, request: RecordTariffVersion, from: LocalDate) {
+        val multiples = request.businessMultiples.orEmpty()
+        if (multiples.isEmpty()) return
+        require(request.lines.any { it.stream != CostStream.REPAIR_FUND.name }) {
+            "a business multiple applies to management and maintenance only, and this version adopts none of them (PM-FEE-010)"
+        }
+        val byId = units.forEntrance(entranceId, from).associateBy { it.unitId.toString() }
+        require(multiples.map { it.unitId }.toSet().size == multiples.size) { "a business unit's multiple is set once per version (PM-FEE-010)" }
+        for (m in multiples) {
+            val unit = byId[m.unitId] ?: throw IllegalArgumentException("unit ${m.unitId} is not a unit of this entrance (PM-FEE-010)")
+            require(unit.businessUse && !unit.separateEntrance) {
+                "${unit.designation} is not in business use reached through the common parts: it pays the standard rate, " +
+                    "and no multiple is set for it (PM-FEE-010)"
+            }
+            requireBusinessMultiple(m.multiple, from.toString())
+        }
     }
 
     /** The entrance's versions, the latest begun first — or, for a [period], only the one in force then; each says whether its decision was corrected. */
@@ -160,6 +263,7 @@ class TariffVersions(
         return TariffVersionView(
             id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption,
             decisions.supersededBy(entranceId, decisionId),                                  // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
+            tariff.businessMultiples,
         )
     }
 
@@ -216,4 +320,10 @@ class TariffVersionController(private val tariffs: TariffVersions, private val a
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> =
         mapOf("error" to ((e as? TariffVersionConflict)?.message ?: "a tariff version of this entrance already begins that month"))
+
+    /** A split key other than per person with no decision that carried it → 409 naming PM-FEE-003. */
+    // Rule: PM-FEE-003
+    @ExceptionHandler(SplitKeyNotCarried::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onKeyNotCarried(e: SplitKeyNotCarried): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-FEE-003")
 }

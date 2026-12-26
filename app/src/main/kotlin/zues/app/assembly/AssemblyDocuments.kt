@@ -1,5 +1,7 @@
 package zues.app.assembly
 
+import zues.kernel.Language
+import zues.kernel.assertStatutoryLanguage
 import zues.kernel.toSofiaDate
 import zues.law.Comparison
 import zues.law.Denominator
@@ -99,9 +101,13 @@ internal fun namedOnPapers(of: MinutesContent): List<UUID> = of.attendance.flatM
  * Every paper of the assembly from [scheduledAt] — the date and hour the notice states — and the minutes' own dataset
  * [of]. A paper never takes a field of its own: change an item's wording in the dataset once and every paper carries it.
  * [names] are the book's names of [namedOnPapers] as given to this reader; no paper prints a party id.
+ * All five are statutory documents, so they are produced in Bulgarian and refused in any other [language].
  */
 // Rule: PM-GA-026
-fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?): AssemblyDocuments {
+// Rule: PM-GA-017
+// Rule: PM-SYS-003
+fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?, language: Language = Language.BG): AssemblyDocuments {
+    assertStatutoryLanguage(language)
     fun name(party: UUID) = names?.get(party) ?: UNNAMED
     val items = of.agenda.map { it.item }
     val agenda = agendaText(items)
@@ -115,7 +121,9 @@ fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, S
     }
     val sheet = "ПРИСЪСТВЕН СПИСЪК\nЗаседание ${of.sessionNo} · ${of.date} · ${of.place}\n$register"
     val decided = of.agenda.mapNotNull { line -> line.decision?.let { line.item to it } }.sortedBy { it.first.ordinal }
-    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}"
+    // the protocol records the assembly's decision to hold absentee voting on the item, without which no ballot counts (PM-GA-017)
+    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}" +
+        if (d.absenteeHeld) "\nОбщото събрание реши по точката да се проведе неприсъствено гласуване (чл. 17а ал. 1 ЗУЕС)" else ""
     val protocol = listOf(
         "ПРОТОКОЛ",
         "Заседание ${of.sessionNo} · ${Labels.body(of.decidingBody)}",

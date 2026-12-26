@@ -18,8 +18,10 @@ import zues.app.policy.Asking
 import zues.app.registry.BookAnswer
 import zues.app.registry.BookHeadcounts
 import zues.app.registry.DeclaredHeadcount
+import zues.app.registry.HeadcountAsOf
 import zues.app.registry.Units
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /**
@@ -37,6 +39,7 @@ class HeadcountCheckTest {
 
     private val entranceId = UUID.randomUUID()
     private val on = LocalDate.parse("2026-05-01")
+    private val may = HeadcountAsOf(YearMonth.parse("2026-05"), on)
     private val a = UUID.randomUUID()
     private val b = UUID.randomUUID()
     private val c = UUID.randomUUID()
@@ -58,7 +61,7 @@ class HeadcountCheckTest {
     @Test
     fun `PM-BOOK-012 the report lists the units whose billed persons are not the persons the book declares for the run's date`() {
         whenever(runs.findByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(run)
-        whenever(book.declared(entranceId, asking, on)).thenReturn(                      // as of the run's legal date, not today
+        whenever(book.declared(entranceId, asking, may)).thenReturn(                      // as of the run's legal date, not today
             BookAnswer.Served(listOf(declared(a, "ап. 1", 2, 0), declared(b, "ап. 2", 3, 0), declared(c, "ап. 3", 2, 0), declared(added, "ап. 4", 1, 0))),
         )
 
@@ -76,12 +79,28 @@ class HeadcountCheckTest {
     @Test
     fun `PM-BOOK-012 a book that still says what was billed has nothing to report, and a period with no run is not found`() {
         whenever(runs.findByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(run)
-        whenever(book.declared(entranceId, asking, on)).thenReturn(
+        whenever(book.declared(entranceId, asking, may)).thenReturn(
             BookAnswer.Served(listOf(declared(a, "ап. 1", 2, 0), declared(b, "ап. 2", 3, 1), declared(c, "ап. 3", 1, 0), declared(gone, "ап. 9", 2, 0))),
         )
         val check = service.check(entranceId, "2026-05", asking)
         assertThat(check.mismatches).isEmpty()
         assertThat(check.unitsCompared).isEqualTo(4)
+    }
+
+    @Test
+    fun `PM-FEE-005 a run whose legal date falls in the month after its period has the book count that period's children`() {
+        val june = LocalDate.parse("2026-06-03")
+        val late = run.copy(id = UUID.randomUUID(), legalDate = june)
+        whenever(runs.findByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(late)
+        // only the run's own period is answered: a check that asked for June's children would get no counts at all
+        whenever(book.declared(entranceId, asking, HeadcountAsOf(YearMonth.parse("2026-05"), june))).thenReturn(
+            BookAnswer.Served(listOf(declared(a, "ап. 1", 2, 0), declared(b, "ап. 2", 3, 1), declared(c, "ап. 3", 1, 0), declared(gone, "ап. 9", 2, 0))),
+        )
+
+        val check = service.check(entranceId, "2026-05", asking)
+
+        assertThat(listOf(check.period, check.legalDate)).containsExactly("2026-05", june)
+        assertThat(check.mismatches).isEmpty()
     }
 
     @Test
@@ -100,7 +119,7 @@ class HeadcountCheckTest {
     @Test
     fun `PM-BOOK-006 a reader the book refuses is refused the same with a run and without one, and never by the report`() {
         whenever(runs.findByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(run)
-        whenever(book.declared(entranceId, asking, on)).thenReturn(BookAnswer.Refused("PM-BOOK-006"))
+        whenever(book.declared(entranceId, asking, may)).thenReturn(BookAnswer.Refused("PM-BOOK-006"))
         whenever(book.declared(entranceId, asking, null)).thenReturn(BookAnswer.Refused("PM-BOOK-006"))
         for (period in listOf("2026-05", "2026-06")) {
             assertThatThrownBy { service.check(entranceId, period, asking) }.describedAs(period)

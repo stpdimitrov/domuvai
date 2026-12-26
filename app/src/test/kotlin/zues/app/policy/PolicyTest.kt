@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            33 to listOf(
+            42 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -162,21 +162,50 @@ class PolicyTest {
                 "READ_BREACHES MB PM-SEC-008",
                 "READ_BREACHES CTL PM-GOV-008",
                 "RECORD_STAFF_ASSIGNMENT SYS_ADMIN PM-PMC-007",
+                "KEEP_FIRM_LEDGER SYS_ADMIN PM-PMC-009",
                 "READ_STAFF_ASSIGNMENTS BM PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS MB PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS CTL PM-GOV-008",
+                "RECORD_WORK_ORDER BM PM-MNT-001",
+                "RECORD_WORK_ORDER MB PM-MNT-001",
+                "READ_WORK_ORDERS BM PM-MNT-001",
+                "READ_WORK_ORDERS MB PM-MNT-001",
+                "READ_WORK_ORDERS CTL PM-GOV-008",
+                "REPORT_DEFECT OWN PM-MNT-014",
+                "REPORT_DEFECT USR PM-MNT-014",
+                "READ_OWN_DEFECTS OWN PM-MNT-014",
+                "READ_OWN_DEFECTS USR PM-MNT-014",
+                "READ_PLAN_SUMMARY OWN PM-ORG-012",
+                "READ_PLAN_SUMMARY USR PM-ORG-012",
+                "FILE_CASHBOX_REPORT CTL PM-GOV-007",
+                "RECORD_PROTOCOL_ARCHIVE MB PM-GA-022",
+                "RECORD_PROTOCOL_ARCHIVE BM PM-GA-022",
+                "FILE_FOUNDING_EVIDENCE BM PM-GOV-012",
+                "FILE_FOUNDING_EVIDENCE MB PM-GOV-012",
+                "READ_OBLIGATIONS BM PM-MNT-006",
+                "READ_OBLIGATIONS MB PM-MNT-006",
+                "READ_OBLIGATIONS CTL PM-GOV-008",
+                "KEEP_OBLIGATIONS BM PM-MNT-006",
+                "KEEP_OBLIGATIONS MB PM-MNT-006",
+                "SIGN_CONSTATIVE_PROTOCOL MB PM-DOC-003",
+                "SIGN_CONSTATIVE_PROTOCOL BM PM-DOC-003",
+                "SIGN_CONSTATIVE_PROTOCOL OWN PM-DOC-003",
+                "SIGN_CONSTATIVE_PROTOCOL USR PM-DOC-003",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
                 "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
+                "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
+                "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
                 Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
                 Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance", Action.RECORD_STAFF_ASSIGNMENT to "OfEntrance",
+                Action.KEEP_FIRM_LEDGER to "Deployment",
             ),
         )
         assertThat(Policy.MATRIX.filter { it.role == Role.SYS_ADMIN }.map { it.action }).containsExactlyInAnyOrderElementsOf(Policy.ADMINISTERED.keys)
@@ -555,6 +584,19 @@ class PolicyTest {
     }
 
     @Test
+    fun `PM-PMC-009 the firm's own ledger is kept by the administrator on the deployment - by no office of an entrance, a firm's staff included`() {
+        val admin = Asking(Login("https://id.example.test/realms/domuvai", "operator"), null)
+        val deployment = withAdministrators(admin)
+        assertThat(deployment.decide(admin, Action.KEEP_FIRM_LEDGER, Resource.Deployment, day)).isEqualTo(Decision(true, "PM-PMC-009", Role.SYS_ADMIN, Policy.MATRIX_VERSION))
+        assertThat(deployment.decide(admin, Action.KEEP_FIRM_LEDGER, Resource.OfEntrance(entrance), day).allowed).describedAs("never an entrance's").isFalse()
+        for (role in Role.entries) {
+            val holder = holder(role, setOf(flat1))
+            for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+                assertThat(deployment.decide(holder, Action.KEEP_FIRM_LEDGER, resource, day)).describedAs("$role $resource").isEqualTo(Decision(false, "PM-PMC-009", null, Policy.MATRIX_VERSION))
+        }
+    }
+
+    @Test
     fun `PM-PMC-007 a staff assignment is recorded by the administrator and read by the manager, the board and the controller — nobody else, a firm's staff included`() {
         val admin = Asking(Login("https://id.example.test/realms/domuvai", "operator"), null)
         val deployment = withAdministrators(admin)
@@ -581,5 +623,31 @@ class PolicyTest {
         assertThat(policy.decide(staff, Action.READ_FUND, Resource.OfEntrance(entrance), day).allowed).describedAs("the role over").isFalse()
         val owner = person().also { holdings += Dated(it.party!!, entrance, Held(Role.OWN, entrance, powers = setOf("READ_BOOK")), day.minusYears(1), null) }
         assertThat(policy.decide(owner, Action.READ_BOOK, Resource.OfEntrance(entrance), day).allowed).describedAs("powers carry only a staff line").isFalse()
+    }
+
+    // Rule: PM-PMC-016
+    @Test
+    fun `PM-PMC-016 the controller reads the cashbox and accounts records a firm keeps for the entrance, and audits them — whatever the firm is delegated`() {
+        val records = mapOf(
+            Action.READ_FUND to "PM-GOV-008",               // the fund, its accounts, the income and expense book
+            Action.READ_FUND_PARTIES to "PM-GOV-008",       // who those records name
+            Action.READ_UNIT_CHARGES to "PM-GOV-008",
+            Action.READ_ENTRANCE_ARREARS to "PM-GOV-008",
+            Action.READ_DEVIATIONS to "PM-GOV-008",         // the gate the cashbox reports are read by
+            Action.FILE_CASHBOX_REPORT to "PM-GOV-007",     // the audit's report
+        )
+        // the firm keeps the accounts: its staff hold the most a checklist can give them
+        val everyPower = Action.entries.mapTo(mutableSetOf()) { it.name }
+        val firm = person().also { holdings += Dated(it.party!!, entrance, Held(Role.PMC_STAFF, entrance, powers = everyPower), day.minusYears(1), null) }
+        assertThat(policy.decide(firm, Action.KEEP_ACCOUNTS, Resource.OfEntrance(entrance), day).allowed).isTrue()
+        assertThat(policy.decide(firm, Action.FILE_CASHBOX_REPORT, Resource.OfEntrance(entrance), day).allowed).describedAs("the keeper does not audit itself").isFalse()
+
+        val controller = holder(Role.CTL)
+        val assignedByTheFirm = holder(Role.CTL).also { holds(it, Role.PMC_STAFF) }
+        for (who in listOf(controller, assignedByTheFirm)) for ((action, rule) in records) {
+            val resource = if (action == Action.READ_UNIT_CHARGES) Resource.OfUnit(entrance, flat1) else Resource.OfEntrance(entrance)
+            assertThat(policy.decide(who, action, resource, day)).describedAs("$action").isEqualTo(Decision(true, rule, Role.CTL, Policy.MATRIX_VERSION))
+            assertThat(policy.decide(who, action, Resource.OfEntrance(another), day).allowed).describedAs("$action in another entrance").isFalse()
+        }
     }
 }

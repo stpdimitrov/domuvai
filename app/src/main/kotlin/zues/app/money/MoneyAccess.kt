@@ -175,6 +175,18 @@ class MoneyAccess(
         return decision.ruleId
     }
 
+    /**
+     * Rule: PM-PMC-009 — the firm's own revenue ledger is the deployment's, never an entrance's: kept by the deployment's
+     * administrator (KEEP_FIRM_LEDGER on the deployment), by no office of an entrance. Returns who is asking, to be stored
+     * as who issued; with sign-in switched off nobody is asking, and nobody is stored.
+     */
+    fun firmLedger(who: Asking): Asking? {
+        if (unasked(who)) return null
+        val decision = policy.decide(who, Action.KEEP_FIRM_LEDGER, Resource.Deployment, LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) throw MoneyWriteForbidden(decision.ruleId)
+        return who
+    }
+
     private fun unasked(who: Asking) = open && who.login == null && who.party == null
 
     private fun require(action: Action, resource: Resource, who: Asking) {
@@ -195,7 +207,11 @@ class MoneyRefusals {
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onWriteForbidden(e: MoneyWriteForbidden): Map<String, String> =
         mapOf(
-            "error" to (if (e.ruleId == "PM-DEBT-007") "a unit's certificate of obligations is issued by the manager or the board, signed in as a party" else "an entrance's accounts are kept by its manager and its board"),
+            "error" to when (e.ruleId) {
+                "PM-DEBT-007" -> "a unit's certificate of obligations is issued by the manager or the board, signed in as a party"
+                "PM-PMC-009" -> "the firm's own ledger is kept by the deployment's administrator"
+                else -> "an entrance's accounts are kept by its manager and its board"
+            },
             "rule" to e.ruleId,
         )
 

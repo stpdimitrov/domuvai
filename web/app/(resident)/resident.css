@@ -81,4 +81,4 @@
 .rules-text { white-space: pre-wrap; }
 .resident form { margin: 0 0 16px; }
 .resident label.field { display: block; margin: 0 0 16px; }
-.resident label.field input { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px; font: inherit; color: var(--r-ink); background: var(--r-bg); border: 1px solid var(--r-line); border-radius: 6px; }
+.resident label.field input, .resident label.field select, .resident label.field textarea { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; font: inherit; color: var(--r-ink); background: var(--r-bg); border: 1px solid var(--r-line); border-radius: 6px; }

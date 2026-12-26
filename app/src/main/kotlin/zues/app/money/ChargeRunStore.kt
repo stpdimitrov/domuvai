@@ -63,7 +63,7 @@ class ChargeRunStore(
         val unitsById = computed.units.associateBy { it.unitId.toString() }
         val runId = UUID.randomUUID()
 
-        val basisJson = BasisJson.of(run, computed.version.id)                         // Rule: PM-FEE-012 — the bill names its version
+        val basisJson = BasisJson.of(run, computed.version.id, computed.counting)   // Rule: PM-FEE-012, PM-FEE-005 — the bill names its version and whom it counted
         aggregates.insert(
             ChargeRunRow(
                 id = runId,

@@ -44,7 +44,9 @@ class Registrations(
     // Rule: PM-SEC-001
     fun entrance(command: RegisterEntrance, who: Asking): EntranceCreated {
         if (!unasked(who)) allowed(policy.decide(who, Action.REGISTER_ENTRANCE, Resource.Deployment, today()), ENTRANCE_REFUSED)
-        return registry.registerEntrance(command)
+        // The path names no entrance; the new one is written in its own scope, where its building is reached (REG-13)
+        val entranceId = UUID.randomUUID()
+        return EntranceScope.within(EntranceScope.of(entranceId)) { registry.registerEntrance(command, entranceId) }
     }
 
     // Rule: PM-BOOK-005

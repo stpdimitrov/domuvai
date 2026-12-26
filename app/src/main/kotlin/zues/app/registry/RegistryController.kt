@@ -75,6 +75,8 @@ data class OwnerUserRightsRecordedResponse(val entryId: UUID)
 
 data class TemporaryOccupantRecordedResponse(val entryId: UUID)
 
+data class BirthMonthRecordedResponse(val entryId: UUID)
+
 data class RegisterAnimalsRequest(val animals: List<NewAnimalRequest>)
 
 data class NewAnimalRequest(
@@ -223,6 +225,16 @@ class RegistryController(private val registrations: Registrations, private val b
         signedIn: JwtAuthenticationToken?,
     ): StayEnded =
         book.endHouseholdStay(entranceId, unitId, memberId, request.on, who.of(signedIn))
+
+    @PostMapping("/{entranceId}/units/{unitId}/household/{memberId}/birth-month")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun recordBirthMonth(
+        @PathVariable entranceId: UUID,
+        @PathVariable unitId: UUID,
+        @PathVariable memberId: UUID,
+        @RequestBody request: RecordBirthMonth,
+        signedIn: JwtAuthenticationToken?,
+    ): BirthMonthRecordedResponse = BirthMonthRecordedResponse(book.birthMonth(entranceId, unitId, memberId, request, who.of(signedIn)))
 
     @PostMapping("/{entranceId}/units/{unitId}/animals/{animalId}/end")
     fun endAnimalStay(

@@ -154,6 +154,44 @@ class DecisionTallyTest {
     }
 
     @Test
+    fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT fails at 99_99 percent of all ideal parts and passes at 100`() {
+        assertAtLeastOfTotal("COMMON_PART_USE_RIGHT", "PM-VOTE-004", short = "99.99", at = "100")   // TODO(legal): PM-VOTE-004
+    }
+
+    @Test
+    fun `PM-VOTE-010 debt relief needs at least 75 percent of all ideal parts and the split of running costs at least 51`() {
+        assertAtLeastOfTotal("DEBT_RELIEF", "PM-VOTE-010", short = "74.99", at = "75")                // TODO(legal): PM-VOTE-010
+        assertAtLeastOfTotal("RUNNING_COST_SPLIT", "PM-VOTE-010", short = "50.99", at = "51")
+    }
+
+    @Test
+    fun `PM-VOTE-010 BOARD_ELECTION and every type of art 17 para 2 point 6 or 7 fails at 50 percent of all ideal parts and passes above it`() {
+        for (type in listOf("BOARD_ELECTION", "MAINTENANCE_OUTSOURCING", "ADVERTISING", "DISTRICT_HEATING_OR_GAS", "UTILITY_OR_EV_CHARGING")) {
+            val law = majorityRuleOn(type, "2026-11-28")
+            assertThat(law.denominator).describedAs(type).isEqualTo(Denominator.TOTAL)
+            val (one, other) = List(2) { UUID.randomUUID() }
+            fun tallied(forParts: String, represented: String) = BigDecimal(represented).minus(BigDecimal(forParts)).let { against ->
+                val casts = listOf(Cast(UUID.randomUUID(), UUID.randomUUID(), one, BigDecimal(forParts), VoteChoice.FOR)) +
+                    listOfNotNull(Cast(UUID.randomUUID(), UUID.randomUUID(), other, against, VoteChoice.AGAINST).takeIf { against.signum() > 0 })
+                tally(casts, mapOf(one to BigDecimal(forParts), other to against), BigDecimal(represented), law)
+            }
+            assertThat(tallied("50", "100").passed).describedAs("$type at 50%").isFalse()
+            assertThat(tallied("50.01", "100").passed).describedAs("$type at 50.01%").isTrue()
+            assertThat(tallied("50", "50").passed).describedAs("$type: all of 50% represented").isFalse()   // PM-VOTE-012
+        }
+    }
+
+    @Test
+    fun `PM-VOTE-010 letting common parts is counted on the represented parts - more than half of 60 percent represented passes`() {
+        val law = majorityRuleOn("COMMON_PART_LETTING", "2026-11-28")
+        assertThat(law.denominator).isEqualTo(Denominator.REPRESENTED)
+        val casts = listOf(cast(1, VoteChoice.FOR), cast(2, VoteChoice.AGAINST), cast(3, VoteChoice.AGAINST))   // 30 for, 30 against of 60
+        assertThat(tally(casts, parts, BigDecimal("60"), law).passed).isFalse()
+        val more = listOf(cast(1, VoteChoice.FOR), cast(3, VoteChoice.FOR), cast(2, VoteChoice.AGAINST))        // 40 of 60: 40% of all
+        assertThat(tally(more, parts, BigDecimal("60"), law).passed).isTrue()
+    }
+
+    @Test
     fun `PM-VOTE-011 the tally is on ideal parts, reported to 2 decimals, a unit capped at its own parts, and decided on the exact numbers`() {
         // three co-owners of the 30% unit at a third each: 10.0001 × 3 rounds to a hair over the unit — it counts 30
         val thirds = List(3) { cast(1, VoteChoice.FOR, "10.0001") }

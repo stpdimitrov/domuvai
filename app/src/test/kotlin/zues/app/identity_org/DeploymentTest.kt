@@ -105,13 +105,13 @@ class DeploymentTest {
     @Test
     fun `PM-PMC-014 a self-managed deployment refuses a register entry and reads no status, even beside a firm's mandate on record`() {
         whenever(store.ofEntrance(entrance)).thenReturn(listOf(firms))
-        val selfManaged = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.SELF_MANAGED, mock())
+        val selfManaged = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.SELF_MANAGED, mock(), mock())
         assertThatThrownBy { selfManaged.record(operator, entrance, firms.id, RecordPmRegistration("131234567", "ПУ-1", day.plusYears(1))) }
             .isInstanceOf(NotInThisDeployment::class.java).hasMessageContaining("PM-PMC-014")
         assertThat(selfManaged.read(operator, entrance, null)).isEqualTo(MandateAnswer.Done(PmRegistrationStanding(day)))
         verifyNoInteractions(entries)
         // the same entrance in a professional deployment: the firm's mandate has a status
-        val professional = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.PROFESSIONAL, mock())
+        val professional = PmRegistrations(entries, store, policy, acts, clock, "", Deployment.PROFESSIONAL, mock(), mock())
         assertThat((professional.read(operator, entrance, null) as MandateAnswer.Done).value.pmRegistration).isEqualTo(PmRegistrationStatus.MISSING)
     }
 }
@@ -131,6 +131,7 @@ class SelfManagedWebTest {
     @MockitoBean lateinit var acts: MandateActLog
     @MockitoBean lateinit var entries: PmRegistrationStore
     @MockitoBean lateinit var insurances: PmInsuranceStore
+    @MockitoBean lateinit var renewals: RenewalDates
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames
     @MockitoBean lateinit var titles: TitleHolders

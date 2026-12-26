@@ -80,7 +80,7 @@ export function registerRows(r: Register) {
 /** The fields read of the schema's `FilingPacket`. */
 export type Packet = { complete: boolean; legalDate: string; items: { element: string; present: boolean; missing?: string; notCheckable?: string }[] };
 
-/** The five elements of чл. 46б ЗУЕС, in the order the rule lists them. */
+/** The five elements of the municipal filing (чл. 47е ал. 1 ЗУЕС), in the order the rule lists them. */
 export const ELEMENT: Record<string, string> = {
   BUILDING_IDENTIFIER: "Идентификатор на сградата",
   FORM_OF_MANAGEMENT: "Форма на управление",

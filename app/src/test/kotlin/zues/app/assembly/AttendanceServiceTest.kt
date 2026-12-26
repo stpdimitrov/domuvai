@@ -23,7 +23,7 @@ import java.util.UUID
 /** The register with the repositories mocked and the registry's port faked: the "tables" are lists. */
 class AttendanceServiceTest {
 
-    private val meets = Instant.parse("2026-11-20T16:00:00Z")
+    private val meets = Instant.parse("2026-11-19T16:00:00Z")
     private val entranceId = UUID.randomUUID()
     private var assembly: Assembly? = Assembly(UUID.randomUUID(), entranceId, UUID.randomUUID(), "BM", meets, "фоайето", "HYBRID", "NOTICED", false, null)
     private val keeper = Actor(UUID.randomUUID(), "https://id.example.test/realms/domuvai", "login-keeper")
@@ -119,15 +119,15 @@ class AttendanceServiceTest {
     fun `PM-GA-012 the register takes an owner or a registered proxy's representative, once, on the day of a noticed assembly - nobody else's presence is anybody's`() {
         val ana = owner()
         assertThatThrownBy { record(UUID.randomUUID()) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-012")
-        assertThatThrownBy { record(owner(from = "2026-11-21")) }.isInstanceOf(IllegalArgumentException::class.java)       // an owner from tomorrow
+        assertThatThrownBy { record(owner(from = "2026-11-20")) }.isInstanceOf(IllegalArgumentException::class.java)       // an owner from tomorrow
         val unsigned = UUID.randomUUID().also { proxy(principal = owner(), agent = it, signedIn = false) }           // a proxy nobody signed in for
         assertThatThrownBy { record(unsigned) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { record(ana, channel = "BY_PHONE") }.isInstanceOf(IllegalArgumentException::class.java)
-        assertThatThrownBy { record(ana, at = Instant.parse("2026-11-19T20:00:00Z")) }.isInstanceOf(IllegalStateException::class.java)   // the evening before
-        assertThatThrownBy { record(ana, at = Instant.parse("2026-11-20T22:30:00Z")) }.isInstanceOf(IllegalStateException::class.java)   // 00:30 on the 21st in Sofia: the day after
+        assertThatThrownBy { record(ana, at = Instant.parse("2026-11-18T20:00:00Z")) }.isInstanceOf(IllegalStateException::class.java)   // the evening before
+        assertThatThrownBy { record(ana, at = Instant.parse("2026-11-19T22:30:00Z")) }.isInstanceOf(IllegalStateException::class.java)   // 00:30 on the 20th in Sofia: the day after
         assertThat(rows).isEmpty()
 
-        record(ana, at = Instant.parse("2026-11-19T22:30:00Z"))                      // 00:30 on the 20th in Sofia: the day has begun
+        record(ana, at = Instant.parse("2026-11-18T22:30:00Z"))                      // 00:30 on the 19th in Sofia: the day has begun
         assertThatThrownBy { record(ana) }.isInstanceOf(IllegalStateException::class.java)
         assertThat(rows).hasSize(1)
 
@@ -179,7 +179,7 @@ class AttendanceServiceTest {
     @Test
     fun `PM-ORG-011 whom a line brings is as of the day of the sitting, whenever the register is read - a sale the day after changes nothing`() {
         val seller = owner()
-        val buyerLater = owner(from = "2026-11-21")                                  // an owner only from the day after
+        val buyerLater = owner(from = "2026-11-20")                                  // an owner only from the day after
         proxy(principal = buyerLater, agent = seller)
         record(seller)
         owners[seller] = LocalDate.parse("2030-01-01")                              // as if the book now had them owning only from 2030: not on the day
@@ -241,7 +241,7 @@ class AttendanceServiceTest {
         assertThat(service().isPresent(assembly!!.id, ana)).isTrue()
         weighedShort(1, meets.plusSeconds(60))
         weighedShort(2, meets.plusSeconds(3700))
-        assertThatThrownBy { record(owner(), at = meets.plusSeconds(4000)) }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("2026-11-21")
+        assertThatThrownBy { record(owner(), at = meets.plusSeconds(4000)) }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("2026-11-20")
         val nextDay = meets.plusSeconds(86_400)
         assertThat(service(nextDay).register(entranceId, assembly!!.id)).isEmpty()
         assertThatThrownBy { service(nextDay).verifyIdentity(entranceId, assembly!!.id, remote.attendance.id, keeper, "камера") }.isInstanceOf(NoSuchElementException::class.java)

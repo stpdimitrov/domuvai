@@ -89,6 +89,8 @@ class AssemblyWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var assemblies: AssemblyService
+    @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
+    @MockitoBean lateinit var agendaTemplate: AgendaTemplate
     @MockitoBean lateinit var minutes: MinutesReading
     @MockitoBean lateinit var notices: NoticeService
     @MockitoBean lateinit var sends: NoticeSends
@@ -279,6 +281,20 @@ class AssemblyWebTest {
     }
 
     @Test
+    fun `PM-GA-004 PM-GA-005 a read of an unposted assembly says the last day or instant to post its notice - none once posted`() {
+        person("login-owner-notice-day", Role.OWN)
+        fun read(a: Assembly) = whenever(assemblies.read(entranceId, a.id)).thenReturn(a to emptyList()).let {
+            mvc.perform(get("$base/${a.id}").by("login-owner-notice-day")).andExpect(status().isOk)
+        }
+        val ordinary = draft(manager, "BM").copy(urgent = false, urgencyReason = null)
+        read(ordinary).andExpect(jsonPath("$.latestNoticeDay").value("2026-11-12")).andExpect(jsonPath("$.latestNoticeAt").doesNotExist())
+        val urgent = draft(manager, "BM")
+        read(urgent).andExpect(jsonPath("$.latestNoticeAt").value("2026-11-19T17:00:00Z")).andExpect(jsonPath("$.latestNoticeDay").doesNotExist())
+        val posted = ordinary.copy(status = "NOTICED", noticePostedAt = Instant.parse("2026-11-01T08:00:00Z"))
+        read(posted).andExpect(jsonPath("$.latestNoticeDay").doesNotExist()).andExpect(jsonPath("$.latestNoticeAt").doesNotExist())
+    }
+
+    @Test
     fun `PM-GA-002 an entrance's assemblies are listed as the service orders them - the one meeting latest first, with what finds and opens one, and nothing more`() {
         person("login-owner-reads", Role.OWN)
         val later = draft(manager, "BM").copy(scheduledAt = at.plusSeconds(86_400), status = "NOTICED")
@@ -346,7 +362,7 @@ class AssemblyWebTest {
         for (subject in listOf("login-other-owner", "login-owner-and-manager", "login-manager", "login-controller")) {
             mvc.perform(post("$base/${assembly.id}/agenda").by(subject).content(agenda)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-GA-003"))
         }
-        verify(assemblies, never()).addAgendaItem(any(), any(), any(), any(), any(), anyOrNull(), anyOrNull())
+        verify(assemblies, never()).addAgendaItem(any(), any(), any(), any(), any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
         val majority = MajorityRule("GENERAL", "50", Comparison.MORE_THAN, Denominator.REPRESENTED, "2009-01-01", "чл. 17 ЗУЕС", true, "PM-VOTE-002")
         whenever(assemblies.addAgendaItem(entranceId, assembly.id, "Ремонт на покрива", "GENERAL"))
             .thenReturn(AgendaItemBound(AgendaItem(UUID.randomUUID(), entranceId, assembly.id, 1, "Ремонт на покрива", "GENERAL", majority.id), majority, false))
@@ -427,7 +443,7 @@ class AssemblyWebTest {
             post("$base/${assembly.id}/notice-posting").by("login-manager")
                 .content("""{"postedAt":"$at","coSignatoryPartyId":"${UUID.randomUUID()}","photoHash":"${"ab".repeat(32)}"}"""),
         ).andExpect(status().isConflict).andExpect(jsonPath("$.error").value("PM-GA-004"))
-        whenever(assemblies.addAgendaItem(any(), any(), any(), eq("COMMON_PART_USE_RIGHT"), any(), anyOrNull(), anyOrNull())).thenThrow(MajorityPending("TODO(legal): PM-VOTE-004"))
+        whenever(assemblies.addAgendaItem(any(), any(), any(), eq("COMMON_PART_USE_RIGHT"), any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenThrow(MajorityPending("TODO(legal): PM-VOTE-004"))
         mvc.perform(post("$base/${assembly.id}/agenda").by("login-manager").content("""{"text":"Покривът под наем","itemType":"COMMON_PART_USE_RIGHT"}"""))
             .andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.error").value("TODO(legal): PM-VOTE-004"))
         whenever(assemblies.reschedule(any(), any(), any(), any())).thenThrow(IllegalArgumentException("PM-GA-004"))

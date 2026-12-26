@@ -44,18 +44,36 @@ class AssemblyActs(
     private val proxies: ProxyService,
     private val attendance: AttendanceService,
     private val sittings: SittingService,
+    private val pending: PendingAgendaAdapter,
+    private val template: AgendaTemplate,
 ) {
     // Rule: PM-GA-002
     // Rule: PM-SEC-001
+    // Rule: PM-MNT-003
+    // Rule: PM-GOV-007
     @Transactional
     fun convene(who: Asking, entranceId: UUID, request: ConveneRequest): Assembly {
         // an office the policy does not know convenes nothing; one it knows must be this party's today
         val office = Role.entries.firstOrNull { it.name == request.convenedAs && it.name in OFFICES }
             ?: run { acting.actor(who, Action.CONVENE_ASSEMBLY, entranceId); throw IllegalArgumentException("an assembly is convened as MB, BM or CTL (PM-GA-002), not as \"${request.convenedAs}\"") }
         val by = acting.officeHolder(who, entranceId, office)
-        return convening.convene(
+        val convened = convening.convene(
             entranceId, Convene(by.party, office.name, request.scheduledAt, request.place, request.mode, request.urgent, request.urgencyReason, request.decidingBody), by,
         )
+        // the template's items (PM-GOV-007), then what waits for the next assembly (PM-MNT-003); the assembly then reads as it now stands
+        val templated = template.apply(convened)
+        val carried = pending.carry(entranceId)
+        return if (templated || carried) assemblies.findById(convened.id).orElseThrow() else convened
+    }
+
+    /** The controller's report item is taken off the agenda only by whoever runs the assembly, saying why. */
+    // Rule: PM-GOV-007
+    // Rule: PM-GA-002
+    @Transactional
+    fun removeAgendaItem(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, reason: String): RemovedAgendaItem {
+        val by = running(who, entranceId, assemblyId)
+        notOnceTheRegisterIsOpen(assemblyId)
+        return template.remove(entranceId, assemblyId, itemId, reason, by)
     }
 
     // Rule: PM-GA-002
@@ -63,6 +81,7 @@ class AssemblyActs(
     // Rule: PM-GA-017
     // Rule: PM-VOTE-006
     // Rule: PM-VOTE-008
+    // Rule: PM-MNT-003
     @Transactional
     fun addAgendaItem(
         who: Asking, entranceId: UUID, assemblyId: UUID, text: String, itemType: String, absenteeEligible: Boolean = false, respondentPartyId: UUID? = null,
@@ -70,6 +89,7 @@ class AssemblyActs(
     ): AgendaItemBound {
         running(who, entranceId, assemblyId)
         notOnceTheRegisterIsOpen(assemblyId)
+        pending.carry(entranceId)   // an assembly convened on a petition gets what waits as its agenda is built (PM-MNT-003)
         return convening.addAgendaItem(entranceId, assemblyId, text, itemType, absenteeEligible, respondentPartyId, necessaryReason)
     }
 

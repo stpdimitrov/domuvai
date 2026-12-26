@@ -66,7 +66,7 @@ export interface paths {
         /** How each absent owner voted on an item, ballot by ballot in the order entered — their choice for each unit, its weight and the declaration it came from; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else, the owner whose ballot it is included, is a 403 naming PM-SEC-002, and every read is entered */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
         put?: never;
-        /** Enter an absent owner's ballot on an item tagged for them, after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
+        /** Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
         delete?: never;
         options?: never;
@@ -101,8 +101,25 @@ export interface paths {
         /** An item's stored decision — the majority applied, the tally on ideal parts, the represented share, the sitting, the result line to 2 decimals naming its denominator, the status on today's legal date — PROVISIONAL until day 7 after the sitting and the 30 days after the protocol's posting have closed, then FINAL — an item tagged for absentee ballots only once they are merged, then shown as the merged decision naming the one it supersedes — with each window's last day and the final day; never how each owner voted; for anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403, an item not closed a 404 */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
         put?: never;
-        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request */
+        /** Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request On an item tagged for absentee ballots it may state that the sitting decided to hold absentee voting on it (absenteeHeld), recorded in the minutes; only then are absent owners' ballots entered and merged, and stating it on any other item is a 409 naming PM-GA-017. */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the controller's report item, which the agenda template put there, off a draft or posted agenda — by the office that convened the assembly, saying why; the reason is kept, and a posted notice is void */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_removal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -169,7 +186,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened */
+        /** What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened. Each decision says whether the sitting decided to hold absentee voting on its item (absenteeHeld) */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_minutes"];
         put?: never;
         post?: never;
@@ -247,6 +264,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the protocol's paper original is kept: the current record, its history oldest first, and missing true while none is recorded. Read as an assembly is; the custodian's name only to a reader of the offices, and each read that serves it is entered. No protocol (no sitting opened) is a 404 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive"];
+        put?: never;
+        /** Record where the paper original of the sitting's protocol is kept and who keeps it — both required, a 400 naming PM-DOC-007 without one. Each move is a new record; the latest stands, the earlier ones are kept. By the management board or the manager; anybody else is a 403. An assembly none of whose sittings opened has no protocol: a 409. Sent under an Idempotency-Key: the same request again records nothing more; the same key for another request is a 409 */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting": {
         parameters: {
             query?: never;
@@ -309,7 +344,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again */
+        /** Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_schedule"];
         delete?: never;
         options?: never;
@@ -608,6 +643,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/cashbox-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_cashbox_reports"];
+        put?: never;
+        /** File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report */
+        post: operations["post_compliance_entrances_entranceId_cashbox_reports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/deviations": {
         parameters: {
             query?: never;
@@ -632,7 +685,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else) */
+        /** The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it (also the last day to act), the term in force on the election day (length, unit, source, confirmed or not), the ordinance's coming term with its start not set, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_filings"];
         put?: never;
         post?: never;
@@ -659,6 +712,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/founding-filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step */
+        post: operations["post_compliance_entrances_entranceId_founding_filings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/health": {
         parameters: {
             query?: never;
@@ -666,10 +736,44 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else) */
+        /** The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met', with the rule catalogue's version and its legal sign-off state; for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_health"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/obligations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_obligations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/obligations/{taskId}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reassign a calendar obligation to another role, name its evidence document (one stored for the entrance), or both; kept append-only with its basis, the latest of each in force; for the manager and the board (403 to anyone else), 404 for no such obligation, 400 for neither or an unknown document */
+        post: operations["post_compliance_entrances_entranceId_obligations_taskId_records"];
         delete?: never;
         options?: never;
         head?: never;
@@ -702,6 +806,143 @@ export interface paths {
         };
         /** The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_processing_register"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/obligations/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The overdue obligations of every entrance whose calendar the caller may read, the longest overdue first; empty where they may read none */
+        get: operations["get_compliance_obligations_overdue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/case-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export the case file of one matter — an arrears claim or an expulsion case (matter), of the entity its documents name (entityRef, <type>:<uuid>, e.g. the debtor's unit): a zip of every document of it, every version, oldest first, each byte for byte under a numbered name with its signature validation report beside it, and an index (number, date in Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only log — who, which matter, which documents, the hashes */
+        post: operations["post_evidence_entrances_entranceId_case_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that day by the governance in office: every member of the board, or, with no board, the manager and the law's number of owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation register is, by the manager, the board and the controller */
+        get: operations["get_evidence_entrances_entranceId_constative_protocols_documentId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete once every required signature is recorded */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols_documentId_signatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else) */
+        get: operations["get_evidence_entrances_entranceId_documents"];
+        put?: never;
+        /** Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may come with its signature validation report: the validator's output file as part `signatureReport`, with signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never validated or recomputed here */
+        post: operations["post_evidence_entrances_entranceId_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; read as the list is (404 for one not among those the caller reads) */
+        get: operations["get_evidence_entrances_entranceId_documents_documentId_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh validation; read as the document is (404 when there is none, or for a document not among those the caller reads) */
+        get: operations["get_evidence_entrances_entranceId_documents_documentId_signature_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -774,6 +1015,23 @@ export interface paths {
         put?: never;
         /** Record the association's BULSTAT registration — the ЕИК/BULSTAT code (9 or 13 digits with a valid check digit), the day registered (not before the agreement, not after today in Sofia) and the registering authority's reference, each required (400 otherwise); only the deployment's administrator, as the agreement is; 409 naming PM-REG-005 where no agreement is recorded. Added, never changed: a correction is a new entry that supersedes the last. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_association_bulstat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/association/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate the association agreement's document from the stored agreement — name, seat, purpose, decision-making order, each body's composition and mandate, the founders with their ideal parts — in Bulgarian only (400 for another language), laid out from the stored fields and no other clause, and keep it as evidence (an ASSOCIATION_AGREEMENT document of the agreement) with its SHA-256 hash: 201 when stored now, 200 with the document already stored when the agreement gives the same bytes. 409 naming PM-GOV-013 and the missing fields where the stored agreement lacks any; 404 where none is recorded. By the manager or the board, who record the association's founding evidence, each a registered person, its author (403 otherwise, the administrator included) */
+        post: operations["post_identity_entrances_entranceId_association_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -884,6 +1142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/mandates/firm-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The onboarding checklist of the firm managing the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate in force and its items. The DATA_AGREEMENT item (PM-SEC-006) is open until the firm's data role (PROCESSOR or CONTROLLER) and the agreement's evidence document are both recorded, naming what is missing (DATA_ROLE, AGREEMENT); the last record made by that day stands. No firm's mandate in force that day, or a self-managed deployment, and there are no items. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_mandates_firm_onboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/mandates/pm-registration": {
         parameters: {
             query?: never;
@@ -891,7 +1166,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
+        /** How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. With an entry, its renewal on that day: due on the valid-until, the last day to apply, the reminder stage in days before it, the term in force or the ordinance's coming one with its start not set. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online */
         get: operations["get_identity_entrances_entranceId_mandates_pm_registration"];
         put?: never;
         post?: never;
@@ -913,6 +1188,40 @@ export interface paths {
         put?: never;
         /** Record a refusal to serve on the board — the party, the day, the protocol and the ground; only the deployment's administrator, as a mandate is. Only on a statutory ground: reason LASTING_ILLNESS or PROLONGED_ABSENCE; none or any other is a 400 naming PM-GOV-009, and nothing is stored. Added, never changed. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_refusals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/service-tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tier of a firm's service catalogue the entrance's firm's mandates named, earliest first — the mandate, the day it is in force from (until a later tier of the same mandate), the tier's name and its services, each with the kind and class of item it covers and a response or resolution target in hours or Sofia calendar days, as the contract states it. Read by whoever reads the entrance's mandates (403 otherwise) */
+        get: operations["get_identity_entrances_entranceId_mandates_service_tiers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/data-agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the firm's data role — PROCESSOR or CONTROLLER — and the evidence document of the corresponding agreement on the firm's own mandate, either still missing but never both (400 otherwise); only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-SEC-006; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: the latest record is how it stands. No text of the agreement is generated. On the record, refusals too */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_data_agreement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -981,6 +1290,40 @@ export interface paths {
         put?: never;
         /** Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number, the last day it is valid and, optionally, the day the certificate was received, from which the insurance term of PM-PMC-003 runs; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too */
         post: operations["post_identity_entrances_entranceId_mandates_mandateId_pm_registration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/mandates/{mandateId}/service-tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the tier of the firm's service catalogue its mandate names, in force from a day, with each service's target — contractual, stored as stated, never a legal number. Only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A change is a new tier from a later day (409 otherwise); nothing is edited */
+        post: operations["post_identity_entrances_entranceId_mandates_mandateId_service_tiers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/service-breaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's SLA breach report as at now: the firm's mandate in force today, the tier it names, and every open defect report or work order whose response or resolution target has passed (BREACHED) or passes within the next day (DUE_SOON) — so a breach is seen before the client raises it. Read by whoever reads the entrance's work orders (403 otherwise); empty in a self-managed deployment */
+        get: operations["get_identity_entrances_entranceId_service_breaches"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1192,6 +1535,561 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/entrances/{entranceId}/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer, escalation and any request to the mayor and the mayor's order, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, escalated, the mayor's order due, overdue past its due day, or made. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_access_requests"];
+        put?: never;
+        /** Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_escalation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the mayor's order on a refused access, once, after a request to the mayor (400 otherwise): its day, between the request and today, and its document. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_mayor_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a refusal of access to works the general assembly approved to the mayor, once (400 otherwise): the refusal record as a document, its day, the owners other than the unit's who signed it with the board — the count the law holds — and the day of the request with its document. The order is due the law's month from the request, rolled off a non-working day; a recommended answer, not confirmed by counsel. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_access_requests_requestId_mayor_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_assets"];
+        put?: never;
+        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the entrance's building profile — whether it has a playground, a common green area and parking, all three stated (400 otherwise; 404 for an unknown entrance). The latest recorded stands; only a feature stated present may be registered as an asset, and a present one with none registered is listed as missing. Assets already registered stay. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets_assetId_contracts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). A fire-safety asset also records its evacuation signage, its evacuation plan (refused, 400, for a building of a class the law exempts) and its escape routes kept clear, each with its evidence and the day it states. The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_assets_assetId_inspections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's defect reports, as the reporter sees theirs, with who reported each. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_defect_reports"];
+        put?: never;
+        /** Report a defect, as an owner or user of the entrance (403 otherwise): its location — a unit of the entrance (404 otherwise) or a named common part, one of the two — what it is, and at least one photograph (evidence's documents with a capture time; 400 otherwise, 404 if not the entrance's). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_defect_reports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-reports/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own defect reports — nobody else's — each with its status, its urgency class once triaged, the work order raised from it, the day it is due under the entrance's SLA in force on the day reported, and whether it is overdue. Read by owners and users (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_defect_reports_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a report, once (409 after): the SLA is measured to the day in Sofia it was resolved. By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_defect_reports_reportId_resolution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Triage a report to an urgency class (EMERGENCY, URGENT or ROUTINE); the latest triage decides the SLA. By the manager or the board (403 otherwise); 409 once resolved */
+        post: operations["post_maintenance_entrances_entranceId_defect_reports_reportId_triage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/work-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Raise a work order from a report, once (409 after or once resolved), in the class given — the work order's own route follows (PM-MNT-001). By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_defect_reports_reportId_work_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/defect-sla-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's own SLA settings per urgency class, each dated: Sofia calendar days from the day reported to resolve. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_defect_sla_settings"];
+        put?: never;
+        /** Record an SLA for an urgency class from a day, in calendar days (from 0; 400 otherwise). The latest effective on the day reported applies; with none, a report has no due day. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_defect_sla_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/energy-programmes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_energy_programmes"];
+        put?: never;
+        /** Open a programme application: the programme's name and reference, state or EU, the day filed (not after today) and at least one evidence document (404 if not the entrance's). Refused with 409 unless an owners' association is agreed and registered with BULSTAT by that day. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_energy_programmes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/energy-programmes/{programmeId}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the next stage, once each and only in order — audit, then works, then monitoring (400 otherwise) — on a day between the last stage and today, with at least one evidence document (the audit report, the contract, the acceptance protocol, the monitoring report); the works may link the entrance's work orders (404 if not its). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_energy_programmes_programmeId_stages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/plan-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the entrance's owners and holders of a right of use see of its outstanding plans: the repair plan in force today in Sofia — its version, the decision that adopted it, the day, its years and its items, none before the first is adopted — and each work not completed, with only its description, class, state and the day it was raised; no actor, contractor, price history, earlier version or document. Reads only. Read by the entrance's owners and users (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_plan_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/repair-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_repair_plans"];
+        put?: never;
+        /** Record the plan, or an amendment to it, as the general assembly adopted it — its passed decision by id (409 otherwise, and 409 if that decision already adopted a version), the day (not after today in Sofia, not before the version it amends), the years it covers, and its items, each with the common part, whether it is repair, reconstruction or conversion, the works' class, a year within the plan's and an estimate above zero in EUR minor units (400 otherwise). Stored as the next version, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_repair_plans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/shared-facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The facilities the entrance holds as custodian, and those of other custodians whose share agreements name it — read through the agreement's grant, each read logged as a disclosure in the custodian's book. Each agreement: its purpose, the manager's statement whether the entrances are separate condominiums, its basis (each assembly separately, or one joint meeting with every entrance's representatives, who was present, their votes and the majority applied — a recommended answer, not confirmed by counsel), every entrance's share and decision, and an entrance whose representatives voted against flagged: binding effect unconfirmed. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_shared_facilities"];
+        put?: never;
+        /** Hold a facility shared with other entrances as its custodian: an asset of the entrance's register (404 if not the entrance's) — a playground, green area or parking among them — and its name. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_shared_facilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/shared-facilities/{facilityId}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a share agreement for a facility the entrance holds: two or more entrances, shares summing to exactly 100%, each entrance's own assembly decision. A repair of a shared part between separate condominiums is decided by the joint meeting only (400 on a separate basis); a joint meeting seats an equal number of representatives per entrance and stands on the law's majority of those present, in force on its day (400 otherwise). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_shared_facilities_facilityId_agreements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/technical-passports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_technical_passports"];
+        put?: never;
+        /** Record a technical passport the general assembly commissioned — its passed decision by id (409 otherwise), the issue day (not after today in Sofia), the issuer, the stored document (404 if not the entrance's), the validity it states if any, and its remedial measures, each with the deadline the passport states and a fund estimate above zero in EUR minor units (400 otherwise). Each measure becomes a scheduled compliance task, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_technical_passports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/tender-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's own tender settings, each dated: the amount in EUR minor units above which an approval needs quotes, and how many. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_tender_settings"];
+        put?: never;
+        /** Record a tender setting from a day: the threshold in EUR minor units (from 0) and the number of quotes needed above it (from 1; 400 otherwise). The latest effective on a day is in force; with none, no minimum applies. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_tender_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/violations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's violation register: each record of works that impair the load-bearing structure or the architectural appearance, or seize common parts, with its unit if known, the day it was seen, its photos, the version of the internal rules in force that day (none when none was), and every change of its status — confirmed with the constative protocol, then remedied or referred. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_violations"];
+        put?: never;
+        /** Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_violations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_violations_violationId_steps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise) */
+        get: operations["get_maintenance_entrances_entranceId_work_orders"];
+        put?: never;
+        /** Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). A defect names the completed works it is a defect of (409 where they are not completed): raised within their warranty it is routed to their contractor — CONTRACTOR_WARRANTY, nothing from the fund; outside it, its class's route. Added, never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. An order taken under a standing authorisation is decided only by the decision on its own ratification item (409 otherwise): passed, ratified; against, escalated. A defect within warranty takes none (409). By the manager or the board */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months, and, optionally, the category of the works and the day they were commissioned (from completion to today) — once (409 otherwise). A warranty shorter than the law's least for the category, from commissioning, is recorded and warned of, never refused; with no commissioning day none is computed, the start being open (a recommended answer, not confirmed by counsel). Completed only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_completion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A work order's tender, for comparison: its quotes from the lowest amount up, the setting in force today, how many more quotes an approval of the lowest still needs, and the approval once recorded with its basis hash, catalogue and engine version. Read by the manager, the board and the controller (403 otherwise; 404 for an unknown order) */
+        get: operations["get_maintenance_entrances_entranceId_work_orders_workOrderId_tender"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes, only for works under a standing authorisation (400 otherwise) — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_quotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/urgent-take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take urgent works under the standing authorisation of a general assembly decision, named by its id and in force today (409 naming PM-MNT-003 otherwise, or for any other class, or once taken): recorded as funded from the repair fund — no money is posted — and an item to ratify it is put before the next assembly, carried onto the agenda of the next draft. By the manager or the board (403 otherwise) */
+        post: operations["post_maintenance_entrances_entranceId_work_orders_workOrderId_urgent_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/charge-runs/preview": {
         parameters: {
             query?: never;
@@ -1311,6 +2209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/charge-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it */
+        post: operations["post_money_entrances_entranceId_charge_notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/charge-runs": {
         parameters: {
             query?: never;
@@ -1357,6 +2272,40 @@ export interface paths {
         get: operations["get_money_entrances_entranceId_charge_runs_period_headcount"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/common-income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_common_income"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/common-income/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a use of the common parts' income — only as a passed GA decision of the entrance decided it, cited with its purpose — a 400 otherwise; never more than the income credited by its day less every earlier use — a 409; a balanced journal debiting EXPENSE:COMMON_PARTS and crediting the account it was paid from, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it */
+        post: operations["post_money_entrances_entranceId_common_income_uses"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1605,6 +2554,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a documented correction of a month's issued report: the figures as the journal now holds them, stored as a new snapshot citing the one it supersedes, the reason, and the journals posted since that moved them; refused when nothing changed or a changed line no journal since explains — never an overwrite — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_monthly_reports_month_corrections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Re-export a month's report: the snapshot in force as stored — the original, or its latest correction — the same figures and hash on every export whatever the journal holds since — read as the fund is */
+        get: operations["get_money_entrances_entranceId_monthly_reports_month_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting": {
         parameters: {
             query?: never;
@@ -1616,6 +2599,23 @@ export interface paths {
         put?: never;
         /** Record that a month's issued report was posted at a visible, publicly accessible place — the day (from its issue to today) and the place; once — for the manager and the board */
         post: operations["post_money_entrances_entranceId_monthly_reports_month_posting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every snapshot of a month's report, the original first, each correction with the snapshot it supersedes, its reason and the journals it cites — read as the fund is */
+        get: operations["get_money_entrances_entranceId_monthly_reports_month_snapshots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1700,7 +2700,7 @@ export interface paths {
         /** The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the one in force then: the latest begun by that month unless its own last month has passed */
         get: operations["get_money_entrances_entranceId_tariff_versions"];
         put?: never;
-        /** Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — for the manager and the board */
+        /** Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — for the manager and the board. A management or maintenance key other than per person rests on a passed running-cost split decision shown to meet the law's majority (keyDecisionId, else the version's own), or 409 */
         post: operations["post_money_entrances_entranceId_tariff_versions"];
         delete?: never;
         options?: never;
@@ -1795,6 +2795,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/firms/{firmId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The firm's own invoice series, in the order of its numbers — read by the deployment's administrator; empty in a self-managed deployment, which has no firm */
+        get: operations["get_money_firms_firmId_invoices"];
+        put?: never;
+        /** Issue a management-fee invoice of the firm to an entrance it manages that day — the condominium or its association — numbered in the firm's own series, gapless from 1 and separate from every entrance's documents; one balanced journal in the firm's own ledger (debit FIRM_RECEIVABLE, credit FIRM_MANAGEMENT_FEE_REVENUE), nothing posted to any entrance's journal; the amount as entered, no VAT applied until an accountant confirms it; kept with its basis, never edited; an entrance the firm does not manage, or a self-managed deployment, is a 409 — by the deployment's administrator, the sign-in stored as who issued it */
+        post: operations["post_money_firms_firmId_invoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/units/{unitId}/arrears": {
         parameters: {
             query?: never;
@@ -1870,7 +2888,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item */
+        /** The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became. Each line carries its chargeLineId (what a credit or debit note names), the notes on it and what stands of it after them, the issued amount unchanged */
         get: operations["get_money_units_unitId_statement"];
         put?: never;
         post?: never;
@@ -2106,6 +3124,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/common-parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's catalogue of common parts as it stands: each part common by nature (общи по предназначение) or by agreement, with its cost centre where one is named. Read by anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403 */
+        get: operations["get_registry_entrances_entranceId_common_parts"];
+        put?: never;
+        /** Enter a common part: its name (held once among the parts in force, else a 400), common BY_NATURE or BY_AGREEMENT, and its cost centre where one is named. By the manager or the board; anybody else is a 403 */
+        post: operations["post_registry_entrances_entranceId_common_parts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/common-parts/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every entry of the catalogue of common parts, corrected and withdrawn ones too, with who entered each and when. Read by anyone holding a role in the entrance; anybody else is a 403 */
+        get: operations["get_registry_entrances_entranceId_common_parts_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/common-parts/seed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seed an empty catalogue with the defaults for the building type, all common by nature: roof, façade, stairwell, and the lift shaft WITH_LIFT. By the manager or the board; anybody else is a 403. A catalogue with entries is a 409 */
+        post: operations["post_registry_entrances_entranceId_common_parts_seed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/common-parts/{partId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct a common part — all its particulars restated — or withdraw it from the catalogue. Never edited: a new entry replaces the one in force, which is kept with who entered it and when. By the manager or the board; anybody else is a 403; a correction racing another is a 409 */
+        post: operations["post_registry_entrances_entranceId_common_parts_partId_entries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/container-applications": {
         parameters: {
             query?: never;
@@ -2149,7 +3236,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
+        /** Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
         put: operations["put_registry_entrances_entranceId_identifiers"];
         post?: never;
         delete?: never;
@@ -2290,6 +3377,23 @@ export interface paths {
         put?: never;
         /** Register a unit's household — who counts for per-person charges — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403. A member may be named by a party registered in the entrance, so the book names them and a household proxy can be checked; an unknown party, or one of another entrance, is a 400 and nothing is stored */
         post: operations["post_registry_entrances_entranceId_units_unitId_household"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter a resident's month and year of birth, YYYY-MM, never the day and never after this month, so a child is counted for the management and maintenance charges from the period after their sixth birthday. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a new entry replaces the one in force, which is kept with who entered it and when */
+        post: operations["post_registry_entrances_entranceId_units_unitId_household_memberId_birth_month"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2474,6 +3578,53 @@ export interface components {
             unitId: string;
             weight: string;
         };
+        AccessAnswered: {
+            /** @enum {string} */
+            answer: "GRANTED" | "REFUSED";
+            /** Format: date */
+            answeredOn: string;
+            /** Format: date-time */
+            recordedAt: string;
+            refusalReason?: string;
+        };
+        AccessEscalated: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            escalatedOn: string;
+            note: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        AccessRequest: {
+            /** Format: date */
+            accessOn: string;
+            answer?: components["schemas"]["AccessAnswered"];
+            /** Format: date */
+            answerDueOn: string;
+            escalation?: components["schemas"]["AccessEscalated"];
+            mayorOrder?: components["schemas"]["MayorOrdered"];
+            mayorRequest?: components["schemas"]["MayorRequested"];
+            /** Format: uuid */
+            noticeDocumentId?: string;
+            /** Format: date */
+            noticeGivenOn: string;
+            /** Format: int32 */
+            noticePeriodDays?: number;
+            owners: string[];
+            /** @enum {string} */
+            purpose: "SURVEY" | "DESIGN" | "MEASUREMENT" | "CONSTRUCTION" | "INSTALLATION";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            requestId: string;
+            /** @enum {string} */
+            status?: "AWAITING_ANSWER" | "GRANTED" | "REFUSED" | "UNANSWERED" | "ESCALATED" | "MAYOR_ORDER_DUE" | "MAYOR_ORDER_OVERDUE" | "MAYOR_ORDERED";
+            /** Format: uuid */
+            unitId: string;
+            /** Format: uuid */
+            workOrderId: string;
+        };
         AccountsLine: {
             /** Format: int64 */
             budgetExpenseMinor?: number;
@@ -2513,6 +3664,16 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        AdoptPlan: {
+            /** Format: date */
+            adoptedOn?: string;
+            decisionId?: string;
+            /** Format: int32 */
+            fromYear?: number;
+            items?: components["schemas"]["PlanItem"][];
+            /** Format: int32 */
+            toYear?: number;
+        };
         AdoptZmdtStatementRequest: {
             asOf?: string;
             /** Format: uuid */
@@ -2551,6 +3712,8 @@ export interface components {
         AgendaItemView: {
             absenteeEligible: boolean;
             /** Format: uuid */
+            citedReportId?: string;
+            /** Format: uuid */
             id: string;
             itemType: string;
             majorityRuleId: string;
@@ -2559,6 +3722,7 @@ export interface components {
             ordinal: number;
             /** Format: uuid */
             respondentPartyId?: string;
+            templateRef?: string;
             text: string;
         };
         AllocatedPart: {
@@ -2603,6 +3767,15 @@ export interface components {
             decisionId: string;
             /** Format: int32 */
             year: number;
+        };
+        ApproveTender: {
+            /** @enum {string} */
+            body?: "GENERAL_ASSEMBLY" | "BOARD";
+            /** Format: uuid */
+            decisionDocumentId?: string;
+            decisionRef?: string;
+            /** Format: uuid */
+            quoteId?: string;
         };
         ArrearsByOwner: {
             /** Format: date */
@@ -2649,6 +3822,9 @@ export interface components {
             entranceId: string;
             /** Format: uuid */
             id: string;
+            /** Format: date-time */
+            latestNoticeAt?: string;
+            latestNoticeDay?: string;
             minutesDueOn?: string;
             minutesLate?: boolean;
             minutesOverdue?: boolean;
@@ -2657,11 +3833,47 @@ export interface components {
             /** Format: date-time */
             noticePostedAt?: string;
             place: string;
+            removedItems: components["schemas"]["RemovedAgendaItem"][];
             /** Format: date-time */
             scheduledAt: string;
             status: string;
             urgencyReason?: string;
             urgent: boolean;
+        };
+        Asset: {
+            /** Format: uuid */
+            assetId: string;
+            contracts: components["schemas"]["ServiceContract"][];
+            description: string;
+            /** Format: date */
+            enteredServiceOn?: string;
+            fireClass?: string;
+            /** Format: uuid */
+            firstInspectionTaskId?: string;
+            inspections: components["schemas"]["Inspection"][];
+            /** Format: date-time */
+            recordedAt: string;
+            surveillance?: components["schemas"]["Surveillance"];
+            /** @enum {string} */
+            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
+        };
+        AssetRegister: {
+            assets: components["schemas"]["AssetStanding"][];
+            /** Format: uuid */
+            entranceId: string;
+            missingAssets: ("LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER")[];
+            /** Format: date */
+            on: string;
+            profile?: components["schemas"]["FeatureProfile"];
+        };
+        AssetStanding: {
+            asset: components["schemas"]["Asset"];
+            compliant: boolean;
+            lapses: ("NEVER_INSPECTED" | "INSPECTION_FAILED" | "INSPECTION_LAPSED" | "NO_SERVICE_CONTRACT" | "NEVER_CHECKED" | "CHECK_FAILED" | "CHECK_LAPSED" | "SIGNAGE_NEVER_CHECKED" | "SIGNAGE_FAILED" | "SIGNAGE_LAPSED" | "EVACUATION_PLAN_MISSING" | "EVACUATION_PLAN_FAILED" | "EVACUATION_PLAN_LAPSED" | "ESCAPE_ROUTE_NEVER_CHECKED" | "ESCAPE_ROUTE_BLOCKED" | "ESCAPE_ROUTE_LAPSED")[];
+            /** Format: date */
+            nextDueOn?: string;
+            /** Format: date */
+            on: string;
         };
         AssignTitleRequest: {
             /** Format: uuid */
@@ -2722,6 +3934,13 @@ export interface components {
             /** Format: uuid */
             partyId: string;
         };
+        AttachQuote: {
+            /** Format: int64 */
+            amountMinor?: number;
+            contractor?: string;
+            /** Format: uuid */
+            documentId?: string;
+        };
         AttendanceView: {
             /** Format: uuid */
             attendeePartyId: string;
@@ -2752,6 +3971,16 @@ export interface components {
             receivedOn: string;
             signature: string;
         };
+        BgnOriginLine: {
+            account: string;
+            /** Format: int64 */
+            convertedMinor: number;
+            originalCurrency: string;
+            /** Format: int64 */
+            originalMinor: number;
+            rate: string;
+            valueDate: string;
+        };
         BindingDecision: {
             adopted: boolean;
             /** Format: date */
@@ -2762,6 +3991,10 @@ export interface components {
             /** @enum {string} */
             source: "SITTING" | "PAPER";
             text: string;
+        };
+        BirthMonthRecordedResponse: {
+            /** Format: uuid */
+            entryId: string;
         };
         BoardElected: {
             mandateIds: string[];
@@ -2917,6 +4150,22 @@ export interface components {
             reportedAt?: string;
             rule: string;
         };
+        BreachRecord: {
+            description: string;
+            location: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            partyId: string;
+        };
+        BreachUpload: {
+            description?: string;
+            location?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            /** Format: uuid */
+            partyId?: string;
+        };
         BudgetLine: {
             /** Format: int64 */
             expenseMinor: number;
@@ -2961,6 +4210,38 @@ export interface components {
         CancelDisbursementRequest: {
             reason: string;
         };
+        CashboxReport: {
+            /** Format: date */
+            auditedOn: string;
+            basis: string;
+            basisHash: string;
+            /** Format: uuid */
+            documentId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date-time */
+            filedAt: string;
+            /** Format: uuid */
+            filedBy: string;
+            findings: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+        };
+        CatalogueStanding: {
+            approvedBy?: string;
+            /** Format: date */
+            approvedOn?: string;
+            /** @enum {string} */
+            signOff: "APPROVED" | "RELEASED_WITHOUT_SIGN_OFF";
+            sources: components["schemas"]["GazetteSource"][];
+            version: string;
+        };
         ChargeInterest: {
             /** Format: date */
             debtDate: string;
@@ -2981,6 +4262,26 @@ export interface components {
             key: string;
             stream: string;
         };
+        ChargeNoteView: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
+            /** Format: int64 */
+            correctedMinor: number;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int64 */
+            issuedMinor: number;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** Format: uuid */
+            noteId: string;
+            reason: string;
+            /** Format: uuid */
+            unitId: string;
+            valueDate: string;
+        };
         ChargeRunIssued: {
             /** Format: uuid */
             chargeRunId: string;
@@ -2995,6 +4296,7 @@ export interface components {
         ChargeRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             consumption?: components["schemas"]["ConsumptionLineRequest"][];
             entranceId: string;
             legalDate: string;
@@ -3022,12 +4324,39 @@ export interface components {
             /** @enum {string} */
             state: "MET" | "NOT_MET" | "UNKNOWN";
         };
+        CitedHouseRules: {
+            /** Format: int32 */
+            number: number;
+            /** Format: uuid */
+            versionId: string;
+        };
+        ClassMajority: {
+            /** @enum {string} */
+            comparison: "MORE_THAN" | "AT_LEAST";
+            /** @enum {string} */
+            denominator: "TOTAL" | "REPRESENTED";
+            inForceFrom: string;
+            itemType: string;
+            rule: string;
+            thresholdPct: string;
+        };
         CloseItem: {
+            absenteeHeld?: boolean;
             remission?: components["schemas"]["RemissionMark"];
             spending?: components["schemas"]["SpendingMark"];
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
             /** Format: date */
             statedTerm?: string;
+        };
+        ComingTerm: {
+            /** Format: int32 */
+            length: number;
+            source: string;
+            /** @enum {string} */
+            start: "NOT_SET";
+            startsWhen: string;
+            /** @enum {string} */
+            unit: "MONTHS" | "DAYS";
         };
         CommitDisbursementRequest: {
             /** Format: int64 */
@@ -3053,6 +4382,61 @@ export interface components {
             rowsCreated: number;
             status: string;
         };
+        CommonIncomeView: {
+            /** Format: int64 */
+            amountMinor: number;
+            basisHash: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            unspentMinor: number;
+            valueDate: string;
+        };
+        CommonPart: {
+            costCentre?: string;
+            /** Format: uuid */
+            entryId: string;
+            name: string;
+            /** @enum {string} */
+            nature: "BY_NATURE" | "BY_AGREEMENT";
+            /** Format: uuid */
+            partId: string;
+            seeded: boolean;
+        };
+        CommonPartEntry: {
+            /** Format: uuid */
+            corrects?: string;
+            costCentre?: string;
+            /** Format: date-time */
+            enteredAt: string;
+            /** Format: uuid */
+            enteredBy?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            nature: "BY_NATURE" | "BY_AGREEMENT";
+            /** Format: uuid */
+            partId: string;
+            seeded: boolean;
+            withdrawn: boolean;
+        };
+        Completion: {
+            /** Format: date */
+            commissionedOn?: string;
+            /** Format: date */
+            completedOn: string;
+            contractor: string;
+            /** Format: date */
+            warrantyEnds: string;
+            warrantyMinimum?: components["schemas"]["WarrantyMinimum"];
+            /** Format: int32 */
+            warrantyMonths: number;
+            /** @enum {string} */
+            worksCategory?: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
+        };
         CondominiumBook: {
             /** Format: date */
             asOf: string;
@@ -3068,6 +4452,18 @@ export interface components {
             condominiumId: string;
             eisCode?: string;
             entranceLabel: string;
+        };
+        ConstativeProtocol: {
+            complete: boolean;
+            contentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            drawnOn: string;
+            required: components["schemas"]["RequiredSignatories"];
+            signatures: components["schemas"]["ProtocolSignature"][];
+            /** Format: uuid */
+            violationId: string;
         };
         ConsumptionLineRequest: {
             decisionId: string;
@@ -3094,6 +4490,8 @@ export interface components {
             submittedOn: string;
         };
         ConveneOnPetition: {
+            /** Format: date */
+            demandServedOn?: string;
             demandUnmet: string;
             mode: string;
             place: string;
@@ -3112,9 +4510,16 @@ export interface components {
             urgencyReason?: string;
             urgent: boolean;
         };
+        ConvertDefect: {
+            /** @enum {string} */
+            workClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
         CorrectPaperDecision: {
             decision?: components["schemas"]["RecordPaperDecision"];
             reason?: string;
+        };
+        CorrectReport: {
+            reason: string;
         };
         CourtActView: {
             /** Format: date */
@@ -3128,12 +4533,25 @@ export interface components {
             /** Format: uuid */
             lifts?: string;
         };
+        DataAgreement: {
+            /** Format: uuid */
+            agreementDocumentId?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mandateId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            role?: "PROCESSOR" | "CONTROLLER";
+        };
         DecideDeclarationRequest: {
             outcome: string;
             reason: string;
         };
         DecisionView: {
             absenteeCloses: string;
+            absenteeHeld: boolean;
             /** Format: uuid */
             agendaItemId: string;
             annulmentCloses?: string;
@@ -3197,6 +4615,53 @@ export interface components {
             templateVersion: string;
             /** Format: uuid */
             unitId: string;
+        };
+        DefectEntry: {
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            seq: number;
+            /** @enum {string} */
+            status: "REPORTED" | "TRIAGED" | "CONVERTED" | "RESOLVED";
+            /** @enum {string} */
+            urgency?: "EMERGENCY" | "URGENT" | "ROUTINE";
+            /** Format: uuid */
+            workOrderId?: string;
+        };
+        DefectReport: {
+            commonPart?: string;
+            /** Format: uuid */
+            defectReportId: string;
+            description: string;
+            /** Format: date */
+            dueOn?: string;
+            history: components["schemas"]["DefectEntry"][];
+            overdue: boolean;
+            photoDocumentIds: string[];
+            /** Format: uuid */
+            reportedBy: string;
+            /** Format: date */
+            reportedOn: string;
+            /** @enum {string} */
+            status: "REPORTED" | "TRIAGED" | "CONVERTED" | "RESOLVED";
+            /** Format: uuid */
+            unitId?: string;
+            /** @enum {string} */
+            urgency?: "EMERGENCY" | "URGENT" | "ROUTINE";
+            /** Format: uuid */
+            workOrderId?: string;
+        };
+        DefectSla: {
+            /** Format: int32 */
+            days: number;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            settingId: string;
+            /** @enum {string} */
+            urgency: "EMERGENCY" | "URGENT" | "ROUTINE";
         };
         DelegatedPowers: {
             decisionRef: string;
@@ -3270,6 +4735,15 @@ export interface components {
             requestingBody?: string;
             unitIds?: string[];
         };
+        DrawProtocol: {
+            /** Format: uuid */
+            breachingPartyId?: string;
+            /** @enum {string} */
+            language?: "BG" | "EN";
+            location?: string;
+            /** Format: uuid */
+            violationId?: string;
+        };
         DryRunReport: {
             differences: components["schemas"]["UnitDiff"][];
             /** Format: int32 */
@@ -3320,6 +4794,25 @@ export interface components {
         };
         EndStayRequest: {
             on: string;
+        };
+        EnergyProgramme: {
+            applicant: components["schemas"]["ProgrammeApplicant"];
+            /** Format: date */
+            appliedOn: string;
+            basisHash: string;
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: uuid */
+            programmeId: string;
+            programmeName: string;
+            programmeRef: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            source: "STATE" | "EU";
+            /** @enum {string} */
+            stage: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            stages: components["schemas"]["ProgrammeStageEntry"][];
         };
         EnforcementPacketRequest: {
             decisionId: string;
@@ -3432,16 +4925,35 @@ export interface components {
             /** Format: uuid */
             warnedPartyId: string;
         };
+        FeatureProfile: {
+            greenArea: boolean;
+            parking: boolean;
+            playground: boolean;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         FeeSheetDryRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             csv: string;
             legalDate: string;
             lines: components["schemas"]["TariffInput"][];
             mapping?: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
             };
             period: string;
+        };
+        FileCashboxReport: {
+            /** Format: date */
+            auditedOn?: string;
+            /** Format: uuid */
+            documentId?: string;
+            findings?: string;
+            /** Format: date */
+            periodFrom?: string;
+            /** Format: date */
+            periodTo?: string;
         };
         FileContainerApplicationRequest: {
             /** Format: int32 */
@@ -3478,18 +4990,22 @@ export interface components {
             taskId: string;
         };
         FilingTaskEntry: {
+            coming?: components["schemas"]["ComingTerm"];
             /** Format: date */
             dueOn: string;
             /** Format: date */
             electedOn: string;
             /** @enum {string} */
             kind: "FIRST_FILING" | "CHANGE_NOTICE";
+            /** Format: date */
+            lastDay: string;
             packetComplete?: boolean;
             ruleId: string;
             /** @enum {string} */
             status: "DUE" | "OVERDUE" | "FILED";
             /** Format: uuid */
             taskId: string;
+            term?: components["schemas"]["StatedTerm"];
         };
         FirmContractStanding: {
             /** Format: uuid */
@@ -3507,10 +5023,56 @@ export interface components {
             validTo?: string;
             warnings: components["schemas"]["LegalWarning"][];
         };
+        FirmInvoiceView: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            billedTo: "CONDOMINIUM" | "ASSOCIATION";
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            firmId: string;
+            /** Format: uuid */
+            invoiceId: string;
+            issuedOn: string;
+            /** Format: int64 */
+            number: number;
+            period: string;
+            vat?: string;
+        };
+        FirmOnboarding: {
+            items: components["schemas"]["OnboardingItem"][];
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: date */
+            on: string;
+        };
         FormOfManagement: {
             /** @enum {string} */
             executive?: "BOARD" | "MANAGER";
             managementForm: string;
+        };
+        FoundingFiling: {
+            basis: string;
+            basisHash: string;
+            /** Format: uuid */
+            documentId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            happenedOn: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            recordedBy: string;
+            /** @enum {string} */
+            step: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
         };
         FundAccountRegistered: {
             /** Format: uuid */
@@ -3560,6 +5122,23 @@ export interface components {
             entranceId: string;
             holderName: string;
             iban: string;
+        };
+        GazetteSource: {
+            act: string;
+            article: string;
+            issue?: string;
+        };
+        GenerateAgreementDocument: {
+            /** @enum {string} */
+            language?: "BG" | "EN";
+        };
+        GeneratedAgreement: {
+            /** Format: uuid */
+            agreementId: string;
+            contentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            stored: boolean;
         };
         HandoverPackView: {
             basisHash: string;
@@ -3750,6 +5329,29 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
         };
+        Inspection: {
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            inspectedOn: string;
+            /** Format: uuid */
+            inspectionId: string;
+            inspector: string;
+            /** @enum {string} */
+            kind: "PERIODIC" | "CHECK" | "SIGNAGE" | "EVACUATION_PLAN" | "ESCAPE_ROUTE";
+            /** Format: date */
+            nextDueOn: string;
+            /** @enum {string} */
+            outcome: "PASSED" | "FAILED";
+            /** @enum {string} */
+            owner: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            taskId: string;
+            /** @enum {string} */
+            taskState?: "UPCOMING" | "OVERDUE" | "MET";
+        };
         InsurancePolicy: {
             /** Format: date */
             concludedOn: string;
@@ -3788,6 +5390,26 @@ export interface components {
             /** Format: date */
             through: string;
         };
+        IssueChargeNoteRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            reason: string;
+            valueDate: string;
+        };
+        IssueFirmInvoiceRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            billedTo: "CONDOMINIUM" | "ASSOCIATION";
+            description: string;
+            /** Format: uuid */
+            entranceId: string;
+            period: string;
+        };
         IssueHandoverRequest: {
             /** Format: int64 */
             bankBalanceMinor?: number;
@@ -3813,6 +5435,11 @@ export interface components {
             ordinal: number;
             text: string;
         };
+        ItemMark: {
+            forParts?: string;
+            itemType: string;
+            readonly majorityRuleId?: string;
+        };
         JournalEntry: {
             actingUserId?: string;
             actingUserIssuer?: string;
@@ -3822,7 +5449,7 @@ export interface components {
             /** Format: uuid */
             onBehalfOfEntranceId: string;
             /** @enum {string} */
-            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION";
+            source?: "CHARGE_RUN" | "PAYMENT" | "FUND_PAYOUT" | "REMISSION" | "CHARGE_NOTE" | "COMMON_INCOME" | "COMMON_INCOME_USE";
             /** Format: date */
             valueDate: string;
         };
@@ -3848,6 +5475,7 @@ export interface components {
             engineVersion: string;
         };
         LegalHealth: {
+            catalogue: components["schemas"]["CatalogueStanding"];
             checks: components["schemas"]["CheckResult"][];
             /** Format: uuid */
             entranceId: string;
@@ -3923,9 +5551,32 @@ export interface components {
         ManualEntry: {
             designation: string;
             /** @enum {string} */
-            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
+            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
             rule: string;
             value: string;
+        };
+        MayorOrdered: {
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            orderedOn: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        MayorRequested: {
+            /** Format: date */
+            orderDueOn?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            refusalRecordDocumentId: string;
+            /** Format: date */
+            refusalRecordedOn: string;
+            /** Format: uuid */
+            requestDocumentId?: string;
+            /** Format: date */
+            requestedOn: string;
+            signingOwners: string[];
         };
         MeasureRemaining: {
             code: string;
@@ -3966,6 +5617,7 @@ export interface components {
             represents: string[];
         };
         MinutesDecisionView: {
+            absenteeHeld: boolean;
             /** Format: uuid */
             id: string;
             majorityRuleId: string;
@@ -3983,6 +5635,7 @@ export interface components {
         };
         MinutesView: {
             agenda: components["schemas"]["MinutesItemView"][];
+            archiveMissing: boolean;
             /** Format: uuid */
             assemblyId: string;
             attendance: components["schemas"]["MinutesAttendanceView"][];
@@ -4123,6 +5776,24 @@ export interface components {
             /** Format: date-time */
             sentAt: string;
         };
+        Obligation: {
+            /** Format: date */
+            dueOn: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            evidenceDocumentId?: string;
+            /** Format: date */
+            metOn?: string;
+            /** @enum {string} */
+            owner: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
+            ruleId: string;
+            /** @enum {string} */
+            state: "UPCOMING" | "OVERDUE" | "MET";
+            subject: string;
+            /** Format: uuid */
+            taskId: string;
+        };
         ObligationCertificateView: {
             /** Format: int64 */
             advanceMinor: number;
@@ -4161,21 +5832,48 @@ export interface components {
             source: string;
         };
         OldestDebt: {
+            /** @enum {string} */
+            dueBy: "STATED_TERM" | "PAYMENT_TERM_DAYS";
             /** Format: date */
             dueOn: string;
             /** Format: int64 */
             overdueDays: number;
         };
+        OnboardingItem: {
+            dataAgreement?: components["schemas"]["DataAgreement"];
+            item: string;
+            missing: ("DATA_ROLE" | "AGREEMENT")[];
+            open: boolean;
+            rule: string;
+        };
         OpenDebt: {
             /** Format: date */
             debtDate: string;
             /** Format: date */
-            dueOn: string;
+            dueOn?: string;
             /** Format: int64 */
             outstandingMinor: number;
         };
         OpenPetitionRequest: {
             subject: string;
+        };
+        OpenProgramme: {
+            /** Format: date */
+            appliedOn?: string;
+            documentIds?: string[];
+            programmeName?: string;
+            programmeRef?: string;
+            /** @enum {string} */
+            source?: "STATE" | "EU";
+        };
+        OpenWork: {
+            description: string;
+            /** Format: date */
+            raisedOn: string;
+            /** @enum {string} */
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
         };
         OperatingAccountView: {
             /** Format: int64 */
@@ -4316,6 +6014,7 @@ export interface components {
             engineVersion: string;
             /** Format: uuid */
             id: string;
+            item?: components["schemas"]["ItemMark"];
             lawVersion: string;
             /** Format: date */
             protocolDate: string;
@@ -4332,9 +6031,45 @@ export interface components {
             /** Format: uuid */
             supersedes?: string;
         };
+        PaperOriginal: {
+            custodian: string;
+            location: string;
+        };
+        Participant: {
+            bindingEffect?: string;
+            decisionId: string;
+            /** Format: uuid */
+            entranceId: string;
+            representatives: components["schemas"]["Representative"][];
+            sharePct: number;
+        };
         PartyRegisteredResponse: {
             /** Format: uuid */
             partyId: string;
+        };
+        PassportMeasure: {
+            description: string;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int64 */
+            fundEstimateMinor: number;
+            /** Format: int32 */
+            seq: number;
+            /** Format: uuid */
+            taskId: string;
+            /** @enum {string} */
+            taskState?: "UPCOMING" | "OVERDUE" | "MET";
+        };
+        PassportStanding: {
+            /** Format: uuid */
+            current?: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            on: string;
+            passports: components["schemas"]["TechnicalPassport"][];
+            /** @enum {string} */
+            status: "NONE" | "VALID" | "EXPIRED";
         };
         PayDisbursementRequest: {
             paidOn: string;
@@ -4363,6 +6098,19 @@ export interface components {
             obligations: components["schemas"]["ObligationRisk"][];
             /** Format: date */
             on: string;
+        };
+        PendingAgendaItem: {
+            /** Format: uuid */
+            agendaItemId?: string;
+            /** Format: uuid */
+            assemblyId?: string;
+            /** Format: uuid */
+            pendingItemId: string;
+            /** Format: date-time */
+            proposedAt: string;
+            rule: string;
+            sourceRef: string;
+            text: string;
         };
         PetitionConvened: {
             /** Format: uuid */
@@ -4393,6 +6141,40 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        PhotoMetadata: {
+            /** Format: date-time */
+            capturedAt: string;
+            displayCopyHash?: string;
+        };
+        PlanItem: {
+            commonPart?: string;
+            /** Format: int64 */
+            estimateMinor?: number;
+            /** Format: int32 */
+            plannedYear?: number;
+            /** @enum {string} */
+            works?: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        PlanSummary: {
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: date */
+            on: string;
+            openWorks: components["schemas"]["OpenWork"][];
+            plan?: components["schemas"]["SummaryPlan"];
+        };
+        PlanYear: {
+            budgetDecisionId?: string;
+            budgetLines?: components["schemas"]["BudgetLine"][];
+            /** Format: int64 */
+            fundContributionsMinor?: number;
+            /** Format: int64 */
+            planMinor: number;
+            /** Format: int32 */
+            year: number;
+        };
         PmRegistrationEntry: {
             /** Format: uuid */
             entryId: string;
@@ -4416,6 +6198,7 @@ export interface components {
             on: string;
             /** @enum {string} */
             pmRegistration?: "VALID" | "EXPIRED" | "MISSING";
+            renewal?: components["schemas"]["RegistrationRenewal"];
         };
         PostProtocol: {
             place?: string;
@@ -4425,6 +6208,13 @@ export interface components {
         PostReport: {
             place: string;
             postedOn: string;
+        };
+        PrescribedMeasure: {
+            description?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: int64 */
+            fundEstimateMinor?: number;
         };
         ProcessingRegister: {
             basisQuestion: string;
@@ -4438,12 +6228,44 @@ export interface components {
         ProfileRequest: {
             csv: string;
         };
+        ProgrammeApplicant: {
+            /** Format: uuid */
+            agreementId: string;
+            bulstatCode: string;
+            name: string;
+        };
+        ProgrammeStageEntry: {
+            documentIds: string[];
+            note?: string;
+            /** Format: date */
+            on: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            stage: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            workOrderIds: string[];
+        };
         ProposedMapping: {
             mapping: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
             };
-            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE")[];
+            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE")[];
             unmappedColumns: string[];
+        };
+        ProtocolArchiveEntry: {
+            custodian?: string;
+            /** Format: uuid */
+            id: string;
+            location: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        ProtocolArchiveView: {
+            /** Format: uuid */
+            assemblyId: string;
+            current?: components["schemas"]["ProtocolArchiveEntry"];
+            history: components["schemas"]["ProtocolArchiveEntry"][];
+            missing: boolean;
         };
         ProtocolPostingView: {
             annulmentCloses: string;
@@ -4452,6 +6274,15 @@ export interface components {
             place?: string;
             /** Format: date */
             postedOn: string;
+        };
+        ProtocolSignature: {
+            /** @enum {string} */
+            capacity: "BOARD_MEMBER" | "MANAGER" | "OWNER_OR_USER";
+            /** Format: uuid */
+            partyId: string;
+            /** Format: date-time */
+            signedAt: string;
+            signedHash: string;
         };
         ProxyRefused: {
             error: string;
@@ -4504,6 +6335,24 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        Quote: {
+            /** Format: int64 */
+            amountMinor: number;
+            contractor: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: uuid */
+            quoteId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        RaiseWorkOrder: {
+            /** Format: uuid */
+            defectOf?: string;
+            description?: string;
+            /** @enum {string} */
+            workClass?: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
         ReadingRequest: {
             item: string;
             quantity: string;
@@ -4520,6 +6369,16 @@ export interface components {
             liftingId: string;
             /** Format: int32 */
             stayedDays: number;
+        };
+        RecordAccessAnswer: {
+            /** @enum {string} */
+            answer?: "GRANTED" | "REFUSED";
+            /** Format: date */
+            answeredOn?: string;
+            refusalReason?: string;
+        };
+        RecordAssemblyDecision: {
+            decisionId?: string;
         };
         RecordAssociation: {
             /** Format: date */
@@ -4542,6 +6401,9 @@ export interface components {
             attendeePartyId: string;
             channel: string;
         };
+        RecordBirthMonth: {
+            bornIn?: string;
+        };
         RecordBreach: {
             description?: string;
             /** Format: date-time */
@@ -4552,6 +6414,54 @@ export interface components {
             lines: components["schemas"]["BudgetLine"][];
             /** Format: int32 */
             year: number;
+        };
+        RecordCommonIncome: {
+            /** Format: int64 */
+            amountMinor: number;
+            contractRef?: string;
+            decisionId?: string;
+            kind: string;
+            receivedInto: string;
+            valueDate: string;
+        };
+        RecordCommonIncomeUse: {
+            /** Format: int64 */
+            amountMinor: number;
+            decisionId: string;
+            paidFrom: string;
+            purpose: string;
+            valueDate: string;
+        };
+        RecordCommonPart: {
+            costCentre?: string;
+            name?: string;
+            nature?: string;
+            withdrawn?: boolean;
+        };
+        RecordCompletion: {
+            /** Format: date */
+            commissionedOn?: string;
+            /** Format: date */
+            completedOn?: string;
+            contractor?: string;
+            /** Format: int32 */
+            warrantyMonths?: number;
+            /** @enum {string} */
+            worksCategory?: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
+        };
+        RecordDataAgreement: {
+            /** Format: uuid */
+            agreementDocumentId?: string;
+            /** @enum {string} */
+            role?: "PROCESSOR" | "CONTROLLER";
+        };
+        RecordDefectSla: {
+            /** Format: int32 */
+            days?: number;
+            /** Format: date */
+            effectiveFrom?: string;
+            /** @enum {string} */
+            urgency?: "EMERGENCY" | "URGENT" | "ROUTINE";
         };
         RecordDelegatedPowers: {
             decisionRef?: string;
@@ -4569,6 +6479,11 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        RecordEscalation: {
+            /** Format: uuid */
+            documentId?: string;
+            note?: string;
+        };
         RecordExpulsionFiling: {
             caseReference?: string;
             court?: string;
@@ -4581,6 +6496,19 @@ export interface components {
             /** Format: date */
             givenOn: string;
         };
+        RecordFeatureProfile: {
+            greenArea?: boolean;
+            parking?: boolean;
+            playground?: boolean;
+        };
+        RecordFoundingStep: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            happenedOn?: string;
+            /** @enum {string} */
+            step?: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
+        };
         RecordHouseRules: {
             /** Format: date */
             adoptedOn?: string;
@@ -4589,6 +6517,19 @@ export interface components {
             inForceFrom?: string;
             protocolRef?: string;
             text?: string;
+        };
+        RecordInspection: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            inspectedOn?: string;
+            inspector?: string;
+            /** @enum {string} */
+            kind?: "PERIODIC" | "CHECK" | "SIGNAGE" | "EVACUATION_PLAN" | "ESCAPE_ROUTE";
+            /** Format: date */
+            nextDueOn?: string;
+            /** @enum {string} */
+            outcome?: "PASSED" | "FAILED";
         };
         RecordManagementContractRequest: {
             deedDate?: string;
@@ -4613,6 +6554,12 @@ export interface components {
             /** Format: date */
             validTo?: string;
         };
+        RecordMayorOrder: {
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            orderedOn?: string;
+        };
         RecordMeasure: {
             code: string;
             /** Format: int64 */
@@ -4629,6 +6576,12 @@ export interface components {
             recipientCount: number;
             /** Format: date-time */
             sentAt: string;
+        };
+        RecordObligation: {
+            /** Format: uuid */
+            documentId?: string;
+            /** @enum {string} */
+            owner?: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
         };
         RecordOwnerUserRights: {
             /** Format: date */
@@ -4648,6 +6601,7 @@ export interface components {
             decidingBody?: string;
             decisionText?: string;
             delegation?: components["schemas"]["DelegationMark"];
+            item?: components["schemas"]["ItemMark"];
             /** Format: date */
             protocolDate?: string;
             protocolRef?: string;
@@ -4656,6 +6610,24 @@ export interface components {
             standingAuthorisation?: components["schemas"]["StandingAuthorisation"];
             /** Format: date */
             statedTerm?: string;
+        };
+        RecordParticipant: {
+            decisionId?: string;
+            /** Format: uuid */
+            entranceId?: string;
+            representatives?: components["schemas"]["RecordRepresentative"][];
+            sharePct?: string;
+        };
+        RecordPassport: {
+            decisionId?: string;
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: date */
+            issuedOn?: string;
+            issuer?: string;
+            measures?: components["schemas"]["PrescribedMeasure"][];
+            /** Format: date */
+            validUntil?: string;
         };
         RecordPaymentRequest: {
             /** Format: int64 */
@@ -4695,6 +6667,19 @@ export interface components {
             /** Format: date-time */
             postedAt: string;
         };
+        RecordProgrammeStage: {
+            documentIds?: string[];
+            note?: string;
+            /** Format: date */
+            on?: string;
+            /** @enum {string} */
+            stage?: "APPLICATION" | "AUDIT" | "WORKS" | "MONITORING";
+            workOrderIds?: string[];
+        };
+        RecordProtocolArchive: {
+            custodian?: string;
+            location?: string;
+        };
         RecordRefusal: {
             /** Format: date */
             on?: string;
@@ -4710,6 +6695,41 @@ export interface components {
             /** Format: uuid */
             unitId: string;
             valueDate: string;
+        };
+        RecordRepresentative: {
+            name?: string;
+            present?: boolean;
+            /** @enum {string} */
+            vote?: "FOR" | "AGAINST" | "ABSTAINED";
+        };
+        RecordServiceContract: {
+            contractor?: string;
+            licenceRef?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validUntil?: string;
+        };
+        RecordServiceTier: {
+            /** Format: date */
+            inForceFrom?: string;
+            levels?: components["schemas"]["ServiceLevel"][];
+            tier?: string;
+        };
+        RecordShareAgreement: {
+            /** @enum {string} */
+            basis?: "SEPARATE" | "JOINT_MEETING";
+            /** Format: date */
+            meetingHeldOn?: string;
+            participants?: components["schemas"]["RecordParticipant"][];
+            /** @enum {string} */
+            purpose?: "SHARED_PART_REPAIR" | "OTHER";
+            separateCondominiums?: boolean;
+        };
+        RecordSharedFacility: {
+            /** Format: uuid */
+            assetId?: string;
+            name?: string;
         };
         RecordStaffAssignment: {
             assignmentRef?: string;
@@ -4730,8 +6750,10 @@ export interface components {
             reference?: string;
         };
         RecordTariffVersion: {
+            businessMultiples?: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
+            keyDecisionId?: string;
             lines: components["schemas"]["AdoptedLine"][];
             validFrom: string;
             validTo?: string;
@@ -4745,6 +6767,33 @@ export interface components {
             /** Format: date */
             to?: string;
         };
+        RecordTenderSetting: {
+            /** Format: date */
+            effectiveFrom?: string;
+            /** Format: int32 */
+            quotesRequired?: number;
+            /** Format: int64 */
+            thresholdMinor?: number;
+        };
+        RecordViolation: {
+            description?: string;
+            /** @enum {string} */
+            kind?: "LOAD_BEARING_STRUCTURE" | "ARCHITECTURAL_APPEARANCE" | "SEIZURE_OF_COMMON_PARTS";
+            /** Format: date */
+            observedOn?: string;
+            photoDocumentIds?: string[];
+            /** Format: uuid */
+            unitId?: string;
+        };
+        RecordViolationStep: {
+            note?: string;
+            /** Format: date */
+            on?: string;
+            /** Format: uuid */
+            protocolDocumentId?: string;
+            /** @enum {string} */
+            status?: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
+        };
         RecordVoteRequest: {
             choice: string;
             correction?: string;
@@ -4756,6 +6805,18 @@ export interface components {
         };
         RegisterAnimalsRequest: {
             animals: components["schemas"]["NewAnimalRequest"][];
+        };
+        RegisterAsset: {
+            decisionId?: string;
+            description?: string;
+            /** Format: date */
+            enteredServiceOn?: string;
+            fireClass?: string;
+            lawfulBasis?: string;
+            /** Format: uuid */
+            signageDocumentId?: string;
+            /** @enum {string} */
+            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;
@@ -4790,6 +6851,16 @@ export interface components {
         RegisterUnitsRequest: {
             units: components["schemas"]["NewUnitRequest"][];
         };
+        RegistrationRenewal: {
+            coming?: components["schemas"]["ComingTerm"];
+            /** Format: date */
+            dueOn: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: int32 */
+            reminderDays?: number;
+            term?: components["schemas"]["StatedTerm"];
+        };
         RemissionLine: {
             /** Format: int64 */
             amountMinor: number;
@@ -4818,6 +6889,24 @@ export interface components {
             /** Format: uuid */
             unitId: string;
         };
+        RemoveAgendaItemRequest: {
+            reason: string;
+        };
+        RemovedAgendaItem: {
+            /** Format: uuid */
+            agendaItemId: string;
+            /** Format: uuid */
+            assemblyId: string;
+            /** Format: int32 */
+            ordinal: number;
+            reason: string;
+            /** Format: date-time */
+            removedAt: string;
+            /** Format: uuid */
+            removedBy: string;
+            templateRef: string;
+            text: string;
+        };
         Remuneration: {
             /** Format: int64 */
             amountMinor: number;
@@ -4826,9 +6915,58 @@ export interface components {
             /** @enum {string} */
             period: "MONTH" | "YEAR";
         };
+        RepairPlan: {
+            /** Format: date */
+            adoptedOn: string;
+            basisHash: string;
+            decisionId: string;
+            engineVersion: string;
+            /** Format: int32 */
+            fromYear: number;
+            items: components["schemas"]["RepairPlanItem"][];
+            lawVersion: string;
+            /** Format: uuid */
+            planId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            version: number;
+        };
+        RepairPlanItem: {
+            commonPart: string;
+            /** Format: int64 */
+            estimateMinor: number;
+            /** Format: int32 */
+            plannedYear: number;
+            /** Format: int32 */
+            seq: number;
+            /** @enum {string} */
+            works: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        RepairPlanStanding: {
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: int32 */
+            inForce?: number;
+            /** Format: date */
+            on: string;
+            versions: components["schemas"]["RepairPlan"][];
+            years: components["schemas"]["PlanYear"][];
+        };
         ReportBreach: {
             /** Format: date-time */
             reportedAt?: string;
+        };
+        ReportDefect: {
+            commonPart?: string;
+            description?: string;
+            photoDocumentIds?: string[];
+            /** Format: uuid */
+            unitId?: string;
         };
         ReportLine: {
             account: string;
@@ -4840,6 +6978,67 @@ export interface components {
             /** Format: uuid */
             postedBy?: string;
             postedOn: string;
+        };
+        ReportSnapshotView: {
+            basisHash: string;
+            citedJournals: string[];
+            engineVersion: string;
+            figures: components["schemas"]["MonthlyFigures"];
+            figuresHash: string;
+            /** Format: uuid */
+            issuedBy?: string;
+            issuedOn: string;
+            lawVersion: string;
+            month: string;
+            reason?: string;
+            /** Format: int32 */
+            sequence: number;
+            /** Format: uuid */
+            snapshotId: string;
+            /** Format: uuid */
+            supersedes?: string;
+        };
+        Representative: {
+            name: string;
+            present: boolean;
+            /** @enum {string} */
+            vote?: "FOR" | "AGAINST" | "ABSTAINED";
+        };
+        RequestAccess: {
+            /** Format: date */
+            accessOn?: string;
+            /** Format: date */
+            answerDueOn?: string;
+            /** Format: uuid */
+            noticeDocumentId?: string;
+            /** Format: date */
+            noticeGivenOn?: string;
+            /** @enum {string} */
+            purpose?: "SURVEY" | "DESIGN" | "MEASUREMENT" | "CONSTRUCTION" | "INSTALLATION";
+            /** Format: uuid */
+            unitId?: string;
+            /** Format: uuid */
+            workOrderId?: string;
+        };
+        RequestMayorOrder: {
+            /** Format: uuid */
+            refusalRecordDocumentId?: string;
+            /** Format: date */
+            refusalRecordedOn?: string;
+            /** Format: uuid */
+            requestDocumentId?: string;
+            /** Format: date */
+            requestedOn?: string;
+            signingOwners?: string[];
+        };
+        RequiredSignatories: {
+            boardMembers: string[];
+            /** @enum {string} */
+            executive: "BOARD" | "MANAGER";
+            /** Format: uuid */
+            manager?: string;
+            /** Format: int32 */
+            ownersOrUsers: number;
         };
         RescheduleRequest: {
             place: string;
@@ -4859,6 +7058,65 @@ export interface components {
             /** Format: uuid */
             revertedBy?: string;
         };
+        SeedCommonParts: {
+            structureType?: string;
+        };
+        ServiceBreach: {
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date */
+            dueOn?: string;
+            itemClass?: string;
+            /** Format: uuid */
+            itemId: string;
+            /** @enum {string} */
+            kind: "DEFECT_REPORT" | "WORK_ORDER";
+            service: string;
+            /** @enum {string} */
+            state: "BREACHED" | "DUE_SOON";
+            /** @enum {string} */
+            target: "RESPONSE" | "RESOLUTION";
+        };
+        ServiceBreachReport: {
+            breaches: components["schemas"]["ServiceBreach"][];
+            /** Format: uuid */
+            mandateId?: string;
+            /** Format: date */
+            on: string;
+            tier?: string;
+        };
+        ServiceContract: {
+            /** Format: uuid */
+            contractId: string;
+            contractor: string;
+            licenceRef?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            validFrom: string;
+            /** Format: date */
+            validUntil?: string;
+        };
+        ServiceLevel: {
+            /** Format: int32 */
+            amount: number;
+            itemClass?: string;
+            /** @enum {string} */
+            kind: "DEFECT_REPORT" | "WORK_ORDER";
+            service: string;
+            /** @enum {string} */
+            target: "RESPONSE" | "RESOLUTION";
+            /** @enum {string} */
+            unit: "HOURS" | "DAYS";
+        };
+        ServiceTier: {
+            /** Format: date */
+            inForceFrom: string;
+            levels: components["schemas"]["ServiceLevel"][];
+            /** Format: uuid */
+            mandateId: string;
+            tier: string;
+        };
         SetRemuneration: {
             /** Format: int64 */
             amountMinor?: number;
@@ -4866,9 +7124,56 @@ export interface components {
             /** @enum {string} */
             period?: "MONTH" | "YEAR";
         };
+        ShareAgreement: {
+            /** Format: uuid */
+            agreementId: string;
+            /** @enum {string} */
+            basis: "SEPARATE" | "JOINT_MEETING";
+            basisHash: string;
+            engineVersion: string;
+            lawVersion: string;
+            majority?: string;
+            /** Format: date */
+            meetingHeldOn?: string;
+            participants: components["schemas"]["Participant"][];
+            /** @enum {string} */
+            purpose: "SHARED_PART_REPAIR" | "OTHER";
+            /** Format: date-time */
+            recordedAt: string;
+            ruleId: string;
+            separateCondominiums: boolean;
+        };
+        SharedFacilities: {
+            custodianOf: components["schemas"]["SharedFacility"][];
+            /** Format: uuid */
+            entranceId: string;
+            participatesIn: components["schemas"]["SharedFacility"][];
+        };
+        SharedFacility: {
+            agreements: components["schemas"]["ShareAgreement"][];
+            /** Format: uuid */
+            assetId: string;
+            /** @enum {string} */
+            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
+            /** Format: uuid */
+            custodianEntranceId: string;
+            /** Format: uuid */
+            facilityId: string;
+            name: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         SignHandoverRequest: {
             /** @enum {string} */
             side: "OUTGOING" | "INCOMING";
+        };
+        SignatureEvidence: {
+            contentHash: string;
+            mediaType: string;
+            result: string;
+            /** Format: date-time */
+            validatedAt: string;
+            validator: string;
         };
         SittingView: {
             basisHash: string;
@@ -4964,18 +7269,41 @@ export interface components {
             /** Format: date */
             validTo: string;
         };
+        StatedTerm: {
+            confirmed: boolean;
+            /** Format: int32 */
+            length: number;
+            source: string;
+            /** @enum {string} */
+            unit: "MONTHS" | "DAYS";
+        };
         StatementLine: {
             allocationKey: string;
             /** Format: int64 */
             amountMinor: number;
+            /** Format: uuid */
+            chargeLineId: string;
             component: string;
+            /** Format: int64 */
+            correctedMinor: number;
             derivation: string;
             derivationBg?: string;
             item?: string;
+            notes: components["schemas"]["StatementNote"][];
             period: string;
             quantity: number;
             /** Format: int64 */
             rateMinor?: number;
+        };
+        StatementNote: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** Format: uuid */
+            noteId: string;
+            reason: string;
+            valueDate: string;
         };
         StayEnded: {
             /** Format: uuid */
@@ -4988,9 +7316,37 @@ export interface components {
         StoredChargeRunRequest: {
             /** Format: int32 */
             businessMultiplier?: number;
+            businessMultiplierDecisionId?: string;
             legalDate: string;
             period: string;
             readings?: components["schemas"]["ReadingRequest"][];
+        };
+        StoredDocument: {
+            /** Format: uuid */
+            authorPartyId: string;
+            breach?: components["schemas"]["BreachRecord"];
+            contentHash: string;
+            /** Format: uuid */
+            documentKey: string;
+            entityRef: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PROTOCOL" | "NOTICE" | "POSTING_ACT" | "CONSTATIVE_PROTOCOL" | "FILING" | "CERTIFICATE" | "DEFECT_PHOTO" | "ASSOCIATION_AGREEMENT";
+            mediaType: string;
+            paperOriginal?: components["schemas"]["PaperOriginal"];
+            photoMetadata?: components["schemas"]["PhotoMetadata"];
+            /** Format: date */
+            retentionUntil?: string;
+            signatureReport?: components["schemas"]["SignatureEvidence"];
+            /** Format: date-time */
+            storedAt: string;
+            /** Format: uuid */
+            supersedes?: string;
+            /** Format: int32 */
+            versionNo: number;
         };
         SubjectRequest: {
             /** Format: date */
@@ -5006,6 +7362,43 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             rule: string;
+        };
+        SummaryPlan: {
+            /** Format: date */
+            adoptedOn: string;
+            decisionId: string;
+            /** Format: int32 */
+            fromYear: number;
+            items: components["schemas"]["SummaryPlanItem"][];
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            version: number;
+        };
+        SummaryPlanItem: {
+            commonPart: string;
+            /** Format: int64 */
+            estimateMinor: number;
+            /** Format: int32 */
+            plannedYear: number;
+            /** @enum {string} */
+            works: "REPAIR" | "RECONSTRUCTION" | "CONVERSION";
+            /** @enum {string} */
+            worksClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+        };
+        Surveillance: {
+            decisionId: string;
+            lawfulBasis: string;
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: date */
+            retentionInForceFrom: string;
+            retentionSource: string;
+            /** Format: uuid */
+            signageDocumentId: string;
+        };
+        TakeUrgentWorks: {
+            decisionId?: string;
         };
         TariffInput: {
             decisionId: string;
@@ -5029,6 +7422,7 @@ export interface components {
         };
         TariffVersionView: {
             basisSupersededBy?: string;
+            businessMultiples: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
             /** Format: uuid */
@@ -5037,9 +7431,67 @@ export interface components {
             validFrom: string;
             validTo?: string;
         };
+        TechnicalPassport: {
+            decisionId: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            issuedOn: string;
+            issuer: string;
+            measures: components["schemas"]["PassportMeasure"][];
+            /** Format: uuid */
+            passportId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            validUntil?: string;
+        };
         TemporaryOccupantRecordedResponse: {
             /** Format: uuid */
             entryId: string;
+        };
+        Tender: {
+            approval?: components["schemas"]["TenderApproval"];
+            /** Format: uuid */
+            lowestQuoteId?: string;
+            quotes: components["schemas"]["Quote"][];
+            /** Format: int32 */
+            quotesShort: number;
+            setting?: components["schemas"]["TenderSetting"];
+            /** Format: uuid */
+            workOrderId: string;
+        };
+        TenderApproval: {
+            /** Format: date */
+            approvedOn: string;
+            basisHash: string;
+            /** @enum {string} */
+            body: "GENERAL_ASSEMBLY" | "BOARD";
+            /** Format: uuid */
+            decisionDocumentId?: string;
+            decisionRef: string;
+            engineVersion: string;
+            lawVersion: string;
+            /** Format: uuid */
+            quoteId: string;
+            /** Format: int32 */
+            quotesAttached: number;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            settingId?: string;
+        };
+        TenderSetting: {
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: int32 */
+            quotesRequired: number;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            settingId: string;
+            /** Format: int64 */
+            thresholdMinor: number;
         };
         TieLogin: {
             /** Format: uuid */
@@ -5049,6 +7501,10 @@ export interface components {
         TitleAssignedResponse: {
             /** Format: uuid */
             titleId: string;
+        };
+        TriageDefect: {
+            /** @enum {string} */
+            urgency?: "EMERGENCY" | "URGENT" | "ROUTINE";
         };
         UnitArrears: {
             /** Format: int64 */
@@ -5098,6 +7554,11 @@ export interface components {
             /** Format: int64 */
             theirMinor: number;
         };
+        UnitMultiple: {
+            /** Format: int32 */
+            multiple: number;
+            unitId: string;
+        };
         UnitRequest: {
             /** Format: int32 */
             absentDays: number;
@@ -5115,6 +7576,7 @@ export interface components {
         UnitStatement: {
             /** Format: int64 */
             balanceMinor: number;
+            bgnHistory: components["schemas"]["BgnOriginLine"][];
             lines: components["schemas"]["StatementLine"][];
             remissions: components["schemas"]["RemissionLine"][];
             /** Format: uuid */
@@ -5141,6 +7603,35 @@ export interface components {
         VerifyIdentityRequest: {
             how: string;
         };
+        Violation: {
+            description: string;
+            houseRules?: components["schemas"]["CitedHouseRules"];
+            /** @enum {string} */
+            kind: "LOAD_BEARING_STRUCTURE" | "ARCHITECTURAL_APPEARANCE" | "SEIZURE_OF_COMMON_PARTS";
+            /** Format: date */
+            observedOn: string;
+            photoDocumentIds: string[];
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            status: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
+            steps: components["schemas"]["ViolationStep"][];
+            /** Format: uuid */
+            unitId?: string;
+            /** Format: uuid */
+            violationId: string;
+        };
+        ViolationStep: {
+            note?: string;
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            protocolDocumentId?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            status: "OPEN" | "CONFIRMED" | "REMEDIED" | "REFERRED";
+        };
         VoteView: {
             /** Format: date-time */
             castAt: string;
@@ -5165,10 +7656,64 @@ export interface components {
             unitId: string;
             weight: string;
         };
+        WarrantyMinimum: {
+            /** @enum {string} */
+            category: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
+            /** Format: date */
+            minimumEnds?: string;
+            /** Format: int32 */
+            minimumYears?: number;
+            open?: string;
+            short?: boolean;
+        };
         WhoIsAsking: {
             /** Format: uuid */
             partyId?: string;
             subject: string;
+        };
+        WorkOrder: {
+            completion?: components["schemas"]["Completion"];
+            /** Format: uuid */
+            defectOf?: string;
+            description: string;
+            history: components["schemas"]["WorkOrderEntry"][];
+            /** Format: date */
+            raisedOn: string;
+            ratification?: components["schemas"]["PendingAgendaItem"];
+            route: components["schemas"]["WorkRoute"];
+            /** @enum {string} */
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
+            /** Format: uuid */
+            workOrderId: string;
+        };
+        WorkOrderEntry: {
+            /** Format: uuid */
+            actedBy?: string;
+            decisionId?: string;
+            /** @enum {string} */
+            fundedFrom?: "REPAIR_FUND";
+            /** Format: date-time */
+            recordedAt: string;
+            rule: string;
+            /** Format: int32 */
+            seq: number;
+            /** @enum {string} */
+            status: "RAISED" | "TAKEN" | "APPROVED" | "ESCALATED" | "COMPLETED" | "CONTRACTOR_WARRANTY";
+        };
+        WorkRoute: {
+            /** @enum {string} */
+            approval: "ASSEMBLY_CANNOT_REFUSE" | "STANDING_AUTHORISATION" | "ASSEMBLY_MAJORITY" | "CONTRACTOR_WARRANTY";
+            contractor?: string;
+            majority?: components["schemas"]["ClassMajority"];
+            pending?: string;
+            refusable: boolean;
+            rule: string;
+            /** Format: date */
+            warrantyEnds?: string;
+            /** @enum {string} */
+            workClass: "NECESSARY" | "URGENT" | "USEFUL" | "LUXURY";
         };
         ZmdtStatement: {
             /** Format: date */
@@ -5891,6 +8436,89 @@ export interface operations {
             };
         };
     };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_removal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveAgendaItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedAgendaItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_votes: {
         parameters: {
             query?: never;
@@ -6509,6 +9137,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeSendView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolArchiveView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_protocol_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProtocolArchive"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolArchiveEntry"];
                 };
             };
             /** @description Bad Request */
@@ -8301,6 +11069,98 @@ export interface operations {
             };
         };
     };
+    get_compliance_entrances_entranceId_cashbox_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashboxReport"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_cashbox_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileCashboxReport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashboxReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_compliance_entrances_entranceId_deviations: {
         parameters: {
             query?: never;
@@ -8414,6 +11274,54 @@ export interface operations {
             };
         };
     };
+    post_compliance_entrances_entranceId_founding_filings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordFoundingStep"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundingFiling"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_compliance_entrances_entranceId_health: {
         parameters: {
             query?: never;
@@ -8436,6 +11344,121 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_obligations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_obligations_taskId_records: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordObligation"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8502,6 +11525,654 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_obligations_overdue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_case_files: {
+        parameters: {
+            query: {
+                matter: "ARREARS" | "EXPULSION";
+                entityRef: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_constative_protocols: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawProtocol"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_constative_protocols_documentId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_constative_protocols_documentId_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents: {
+        parameters: {
+            query?: {
+                entityRef?: string;
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredDocument"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_documents: {
+        parameters: {
+            query?: {
+                kind?: string;
+                entityRef?: string;
+                capturedAt?: string;
+                paperLocation?: string;
+                paperCustodian?: string;
+                supersedes?: string;
+                signatureValidator?: string;
+                signatureValidatedAt?: string;
+                signatureResult?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    breach?: components["schemas"]["BreachUpload"];
+                    /** Format: binary */
+                    file: string;
+                    /** Format: binary */
+                    signatureReport?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredDocument"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents_documentId_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_documents_documentId_signature_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8659,6 +12330,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
@@ -8740,6 +12413,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
@@ -8821,6 +12496,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_association_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GenerateAgreementDocument"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
@@ -9364,6 +13124,74 @@ export interface operations {
             };
         };
     };
+    get_identity_entrances_entranceId_mandates_firm_onboarding: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmOnboarding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_identity_entrances_entranceId_mandates_pm_registration: {
         parameters: {
             query?: {
@@ -9535,6 +13363,143 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_mandates_service_tiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTier"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_data_agreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDataAgreement"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9782,6 +13747,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PmRegistrationEntry"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_mandates_mandateId_service_tiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                mandateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordServiceTier"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTier"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_service_breaches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceBreachReport"];
                 };
             };
             /** @description Bad Request */
@@ -10563,6 +14665,2809 @@ export interface operations {
             };
         };
     };
+    get_maintenance_entrances_entranceId_access_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAccess"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_escalation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordEscalation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_mayor_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMayorOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_access_requests_requestId_mayor_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMayorOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRegister"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterAsset"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordFeatureProfile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRegister"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets_assetId_contracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordServiceContract"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_assets_assetId_inspections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordInspection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_defect_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_defect_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDefect"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_defect_reports_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_defect_reports_reportId_resolution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_defect_reports_reportId_triage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriageDefect"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_defect_reports_reportId_work_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertDefect"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_defect_sla_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectSla"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_defect_sla_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDefectSla"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectSla"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_energy_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_energy_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenProgramme"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_energy_programmes_programmeId_stages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                programmeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProgrammeStage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnergyProgramme"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_plan_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSummary"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_repair_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPlanStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_repair_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptPlan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPlan"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_shared_facilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacilities"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_shared_facilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSharedFacility"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacility"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_shared_facilities_facilityId_agreements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                facilityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordShareAgreement"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFacility"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_technical_passports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassportStanding"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_technical_passports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPassport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalPassport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_tender_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderSetting"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_tender_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTenderSetting"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderSetting"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_violations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_violations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordViolation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_violations_violationId_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                violationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordViolationStep"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Violation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_work_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseWorkOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_assembly_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAssemblyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_completion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCompletion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_maintenance_entrances_entranceId_work_orders_workOrderId_tender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveTender"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_tender_quotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachQuote"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tender"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_maintenance_entrances_entranceId_work_orders_workOrderId_urgent_take: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeUrgentWorks"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_money_charge_runs_preview: {
         parameters: {
             query?: never;
@@ -10975,6 +17880,78 @@ export interface operations {
             };
         };
     };
+    post_money_entrances_entranceId_charge_notes: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueChargeNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeNoteView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_money_entrances_entranceId_charge_runs: {
         parameters: {
             query?: never;
@@ -11185,6 +18162,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoChargeRunAnswer"];
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_common_income: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonIncome"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonIncomeView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_entrances_entranceId_common_income_uses: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonIncomeUse"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonIncomeView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };
@@ -12455,6 +19554,144 @@ export interface operations {
             };
         };
     };
+    post_money_entrances_entranceId_monthly_reports_month_corrections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectReport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_monthly_reports_month_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_money_entrances_entranceId_monthly_reports_month_posting: {
         parameters: {
             query?: never;
@@ -12478,6 +19715,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyReportView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_monthly_reports_month_snapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"][];
                 };
             };
             /** @description Bad Request */
@@ -13365,6 +20669,122 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_firms_firmId_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmInvoiceView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_firms_firmId_invoices: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                firmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueFirmInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmInvoiceView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14755,6 +22175,349 @@ export interface operations {
             };
         };
     };
+    get_registry_entrances_entranceId_common_parts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonPart"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_common_parts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonPart"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonPart"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_common_parts_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonPartEntry"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_common_parts_seed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedCommonParts"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonPart"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_common_parts_partId_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommonPart"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonPartEntry"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_registry_entrances_entranceId_container_applications: {
         parameters: {
             query?: never;
@@ -15019,6 +22782,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     get_registry_entrances_entranceId_management_contracts: {
@@ -15274,6 +23048,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15658,6 +23443,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdRegisteredResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_units_unitId_household_memberId_birth_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                unitId: string;
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBirthMonth"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthMonthRecordedResponse"];
                 };
             };
             /** @description Bad Request */

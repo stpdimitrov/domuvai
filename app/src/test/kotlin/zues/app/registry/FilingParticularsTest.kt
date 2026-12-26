@@ -15,6 +15,7 @@ class FilingParticularsTest {
     private class Rows(var row: FilingCondominium? = null, var contact: String? = null) : FilingRows {
         override fun condominium(entranceId: UUID) = row
         override fun contact(entranceId: UUID, partyId: UUID) = contact
+        override fun contactsEntered(entranceId: UUID) = emptyList<ContactEntered>()
     }
 
     private fun reads(rows: Rows) = FilingParticularsAdapter(rows, ObjectMapper())

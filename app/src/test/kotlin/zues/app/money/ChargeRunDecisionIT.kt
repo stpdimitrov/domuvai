@@ -65,7 +65,7 @@ class ChargeRunDecisionIT {
     private fun paperDecision(entrance: UUID): String {
         val recorded = send(
             "/api/assembly/entrances/$entrance/paper-decisions",
-            """{"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
+            """{"item":{"itemType":"RUNNING_COST_SPLIT","forParts":"60"},"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}""",
         ).andExpect(status().isCreated).andReturn().response.contentAsString
         return json.readTree(recorded).get("id").asText()
     }
@@ -133,7 +133,7 @@ class ChargeRunDecisionIT {
         val right = json.readTree(
             send(
                 "/api/assembly/entrances/$entrance/paper-decisions/$wrong/corrections",
-                """{"reason":"сумата е 120 евро","decision":{"decisionText":"Вноска за поддръжка 120","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}}""",
+                """{"reason":"сумата е 120 евро","decision":{"item":{"itemType":"RUNNING_COST_SPLIT","forParts":"60"},"decisionText":"Вноска за поддръжка 120","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}}""",
             ).andExpect(status().isCreated).andReturn().response.contentAsString,
         ).get("id").asText()
 

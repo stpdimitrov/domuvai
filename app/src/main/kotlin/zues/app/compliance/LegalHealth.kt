@@ -17,14 +17,20 @@ import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
 import zues.app.identity_org.WhoAsks
+import zues.app.money.FundAccountService
 import zues.app.money.FundAdequacies
 import zues.app.money.FundAdequacy
+import zues.app.money.FundPurpose
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.kernel.toSofiaDate
+import zues.law.CatalogueSignOff
+import zues.law.GazetteSource
+import zues.law.SignOff
+import zues.law.catalogueSignOff
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -42,7 +48,18 @@ data class CheckResult(val check: HealthCheck, val state: CheckState, val reason
  * An entrance's legal health on a day (Rule: PM-SYS-008): the six checks, and the one number — [met] of [of] — a manager
  * acts on. No weights and no threshold: a check counts only when MET. Derived on every read; nothing is stored.
  */
-data class LegalHealth(val entranceId: UUID, val on: LocalDate, val met: Int, val of: Int, val unknown: Int, val score: String, val checks: List<CheckResult>)
+data class LegalHealth(val entranceId: UUID, val on: LocalDate, val met: Int, val of: Int, val unknown: Int, val score: String, val checks: List<CheckResult>, val catalogue: CatalogueStanding)
+
+/**
+ * The sign-off state of the rule catalogue the checks are read under (Rule: PM-LAW-006), for the screen to flag: the
+ * published version, how it was released, and — when approved — who approved it and the ДВ references. The release
+ * table's own record stays in the law module.
+ */
+data class CatalogueStanding(val version: String, val signOff: SignOff, val approvedBy: String?, val approvedOn: LocalDate?, val sources: List<GazetteSource>)
+
+// Rule: PM-LAW-006
+fun catalogueStanding(of: CatalogueSignOff = catalogueSignOff()): CatalogueStanding =
+    CatalogueStanding(of.version, of.signOff, of.approvedBy, of.approvedOn?.let(LocalDate::parse), of.sources)
 
 /** What the checks read, gathered from the modules that hold it. A null is "nothing on record to read". */
 data class HealthInputs(
@@ -52,6 +69,7 @@ data class HealthInputs(
     val houseRules: HouseRulesVersion?,
     val mandates: List<StandingMandate>,
     val adequacy: FundAdequacy?,
+    val passport: PassportOnDay,
 )
 
 // Rule: PM-SYS-008
@@ -60,12 +78,12 @@ fun legalHealth(entranceId: UUID, on: LocalDate, inputs: HealthInputs): LegalHea
         overdueFilings(inputs.lastSweptOn.takeIf { swept(inputs) }, inputs.tasks),
         internalRules(inputs.houseRules, on),
         expiredMandates(inputs.mandates),
-        technicalPassport(),
+        technicalPassport(inputs.passport),
         fundAdequacy(inputs.adequacy),
         gaCadence(inputs.lastSweptOn, inputs.tasks, inputs.heldThisYear),
     )
     val met = checks.count { it.state == CheckState.MET }
-    return LegalHealth(entranceId, on, met, checks.size, checks.count { it.state == CheckState.UNKNOWN }, "$met of ${checks.size} met", checks)
+    return LegalHealth(entranceId, on, met, checks.size, checks.count { it.state == CheckState.UNKNOWN }, "$met of ${checks.size} met", checks, catalogueStanding())
 }
 
 /**
@@ -138,16 +156,32 @@ private fun office(role: Role) = when (role) {
     else -> role.name
 }
 
-/** The technical passport: no module holds it yet — maintenance waits on ADR-004 — so it cannot be met. */
+/**
+ * The technical passport on the day, as maintenance records it: met while the current passport is valid; not met with
+ * none, or once the validity it states has run out. A valid passport's overdue measure is not counted here — it is a
+ * scheduled task, so [overdueFilings] already names it, and it is not counted twice.
+ */
 // Rule: PM-SYS-008, PM-MNT-005
-fun technicalPassport(): CheckResult =
-    CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.UNKNOWN, "техническият паспорт още не се води в системата (поддръжката чака ADR-004)", "PM-MNT-005")
+fun technicalPassport(passport: PassportOnDay): CheckResult {
+    val rule = "PM-MNT-005"
+    return when (passport.state) {
+        PassportState.VALID -> CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.MET,
+            passport.validUntil?.let { "техническият паспорт е валиден до $it" } ?: "има технически паспорт; в него не е посочен срок на валидност", rule)
+        PassportState.NONE -> CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.NOT_MET, "няма технически паспорт към ${passport.on}", rule)
+        PassportState.EXPIRED -> CheckResult(HealthCheck.TECHNICAL_PASSPORT, CheckState.NOT_MET, "техническият паспорт е изтекъл — валиден беше до ${passport.validUntil}", rule)
+    }
+}
 
-/** FUND-11's projection: not met where a year is underfunded; unknown with no fund account, or no passport measure to project against. */
+/**
+ * FUND-11's projection: not met where a year is underfunded; unknown with no passport measure to project against. An
+ * entrance with no fund account on record ([adequacy] null) has no fund at all: not met, flagged under PM-FUND-001 —
+ * the fund is mandatory, so its absence is a breach, never an unknown.
+ */
 // Rule: PM-SYS-008, PM-FUND-011
+// Rule: PM-FUND-001
 fun fundAdequacy(adequacy: FundAdequacy?): CheckResult {
     val rule = "PM-FUND-011"
-    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "входът няма вписана сметка на фонда", rule)
+    if (adequacy == null) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.NOT_MET, "входът няма вписана сметка на фонда „Ремонт и обновяване“", "PM-FUND-001")
     if (adequacy.measures.isEmpty()) return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.UNKNOWN, "няма планирана мярка от паспорта, спрямо която да се прогнозира фондът", rule)
     val first = adequacy.firstUnderfundedYear
         ?: return CheckResult(HealthCheck.FUND_ADEQUACY, CheckState.MET, "фондът покрива всяка планирана мярка от ${adequacy.from}", rule)
@@ -184,7 +218,8 @@ class LegalHealthForbidden(val ruleId: String) : RuntimeException("an entrance's
 
 /**
  * The legal health of an entrance on the legal today (Rule: PM-SYS-008), read from each module's published answer — the
- * sweep's tasks, assembly's year, identity-org's internal rules and mandates, money's fund projection. Compliance
+ * sweep's tasks, assembly's year, identity-org's internal rules and mandates, maintenance's passport (through
+ * [PassportStandingSource]), money's fund projection — each on the same legal today. Compliance
  * reporting: read by those who read the entrance's deviations (PM-SYS-006) — its manager, board and controller.
  */
 @Service
@@ -195,6 +230,8 @@ class LegalHealthReading(
     private val houseRules: HouseRulesReading,
     private val mandates: MandateStanding,
     private val adequacies: FundAdequacies,
+    private val fundAccounts: FundAccountService,
+    private val passports: PassportStandingSource,
     private val policy: Policy,
     private val clock: Clock,
 ) {
@@ -204,11 +241,8 @@ class LegalHealthReading(
         val today = LocalDate.parse(toSofiaDate(clock.instant()))               // the legal today (PM-SYS-004)
         val decision = policy.decide(who, Action.READ_DEVIATIONS, Resource.OfEntrance(entranceId), today)
         if (!decision.allowed) throw LegalHealthForbidden(decision.ruleId)
-        val adequacy = try {
-            adequacies.project(entranceId)
-        } catch (e: NoSuchElementException) {
-            null                                                                  // no fund account on record
-        }
+        // Rule: PM-FUND-001 — no repair and renewal account on record is no fund: nothing to project, and flagged
+        val adequacy = if (fundAccounts.list(entranceId).none { it.purpose == FundPurpose.REPAIR_RENEWAL.name }) null else adequacies.project(entranceId)
         val inputs = HealthInputs(
             runs.findFirstByOrderBySweptOnDesc()?.sweptOn,
             sweep.of(entranceId, today),
@@ -216,6 +250,7 @@ class LegalHealthReading(
             houseRules.inForceOn(entranceId, today),
             mandates.of(entranceId, today),
             adequacy,
+            passports.standingOn(entranceId, today),
         )
         return legalHealth(entranceId, today, inputs)
     }

@@ -30,7 +30,7 @@ import java.util.UUID
 @WebMvcTest(
     ChargeRunController::class, StoredChargeRunController::class, ChargeRunStoreController::class, PaymentController::class,
     FundAccountController::class, FundController::class, FundHandoverController::class, TariffVersionController::class,
-    RemissionController::class, DunningController::class,
+    RemissionController::class, DunningController::class, ChargeNoteController::class,
 )
 class AccountsWriteWebTest {
 
@@ -40,6 +40,7 @@ class AccountsWriteWebTest {
     @MockitoBean lateinit var store: ChargeRunStore
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: RemissionService
+    @MockitoBean lateinit var chargeNotes: ChargeNoteService
     @MockitoBean lateinit var dunning: DunningService
     @MockitoBean lateinit var accounts: FundAccountService
     @MockitoBean lateinit var fund: FundService
@@ -64,11 +65,12 @@ class AccountsWriteWebTest {
         "/api/money/entrances/$entrance/fund/disbursements/$disbursement/cancel" to """{"reason":"withdrawn"}""",
         "/api/money/entrances/$entrance/tariff-versions" to """{"decisionId":"GA-1","validFrom":"2027-01"}""",
         "/api/money/entrances/$entrance/remissions" to """{"unitId":"${UUID.randomUUID()}","amountMinor":1000,"valueDate":"2026-05-20","decisionId":"GA-1"}""",
+        "/api/money/entrances/$entrance/charge-notes" to """{"chargeLineId":"${UUID.randomUUID()}","kind":"CREDIT","amountMinor":100,"valueDate":"2026-05-20","reason":"грешка"}""",
         "/api/money/entrances/$entrance/dunning-steps" to """{"unitId":"${UUID.randomUUID()}","step":"REMINDER","stepDate":"2026-05-20","documentId":"${UUID.randomUUID()}"}""",
         "/api/money/entrances/$entrance/fund/handover-statements" to """{"handoverOn":"2026-05-01","outgoingPartyId":"$party","incomingPartyId":"${UUID.randomUUID()}","bankBalanceMinor":0}""",
     )
 
-    private val SIGNED = 6                                           // a sign-off, a payout, a cancellation, a handover, a remission and a dunning step also ask who acts
+    private val SIGNED = 7                                           // a sign-off, a payout, a cancellation, a handover, a remission, a charge note and a dunning step also ask who acts
 
     private fun write(path: String, body: String = "{}") =
         post(path).header("Idempotency-Key", "k-1").contentType(MediaType.APPLICATION_JSON).content(body)
@@ -83,7 +85,7 @@ class AccountsWriteWebTest {
         }
         verify(access, times(writes.size - SIGNED)).keep(entrance, asking)
         verify(access, times(SIGNED)).keeper(entrance, asking)
-        verifyNoInteractions(charges, store, payments, remissions, dunning, accounts, fund, handovers, tariffs)
+        verifyNoInteractions(charges, store, payments, remissions, chargeNotes, dunning, accounts, fund, handovers, tariffs)
     }
 
     @Test

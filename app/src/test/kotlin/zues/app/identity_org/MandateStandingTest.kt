@@ -10,8 +10,8 @@ import java.util.UUID
 
 /**
  * How a mandate stands on a date (PM-GOV-004's acceptance): in term, an election due, acting past term — derived from
- * its dates and the one reading of "successor". A fact to be read: nothing here raises a task, schedules an election
- * or shows a countdown (PM-GOV-005's scheduling and the acceptance's task are not built). No Spring, no database.
+ * its dates and the one reading of "successor". A fact to be read: the acceptance's task is raised by compliance's sweep
+ * from it (ComplianceSweepTest). No Spring, no database.
  */
 class MandateStandingTest {
 
@@ -228,5 +228,18 @@ class MandateStandingTest {
             .isEqualTo(mapOf(board.id to "Протокол от ОС № 3 / 2024-02-20", unrecorded.id to null))
         // each entrance's mandates carry their own protocol — never another's
         assertThat(read.of(manager.entranceId, on).map { it.protocolRef }).containsExactly("Протокол № 7")
+    }
+
+    @Test
+    fun `PM-GOV-004 the successor that closes an election task is the earliest mandate on record that succeeds it, never a bare end`() {
+        val manager = mandate("BM", succeededAt = ends.minusDays(10))                       // a resignation: an end, nobody to follow
+        val later = mandate("BM", from = ends.plusDays(20), to = ends.plusYears(2))
+        val sooner = mandate("BM", from = ends.plusDays(5), to = ends.plusYears(2))
+        val store = mock<MandateStore>()
+        whenever(store.ofEntrance(block)).thenReturn(listOf(manager))
+        assertThat(MandateStanding(store).successorOf(block, manager.id)).isNull()
+        whenever(store.ofEntrance(block)).thenReturn(listOf(manager, later, sooner))
+        assertThat(MandateStanding(store).successorOf(block, manager.id)).isEqualTo(FollowingMandate(sooner.id, sooner.validFrom))
+        assertThat(MandateStanding(store).successorOf(block, UUID.randomUUID())).isNull()  // no such mandate
     }
 }

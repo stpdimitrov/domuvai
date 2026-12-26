@@ -14,21 +14,33 @@ export type RunRequest = Schemas["StoredChargeRunRequest"];
 const STREAM: Record<string, string> = { MANAGEMENT: "управление", MAINTENANCE: "поддръжка на общи части", REPAIR_FUND: "фонд „Ремонт“" };
 const KEY: Record<string, string> = { PER_PERSON: "живущ", PER_UNIT: "обект" };
 
+/**
+ * The multiple a unit pays on [version], in words: the version's own figure, as the API serves it — "—" where it sets
+ * none, or where the unit is not in business use reached through the common parts (it pays the standard rate; [unit]
+ * unread leaves the version's figure shown).
+ */
+// Rule: PM-FEE-010
+export function multipleWords(
+  version: Pick<Schemas["TariffVersionView"], "businessMultiples">,
+  unitId: string,
+  unit?: Pick<Schemas["UnitView"], "businessUse" | "separateEntrance">,
+): string {
+  if (unit && (!unit.businessUse || unit.separateEntrance)) return "—";
+  const set = version.businessMultiples.find((m) => m.unitId === unitId);
+  return set ? `×${set.multiple}` : "—";
+}
+
 /** One line of the version in force, in words: every figure is the API's, as stored (PM-FEE-012). */
 // Rule: PM-FEE-012
 export const lineWords = (l: Schemas["AdoptedLine"]): string =>
   `${STREAM[l.stream] ?? l.stream}${l.item ? ` (${l.item})` : ""} ${l.rateMinor != null ? `${eur(l.rateMinor)}/${KEY[l.key] ?? l.key}` : `${eur(l.totalMinor ?? 0)} по ${l.key === "BY_IDEAL_PARTS" ? "идеални части" : l.key}`}`;
 
 /**
- * The run asked for [period]: the first day of the month is its legal date, the multiple (PM-FEE-010) the person gave
- * is passed on as given — a whole number, as the API takes no other. No tariff travels with it.
+ * The run asked for [period]: the first day of the month is its legal date. No tariff travels with it, and no business
+ * multiple: both are the version's in force (PM-FEE-012, PM-FEE-010), and the API refuses a multiple sent with a run.
  */
 // Rule: PM-FEE-012, PM-FEE-010
-export function runRequest(period: string, multiple: string): RunRequest | { refused: string } {
-  const typed = multiple.trim();
-  if (typed && !/^\d{1,9}$/.test(typed)) return { refused: `Кратността „${typed}“ не е цяло число.` };
-  return { period, legalDate: `${period}-01`, ...(typed && { businessMultiplier: Number(typed) }) };
-}
+export const runRequest = (period: string): RunRequest => ({ period, legalDate: `${period}-01` });
 
 /**
  * The run as text, with the version it is billed on, so the one issued can be held to the one previewed. A guard
@@ -37,8 +49,13 @@ export function runRequest(period: string, multiple: string): RunRequest | { ref
  * in between is the API's to bill, and its immutability is the backstop.
  */
 // Rule: PM-FEE-015
-export const runKey = (versionId: string, request: RunRequest) => JSON.stringify([versionId, request.period, request.businessMultiplier ?? null]);
+export const runKey = (versionId: string, request: RunRequest) => JSON.stringify([versionId, request.period]);
 
 /** Whether the run to issue is the one previewed: [previewed] is the key the preview's answer carried in the form. */
 // Rule: PM-FEE-015
 export const asPreviewed = (previewed: string, versionId: string, request: RunRequest) => previewed === runKey(versionId, request);
+
+/** The intake's multiple with the decision picked for it: what is empty is left out, for the API to judge. */
+// Rule: PM-FEE-010
+export const multipleFields = (multiple: string, decision: string): { businessMultiplier?: number; businessMultiplierDecisionId?: string } =>
+  multiple ? { businessMultiplier: Number(multiple), ...(decision && { businessMultiplierDecisionId: decision }) } : {};

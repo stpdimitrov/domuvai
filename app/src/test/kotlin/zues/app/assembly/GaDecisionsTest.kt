@@ -45,12 +45,12 @@ class GaDecisionsTest {
         override fun instant(): Instant = at
     }
 
-    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null, at: Instant = Instant.EPOCH): Decision {
+    private fun taken(outcome: String, status: String = "PROVISIONAL", of: UUID = entrance, mark: SpendingMark? = null, at: Instant = Instant.EPOCH, held: Boolean = false): Decision {
         val none = UUID.randomUUID()
         val row = Decision(
             UUID.randomUUID(), of, none, none, 1, "PM-GA-012", "TOTAL", "MORE_THAN", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO,
             outcome, status, "basis", "hash", "v", "e", at, none, "issuer", "subject",
-            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor,
+            spendingPurpose = mark?.purpose?.name, spendingCeilingMinor = mark?.ceilingMinor, absenteeHeld = held,
         )
         whenever(decisions.findById(row.id)).thenReturn(Optional.of(row))
         return row
@@ -248,8 +248,8 @@ class GaDecisionsTest {
 
     private fun standing(id: UUID) = port.standingAuthorisation(entrance, id.toString())
 
-    /** A sitting held on [sittingDay] — its protocol posted that day unless [posted] says none, its item eligible for absentee ballots if [eligible]. */
-    private fun sat(outcome: String = "PASSED", posted: Boolean = true, eligible: Boolean = false): Decision = taken(outcome, at = Instant.parse("${sittingDay}T08:00:00Z")).also {
+    /** A sitting held on [sittingDay] — its protocol posted that day unless [posted] says none, its item eligible for absentee ballots, and the sitting holding them, if [eligible]. */
+    private fun sat(outcome: String = "PASSED", posted: Boolean = true, eligible: Boolean = false): Decision = taken(outcome, at = Instant.parse("${sittingDay}T08:00:00Z"), held = eligible).also {
         if (posted) whenever(postings.findByAssemblyId(it.assemblyId))
             .thenReturn(ProtocolPosting(UUID.randomUUID(), entrance, it.assemblyId, sittingDay, UUID.randomUUID(), "issuer", "subject", Instant.EPOCH, place = "the board"))
         whenever(agendaItems.findById(it.agendaItemId)).thenReturn(Optional.of(AgendaItem(it.agendaItemId, entrance, it.assemblyId, 1, "Авария", "ORDINARY", "PM-GA-012", eligible)))
@@ -437,6 +437,16 @@ class GaDecisionsTest {
     }
 
     @Test
+    fun `PM-GA-025 the announcement answers the term the decision states - a sitting's and a paper decision's - and none where none is stated`() {
+        val term = LocalDate.parse("1970-03-01")
+        val sitting = roof().copy(statedTerm = term).also { whenever(decisions.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(announced(sitting.id)!!.statedTerm).isEqualTo(term)
+        val onPaper = recorded().copy(statedTerm = term).also { whenever(paper.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(announced(onPaper.id)!!.statedTerm).isEqualTo(term)
+        assertThat(announced(roof().id)!!.statedTerm).isNull()
+    }
+
+    @Test
     fun `PM-DEBT-004 a paper decision answers from its recorded protocol - no tally, and no posting while none is recorded`() {
         val onPaper = recorded()
         assertThat(announced(onPaper.id)).isEqualTo(DecisionAnnouncement(onPaper.id.toString(), "text", onPaper.protocolDate, null, "ref", null))
@@ -486,6 +496,31 @@ class GaDecisionsTest {
         assertThat(port.itemType(entrance, turned.id.toString())).isEqualTo("PM_DELEGATION")
         assertThat(port.itemType(entrance, recorded().id.toString())).isNull()      // a paper decision claims no item
         assertThat(port.itemType(entrance, "GA-7")).isNull()
+    }
+
+    @Test
+    fun `PM-FEE-003 the majority a decision met for its item type is a sitting's as counted, and a paper record's only with its parts stated`() {
+        val split = underItem(taken("PASSED"), "RUNNING_COST_SPLIT")
+        assertThat(port.itemMajority(entrance, split.id.toString())).isEqualTo(split.majorityRuleId)
+        assertThat(port.itemMajority(entrance, underItem(taken("NOT_PASSED"), "RUNNING_COST_SPLIT").id.toString())).isNull()
+        fun typed(parts: String?) = recorded().copy(itemType = "RUNNING_COST_SPLIT", itemForParts = parts?.let(::BigDecimal), itemMajorityRuleId = "RUNNING_COST_SPLIT@x")
+            .also { whenever(paper.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(port.itemMajority(entrance, typed("60").id.toString())).isEqualTo("RUNNING_COST_SPLIT@x")
+        assertThat(port.itemMajority(entrance, typed(null).id.toString())).isNull()                 // a type with no parts shows no majority met
+        assertThat(port.itemMajority(entrance, recorded().id.toString())).isNull()
+        assertThat(port.itemMajority(entrance, "GA-7")).isNull()
+    }
+
+    @Test
+    fun `PM-MNT-003 the agenda item a sitting decision was taken on is told passed or not, under either id of a merged one`() {
+        val against = taken("NOT_PASSED")
+        assertThat(port.agendaItem(entrance, against.id.toString())).isEqualTo(against.agendaItemId)
+        val turned = taken("NOT_PASSED")
+        assertThat(port.agendaItem(entrance, mergedInto(turned, "PASSED").id.toString())).isEqualTo(turned.agendaItemId)
+        assertThat(port.agendaItem(entrance, taken("PASSED", of = UUID.randomUUID()).id.toString())).isNull()   // another entrance's
+        assertThat(port.agendaItem(entrance, taken("PASSED", status = "ANNULLED").id.toString())).isNull()
+        assertThat(port.agendaItem(entrance, recorded().id.toString())).isNull()      // a paper decision claims no item
+        assertThat(port.agendaItem(entrance, "GA-7")).isNull()
     }
 
     @Test

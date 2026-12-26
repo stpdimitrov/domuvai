@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.SharedPostgres
 import zues.law.numberOn
+import zues.law.statutoryDeadline
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -97,11 +98,11 @@ class AbsencePersistenceIT {
                 .content("""{"members":[{"isChildUnder6":false,"validFrom":"2026-01-01"}]}"""),
         ).andExpect(status().isCreated)
 
-        // a filed absence, Feb–May 2026; the pinned clock stamps filedOn 2026-05-15, within the window
+        // a filed absence, Feb–May 2026, handed in within the window from its first day (PM-FEE-007)
         mvc.perform(
             post("/api/registry/entrances/$entranceId/units/$unitId/absences")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"absences":[{"absentFrom":"2026-02-01","absentTo":"2026-05-01"}]}"""),
+                .content("""{"absences":[{"absentFrom":"2026-02-01","absentTo":"2026-05-01","handedInOn":"2026-02-10"}]}"""),
         ).andExpect(status().isCreated)
 
         val unit = units.forEntrance(entranceId, LocalDate.of(2026, 5, 15)).single { it.unitId == unitId }
@@ -113,8 +114,9 @@ class AbsencePersistenceIT {
 
     private val entryDay = LocalDate.of(2026, 5, 15)                                     // the pinned clock
     private val grace = numberOn("ABSENCE_DECLARATION_GRACE_DAYS", entryDay.toString()).toLong()
-    private val absentTo = entryDay.minusDays(grace + 10)                                // the window closed ten days ago
-    private val absentFrom = absentTo.minusDays(numberOn("ABSENCE_EXEMPTION_DAYS", entryDay.toString()).toLong() + 5)
+    private val absentFrom = entryDay.minusDays(grace + 50)                             // the change: the window closed long ago
+    private val absentTo = absentFrom.plusDays(numberOn("ABSENCE_EXEMPTION_DAYS", entryDay.toString()).toLong() + 5)
+    private val cutoff = LocalDate.parse(statutoryDeadline(absentFrom.toString(), grace.toInt(), entryDay.toString()))
 
     private fun absence(handedInOn: LocalDate) = """{"absentFrom":"$absentFrom","absentTo":"$absentTo","handedInOn":"$handedInOn"}"""
 
@@ -131,8 +133,6 @@ class AbsencePersistenceIT {
     fun `PM-FEE-006 PM-FEE-007 a declaration handed in on time and entered after the window earns the exemption, both days kept`() {
         val entranceId = createEntrance()
         val unitId = registerSingleUnit(entranceId)
-        val cutoff = absentTo.plusDays(grace)
-
         filing(entranceId, unitId, absence(cutoff)).andExpect(status().isCreated)
 
         assertThat(absentDays(entranceId, unitId)).isEqualTo(ChronoUnit.DAYS.between(absentFrom, absentTo).toInt())
@@ -159,7 +159,7 @@ class AbsencePersistenceIT {
         val entranceId = createEntrance()
         val unitId = registerSingleUnit(entranceId)
 
-        filing(entranceId, unitId, absence(absentTo.plusDays(grace + 1))).andExpect(status().isCreated)
+        filing(entranceId, unitId, absence(cutoff.plusDays(1))).andExpect(status().isCreated)
 
         assertThat(absentDays(entranceId, unitId)).isEqualTo(0)
     }

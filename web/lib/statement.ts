@@ -6,7 +6,7 @@
 export type StatementLine = {
   period: string; component: string; allocationKey: string; quantity: number; amountMinor: number; derivation: string; item?: string; derivationBg?: string | null; rateMinor?: number | null;
 };
-export type Period = { period: string; keyed: StatementLine[]; metered: StatementLine[] };
+export type Period<L = StatementLine> = { period: string; keyed: L[]; metered: L[] };
 export type Bucket = { band: string; amountMinor: number };
 
 export const COMPONENT: Record<string, string> = { MANAGEMENT: "Управление", MAINTENANCE: "Поддръжка", REPAIR_FUND: "Фонд за ремонт" };
@@ -18,8 +18,8 @@ export const KEY: Record<string, string> = { PER_PERSON: "на живущ", BY_I
  * line (key METERED) stands apart from the statutory keys' lines, with its item and its reading.
  */
 // Rule: PM-FEE-018, PM-FEE-017
-export function byPeriod(lines: StatementLine[]): Period[] {
-  const periods = new Map<string, Period>();
+export function byPeriod<L extends StatementLine>(lines: L[]): Period<L>[] {
+  const periods = new Map<string, Period<L>>();
   for (const line of lines) {
     const p = periods.get(line.period) ?? { period: line.period, keyed: [], metered: [] };
     (line.allocationKey === "METERED" ? p.metered : p.keyed).push(line);
@@ -27,6 +27,16 @@ export function byPeriod(lines: StatementLine[]): Period[] {
   }
   return [...periods.values()];
 }
+
+/**
+ * Rule: PM-FEE-016 — a pre-2026 record shown both ways: the lev amount, the euro amount and the rate, each as the API
+ * gives it. The web converts nothing; the two formatters are passed in.
+ */
+// Rule: PM-FEE-016
+export const bgnLine = (
+  l: { valueDate: string; originalMinor: number; rate: string; convertedMinor: number },
+  lev: (minor: number) => string, eur: (minor: number) => string,
+) => `${day(l.valueDate)} · ${lev(l.originalMinor)} = ${eur(l.convertedMinor)} · курс ${l.rate}`;
 
 const BAND: Record<string, string> = { CURRENT: "в срок", "0-30": "0–30 дни", "31-60": "31–60 дни", "61-90": "61–90 дни", "90+": "над 90 дни" };
 

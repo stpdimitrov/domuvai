@@ -102,8 +102,15 @@ class RegistryService(
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
+    /**
+     * Writes the entrance [entranceId] and, for a new building, its building. Under row-level security (REG-13) the
+     * building is reached only through an entrance the scope names, so the caller runs this in [entranceId]'s scope —
+     * or a SYSTEM one — and the entrance is written first: the building is then seen and written through it.
+     */
+    // Rule: PM-PMC-007
+    // Rule: PM-SEC-001
     @Transactional
-    fun registerEntrance(command: RegisterEntrance): EntranceCreated {
+    fun registerEntrance(command: RegisterEntrance, entranceId: UUID = UUID.randomUUID()): EntranceCreated {
         // Rule: PM-ORG-001 — a building's entrances may each run their own assembly, manager and
         // accounts, so a second entrance joins its building instead of founding another; each
         // entrance stays its own isolation unit (ADR-005) with its own 100% of ideal parts.
@@ -114,12 +121,14 @@ class RegistryService(
         require(command.managementForm in MANAGEMENT_FORMS) {
             "PM-GOV-001: managementForm must be one of ${MANAGEMENT_FORMS.joinToString()}"
         }
-        val condominiumId = command.condominiumId
-            ?.also { if (!aggregates.existsById(it, Condominium::class.java)) throw NoSuchElementException("no building $it") }
-            ?: aggregates.insert(Condominium(UUID.randomUUID(), command.address!!)).id
-        val entrance = aggregates.insert(
-            Entrance(UUID.randomUUID(), condominiumId, command.label, command.managementForm),
-        )
+        val condominiumId = command.condominiumId ?: UUID.randomUUID()
+        // the entrance's foreign key to its building is checked at commit (V202612251138), so the entrance goes first
+        val entrance = aggregates.insert(Entrance(entranceId, condominiumId, command.label, command.managementForm))
+        if (command.condominiumId == null) {
+            aggregates.insert(Condominium(condominiumId, command.address!!))
+        } else if (!aggregates.existsById(condominiumId, Condominium::class.java)) {
+            throw NoSuchElementException("no building $condominiumId")   // the transaction, and the entrance, roll back
+        }
         events.publishEvent(EntranceRegistered(entrance.id, condominiumId, clock.instant()))
         return EntranceCreated(entrance.id, condominiumId)
     }

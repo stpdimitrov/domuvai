@@ -50,10 +50,10 @@ export async function sign(_: PetitionState, form: FormData): Promise<PetitionSt
 // Rule: PM-GA-003, PM-SEC-001
 export async function convene(_: ConveningState, form: FormData): Promise<ConveningState> {
   const [entranceId, petitionId] = [text(form, "entrance"), petitionIdOf(text(form, "petition"))];
-  const values = Object.fromEntries(["demandUnmet", "mode", "place", "scheduledAt", "urgencyReason"].map((n) => [n, text(form, n)]));
+  const values = Object.fromEntries(["demandUnmet", "demandServedOn", "mode", "place", "scheduledAt", "urgencyReason"].map((n) => [n, text(form, n)]));
   const urgent = form.get("urgent") === "on";
   if (!UUID.test(entranceId) || !petitionId) return { values, refused: "Петицията не е посочена." };
-  const body = conveningOf({ demandUnmet: values.demandUnmet, mode: values.mode, place: values.place, scheduledAt: values.scheduledAt, urgent, urgencyReason: values.urgencyReason });
+  const body = conveningOf({ demandUnmet: values.demandUnmet, demandServedOn: values.demandServedOn, mode: values.mode, place: values.place, scheduledAt: values.scheduledAt, urgent, urgencyReason: values.urgencyReason });
   if ("refused" in body) return { values, refused: body.refused };
   const answer = await reach(() => api.POST("/api/assembly/entrances/{entranceId}/petitions/{petitionId}/assembly", { params: { path: { entranceId, petitionId } }, body }));
   // no answer: the assembly may be convened — and it is convened once

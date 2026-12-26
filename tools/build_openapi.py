@@ -48,6 +48,16 @@ RUNNING = {
    ("Store the ЗМДТ statement of users as the GA adopted it — generated from the book as of asOf, for the year named, against the GA decision in force that adopted it (none named, or one not in force of this entrance, is a 400) — with its basis, basis hash, law and engine version. Append-only. By the manager or the board (403 to anyone else)", ['PM-REG-006', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/zmdt-statements/{year}'):
    ("The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else)", ['PM-REG-006']),
+ ('get', '/api/registry/entrances/{entranceId}/common-parts'):
+   ('The entrance\'s catalogue of common parts as it stands: each part common by nature (общи по предназначение) or by agreement, with its cost centre where one is named. Read by anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-ORG-008']),
+ ('get', '/api/registry/entrances/{entranceId}/common-parts/history'):
+   ('Every entry of the catalogue of common parts, corrected and withdrawn ones too, with who entered each and when. Read by anyone holding a role in the entrance; anybody else is a 403', ['PM-ORG-008', 'PM-SEC-004']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts/seed'):
+   ('Seed an empty catalogue with the defaults for the building type, all common by nature: roof, façade, stairwell, and the lift shaft WITH_LIFT. By the manager or the board; anybody else is a 403. A catalogue with entries is a 409', ['PM-ORG-008']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts'):
+   ('Enter a common part: its name (held once among the parts in force, else a 400), common BY_NATURE or BY_AGREEMENT, and its cost centre where one is named. By the manager or the board; anybody else is a 403', ['PM-ORG-008', 'PM-SEC-004']),
+ ('post', '/api/registry/entrances/{entranceId}/common-parts/{partId}/entries'):
+   ('Correct a common part — all its particulars restated — or withdraw it from the catalogue. Never edited: a new entry replaces the one in force, which is kept with who entered it and when. By the manager or the board; anybody else is a 403; a correction racing another is a 409', ['PM-ORG-008', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/container-applications'):
    ("Record an application to the municipality for waste containers — the GA decision in force that resolved it (none named, or one not in force of this entrance, is a 400), the number requested and the day it was filed (on or after the decision). Append-only. By the manager or the board (403 to anyone else)", ['PM-REG-007', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement'):
@@ -55,7 +65,7 @@ RUNNING = {
  ('get', '/api/registry/entrances/{entranceId}/container-applications'):
    ("The entrance's container applications, each with its decision, the number requested, the day filed, its status (SUBMITTED or ACKNOWLEDGED) and the acknowledgement. For the manager, the board and the controller (403 to anyone else)", ['PM-REG-007']),
  ('put', '/api/registry/entrances/{entranceId}/identifiers'):
-   ("Enter the identifiers of the building the entrance belongs to — the cadastral identifier and the code in the unified construction register, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands", ['PM-REG-003', 'PM-BOOK-005', 'PM-SEC-004']),
+   ("Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands", ['PM-REG-003', 'PM-REG-004', 'PM-BOOK-005', 'PM-SEC-004']),
  ('put', '/api/registry/entrances/{entranceId}/parties/{partyId}/contact'):
    ("Enter a party's phone and e-mail, each a trimmed text or left out, as the municipal filing names a member of the management body's contacts; a party of another entrance is the same 404 as an unknown one. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; contacts are never in a list other residents read", ['PM-REG-003', 'PM-BOOK-005', 'PM-BOOK-011', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/temporary-occupants'):
@@ -66,6 +76,8 @@ RUNNING = {
    ('File an absence declaration — the long-absence exemption — entered in the book by the manager or the board of the entrance, with the day the paper was handed in when it came in earlier (never after today, a 400); as the sign-in says who is asking; anybody else is a 403', ['PM-FEE-006', 'PM-FEE-007', 'PM-BOOK-005']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end'):
    ('Record or correct the day a resident left — their occupancy range closes — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-008', 'PM-BOOK-005']),
+ ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month'):
+   ("Enter a resident's month and year of birth, YYYY-MM, never the day and never after this month, so a child is counted for the management and maintenance charges from the period after their sixth birthday. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Never edited: a new entry replaces the one in force, which is kept with who entered it and when", ['PM-FEE-005', 'PM-BOOK-005', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/animals/{animalId}/end'):
    ('Record or correct the day an animal left the unit — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-005', 'PM-BOOK-008']),
  ('get', '/api/registry/entrances/{entranceId}/book'):
@@ -84,17 +96,35 @@ RUNNING = {
    ("The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-006', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/health'):
-   ("The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met'; for the manager, the board and the controller (403 to anyone else)",
-    ['PM-SYS-008', 'PM-SYS-011', 'PM-GOV-016', 'PM-GOV-004', 'PM-MNT-005', 'PM-FUND-011', 'PM-GA-001', 'PM-GOV-008']),
+   ("The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met', with the rule catalogue's version and its legal sign-off state; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-SYS-008', 'PM-SYS-011', 'PM-GOV-016', 'PM-GOV-004', 'PM-MNT-005', 'PM-FUND-011', 'PM-GA-001', 'PM-GOV-008', 'PM-LAW-006']),
  ('get', '/api/compliance/entrances/{entranceId}/penalty-risks'):
    ("The entrance's penalty risk register on today in Sofia: one row per statutory obligation the compliance sweep tracks — whether it is overdue, the ЗУЕС penalty provisions RULES §6 maps it to (or none, unmapped), and its exposure: NOT_OVERDUE, UNMAPPED, AWAITING_VALUE while the fine range is unsourced, or RANGE in EUR minor units from the law module — every row noting the ranges must be verified; for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-009', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/filings'):
-   ("The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
+   ("The entrance's municipal filing tasks on today in Sofia — the first filing after an election and each change notice as its own task — with the election day, the due day as the sweep stored it (also the last day to act), the term in force on the election day (length, unit, source, confirmed or not), the ordinance's coming term with its start not set, the status (DUE, OVERDUE, FILED) and, for an open task, whether its packet is complete; open first, then by due day; for the manager, the board and the controller (403 to anyone else)",
     ['PM-REG-001', 'PM-REG-002', 'PM-REG-003', 'PM-REG-008', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/filings/{taskId}/packet'):
    ("The packet of one open municipal filing task as of its election day: the building identifier, the form of management, the management body's members and contacts, the repair-fund contribution in force and the certified copy of the protocol (a stored PROTOCOL document, named by protocolDocumentId) — each present or named missing with its reason, complete only when all five are present; for the manager, the board and the controller (403 to anyone else), 404 for no open filing task",
     ['PM-REG-003', 'PM-REG-001', 'PM-REG-002', 'PM-GOV-008']),
+ ('post', '/api/compliance/entrances/{entranceId}/founding-filings'):
+  ("Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step",
+   ['PM-GOV-012']),
+ ('get', '/api/compliance/entrances/{entranceId}/obligations'):
+   ("The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-MNT-006', 'PM-GOV-007', 'PM-GOV-008']),
+ ('get', '/api/compliance/obligations/overdue'):
+   ("The overdue obligations of every entrance whose calendar the caller may read, the longest overdue first; empty where they may read none",
+    ['PM-MNT-006', 'PM-PMC-007', 'PM-GOV-008']),
+ ('post', '/api/compliance/entrances/{entranceId}/obligations/{taskId}/records'):
+   ("Reassign a calendar obligation to another role, name its evidence document (one stored for the entrance), or both; kept append-only with its basis, the latest of each in force; for the manager and the board (403 to anyone else), 404 for no such obligation, 400 for neither or an unknown document",
+    ['PM-MNT-006']),
+ ('post', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
+   ("File the control board's or the controller's report of a cashbox audit to the general assembly: the audit day (no later than today in Sofia), the period it covers (ending no later than the audit day), the findings and a document stored for the entrance in evidence; kept as filed with its basis, and the year's audit task met once the reports audited in that year reach the law's count; for the control board or controller in office on both the filing day and the audit day (403 to anyone else), 400 for an incomplete report",
+    ['PM-GOV-007', 'PM-GOV-008']),
+ ('get', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
+   ("The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-GOV-007', 'PM-GOV-008']),
  ('get', '/api/compliance/entrances/{entranceId}/processing-register'):
    ("The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
     ['PM-SEC-005', 'PM-SYS-006']),
@@ -125,11 +155,13 @@ RUNNING = {
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda'):
    ('Put an item on the agenda, bound to the majority the law has in force for its type — by the office that convened it (the convenor, or their successor in it); after posting it voids the notice; tagged, or not, as accepting the ballots of absent owners',
     ['PM-VOTE-004', 'PM-GA-006', 'PM-GA-017', 'PM-SEC-001']),
+ ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/removal'):
+   ('Take the controller\'s report item, which the agenda template put there, off a draft or posted agenda — by the office that convened the assembly, saying why; the reason is kept, and a posted notice is void', ['PM-GOV-007', 'PM-GA-006', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/votes'):
    ("Record how an owner present at the sitting voted on an item — one row per unit they own, weighed by their title share of its ideal parts — or correct it by a reversal that says why; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403. Sent under an Idempotency-Key: the same request again records nothing more and is answered with the votes it first made, even once the item has closed; the same key for another request is a 409",
     ['PM-VOTE-001', 'PM-VOTE-014', 'PM-ORG-005', 'PM-SEC-001', 'PM-SYS-014']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots'):
-   ("Enter an absent owner's ballot on an item tagged for them, after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409",
+   ("Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409",
     ['PM-GA-017', 'PM-GA-018', 'PM-SEC-001', 'PM-SYS-014']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots'):
    ("How each absent owner voted on an item, ballot by ballot in the order entered — their choice for each unit, its weight and the declaration it came from; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else, the owner whose ballot it is included, is a 403 naming PM-SEC-002, and every read is entered",
@@ -138,8 +170,8 @@ RUNNING = {
    ("Merge the absent owners' ballots on an item tagged for them into its tally, after day 7 — the votes in effect and every ballot against the majority the item was bound to, the absent owners' parts added to the represented share; stored once as a decision superseding the provisional one, with its own basis; entered even with no ballot, as an eligible item is FINAL only once merged; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the merge it first made, even though the item is merged; the same key for another request is a 409",
     ['PM-VOTE-013', 'PM-GA-017', 'PM-SEC-001', 'PM-SYS-014']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision'):
-   ("Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request",
-    ['PM-VOTE-002', 'PM-VOTE-011', 'PM-VOTE-012', 'PM-VOTE-014', 'PM-VOTE-016', 'PM-GA-025', 'PM-FUND-006', 'PM-DEBT-010', 'PM-VOTE-009', 'PM-SEC-001', 'PM-SYS-014']),
+   ("Close an item at the opened sitting and store its decision, PROVISIONAL — the votes in effect tallied on ideal parts against the majority the item was bound to, on its own denominator, the result line to 2 decimals; no vote on the item after it; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again stores nothing more and is answered with the decision it first made, even though the item is closed; the same key for another request is a 409. The decision may state its term, a calendar date (statedTerm), stored with it and part of the request; no body states none. It may carry a fund spending mark (spending): the purpose — WORKS, PASSPORT_MEASURE or GA_PURPOSE — and a ceiling in EUR cents only where one was voted, more than nothing; stored with it, never edited, part of the request. It may carry a remission mark (remission): the units whose debt it remits, each once, each with a ceiling in EUR cents only where one was voted; stored with it, never edited, part of the request. It may carry a standing authorisation (standingAuthorisation) letting the management board decide urgent repairs and non-deferrable expenses without a further meeting: a cap in whole EUR cents, required and more than nothing, and the last day it is valid only where one was set, never before the sitting's day — a 400 otherwise; stored with it, never edited, part of the request On an item tagged for absentee ballots it may state that the sitting decided to hold absentee voting on it (absenteeHeld), recorded in the minutes; only then are absent owners' ballots entered and merged, and stating it on any other item is a 409 naming PM-GA-017.",
+    ['PM-VOTE-002', 'PM-VOTE-011', 'PM-VOTE-012', 'PM-VOTE-014', 'PM-VOTE-016', 'PM-GA-025', 'PM-FUND-006', 'PM-DEBT-010', 'PM-VOTE-009', 'PM-SEC-001', 'PM-SYS-014', 'PM-GA-017']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision'):
    ("An item's stored decision — the majority applied, the tally on ideal parts, the represented share, the sitting, the result line to 2 decimals naming its denominator, the status on today's legal date — PROVISIONAL until day 7 after the sitting and the 30 days after the protocol's posting have closed, then FINAL — an item tagged for absentee ballots only once they are merged, then shown as the merged decision naming the one it supersedes — with each window's last day and the final day; never how each owner voted; for anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403, an item not closed a 404",
     ['PM-VOTE-011', 'PM-VOTE-013', 'PM-VOTE-016', 'PM-GA-023', 'PM-SEC-001', 'PM-SEC-002']),
@@ -147,8 +179,8 @@ RUNNING = {
    ("How each owner voted on an item, row by row in the order recorded — corrections, what they reverse and whether a row is in effect; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-002. Each row carries the owner's name beside the id, given by the book and entered in its access log once a read",
     ['PM-VOTE-014', 'PM-SEC-001', 'PM-SEC-002', 'PM-GOV-008', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-BOOK-011']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/schedule'):
-   ('Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again',
-    ['PM-GA-004', 'PM-GA-006', 'PM-SEC-001']),
+   ('Move the meeting — by whoever runs the assembly; blocked when no notice could be in time; a posted notice is void and the assembly a draft again. Moved to another day, every item is bound again to the majority and quorum rows in force on that day, each binding kept with its basis; refused when an item has no row in force then',
+    ['PM-GA-004', 'PM-GA-006', 'PM-SYS-002', 'PM-GA-012', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting'):
    ('Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting',
     ['PM-GA-004', 'PM-GA-005', 'PM-GA-006', 'PM-GA-007', 'PM-SYS-013', 'PM-SEC-001']),
@@ -158,6 +190,12 @@ RUNNING = {
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting'):
    ("The assembly's protocol posting as entered: its day, the place it was posted at (absent on a posting entered before the place was asked), and the last day to seek annulment of its decisions (the law's number, in force on the posting's day). A protocol not yet posted is a 404. For the entrance's owners, users, manager, board, controller and cashier; anybody else is a 403",
     ['PM-GA-020', 'PM-GA-023', 'PM-SEC-001']),
+ ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive'):
+   ("Record where the paper original of the sitting's protocol is kept and who keeps it — both required, a 400 naming PM-DOC-007 without one. Each move is a new record; the latest stands, the earlier ones are kept. By the management board or the manager; anybody else is a 403. An assembly none of whose sittings opened has no protocol: a 409. Sent under an Idempotency-Key: the same request again records nothing more; the same key for another request is a 409",
+    ['PM-GA-022', 'PM-DOC-007', 'PM-SEC-001', 'PM-SYS-014']),
+ ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive'):
+   ("Where the protocol's paper original is kept: the current record, its history oldest first, and missing true while none is recorded. Read as an assembly is; the custodian's name only to a reader of the offices, and each read that serves it is entered. No protocol (no sitting opened) is a 404",
+    ['PM-GA-022', 'PM-DOC-007', 'PM-SEC-002', 'PM-SEC-004']),
  ('get', '/api/assembly/entrances/{entranceId}/execution-tasks'):
    ("The entrance's execution tasks, by due day — one per decision adopted, opened as its protocol was posted — a sitting's, or a paper decision's (then under the paper decision's id, its text the subject, no assembly or item named): the decision, its item's text, the term it states, the day it is to be executed by (that term, or the law's days from the posting) and how that was reached, with the catalogue and engine versions; where its execution stands today (RUNNING, or STAYED while a court's stay is in force — a challenge pauses nothing) and the acts of a court entered against it. The due day stays the posting's, stay or no stay. For anyone holding a role in the entrance; anybody else is a 403",
     ['PM-GA-024', 'PM-GA-025', 'PM-SEC-001']),
@@ -198,9 +236,9 @@ RUNNING = {
    ('The quorum meter of the sitting the assembly is at — the share of all ideal parts its register makes present against that sitting\'s threshold in force, from when it may open, or why it cannot be weighed; and the sittings weighed so far — for anyone holding a role in the entrance: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403. Who owns the share behind a higher quorum is named to the manager, the board and the controller only',
     ['PM-GA-012', 'PM-GA-013', 'PM-GA-014', 'PM-GA-015', 'PM-ORG-005', 'PM-ORG-011', 'PM-SEC-001', 'PM-SEC-002']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes/documents'):
-   ("The notice, the attendance sheet, a ballot per item, the protocol and an extract per decided item — every one rendered from the one stored dataset the minutes are read from, so the protocol's agenda is the notice's byte for byte and nothing is typed twice. Read and entered as the minutes are: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened", ['PM-GA-026', 'PM-SEC-002', 'PM-SEC-004']),
+   ("The notice, the attendance sheet, a ballot per item, the protocol and an extract per decided item — every one rendered from the one stored dataset the minutes are read from, so the protocol's agenda is the notice's byte for byte and nothing is typed twice. Read and entered as the minutes are: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened", ['PM-GA-026', 'PM-SEC-002', 'PM-SEC-004', 'PM-SYS-003']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/minutes'):
-   ("What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened", ['PM-GA-021', 'PM-ORG-005', 'PM-SEC-001', 'PM-SEC-002']),
+   ("What the minutes of the sitting that opened must record — its day, the place, the agenda, the register with the ideal parts each line brought and the represented share, each item's tally as closed and its decision — which of the six are missing, and whether none is. With each person's holding in it: to the manager, the board and the controller only, anybody else is a 403; 404 while no sitting opened. Each decision says whether the sitting decided to hold absentee voting on its item (absenteeHeld)", ['PM-GA-021', 'PM-ORG-005', 'PM-SEC-001', 'PM-SEC-002', 'PM-GA-017']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/sittings'):
    ('Weigh the quorum of the sitting the assembly is at, once, and open the assembly if it is met — by whoever runs it: the first not before the hour the notice stated, the postponed one an hour after the first fell short at the reduced share, the last on the following day at any share',
     ['PM-GA-012', 'PM-GA-013', 'PM-GA-014', 'PM-GA-015', 'PM-SEC-001']),
@@ -265,20 +303,32 @@ RUNNING = {
    ("Every checklist of powers the general assembly delegated to a firm under its mandate in the entrance, earliest first — the mandate, the day it is in force from (until a later checklist of the same mandate), the powers (each an action of the policy's matrix) and the GA decision. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-PMC-005', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers'):
    ("Record the checklist of powers delegated to the firm under its mandate, in force from a day — only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A power must be an action a firm's staff line of the matrix names and marked delegable by the law on that day — otherwise a 400 naming PM-PMC-017 and nothing stored; until counsel names a delegable act, every power is refused. A change is a new checklist from a later day (409 otherwise); nothing is edited. A firm's staff member may do an action only while its power is on the checklist in force that day", ['PM-PMC-005', 'PM-PMC-014', 'PM-PMC-017', 'PM-SEC-001', 'PM-SEC-004']),
+ ('get', '/api/identity/entrances/{entranceId}/mandates/service-tiers'):
+   ("Every tier of a firm's service catalogue the entrance's firm's mandates named, earliest first — the mandate, the day it is in force from (until a later tier of the same mandate), the tier's name and its services, each with the kind and class of item it covers and a response or resolution target in hours or Sofia calendar days, as the contract states it. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-PMC-012', 'PM-SEC-001']),
+ ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/service-tiers'):
+   ("Record the tier of the firm's service catalogue its mandate names, in force from a day, with each service's target — contractual, stored as stated, never a legal number. Only the deployment's administrator (403 otherwise), in a professional deployment only (409 naming PM-PMC-014). A change is a new tier from a later day (409 otherwise); nothing is edited", ['PM-PMC-012', 'PM-PMC-014', 'PM-SEC-001', 'PM-SEC-004']),
+ ('get', '/api/identity/entrances/{entranceId}/service-breaches'):
+   ("The entrance's SLA breach report as at now: the firm's mandate in force today, the tier it names, and every open defect report or work order whose response or resolution target has passed (BREACHED) or passes within the next day (DUE_SOON) — so a breach is seen before the client raises it. Read by whoever reads the entrance's work orders (403 otherwise); empty in a self-managed deployment", ['PM-PMC-012', 'PM-PMC-014', 'PM-MNT-001']),
  ('get', '/api/identity/entrances/{entranceId}/mandates/refusals'):
    ("Every refusal to serve on the board recorded in an entrance, the earliest day first — the party, the day, the protocol and the statutory ground. Read by whoever reads the entrance's mandates (403 otherwise). Whether the GA accepted it is not said", ['PM-GOV-009', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/refusals'):
    ("Record a refusal to serve on the board — the party, the day, the protocol and the ground; only the deployment's administrator, as a mandate is. Only on a statutory ground: reason LASTING_ILLNESS or PROLONGED_ABSENCE; none or any other is a 400 naming PM-GOV-009, and nothing is stored. Added, never changed. On the record, refusals too", ['PM-GOV-009', 'PM-SEC-001', 'PM-SEC-004']),
  ('get', '/api/identity/entrances/{entranceId}/mandates/firm-contract'):
    ("The firm's management contract in force in the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate, its first and last day, the cap on its term in force on its first day, a warning naming PM-PMC-006 where it runs past that cap, and the legal note that automatic renewal is not applied. No firm's mandate in force that day, or a self-managed deployment, and none is given. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-PMC-006', 'PM-PMC-014', 'PM-SEC-001']),
+ ('get', '/api/identity/entrances/{entranceId}/mandates/firm-onboarding'):
+   ("The onboarding checklist of the firm managing the entrance on a day — today in Sofia unless ?on=<day>: the firm's own mandate in force and its items. The DATA_AGREEMENT item (PM-SEC-006) is open until the firm's data role (PROCESSOR or CONTROLLER) and the agreement's evidence document are both recorded, naming what is missing (DATA_ROLE, AGREEMENT); the last record made by that day stands. No firm's mandate in force that day, or a self-managed deployment, and there are no items. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-SEC-006', 'PM-PMC-014', 'PM-SEC-001']),
+ ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/data-agreement'):
+   ("Record the firm's data role — PROCESSOR or CONTROLLER — and the evidence document of the corresponding agreement on the firm's own mandate, either still missing but never both (400 otherwise); only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-SEC-006; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: the latest record is how it stands. No text of the agreement is generated. On the record, refusals too", ['PM-SEC-006', 'PM-PMC-014', 'PM-SEC-001', 'PM-SEC-004']),
  ('get', '/api/identity/entrances/{entranceId}/mandates/pm-registration'):
-   ("How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online", ['PM-PMC-001', 'PM-PMC-003', 'PM-PMC-014', 'PM-SEC-001']),
+   ("How the register entry of the professional manager running the entrance stands on a day — today in Sofia unless ?on=<day>: VALID up to and including its last valid day, EXPIRED from the day after, MISSING where the firm's mandate carries none — EXPIRED or MISSING is the company profile's blocking banner. Beside it, the firm's liability insurance on that day: COMPLIANT, or NON_COMPLIANT naming each breach — GAP (a day without cover), LATE_CONCLUSION, LATE_SUBMISSION — with the policies that stand; the two terms are read from the law in force. With an entry, its renewal on that day: due on the valid-until, the last day to apply, the reminder stage in days before it, the term in force or the ordinance's coming one with its start not set. No firm's mandate in force that day, or a self-managed deployment, and no status is given. Read by whoever reads the entrance's mandates (403 otherwise). The register is not consulted online", ['PM-PMC-001', 'PM-PMC-002', 'PM-PMC-003', 'PM-PMC-014', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-insurance'):
    ("Record a professional liability insurance policy on the firm's own mandate — insurer, policy number, first and last day of cover, the day concluded (not after today in Sofia) and the day submitted, if it was; only the deployment's administrator, as the register entry is. Any other office's mandate is a 400 naming PM-PMC-003; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a correction names the record it supersedes. On the record, refusals too", ['PM-PMC-003', 'PM-PMC-014', 'PM-SEC-001', 'PM-SEC-004']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/pm-registration'):
    ("Record the professional manager's entry in the register kept in the ЕИСЕС on the firm's own mandate — the trader's ЕИК, the registration number, the last day it is valid and, optionally, the day the certificate was received, from which the insurance term of PM-PMC-003 runs; only the deployment's administrator, as a mandate is. Any other office's mandate is a 400 naming PM-PMC-001; a self-managed deployment is a 409 naming PM-PMC-014. Added, never changed: a renewed certificate is a new entry that supersedes the last. On the record, refusals too", ['PM-PMC-001', 'PM-PMC-014', 'PM-SEC-001', 'PM-SEC-004']),
  ('get', '/api/identity/entrances/{entranceId}/association'):
    ("The owners' association's founding agreement as stored — name, seat, purpose, decision-making order, each body's composition and mandate, the founding owners with their ideal parts on the day agreed, the threshold then in force and the basis hash, the BULSTAT registration that stands (null while none is) and applicantEligible — false, with its reason naming PM-REG-005, while no BULSTAT is recorded; 204 where none is recorded. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-GOV-013', 'PM-REG-005', 'PM-SEC-001']),
+ ('post', '/api/identity/entrances/{entranceId}/association/document'):
+   ("Generate the association agreement's document from the stored agreement — name, seat, purpose, decision-making order, each body's composition and mandate, the founders with their ideal parts — in Bulgarian only (400 for another language), laid out from the stored fields and no other clause, and keep it as evidence (an ASSOCIATION_AGREEMENT document of the agreement) with its SHA-256 hash: 201 when stored now, 200 with the document already stored when the agreement gives the same bytes. 409 naming PM-GOV-013 and the missing fields where the stored agreement lacks any; 404 where none is recorded. By the manager or the board, who record the association's founding evidence, each a registered person, its author (403 otherwise, the administrator included)", ['PM-GOV-013', 'PM-SYS-003', 'PM-GOV-012']),
  ('post', '/api/identity/entrances/{entranceId}/association/bulstat'):
    ("Record the association's BULSTAT registration — the ЕИК/BULSTAT code (9 or 13 digits with a valid check digit), the day registered (not before the agreement, not after today in Sofia) and the registering authority's reference, each required (400 otherwise); only the deployment's administrator, as the agreement is; 409 naming PM-REG-005 where no agreement is recorded. Added, never changed: a correction is a new entry that supersedes the last. On the record, refusals too", ['PM-REG-005', 'PM-SEC-001', 'PM-SEC-004']),
  ('post', '/api/identity/entrances/{entranceId}/association'):
@@ -304,6 +354,93 @@ RUNNING = {
    ("Record a personal-data breach — the moment it was detected, which starts the clock (not in the future), and what happened; by the manager or the board (403 otherwise). Nothing is sent. Added, never changed. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
  ('post', '/api/policy/entrances/{entranceId}/breaches/{incidentId}/report'):
    ("Record the moment a breach was reported to the supervisory authority — once (409 otherwise), between its detection and now; by the manager or the board. On the record, refusals too", ['PM-SEC-008', 'PM-SEC-004']),
+ # ---- maintenance
+ ('get', '/api/maintenance/entrances/{entranceId}/assets'):
+   ("The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-006', 'PM-MNT-007', 'PM-MNT-008', 'PM-MNT-009', 'PM-MNT-010', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets/profile'):
+   ("Record the entrance's building profile — whether it has a playground, a common green area and parking, all three stated (400 otherwise; 404 for an unknown entrance). The latest recorded stands; only a feature stated present may be registered as an asset, and a present one with none registered is listed as missing. Assets already registered stay. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-010']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets'):
+   ("Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-008', 'PM-MNT-009', 'PM-MNT-010', 'PM-SEC-009']),
+ ('get', '/api/maintenance/entrances/{entranceId}/access-requests'):
+   ("The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer, escalation and any request to the mayor and the mayor's order, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, escalated, the mayor's order due, overdue past its due day, or made. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests'):
+   ("Ask a unit's owners for access for works on the common parts: the work order and unit (404 if not the entrance's; 400 if the unit has no owner on record), the purpose — survey, design, measurement, construction or installation — the day notice was given (not after today) and its document, the day the answer is due and the day access is needed. No notice period is held, so the due day is the one stated (400 without it). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/answer'):
+   ("Record the owner's answer, once: granted, or refused with its reason (400 otherwise), on a day between the notice and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/escalation'):
+   ("Escalate a request refused, or unanswered past its due day (400 otherwise), once: how it is escalated and its document. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-request'):
+   ("Take a refusal of access to works the general assembly approved to the mayor, once (400 otherwise): the refusal record as a document, its day, the owners other than the unit's who signed it with the board — the count the law holds — and the day of the request with its document. The order is due the law's month from the request, rolled off a non-working day; a recommended answer, not confirmed by counsel. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('post', '/api/maintenance/entrances/{entranceId}/access-requests/{requestId}/mayor-order'):
+   ("Record the mayor's order on a refused access, once, after a request to the mayor (400 otherwise): its day, between the request and today, and its document. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-004']),
+ ('get', '/api/maintenance/entrances/{entranceId}/violations'):
+   ("The entrance's violation register: each record of works that impair the load-bearing structure or the architectural appearance, or seize common parts, with its unit if known, the day it was seen, its photos, the version of the internal rules in force that day (none when none was), and every change of its status — confirmed with the constative protocol, then remedied or referred. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-011']),
+ ('post', '/api/maintenance/entrances/{entranceId}/violations'):
+   ("Record a violation: its kind, what was seen, the day (not after today), at least one photo (evidence documents; 404 if not the entrance's) and the unit if known (404 if not the entrance's). The internal rules in force on that day are cited. Open until confirmed. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
+ ('post', '/api/maintenance/entrances/{entranceId}/violations/{violationId}/steps'):
+   ("Move a violation on, once per status: confirmed by its constative protocol (400 without it), then remedied or referred — never both, nothing after (400 otherwise), on a day between the last step and today. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-011']),
+ ('get', '/api/maintenance/entrances/{entranceId}/shared-facilities'):
+   ("The facilities the entrance holds as custodian, and those of other custodians whose share agreements name it — read through the agreement's grant, each read logged as a disclosure in the custodian's book. Each agreement: its purpose, the manager's statement whether the entrances are separate condominiums, its basis (each assembly separately, or one joint meeting with every entrance's representatives, who was present, their votes and the majority applied — a recommended answer, not confirmed by counsel), every entrance's share and decision, and an entrance whose representatives voted against flagged: binding effect unconfirmed. Read by the manager, the board and the controller (403 otherwise)", ['PM-ORG-010']),
+ ('post', '/api/maintenance/entrances/{entranceId}/shared-facilities'):
+   ("Hold a facility shared with other entrances as its custodian: an asset of the entrance's register (404 if not the entrance's) — a playground, green area or parking among them — and its name. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-010', 'PM-ORG-010']),
+ ('post', '/api/maintenance/entrances/{entranceId}/shared-facilities/{facilityId}/agreements'):
+   ("Record a share agreement for a facility the entrance holds: two or more entrances, shares summing to exactly 100%, each entrance's own assembly decision. A repair of a shared part between separate condominiums is decided by the joint meeting only (400 on a separate basis); a joint meeting seats an equal number of representatives per entrance and stands on the law's majority of those present, in force on its day (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-ORG-010']),
+ ('get', '/api/maintenance/entrances/{entranceId}/tender-settings'):
+   ("The entrance's own tender settings, each dated: the amount in EUR minor units above which an approval needs quotes, and how many. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/tender-settings'):
+   ("Record a tender setting from a day: the threshold in EUR minor units (from 0) and the number of quotes needed above it (from 1; 400 otherwise). The latest effective on a day is in force; with none, no minimum applies. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-013']),
+ ('get', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender'):
+   ("A work order's tender, for comparison: its quotes from the lowest amount up, the setting in force today, how many more quotes an approval of the lowest still needs, and the approval once recorded with its basis hash, catalogue and engine version. Read by the manager, the board and the controller (403 otherwise; 404 for an unknown order)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/quotes'):
+   ("Attach a quote: the contractor, the amount in EUR minor units (more than 0) and its evidence document (404 if not the entrance's); 409 once the tender is approved. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/tender/approval'):
+   ("Approve the tender, once (409 after): by the general assembly — a decision it passed (400 otherwise) — or by the board — its decision's reference and the evidence document of its minutes, only for works under a standing authorisation (400 otherwise) — choosing one of the order's quotes. Above the threshold of the setting in force today, 409 unless at least its number of quotes is attached. By the manager or the board (403 otherwise)", ['PM-MNT-013']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports'):
+   ("Report a defect, as an owner or user of the entrance (403 otherwise): its location — a unit of the entrance (404 otherwise) or a named common part, one of the two — what it is, and at least one photograph (evidence's documents with a capture time; 400 otherwise, 404 if not the entrance's). Never changed", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-reports/mine'):
+   ("The caller's own defect reports — nobody else's — each with its status, its urgency class once triaged, the work order raised from it, the day it is due under the entrance's SLA in force on the day reported, and whether it is overdue. Read by owners and users (403 otherwise)", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-reports'):
+   ("The entrance's defect reports, as the reporter sees theirs, with who reported each. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/triage'):
+   ("Triage a report to an urgency class (EMERGENCY, URGENT or ROUTINE); the latest triage decides the SLA. By the manager or the board (403 otherwise); 409 once resolved", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/work-order'):
+   ("Raise a work order from a report, once (409 after or once resolved), in the class given — the work order's own route follows (PM-MNT-001). By the manager or the board (403 otherwise)", ['PM-MNT-014', 'PM-MNT-001']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-reports/{reportId}/resolution'):
+   ("Resolve a report, once (409 after): the SLA is measured to the day in Sofia it was resolved. By the manager or the board (403 otherwise)", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/defect-sla-settings'):
+   ("The entrance's own SLA settings per urgency class, each dated: Sofia calendar days from the day reported to resolve. Practice, not statute — the entrance's numbers, not legal ones. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-014']),
+ ('post', '/api/maintenance/entrances/{entranceId}/defect-sla-settings'):
+   ("Record an SLA for an urgency class from a day, in calendar days (from 0; 400 otherwise). The latest effective on the day reported applies; with none, a report has no due day. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-014']),
+ ('get', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
+   ("The entrance's energy-efficiency renovation programmes (state or EU): each application with the owners' association it stood on, its basis hash, catalogue and engine version, and every stage reached in order — application, audit, works, monitoring — with its day, evidence documents and, for the works, the linked work orders. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-012']),
+ ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes'):
+   ("Open a programme application: the programme's name and reference, state or EU, the day filed (not after today) and at least one evidence document (404 if not the entrance's). Refused with 409 unless an owners' association is agreed and registered with BULSTAT by that day. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-012']),
+ ('post', '/api/maintenance/entrances/{entranceId}/energy-programmes/{programmeId}/stages'):
+   ("Record the next stage, once each and only in order — audit, then works, then monitoring (400 otherwise) — on a day between the last stage and today, with at least one evidence document (the audit report, the contract, the acceptance protocol, the monitoring report); the works may link the entrance's work orders (404 if not its). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-012']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/contracts'):
+   ("Record an asset's service contract — the contractor, from when and until when if it states an end; for a lift the licensed body's reference is required (400 otherwise). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-007']),
+ ('post', '/api/maintenance/entrances/{entranceId}/assets/{assetId}/inspections'):
+   ("Record an inspection — its day (not after today in Sofia, not before the latest recorded), the inspector or body, the certificate (404 if not the entrance's), the outcome and the next-due day as the certificate states it; no statutory interval is held, so without one it is refused (400). A fire-safety asset also records its evacuation signage, its evacuation plan (refused, 400, for a building of a class the law exempts) and its escape routes kept clear, each with its evidence and the day it states. The next obligation becomes a compliance calendar task with its basis, basis hash, law and engine version; the previous inspection's task is met by this one. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-006', 'PM-MNT-007', 'PM-MNT-008', 'PM-MNT-009']),
+ ('get', '/api/maintenance/entrances/{entranceId}/plan-summary'):
+   ("What the entrance's owners and holders of a right of use see of its outstanding plans: the repair plan in force today in Sofia — its version, the decision that adopted it, the day, its years and its items, none before the first is adopted — and each work not completed, with only its description, class, state and the day it was raised; no actor, contractor, price history, earlier version or document. Reads only. Read by the entrance's owners and users (403 otherwise)", ['PM-ORG-012', 'PM-MNT-001', 'PM-SEC-001']),
+ ('get', '/api/maintenance/entrances/{entranceId}/repair-plans'):
+   ("The entrance's plan for repairs, reconstruction and conversion of the common parts: the version in force today in Sofia — the latest the general assembly adopted by then, none before the first — and each of its years with the plan's total in EUR minor units beside the budget adopted for that year and the fund's projected contributions, none where there is none; and every version adopted, never changed. Posts nothing. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-015', 'PM-FEE-013', 'PM-FUND-011', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/repair-plans'):
+   ("Record the plan, or an amendment to it, as the general assembly adopted it — its passed decision by id (409 otherwise, and 409 if that decision already adopted a version), the day (not after today in Sofia, not before the version it amends), the years it covers, and its items, each with the common part, whether it is repair, reconstruction or conversion, the works' class, a year within the plan's and an estimate above zero in EUR minor units (400 otherwise). Stored as the next version, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-015', 'PM-MNT-001']),
+ ('get', '/api/maintenance/entrances/{entranceId}/technical-passports'):
+   ("The entrance's technical passports on today in Sofia: NONE without one; else the latest issued is VALID to the end of the validity it states — none encoded from the law — and EXPIRED after; each passport with the assembly decision that commissioned it, its issuer, document and measures, every measure with its deadline, fund estimate in EUR minor units and the compliance task it became, in that task's state today. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-005', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/technical-passports'):
+   ("Record a technical passport the general assembly commissioned — its passed decision by id (409 otherwise), the issue day (not after today in Sofia), the issuer, the stored document (404 if not the entrance's), the validity it states if any, and its remedial measures, each with the deadline the passport states and a fund estimate above zero in EUR minor units (400 otherwise). Each measure becomes a scheduled compliance task, with its basis, basis hash, law and engine version. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-005']),
+ ('get', '/api/maintenance/entrances/{entranceId}/work-orders'):
+   ("An entrance's work orders, oldest first: each with its class, the route the class decides on the day it was raised — the assembly cannot refuse (necessary), the manager under a standing authorisation (urgent), or the law's majority with its denominator (useful), none yet while counsel is asked (luxury) — its status and its history. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-001', 'PM-VOTE-005', 'PM-VOTE-008', 'PM-VOTE-009', 'PM-GOV-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders'):
+   ("Raise a work order: what the works are and their class — NECESSARY, URGENT, USEFUL or LUXURY, required (400 otherwise); by the manager or the board (403 otherwise). A defect names the completed works it is a defect of (409 where they are not completed): raised within their warranty it is routed to their contractor — CONTRACTOR_WARRANTY, nothing from the fund; outside it, its class's route. Added, never changed", ['PM-MNT-001', 'PM-MNT-016']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/assembly-decision'):
+   ("Record the general assembly's decision on a work order, by its id: a passed decision approves it — a useful order only under its class's majority (409 otherwise), a luxury one under none yet (409); a decision against a necessary or urgent order escalates it, never closes it. An order taken under a standing authorisation is decided only by the decision on its own ratification item (409 otherwise): passed, ratified; against, escalated. A defect within warranty takes none (409). By the manager or the board", ['PM-MNT-001', 'PM-MNT-002', 'PM-MNT-003', 'PM-MNT-016', 'PM-VOTE-008']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/completion'):
+   ("Record that an order's works are completed — the contractor, the day (from the order's raising to today in Sofia, 400 otherwise) and the warranty the contract gives in whole months, and, optionally, the category of the works and the day they were commissioned (from completion to today) — once (409 otherwise). A warranty shorter than the law's least for the category, from commissioning, is recorded and warned of, never refused; with no commissioning day none is computed, the start being open (a recommended answer, not confirmed by counsel). Completed only for works approved, taken under a standing authorisation or owed under warranty (409). By the manager or the board (403 otherwise). Never changed", ['PM-MNT-016']),
+ ('post', '/api/maintenance/entrances/{entranceId}/work-orders/{workOrderId}/urgent-take'):
+   ("Take urgent works under the standing authorisation of a general assembly decision, named by its id and in force today (409 naming PM-MNT-003 otherwise, or for any other class, or once taken): recorded as funded from the repair fund — no money is posted — and an item to ratify it is put before the next assembly, carried onto the agenda of the next draft. By the manager or the board (403 otherwise)", ['PM-MNT-003', 'PM-VOTE-009']),
  # ---- law
  ('get', '/api/law/version'):
    ('The rule catalogue and engine versions in force — the pair every computed record is stamped with', ['PM-SYS-010']),
@@ -321,7 +458,7 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/charge-runs/{period}/headcount'):
    ("The units whose billed persons, in an issued period, are not the persons the book declares for it — nothing is changed; for the book's readers", ['PM-BOOK-012', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-SEC-004']),
  ('get', '/api/money/units/{unitId}/statement'):
-   ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item", ['PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
+   ("The unit's itemised statement, showing how each number was derived — a metered line with its reading and item; a receivable that was a lev amount before the euro shows both amounts: the original stotinki, the rate as text and the euro cents it became. Each line carries its chargeLineId (what a credit or debit note names), the notes on it and what stands of it after them, the issued amount unchanged", ['PM-FEE-015', 'PM-FEE-016', 'PM-FEE-017', 'PM-FEE-018', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears'):
    ("The unit's arrears, aged as of a date, with the day its oldest open debt fell due and how far its dunning has come", ['PM-DEBT-001', 'PM-DEBT-002', 'PM-DEBT-009', 'PM-SEC-002']),
  ('get', '/api/money/units/{unitId}/arrears-by-owner'):
@@ -351,7 +488,8 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/tariff-versions'):
    ("Record a tariff version — the lines and metered prices the entrance's assembly adopted, under a passed decision of "
     "the entrance (its protocol id), and the months it is in force; never altered, a changed tariff is a new version — "
-    "for the manager and the board", ['PM-FEE-012', 'PM-SEC-001']),
+    "for the manager and the board. A management or maintenance key other than per person rests on a passed "
+    "running-cost split decision shown to meet the law's majority (keyDecisionId, else the version's own), or 409", ['PM-FEE-012', 'PM-FEE-002', 'PM-FEE-003', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/tariff-versions'):
    ("The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the "
     "one in force then: the latest begun by that month unless its own last month has passed", ['PM-FEE-012', 'PM-SEC-001']),
@@ -383,6 +521,17 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}'):
    ("A month's report as archived, its posting if recorded, and whether the month's postings still sum to it "
     "(`matchesLedger`) — read as the fund is", ['PM-REG-009', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections'):
+   ("Record a documented correction of a month's issued report: the figures as the journal now holds them, stored as a "
+    "new snapshot citing the one it supersedes, the reason, and the journals posted since that moved them; refused when "
+    "nothing changed or a changed line no journal since explains — never an overwrite — for the manager and the board",
+    ['PM-SYS-012', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}/export'):
+   ("Re-export a month's report: the snapshot in force as stored — the original, or its latest correction — the same "
+    "figures and hash on every export whatever the journal holds since — read as the fund is", ['PM-SYS-012', 'PM-SEC-002']),
+ ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}/snapshots'):
+   ("Every snapshot of a month's report, the original first, each correction with the snapshot it supersedes, its "
+    "reason and the journals it cites — read as the fund is", ['PM-SYS-012', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/income-expense-book'):
    ("The income and expenses book from one month to another: each month's figures as the journal holds them, beside "
     "the month's report where one is issued and whether they match it exactly — read as the fund is",
@@ -431,6 +580,21 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/common-income'):
+   ("Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+    ['PM-FEE-020', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/common-income/uses'):
+   ("Record a use of the common parts' income — only as a passed GA decision of the entrance decided it, cited with its purpose — a 400 otherwise; never more than the income credited by its day less every earlier use — a 409; a balanced journal debiting EXPENSE:COMMON_PARTS and crediting the account it was paid from, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
+    ['PM-FEE-020', 'PM-SEC-001']),
+ ('post', '/api/money/entrances/{entranceId}/charge-notes'):
+   ("Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it",
+    ['PM-FEE-015', 'PM-SEC-001']),
+ ('post', '/api/money/firms/{firmId}/invoices'):
+   ("Issue a management-fee invoice of the firm to an entrance it manages that day — the condominium or its association — numbered in the firm's own series, gapless from 1 and separate from every entrance's documents; one balanced journal in the firm's own ledger (debit FIRM_RECEIVABLE, credit FIRM_MANAGEMENT_FEE_REVENUE), nothing posted to any entrance's journal; the amount as entered, no VAT applied until an accountant confirms it; kept with its basis, never edited; an entrance the firm does not manage, or a self-managed deployment, is a 409 — by the deployment's administrator, the sign-in stored as who issued it",
+    ['PM-PMC-009', 'PM-PMC-014', 'PM-SEC-001']),
+ ('get', '/api/money/firms/{firmId}/invoices'):
+   ("The firm's own invoice series, in the order of its numbers — read by the deployment's administrator; empty in a self-managed deployment, which has no firm",
+    ['PM-PMC-009', 'PM-PMC-014']),
  ('post', '/api/money/entrances/{entranceId}/dunning-steps'):
    ("Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step "
     "whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; "
@@ -470,6 +634,51 @@ RUNNING = {
  ('get', '/api/evidence/entrances/{entranceId}/handover-packs'):
    ("The entrance's exported handover packs, oldest first — who exported each, when, of which day, its manifest and "
     "hashes: the audit trail of what was handed over; read by whoever may export one", ['PM-PMC-010', 'PM-SEC-001']),
+ ('post', '/api/evidence/entrances/{entranceId}/case-files'):
+   ("Export the case file of one matter — an arrears claim or an expulsion case (matter), of the entity its documents name "
+    "(entityRef, <type>:<uuid>, e.g. the debtor's unit): a zip of every document of it, every version, oldest first, each "
+    "byte for byte under a numbered name with its signature validation report beside it, and an index (number, date in "
+    "Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the "
+    "board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only "
+    "log — who, which matter, which documents, the hashes", ['PM-DOC-006', 'PM-DOC-008', 'PM-SEC-004']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols'):
+   ("Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its "
+    "text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the "
+    "breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that "
+    "day by the governance in office: every member of the board, or, with no board, the manager and the law's number of "
+    "owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation",
+    ['PM-DOC-003', 'PM-SYS-003']),
+ ('get', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}'):
+   ("A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation "
+    "register is, by the manager, the board and the controller", ['PM-DOC-003']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures'):
+   ("Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's "
+    "protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per "
+    "person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete "
+    "once every required signature is recorded", ['PM-DOC-003', 'PM-SEC-004']),
+ ('post', '/api/evidence/entrances/{entranceId}/documents'):
+   ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "
+    "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "
+    "and is a new version, never an overwrite (409 if that version has a newer one). Of one of the typed kinds only (400 "
+    "otherwise); a protocol with where its paper original is and who keeps it; a defect photo is an image with its capture "
+    "time; a constative protocol with the breach as a JSON part `breach` (partyId, description, occurredAt, location — all "
+    "four, or 400). By the manager or the board, of any kind; by an owner or user, only a defect photo of the entrance (403 "
+    "otherwise). Larger than the deployment's limit is a 413, a media type it does not accept a 400. A signed document may "
+    "come with its signature validation report: the validator's output file as part `signatureReport`, with "
+    "signatureValidator, signatureValidatedAt and signatureResult — all four or 400; kept as sent with its hash, never "
+    "validated or recomputed here",
+    ['PM-DOC-001', 'PM-DOC-002', 'PM-DOC-004', 'PM-DOC-007', 'PM-DOC-008', 'PM-DOC-009', 'PM-MNT-011', 'PM-MNT-014']),
+ ('get', '/api/evidence/entrances/{entranceId}/documents'):
+   ("The entrance's documents, every version, oldest first — metadata only, filtered by entity and kind: every one for "
+    "the manager, the board and the controller; for an owner or user only those they uploaded (403 for anybody else)",
+    ['PM-DOC-001', 'PM-MNT-014']),
+ ('get', '/api/evidence/entrances/{entranceId}/documents/{documentId}/content'):
+   ("A document's bytes exactly as stored, as an attachment of its media type — the original, never a re-encoded copy; "
+    "read as the list is (404 for one not among those the caller reads)", ['PM-DOC-009', 'PM-MNT-014']),
+ ('get', '/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report'):
+   ("The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh "
+    "validation; read as the document is (404 when there is none, or for a document not among those the caller reads)",
+    ['PM-DOC-008']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
@@ -515,8 +724,6 @@ PLANNED = [
   'File with the municipality or ЕИСЕС; open until acknowledged', ['PM-REG-001', 'PM-REG-004', 'PM-REG-008']),
  ('get', '/documents/{document_id}', 'evidence',
   'Read a stored document and its hash', ['PM-DOC-001', 'PM-DOC-005']),
- ('post', '/matters/{matter_id}/case-file', 'evidence',
-  'Compose a court-ready bundle in order, with an index', ['PM-DOC-006']),
 ]
 
 TAGS = {
@@ -524,6 +731,7 @@ TAGS = {
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
+ 'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes; defect reports from residents and their SLA. Owns MNT.',
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 

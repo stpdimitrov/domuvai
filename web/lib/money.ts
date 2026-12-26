@@ -6,6 +6,14 @@ export const eur = (minor: number) => {
   return `${minor < 0 ? "−" : ""}€${euros},${String(abs % 100).padStart(2, "0")}`;
 };
 
+/** Integer stotinki as leva, 1.234,56 лв — what a pre-2026 record said; integer arithmetic only, converted by the API alone. */
+// Rule: PM-FEE-016
+export const lev = (minor: number) => {
+  const abs = Math.abs(minor);
+  const leva = ((abs - (abs % 100)) / 100).toLocaleString("de-DE");
+  return `${minor < 0 ? "−" : ""}${leva},${String(abs % 100).padStart(2, "0")} лв`;
+};
+
 /** Euros as typed, at most two decimals, to minor units as text — the digits joined, never a float (PM-FEE-016). */
 // Rule: PM-FEE-016
 export const minorOf = (typed: string): number | null => {

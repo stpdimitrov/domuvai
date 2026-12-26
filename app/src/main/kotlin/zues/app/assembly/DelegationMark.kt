@@ -18,10 +18,10 @@ internal const val DELEGATION_MARK = "delegation"
 internal const val DELEGATION_ITEM = "PM_DELEGATION"
 
 /** A plain decimal as the wire carries ideal parts (ADR-006): digits, and a fraction only after a point — no sign, no exponent. */
-private val PLAIN_DECIMAL = Regex("""\d+(\.\d+)?""")
+internal val PLAIN_DECIMAL = Regex("""\d+(\.\d+)?""")
 
 /** The whole of the ideal parts, in percent (ADR-006). */
-private val ALL_PARTS = BigDecimal(100)   // not-legal: the whole of the ideal parts, not a threshold
+internal val ALL_PARTS = BigDecimal(100)   // not-legal: the whole of the ideal parts, not a threshold
 
 /**
  * A paper decision's delegation mark (Rule: PM-GOV-010, PM-PMC-004): the general assembly delegated the executive powers

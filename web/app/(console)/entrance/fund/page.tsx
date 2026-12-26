@@ -3,7 +3,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthDays, monthName, reach, shiftPeriod, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { ACCOUNT } from "@/lib/accounts";
+import { ACCOUNT, JOURNAL_SOURCE } from "@/lib/accounts";
 import { PURPOSE } from "@/lib/disbursement";
 import { signings } from "./signings";
 import NoEntrance from "@/app/(console)/NoEntrance";
@@ -92,9 +92,6 @@ const ACCOUNTS = [
   { key: "operating", label: "Оперативна сметка", account: "BANK:OPERATING" },
   { key: "cash", label: "Каса", account: "CASH" },
 ];
-
-/** What wrote a journal, as the API says it; one nothing claims has no name. */
-const SOURCE: Record<string, string> = { CHARGE_RUN: "Начисление", PAYMENT: "Плащане", FUND_PAYOUT: "Изплащане от фонда", REMISSION: "Опрощаване по решение на ОС" };   // PM-DEBT-010: never a payment
 
 /**
  * A journal's legs as lines: one per account and side, in the order the API gives them — its debits, then its
@@ -325,7 +322,7 @@ function JournalSection({ journal, period, account, link }: {
               {lines(j.legs).map((line, i) => (
                 <div key={`${line.debit}:${line.account}`} className="jr-grid pf-row">
                   <div style={{ fontVariantNumeric: "tabular-nums" }}>{i === 0 ? date(j.valueDate) : ""}</div>
-                  <div title={j.journalId}>{i === 0 ? (j.source ? SOURCE[j.source] ?? j.source : "—") : ""}</div>
+                  <div title={j.journalId}>{i === 0 ? (j.source ? JOURNAL_SOURCE[j.source] ?? j.source : "—") : ""}</div>
                   <div style={line.debit ? undefined : { paddingLeft: 16 }}>
                     {ACCOUNT[line.account] ?? line.account}{line.legs > 1 && <span style={DIM}> · {line.legs} записвания</span>}
                   </div>

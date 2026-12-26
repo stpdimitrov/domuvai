@@ -94,6 +94,7 @@ export const absenteeItems = (a: S["AssemblyView"]) =>
 export function absenteeStanding(read: { data?: S["DecisionView"] } & Answer | null): string {
   const d = read?.data;
   if (d?.mergedAt) return `Неприсъствените гласове са отчетени на ${sofiaTime(d.mergedAt)}.`;
+  if (d && !d.absenteeHeld) return "Общото събрание не е решило по точката да се проведе неприсъствено гласуване.";
   if (d) return `Неприсъствен глас се приема до ${day(d.absenteeCloses)}.`;
   if (read?.response.status === 404) return "Неприсъственото гласуване започва след заседанието; срокът ще се покаже, когато точката бъде решена.";
   return unansweredBy(read, "решението по точката");

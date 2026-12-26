@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// The agenda form's list is read off its source (a .tsx does not load here), the comments taken out first.
+// The forms' list of item types is read off its source, as is the agenda form (a .tsx does not load here), the comments taken out first.
 const code = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");
 const form = code("../app/(console)/entrance/assembly/AgendaForm.tsx");
-const list = /const TYPES = \[([^]*?)\n\];/.exec(form)?.[1] ?? "";
+const list = /const TYPES = \[([^]*?)\n\];/.exec(code("./itemTypes.ts"))?.[1] ?? "";
 const offered = new Map([...list.matchAll(/\{ value: "(\w+)", label: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]));
 const labelled = (types: Record<string, string>) => {
   for (const [type, label] of Object.entries(types)) assert.equal(offered.get(type), label, type);
@@ -43,4 +43,14 @@ test("PM-VOTE-003 PM-VOTE-005 PM-VOTE-007 the agenda form offers each item type 
 
 test("PM-GOV-010 the agenda form offers delegation to a professional manager as an item type", () => {
   labelled({ PM_DELEGATION: "възлагане на управлението на професионален управител" });
+});
+
+test("PM-VOTE-010 the agenda form offers each decision art. 17 gives its own majority as an item type", () => {
+  labelled({
+    DEBT_RELIEF: "опрощаване, отсрочване или разсрочване на задължения",
+    BOARD_ELECTION: "избор на управителен съвет (управител)",
+    MAINTENANCE_OUTSOURCING: "възлагане на поддържането на общите части на външни лица",
+    RUNNING_COST_SPLIT: "разпределяне на разходите за управление и поддържане",
+    COMMON_PART_LETTING: "отдаване под наем на общи части",
+  });
 });

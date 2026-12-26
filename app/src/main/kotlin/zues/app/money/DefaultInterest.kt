@@ -7,10 +7,10 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.Constant
 import zues.law.DEFAULT_INTEREST_DAY_BASIS
-import zues.law.DEFAULT_INTEREST_RATE_ANNUAL_PCT
 import zues.law.ENGINE_VERSION
 import zues.law.constantInForce
 import zues.law.defaultInterestOn
+import zues.law.defaultInterestRateOn
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -42,8 +42,10 @@ class DefaultInterestAwaitingValue(on: LocalDate) :
 
 /**
  * Rule: PM-DEBT-006 — statutory default interest on a unit's arrears, read-only. Each charge (the receivable debits of
- * one date) falls due the payment term in force on its own date after it (Rule: PM-DEBT-002, PM-SYS-002), as the
- * arrears read has it; its unpaid remainder bears interest from the day after that through [forUnit]'s day. Every
+ * one date) falls due as the arrears read has it: on the term its decision states, or the payment term in force on the
+ * day its term begins — the later of its date and its decision's announcement — through the one deadline utility (Rule:
+ * PM-DEBT-001, PM-DEBT-002, PM-SYS-002, PM-SYS-005), the basis naming which set it; its unpaid remainder bears interest from the day after that moved due day through [forUnit]'s day. A
+ * charge whose decision is not yet announced has no due day: it bears none and is not listed. Every
  * credit that settled the charge — a payment's allocation, a remission — lowers the base from its own value date, that
  * day included, so a partial payment recalculates the interest from then on; a credit valued after the asked day has
  * not. Each segment goes through the law's `defaultInterestOn`, which rounds it once, half-up, to the cent.
@@ -51,7 +53,7 @@ class DefaultInterestAwaitingValue(on: LocalDate) :
  * While the law holds no rate or no day basis for the asked day, or for any day a segment covers, the answer is
  * [DefaultInterestAwaitingValue] — even for a unit with nothing overdue, so a zero never stands in for a missing rate.
  *
- * [table] is the law's own when null; a test passes figures of its own (none of the law's are sourced).
+ * [table] is the law's own when null; a test passes figures of its own.
  */
 @Service
 class DefaultInterestService(
@@ -63,28 +65,36 @@ class DefaultInterestService(
     @Autowired
     constructor(postings: PostingRepository, clock: Clock) : this(postings, clock, ::paymentTermOn, null)
 
+    /** Rule: PM-DEBT-002 — where each charge's term begins; each charge's own date where unset (a service built bare, in a test). */
+    @Autowired(required = false)
+    var starts: TermStarts = TermStarts.OwnDate
+
     /** Rule: PM-SYS-004 — no day asked is the legal today: the Europe/Sofia date of the clock's instant, never the UTC one. */
     // Rule: PM-DEBT-006, PM-DEBT-002, PM-SYS-004
-    // TODO(legal): PM-DEBT-006 — the law holds no rate and no day basis yet: every read is awaiting value until it does.
+    // TODO(legal): PM-DEBT-006 — the rate from 2026 is a recommended answer, unverified; a day before 2026, or of a
+    // half-year with no ECB reference held, is awaiting value.
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, on: LocalDate?): UnitDefaultInterest {
         val day = on ?: LocalDate.parse(toSofiaDate(clock.instant()))
-        if (inForce(DEFAULT_INTEREST_RATE_ANNUAL_PCT, day) == null || inForce(DEFAULT_INTEREST_DAY_BASIS, day) == null) {
+        val rate = if (table == null) defaultInterestRateOn(day.toString()) else defaultInterestRateOn(day.toString(), table)
+        if (rate == null || inForce(DEFAULT_INTEREST_DAY_BASIS, day) == null) {
             throw DefaultInterestAwaitingValue(day)
         }
-        val charges = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)
-            .filter { !it.valueDate.isAfter(day) }
+        val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).filter { !it.valueDate.isAfter(day) }
+        val begun = if (receivables.isEmpty()) emptyMap() else starts.of(receivables)
+        val due = HashMap<LocalDate, Due>()
+        val charges = receivables
             .groupBy(Ledger::debtDate)
             .filterKeys { !it.isAfter(day) }
             .toSortedMap()
-            .map { (debtDate, rows) -> accrue(debtDate, rows, day) }
+            .mapNotNull { (debtDate, rows) -> dueOf(begun[debtDate], termOn)?.let { due[debtDate] = it; accrue(debtDate, it.on, rows, day) } }
             .filter { it.unpaidMinor > 0 || it.interestMinor > 0 }
         val basis = BasisJson.canonical(
             mapOf(
                 "rule" to "PM-DEBT-006", "unitId" to unitId.toString(), "legalDate" to day.toString(),
                 "charges" to charges.map { c ->
                     mapOf(
-                        "debtDate" to c.debtDate.toString(), "dueOn" to c.dueOn.toString(),
+                        "debtDate" to c.debtDate.toString(), "dueOn" to c.dueOn.toString(), "dueBy" to due.getValue(c.debtDate).by.name,   // PM-DEBT-001
                         "segments" to c.segments.map {
                             mapOf("from" to it.from.toString(), "through" to it.through.toString(), "baseMinor" to it.baseMinor, "interestMinor" to it.interestMinor)
                         },
@@ -97,9 +107,9 @@ class DefaultInterestService(
         )
     }
 
-    // Rule: PM-DEBT-006 — the charge's base walks its credits from the first day of delay; each base is one segment.
-    private fun accrue(debtDate: LocalDate, rows: List<PostingRow>, on: LocalDate): ChargeInterest {
-        val dueOn = debtDate.plusDays(termOn(debtDate))
+    // Rule: PM-DEBT-006 — the charge's base walks its credits from the first day of delay, the day after the due day the
+    // deadline utility moved (PM-SYS-005); each base is one segment.
+    private fun accrue(debtDate: LocalDate, dueOn: LocalDate, rows: List<PostingRow>, on: LocalDate): ChargeInterest {
         val first = dueOn.plusDays(1)
         val charged = rows.filter { it.amountMinor > 0 }.sumOf { it.amountMinor }
         val credits = rows.filter { it.amountMinor < 0 }

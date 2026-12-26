@@ -57,33 +57,49 @@ class PenaltyRiskTest {
     }
 
     @Test
-    fun `PM-SYS-009 fine ranges are configuration - the law holds none, so an overdue mapped obligation awaits its value, never zero`() {
-        PenaltyProvision.entries.forEach { assertThat(fineRangeOn(it, today.toString())).isNull() }
+    fun `PM-SYS-009 an overdue municipal filing spans the chair's paragraphs чл 56 ал 2 and 3 read from the law in force`() {
         val filing = onDay(task(ComplianceSweep.REG_FILING, "2026-10-01", "2026-11-01"))
         val r = row(penaltyRisks(entrance, today, listOf(filing)), ComplianceSweep.REG_FILING)
+        val ranges = listOf(PenaltyProvision.ART_56_2, PenaltyProvision.ART_56_3).map { fineRangeOn(it, today.toString())!! }
         assertThat(r.overdue).isTrue()
         assertThat(r.overdueSubjects).containsExactly("2026-10-01")
-        assertThat(r.provisions).containsExactly("чл. 55 ЗУЕС", "чл. 56 ЗУЕС")
-        assertThat(r.source).contains("municipal register").contains("чл. 55–56а")
-        assertThat(r.exposure).isEqualTo(Exposure.AWAITING_VALUE)
-        assertThat(r.minMinor).isNull()
-        assertThat(r.maxMinor).isNull()
+        assertThat(r.provisions).containsExactly("чл. 56 ал. 2 ЗУЕС", "чл. 56 ал. 3 ЗУЕС")
+        assertThat(r.source).contains("municipal register").contains("чл. 56 ал. 2 and ал. 3")
+        assertThat(r.exposure).isEqualTo(Exposure.RANGE)
+        assertThat(r.minMinor).isEqualTo(ranges.minOf { it.min.value.toLong() })
+        assertThat(r.maxMinor).isEqualTo(ranges.maxOf { it.max.value.toLong() })
+        assertThat(r.rangeSources).hasSize(4).allSatisfy { assertThat(it).contains("recommended answer").endsWith("unconfirmed") }
+        val before = row(penaltyRisks(entrance, LocalDate.parse("2024-12-30"), listOf(filing)), ComplianceSweep.REG_FILING)
+        assertThat(before.exposure).isEqualTo(Exposure.AWAITING_VALUE)                     // the paragraphs' wording is from 31.12.2024
+        assertThat(before.minMinor).isNull()
+    }
+
+    @Test
+    fun `PM-SYS-009 a lapsed registration spans чл 55 ал 4 with its repeat tier, and missing insurance is чл 56в`() {
+        val tasks = listOf(
+            onDay(task(ComplianceSweep.PMC_RENEWAL, "m/2026-12-01", "2026-12-01")),
+            onDay(task(ComplianceSweep.PMC_INSURANCE, "m/GAP/2026-12-15", "2026-12-15")),      // open insurance: due the day found
+        )
+        val register = penaltyRisks(entrance, today, tasks)
+        val renewal = row(register, ComplianceSweep.PMC_RENEWAL)
+        assertThat(renewal.provisions).containsExactly("чл. 55 ал. 4 ЗУЕС", "чл. 55 ал. 4 ЗУЕС (повторно нарушение)")
+        assertThat(renewal.exposure).isEqualTo(Exposure.RANGE)
+        assertThat(renewal.minMinor).isEqualTo(fineRangeOn(PenaltyProvision.ART_55_4, today.toString())!!.min.value.toLong())
+        assertThat(renewal.maxMinor).isEqualTo(fineRangeOn(PenaltyProvision.ART_55_4_REPEAT, today.toString())!!.max.value.toLong())
+        val insurance = row(register, ComplianceSweep.PMC_INSURANCE)
+        val v = fineRangeOn(PenaltyProvision.ART_56V, today.toString())!!
+        assertThat(insurance.provisions).containsExactly("чл. 56в ЗУЕС")
+        assertThat(insurance.exposure).isEqualTo(Exposure.RANGE)
+        assertThat(listOf(insurance.minMinor, insurance.maxMinor)).containsExactly(v.min.value.toLong(), v.max.value.toLong())
     }
 
     @Test
     fun `PM-SYS-009 an obligation RULES section 6 names no sanction for is unmapped, not guessed`() {
-        val tasks = listOf(
-            onDay(task(ComplianceSweep.GA_YEARLY, "2025", "2025-12-31")),
-            onDay(task(ComplianceSweep.PMC_INSURANCE, "m/GAP/2026-12-15", "2026-12-15")),      // open insurance: due the day found
-        )
-        val register = penaltyRisks(entrance, today, tasks)
-        listOf(ComplianceSweep.GA_YEARLY, ComplianceSweep.PMC_INSURANCE).forEach {
-            val r = row(register, it)
-            assertThat(r.overdue).isTrue()
-            assertThat(r.exposure).isEqualTo(Exposure.UNMAPPED)
-            assertThat(r.provisions).isEmpty()
-        }
-        assertThat(row(register, ComplianceSweep.PMC_INSURANCE).source).contains("чл. 56в")
+        val register = penaltyRisks(entrance, today, listOf(onDay(task(ComplianceSweep.GA_YEARLY, "2025", "2025-12-31"))))
+        val r = row(register, ComplianceSweep.GA_YEARLY)
+        assertThat(r.overdue).isTrue()
+        assertThat(r.exposure).isEqualTo(Exposure.UNMAPPED)
+        assertThat(r.provisions).isEmpty()
     }
 
     @Test

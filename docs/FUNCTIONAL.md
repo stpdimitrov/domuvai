@@ -1,7 +1,7 @@
 # What the application does
 
 **ЗУЕС condominium platform · functional specification · business level**
-Rule catalogue v1.3 · legal baseline 2026-09-03 · 233 rules · 13 modules + 3 platform guarantees
+Rule catalogue v1.9 · legal baseline 2026-09-03 · 233 rules · 13 modules + 3 platform guarantees
 
 This document is for people who do not read code: the pilot firm, a домоуправител, a lawyer, an investor, a new joiner. It says what the product does, who does it, and what it refuses to do. It does not say how it is built — that is the Developer Brief and the Architecture Detail.
 
@@ -48,20 +48,20 @@ A building can move from one mode to the other without losing its history, becau
 | M01 | Building register | Who owns what, and in which entrance | 12 | — |
 | M02 | Owners' book | Who lives there, and who may see that | 12 | — |
 | M03 | Governance and mandates | Who holds office, and until when | 18 | 1 |
-| M04 | General assembly | Calling, holding and minuting the meeting | 26 | 5 |
-| M05 | Voting and decisions | Turning attendance into a lawful decision | 16 | 1 |
-| M06 | Charges and billing | Turning decisions into money owed | 20 | 1 |
-| M07 | Repair and renewal fund | The repair fund the building owns | 11 | 1 |
-| M08 | Arrears and enforcement | Turning money owed into money collected | 12 | 1 |
+| M04 | General assembly | Calling, holding and minuting the meeting | 26 | 11 |
+| M05 | Voting and decisions | Turning attendance into a lawful decision | 16 | 2 |
+| M06 | Charges and billing | Turning decisions into money owed | 20 | 3 |
+| M07 | Repair and renewal fund | The repair fund the building owns | 11 | 2 |
+| M08 | Arrears and enforcement | Turning money owed into money collected | 12 | 2 |
 | M09 | Maintenance and compliance | Keeping the building legal and safe | 16 | 3 |
-| M10 | Registers and filings | Telling the authorities, on time | 12 | 3 |
+| M10 | Registers and filings | Telling the authorities, on time | 12 | 4 |
 | M11 | Documents and evidence | Proving it later | 9 | — |
 | M12 | Professional management | Running many buildings as a business | 18 | 4 |
 | M13 | AI live manager | Doing the work, under a human's name | 14 | 1 |
 | P1 | Access, privacy and audit | Who may see and do what | 12 | 1 |
 | P2 | Platform behaviour | Money, time and truth | 15 | 2 |
 | P3 | Law watch | Noticing when the law moves | 10 | — |
-| | **16 modules** | | **233** | **24** |
+| | **16 modules** | | **233** | **36** |
 
 ```mermaid
 flowchart TB
@@ -176,7 +176,7 @@ Notice, attendance sheet, ballot, protocol and decision extract all come from on
 
 **It does not.** Treat a push notification as service of a statutory act. The posting act is the delivery; everything else is convenience.
 
-**Rules:** 26 (`PM-GA-001 – PM-GA-026`) · 5 carry unconfirmed numbers, held in configuration
+**Rules:** 26 (`PM-GA-001 – PM-GA-026`) · 11 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -190,7 +190,7 @@ Every decision stores the majority rule applied, the tally, which quorum session
 
 **It does not.** Satisfy a threshold expressed against all ideal parts out of the subset that turned up. And it does not strip a debtor of their vote unless a lawful decision says so.
 
-**Rules:** 16 (`PM-VOTE-001 – PM-VOTE-016`) · 1 carries an unconfirmed number, held in configuration
+**Rules:** 16 (`PM-VOTE-001 – PM-VOTE-016`) · 2 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -210,7 +210,7 @@ Every charge run stores a snapshot — headcount, ideal parts, multipliers, tari
 
 **It does not.** Set the amount. The assembly sets it; a tariff with no decision behind it cannot be billed. It does not rewrite an issued bill — corrections are credit or debit notes.
 
-**Rules:** 20 (`PM-FEE-001 – PM-FEE-020`) · 1 carries an unconfirmed number, held in configuration
+**Rules:** 20 (`PM-FEE-001 – PM-FEE-020`) · 3 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -222,7 +222,7 @@ Every charge run stores a snapshot — headcount, ideal parts, multipliers, tari
 
 **It does not — and this is the product's defining limit — hold the money.** Payments land in the entrance's own account. The product tracks, reconciles and instructs; it is never a custodian. That is a deliberate design choice with a licensing consequence, and it is not negotiable.
 
-**Rules:** 11 (`PM-FUND-001 – PM-FUND-011`) · 1 carries an unconfirmed number, held in configuration
+**Rules:** 11 (`PM-FUND-001 – PM-FUND-011`) · 2 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -236,7 +236,7 @@ The manager can also issue a dated certificate of outstanding obligations for a 
 
 **It does not.** Publish debtor names or amounts anywhere a neighbour can see them. It does not move arrears automatically onto a new owner — the debt attaches to whoever was liable when it accrued. It does not go to court; it prepares the file.
 
-**Rules:** 12 (`PM-DEBT-001 – PM-DEBT-012`) · 1 carries an unconfirmed number, held in configuration
+**Rules:** 12 (`PM-DEBT-001 – PM-DEBT-012`) · 2 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -262,7 +262,7 @@ Generates the monthly income and expense report the manager must post at the ent
 
 **It does not.** Assume a filing was received because it was sent. An unacknowledged filing stays open.
 
-**Rules:** 12 (`PM-REG-001 – PM-REG-012`) · 3 carry unconfirmed numbers, held in configuration
+**Rules:** 12 (`PM-REG-001 – PM-REG-012`) · 4 carry unconfirmed numbers, held in configuration
 
 ---
 
@@ -372,7 +372,7 @@ Each of these is a deliberate boundary, not a missing feature.
 
 These are business decisions, not engineering ones, and the build is blocked on them.
 
-1. **24 rules carry an unconfirmed number** — a deadline, a threshold or a multiplier that must be checked against the consolidated statute. The mechanism is built; the number sits in configuration with a `TODO(legal)` marker.
+1. **36 rules carry an unconfirmed number** — a deadline, a threshold or a multiplier that must be checked against the consolidated statute. The mechanism is built; the number sits in configuration with a `TODO(legal)` marker.
 2. **Four money rules need counsel's sign-off** before release: the fund account arrangement, the business-use multiplier range, the absence exemption window, and default-interest computation.
 3. **Payments licensing** — confirmed as avoidable only while the product never takes custody. Any change to that design changes the regulatory answer.
 4. **The pilot firm's actual fee spreadsheet** — needed to prove the two allocation keys reproduce what they bill today, before anyone is asked to switch.

@@ -51,8 +51,9 @@ test("PM-GA-017 only items the API tagged take an absentee ballot, and the windo
     { id: "a", ordinal: 1, text: "Отчет", absenteeEligible: false },
   ] } as never);
   assert.deepEqual(items, [{ id: "b", ordinal: 2, text: "Покрив" }]);
-  assert.equal(absenteeStanding(ok({ absenteeCloses: "2026-12-27" } as never)), "Неприсъствен глас се приема до 27.12.2026.");
+  assert.equal(absenteeStanding(ok({ absenteeCloses: "2026-12-27", absenteeHeld: true } as never)), "Неприсъствен глас се приема до 27.12.2026.");
   assert.match(absenteeStanding(ok({ absenteeCloses: "2026-12-27", mergedAt: "2026-12-28T10:00:00Z" } as never)), /отчетени на 28\.12\.2026/);
+  assert.match(absenteeStanding(ok({ absenteeCloses: "2026-12-27", absenteeHeld: false } as never)), /не е решило/);
   assert.match(absenteeStanding(no(404, { error: "not closed" })), /след заседанието/);
   assert.equal(absenteeStanding(no(403, { error: "no role", rule: "PM-SEC-002" })), "Нямате право да четете решението по точката: PM-SEC-002: no role");
   assert.doesNotMatch(readFileSync(new URL("./myParticipation.ts", import.meta.url), "utf8"), /\b7\s*(дни|days)/);

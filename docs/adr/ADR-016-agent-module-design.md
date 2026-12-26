@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** · 2026-12-22 |
+| **Status** | **Accepted** · 2026-12-26 — the owner, decision card "Accept ADR-016, the design for the AI assistant module?" → "Accept it". The parts that need counsel (§7.2: disclosure, the processing agreement and transfer, evidence retention) stay off; counsel's answer will not come (owner, 2026-12-26 21:35), so they follow the recommended answers, released without legal sign-off |
 | **Date** | 2026-12-22 |
 | **Deciders** | Stoyan Dimitrov (owner); counsel for §7.2 (disclosure, the processing agreement and transfer, how long the evidence is kept) |
 | **Supersedes** | — (builds on ADR-009, which stays as written) |

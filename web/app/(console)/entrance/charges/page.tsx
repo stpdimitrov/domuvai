@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthName, reach, shiftPeriod as shift, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { lineWords } from "@/lib/basis";
+import { lineWords, multipleWords, runRequest } from "@/lib/basis";
 import { idealSum, pctOf } from "@/lib/idealParts";
 import IssueForm from "./IssueForm";
 import { NONE_IN_FORCE, versionInForce } from "./version";
@@ -16,39 +16,23 @@ type UnitCharge = Schemas["UnitChargeResponse"];
 
 
 type Loaded =
-  | { kind: "ok"; entrance: Schemas["EntranceView"]; run: Schemas["ChargeRunResponse"]; ideal: Map<string, string>; owners: Map<string, string>; namesFailed?: string; version: Schemas["TariffVersionView"] }
+  | { kind: "ok"; entrance: Schemas["EntranceView"]; run: Schemas["ChargeRunResponse"]; units: Map<string, Schemas["UnitView"]>; owners: Map<string, string>; namesFailed?: string; version: Schemas["TariffVersionView"] }
   | { kind: "noversion"; entrance: Schemas["EntranceView"]; message: string }
   | Exclude<EntranceAt, { kind: "ok" }>
   | { kind: "refused"; entrance: Schemas["EntranceView"]; message: string; aboutMultiple: boolean };
 
-/**
- * Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's figure. The screen holds none, and the tariff
- * version has none: the person at the screen gives it (`?multiple=`), it is passed on as given, and the API decides
- * against the law whether it is in range. The screen reads it only as far as "a whole number" — the API takes no
- * other — and says so when it is not one, rather than dropping it.
- */
-type Multiple = { given: string; value: number | undefined };   // `given` as typed ("" when none); `value` when it is a whole number
-const multipleOf = (given: string | string[] | undefined): Multiple => {
-  const typed = (typeof given === "string" ? given : "").trim();
-  return { given: typed, value: /^-?\d{1,9}$/.test(typed) ? Number(typed) : undefined };
-};
-
 /** One screen, one server-side aggregation (ADR-011): the run, joined to its units and owners. */
-async function load(entranceId: string | undefined, period: string, legalDate: string, { given, value: multiple }: Multiple): Promise<Loaded> {
+async function load(entranceId: string | undefined, period: string, legalDate: string): Promise<Loaded> {
   const at = await entranceAt(entranceId);
   if (at.kind !== "ok") return at;
   const { entrance } = at;
-  if (given && multiple == null) {
-    return { kind: "refused", entrance, aboutMultiple: true, message: `API отказа изчислението: кратността „${given}“ не е цяло число.` };
-  }
-
   // Rule: PM-FEE-012 — the run is billed on the version in force for the period; with none, nothing is previewed.
   const inForce = await versionInForce(entrance.id, period);
   if ("refused" in inForce) return { kind: "refused", entrance, message: inForce.refused, aboutMultiple: false };
   if ("none" in inForce) return { kind: "noversion", entrance, message: NONE_IN_FORCE(monthName(period)) };
 
   const path = { entranceId: entrance.id };
-  const body: Schemas["StoredChargeRunRequest"] = { period, legalDate, ...(multiple != null && { businessMultiplier: multiple }) };   // no lines: the API bills the version in force
+  const body = runRequest(period);   // no lines, no multiple: the API bills the version in force (PM-FEE-012, PM-FEE-010)
   const fetched = await reach(() => Promise.all([
     api.POST("/api/money/entrances/{entranceId}/charge-runs/preview", { params: { path }, body }),
     api.GET("/api/registry/entrances/{entranceId}/units", { params: { path } }),
@@ -69,7 +53,7 @@ async function load(entranceId: string | undefined, period: string, legalDate: s
     kind: "ok",
     entrance,
     run: run.data,
-    ideal: new Map((units.data ?? []).map((u) => [u.id, u.idealParts])),
+    units: new Map((units.data ?? []).map((u) => [u.id, u])),
     version: inForce.version,
     owners: new Map([...names].map(([unit, list]) => [unit, list.sort((a, b) => a.localeCompare(b, "bg")).join(", ")])),   // the API lists them in no fixed order
     // The amounts are money's and stay; what the registry did not give is said to be refused, never left as a dash.
@@ -100,26 +84,12 @@ const HEADERS: { label: string; num?: boolean; ink?: boolean }[] = [
 
 const DIM = { color: "#6B6F6C" };
 
-/** The field for the assembly's multiple: a plain form, so it works with no script, and keeps the entrance and the period. */
-function MultipleForm({ period, entrance, multiple }: { period: string; entrance: string; multiple: Multiple }) {
-  return (
-    <form method="get" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 10, font: "400 12.5px/1.4 'IBM Plex Sans'" }}>
-      <input type="hidden" name="period" value={period} />
-      <input type="hidden" name="entrance" value={entrance} />
-      <label htmlFor="multiple">Кратност за стопанска или професионална дейност — по решение на ОС</label>
-      <input id="multiple" name="multiple" type="number" step={1} defaultValue={multiple.given} style={{ width: 64, height: 28, padding: "0 8px", border: "1px solid #8F938C", borderRadius: 4, font: "400 13px/1 'IBM Plex Mono', monospace" }} />
-      <button type="submit" className="chip" style={{ cursor: "pointer" }}>Приложи</button>
-    </form>
-  );
-}
-
-export default async function ChargesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; period?: string; multiple?: string }> }) {
+export default async function ChargesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; period?: string }> }) {
   const query = await searchParams;
   const period = isPeriod(query.period) ? query.period : thisPeriod();
-  const multiple = multipleOf(query.multiple);
-  const view = await load(query.entrance, period, `${period}-01`, multiple);
+  const view = await load(query.entrance, period, `${period}-01`);
   const shown = view.kind === "ok" || view.kind === "refused" || view.kind === "noversion" ? view.entrance : undefined;
-  const at = (p: string) => `?period=${p}${shown ? `&entrance=${shown.id}` : ""}${multiple.value != null ? `&multiple=${multiple.value}` : ""}`;
+  const at = (p: string) => `?period=${p}${shown ? `&entrance=${shown.id}` : ""}`;
 
   return (
     <>
@@ -153,29 +123,27 @@ export default async function ChargesPage({ searchParams }: { searchParams: Prom
               <>
                 {view.message}
                 {view.aboutMultiple && (
-                  <>
-                    <div style={{ marginTop: 8, color: "#5C605E" }}>
-                      За обект със стопанска или професионална дейност, достъпен през общите части, изчислението изисква кратността, която общото събрание е определило. Екранът не я задава — посочете я тук.
-                    </div>
-                    <MultipleForm period={period} entrance={view.entrance.id} multiple={multiple} />
-                  </>
+                  <div style={{ marginTop: 8, color: "#5C605E" }}>
+                    Кратността за обект със стопанска или професионална дейност се записва за всеки такъв обект в тарифната версия, по решението на общото събрание (PM-FEE-010).{" "}
+                    <Link href={`/entrance/charges/tariff?entrance=${view.entrance.id}`}>Запишете тарифна версия с кратностите</Link>.
+                  </div>
                 )}
               </>
             )}
           </div>
         </div>
       ) : (
-        <Run view={view} period={period} multiple={multiple} />
+        <Run view={view} period={period} />
       )}
     </>
   );
 }
 
-function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>; period: string; multiple: Multiple }) {
-  const { run, ideal, owners, namesFailed, version } = view;
+function Run({ view, period }: { view: Extract<Loaded, { kind: "ok" }>; period: string }) {
+  const { run, units, owners, namesFailed, version } = view;
   // No ideal parts read (the units were refused): no sum of them either — a dash, never 0%.
   // The sum is exact (PM-ORG-002, ADR-006): the strings added as decimals, never as floats.
-  const summed = ideal.size === 0 ? undefined : idealSum(run.charges.map((c) => ideal.get(c.unitId) ?? "0"));
+  const summed = units.size === 0 ? undefined : idealSum(run.charges.map((c) => units.get(c.unitId)?.idealParts ?? "0"));
   const idealTotal = summed === undefined ? "—" : pctOf(summed);
   const totals = ["MANAGEMENT", "MAINTENANCE", "REPAIR_FUND"].map((s) => run.charges.reduce((t, c) => t + sum(stream(c, s)), 0));
 
@@ -195,11 +163,10 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
             </div>
             {supersededBasis(version) && <div className="badge warn" style={{ marginTop: 4 }}>{supersededBasis(version)}</div>}   {/* Rule: PM-FEE-012 — the decision was corrected (FEE-14) */}
             <div style={{ font: "400 12.5px/1.6 'IBM Plex Sans'", color: "#3D413E", marginTop: 8 }}>
-              {multiple.value != null
-                ? <>Подадена кратност: <span style={{ fontWeight: 500 }}>×{multiple.value}</span> — посочена ръчно, не е част от тарифата. Прилага се само за обект със стопанска или професионална дейност, достъпен през общите части.</>
-                : <>Кратност за стопанска или професионална дейност: не е посочена.</>}
+              {version.businessMultiples.length
+                ? "Кратностите за стопанска или професионална дейност са от тарифата, по същото решение — в колона „Коеф.“ (PM-FEE-010)."
+                : "Тарифата не определя кратност за стопанска или професионална дейност."}
             </div>
-            <MultipleForm period={period} entrance={view.entrance.id} multiple={multiple} />
           </div>
           <div style={{ flex: "none", textAlign: "right" }}>
             <div style={{ font: "400 11.5px/1 'IBM Plex Sans'", color: "#6B6F6C" }}>Изчислено от API</div>
@@ -225,8 +192,8 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
             <div className="ellipsis">{owners.get(c.unitId) ?? "—"}</div>
             <div className="num">{c.chargeablePersons}</div>
             <div style={DIM}>—</div>
-            <div className="num" style={DIM}>—</div>
-            <div className="num">{ideal.has(c.unitId) ? pctOf(ideal.get(c.unitId)!) : "—"}</div>
+            <div className="num">{multipleWords(version, c.unitId, units.get(c.unitId))}</div>
+            <div className="num">{units.has(c.unitId) ? pctOf(units.get(c.unitId)!.idealParts) : "—"}</div>
             {["MANAGEMENT", "MAINTENANCE"].map((s) => (
               <div key={s} className="num" title={how(stream(c, s))}>{eur(sum(stream(c, s)))}</div>
             ))}
@@ -269,7 +236,7 @@ function Run({ view, period, multiple }: { view: Extract<Loaded, { kind: "ok" }>
         </div>
       </div>
 
-      <IssueForm entrance={view.entrance.id} period={period} multiple={multiple.given} />
+      <IssueForm entrance={view.entrance.id} period={period} />
     </>
   );
 }

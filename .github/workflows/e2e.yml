@@ -67,7 +67,7 @@ jobs:
           DOMUVAI_AUTH=off nohup java -jar app/build/libs/app.jar > api-seed.log 2>&1 &
           echo $! > api.pid
           curl -sf --max-time 10 --retry 60 --retry-connrefused --retry-delay 2 http://localhost:8080/actuator/health
-          entrance=$(SEED_OWNERS_FILE=owners.json python3 tools/seed_demo.py http://localhost:8080)   # an assignment, so a failed seed fails the step
+          entrance=$(SEED_OWNERS_FILE=owners.json SEED_TARIFFS_FILE=tariffs.json python3 tools/seed_demo.py http://localhost:8080)   # an assignment, so a failed seed fails the step
           echo "ENTRANCE=$entrance" >> "$GITHUB_ENV"
           # an owner of the seeded entrance, to co-sign a posting act through the page (WEB-28, PM-GA-007): no API read names one
           echo "OWNER_PARTY=$(python3 -c 'import json; print(json.load(open("owners.json"))["Стефан Димов"])')" >> "$GITHUB_ENV"
@@ -230,6 +230,24 @@ jobs:
           register() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$3" "http://localhost:8080/api/registry/$2"; }
           test "$(register "$check" entrances '{"address":"ул. Проверка 1","label":"Х","managementForm":"GA"}')" = 403
           test "$(register "$check" parties "{\"entranceId\":\"$entrance\",\"fullName\":\"Проверката (отказано лице)\"}")" = 403
+
+      - name: Each entrance's office-holder posts its tariff decision's protocol, the day after the meeting — a charge falls due from that announcement (PM-DEBT-002, PM-GA-020)
+        run: |
+          # Only a party signed in in an office enters the posting act (PM-SEC-001), so the open seed could not: the board
+          # (the check's manager client) posts the seeded entrance's, the person signing in, the second entrance's manager, its.
+          token() { curl -sf -d grant_type=$1 -d "client_id=$2" -d "client_secret=$3" "${@:4}" "$ISSUER/protocol/openid-connect/token" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])'; }
+          manager=$(token client_credentials e2e-manager "$MANAGER_SECRET"); person=$(token password e2e-person "$PERSON_SECRET" -d username=ivan -d "password=$E2E_PASSWORD")
+          echo "::add-mask::$manager"; echo "::add-mask::$person"
+          MANAGER="$manager" PERSON="$person" python3 - <<'PY'
+          import json, os, urllib.request, uuid
+          for entrance, decision in json.load(open("tariffs.json")).items():
+              bearer = os.environ["MANAGER" if entrance == os.environ["ENTRANCE"] else "PERSON"]
+              request = urllib.request.Request(f"http://localhost:8080/api/assembly/entrances/{entrance}/paper-decisions/{decision}/protocol-posting",
+                                               method="POST", data=json.dumps({"postedOn": "2026-03-13", "place": "Таблото за обявления на входа"}).encode(),
+                                               headers={"Content-Type": "application/json", "Authorization": f"Bearer {bearer}", "Idempotency-Key": str(uuid.uuid4())})
+              urllib.request.urlopen(request, timeout=60).close()
+          PY
 
       - name: Start the web against the API — signing people in, with nothing set, with a bad address, told to run without sign-in (PM-DEBT-011, #79)
         working-directory: web

@@ -49,7 +49,7 @@ class FundAccountServiceTest {
         holderPartyId: String? = null,
     ) = RegisterFundAccount(iban, purpose, holderName, holderKind, holderPartyId)
 
-    private val theManagers = command(holderKind = "MANAGER", holderPartyId = holder.toString())
+    private val theManagers = command(holderName = "Етажна собственост ул. Шипка 14", holderKind = "CONDOMINIUM", holderPartyId = holder.toString())   // opened by the manager, in the condominium's name
 
     private fun office(role: Role, party: UUID? = holder, id: UUID = UUID.randomUUID(), chair: Boolean = false) =
         StandingMandate(id, party, role, sofiaDay.minusYears(1), sofiaDay.plusYears(1), Standing(StandingKind.IN_TERM), chair = chair)
@@ -187,9 +187,19 @@ class FundAccountServiceTest {
     }
 
     @Test
-    fun `PM-FUND-004 a manager's fund account naming nobody is refused, a mandate naming nobody beside it`() {
+    fun `PM-FUND-004 a condominium's fund account opened by nobody is refused, a mandate naming nobody beside it`() {
         whenever(standing.of(entranceId, sofiaDay)).thenReturn(listOf(office(Role.BM, party = null)))
-        assertRefusedByName(command(holderKind = "MANAGER"))
+        assertRefusedByName(command(holderKind = "CONDOMINIUM"))
+    }
+
+    @Test
+    fun `PM-FUND-004 the fund's account is the condominium's or the association's — one in the chair's or manager's name is refused, though the chair stands`() {
+        whenever(standing.of(entranceId, sofiaDay)).thenReturn(listOf(office(Role.MB, chair = true), office(Role.BM)))
+        assertThatThrownBy { service.register(entranceId, command(holderKind = "MANAGER", holderPartyId = holder.toString())) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("чл. 50 ал. 3").hasMessageContaining("condominium").hasMessageContaining("PM-FUND-004")
+        verify(aggregates, never()).insert(any<FundAccountRow>())
+        assertThat(stored(command(purpose = "OPERATING", holderKind = "MANAGER")).holderKind).isEqualTo("MANAGER")   // the operating account is not the fund's
     }
 
     @Test

@@ -62,6 +62,7 @@ class RemissionIT {
     @BeforeEach
     fun everyDecisionButGa9Passed() {
         whenever(decisions.passed(any(), any())).thenReturn(true)
+        decisions.carriesSplitKeys()
         whenever(decisions.passed(any(), eq("GA-9"))).thenReturn(false)
     }
 

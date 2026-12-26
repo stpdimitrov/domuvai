@@ -114,7 +114,7 @@ class FundAccountPersistenceIT {
 
     private fun registerManagers(entranceId: UUID, partyId: String) = mvc.perform(
         post("/api/money/entrances/$entranceId/fund-accounts").contentType(MediaType.APPLICATION_JSON).content(
-            """{"iban":"${freshIban()}","purpose":"REPAIR_RENEWAL","holderName":"Иван Петров","holderKind":"MANAGER","holderPartyId":"$partyId"}""",
+            """{"iban":"${freshIban()}","purpose":"REPAIR_RENEWAL","holderName":"Етажна собственост","holderKind":"CONDOMINIUM","holderPartyId":"$partyId"}""",
         ),
     )
 
@@ -127,8 +127,23 @@ class FundAccountPersistenceIT {
 
         mvc.perform(get("/api/money/entrances/$entranceId/fund-accounts"))
             .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].holderKind").value("CONDOMINIUM"))
             .andExpect(jsonPath("$[0].holderParty").value(partyId))
             .andExpect(jsonPath("$[0].mandateId").value(mandate.toString()))
+    }
+
+    @Test
+    fun `PM-FUND-004 a fund's account in the chair's name is a 400 and nothing is stored, the condominium's is`() {
+        val entranceId = createEntrance()
+        val partyId = party(entranceId)
+        mandate(entranceId, partyId)
+        mvc.perform(
+            post("/api/money/entrances/$entranceId/fund-accounts").contentType(MediaType.APPLICATION_JSON).content(
+                """{"iban":"${freshIban()}","purpose":"REPAIR_RENEWAL","holderName":"Иван Петров","holderKind":"MANAGER","holderPartyId":"$partyId"}""",
+            ),
+        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value(containsString("чл. 50 ал. 3")))
+        mvc.perform(get("/api/money/entrances/$entranceId/fund-accounts")).andExpect(jsonPath("$.length()").value(0))
+        registerManagers(entranceId, partyId).andExpect(status().isCreated)
     }
 
     @Test

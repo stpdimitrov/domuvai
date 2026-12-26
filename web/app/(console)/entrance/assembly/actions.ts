@@ -2,12 +2,14 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { postingOf } from "@/lib/protocol";
 import { proxyOf, proxyRefused } from "@/lib/proxy";
 import { refused, undoneBy, unknownOutcome } from "@/lib/refusal";
+import { notHeld } from "@/lib/assemblyRecords";
 import { expulsionRefused, filingOf, warningOf } from "@/lib/expulsion";
 import { sofiaInstant } from "@/lib/sofia";
 import { remissionMarkOf, remitRowsOf } from "@/lib/remission";
@@ -18,6 +20,13 @@ import { sendOf } from "@/lib/noticeHistory";
 export type ConveneState = { refused?: string; values?: Record<string, string> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The screen an act returns to: the guided assembly (PM-PMC-015) when it was sent from there, else the assembly's. */
+// Rule: PM-PMC-015
+async function screen(): Promise<string> {
+  const from = (await headers()).get("referer");
+  return from && URL.canParse(from) && new URL(from).pathname === "/entrance/assembly/wizard" ? "/entrance/assembly/wizard" : "/entrance/assembly";
+}
 
 /**
  * Convening an assembly (Rule: PM-GA-002, PM-GA-005) — the api's act, asked with the signed-in person's bearer. The
@@ -54,7 +63,7 @@ export async function convene(_: ConveneState, form: FormData): Promise<ConveneS
     // no answer at all (the backend down, or the call given up after its time): the api may have convened it already
     return { refused: answer ? undoneBy(answer, "свикате общо събрание") : unknownOutcome("свикването"), values };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${answer.data.id}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${answer.data.id}`);
 }
 
 export type AgendaState = { refused?: string; values?: Record<string, string> };
@@ -86,7 +95,7 @@ export async function addAgendaItem(_: AgendaState, form: FormData): Promise<Age
   if (!answer?.data) {
     return { refused: answer ? undoneBy(answer, "добавите точка в дневния ред") : unknownOutcome("добавянето на точката"), values };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}${answer.data.noticeVoided ? "&voided=1" : ""}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}${answer.data.noticeVoided ? "&voided=1" : ""}`);
 }
 
 export type NoticeState = { refused?: string; values?: Record<string, string> };
@@ -123,7 +132,7 @@ export async function postNotice(_: NoticeState, form: FormData): Promise<Notice
   if (!answer?.data) {
     return { refused: answer ? undoneBy(answer, "впишете обявяването на поканата") : unknownOutcome("вписването на обявяването"), values };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}`);
 }
 
 export type ScheduleState = { refused?: string; values?: Record<string, string> };
@@ -156,7 +165,7 @@ export async function reschedule(_: ScheduleState, form: FormData): Promise<Sche
   // the api's answer (its view carries no noticeVoided), against the status the form was shown on: a stale form on an
   // assembly already a draft says nothing more than the draft itself
   const voided = values.wasNoticed === "1" && answer.data.status === "DRAFT";
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}${voided ? "&moved=1" : ""}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}${voided ? "&moved=1" : ""}`);
 }
 
 export type SittingState = { refused?: string };
@@ -183,7 +192,7 @@ export async function openSitting(_: SittingState, form: FormData): Promise<Sitt
   if (!answer?.data) {
     return { refused: answer ? undoneBy(answer, "претеглите кворума") : unknownOutcome("претеглянето на кворума") };
   }
-  redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
+  redirect(`${await screen()}?entrance=${entrance}&assembly=${assembly}`);
 }
 
 export type AttendanceState = { refused?: string; values?: Record<string, string>; key?: string };
@@ -221,7 +230,7 @@ export async function recordAttendance(_: AttendanceState, form: FormData): Prom
       ? { refused: undoneBy(answer, "впишете лицето в присъствения списък"), values, key: answer.response.status < 500 ? randomUUID() : key }
       : { refused: unknownOutcome("вписването"), values, key };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}`);
 }
 
 export type VerifyState = { refused?: string; how?: string };
@@ -246,7 +255,7 @@ export async function verifyIdentity(_: VerifyState, form: FormData): Promise<Ve
   if (!answer?.data) {
     return { refused: answer ? undoneBy(answer, "отбележите самоличността като проверена") : unknownOutcome("проверката на самоличността"), how };
   }
-  redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
+  redirect(`${await screen()}?entrance=${entrance}&assembly=${assembly}`);
 }
 
 export type VoteState = { refused?: string; values?: Record<string, string>; key?: string; unsettled?: boolean };
@@ -282,7 +291,7 @@ export async function castVote(_: VoteState, form: FormData): Promise<VoteState>
       ? { refused: undoneBy(answer, "запишете гласа"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "запишете гласа") : unknownOutcome("записването на гласа"), values, key, unsettled: true };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}`);
 }
 
 // Rule: PM-SYS-014
@@ -321,6 +330,7 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
  * Rule: PM-FUND-006 — the decision may carry a fund spending mark, its ceiling typed in euros and sent as minor units;
  * with none the close sends no body. A mark the web cannot send is refused before the call, the key and form kept.
  * Rule: PM-DEBT-010 — it may carry a remission mark too: the units picked, each with a ceiling only where one was voted.
+ * Rule: PM-GA-017 — `absenteeHeld` is sent only when the person answered that the sitting decided to hold absentee voting.
  */
 // Rule: PM-VOTE-011
 // Rule: PM-VOTE-014
@@ -329,10 +339,11 @@ export type CloseState = { refused?: string; values?: Record<string, string>; ke
 // Rule: PM-SYS-014
 // Rule: PM-FUND-006
 // Rule: PM-DEBT-010
+// Rule: PM-GA-017
 export async function closeItem(_: CloseState, form: FormData): Promise<CloseState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
   const remit = [...form.keys()].filter((n) => n.startsWith("remit"));
-  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling", ...remit].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "item", "spendingPurpose", "spendingCeiling", "absenteeHeld", ...remit].map((n) => [n, text(n)]));
   const key = text("key");
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly) || !UUID.test(values.item) || !UUID.test(key)) return { refused: "Точката от дневния ред не е посочена.", values, key: randomUUID() };
   if (form.get("final") !== "on") return { refused: "Потвърдете, че приключвате точката — след това по нея не се гласува.", values, key };
@@ -340,21 +351,21 @@ export async function closeItem(_: CloseState, form: FormData): Promise<CloseSta
   if ("refused" in spending) return { refused: spending.refused, values, key };
   const remission = remissionMarkOf(remitRowsOf(text));
   if ("refused" in remission) return { refused: remission.refused, values, key };
-  const marks = { ...(spending.mark && { spending: spending.mark }), ...(remission.mark && { remission: remission.mark }) };
+  const marks = { ...(spending.mark && { spending: spending.mark }), ...(remission.mark && { remission: remission.mark }), ...(values.absenteeHeld === "yes" && { absenteeHeld: true }) };
 
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
-      ...((spending.mark || remission.mark) && { body: marks }),
+      ...((spending.mark || remission.mark || values.absenteeHeld === "yes") && { body: marks }),
     }),
   );
   if (!answer?.data) {
     // the item may be closed before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "приключите точката"), values, key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "приключите точката"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "приключите точката") : unknownOutcome("приключването на точката"), values, key };
   }
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}`);
 }
 
 export type BallotState = { refused?: string; entered?: boolean; values?: Record<string, string>; key?: string };
@@ -393,7 +404,7 @@ export async function enterBallot(_: BallotState, form: FormData): Promise<Ballo
   if (!answer?.data) {
     // the ballot may be entered before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "впишете бюлетината"), values, key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "впишете бюлетината"), values, key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "впишете бюлетината") : unknownOutcome("вписването на бюлетината"), values, key };
   }
   return { entered: true, key: randomUUID() };
@@ -426,10 +437,10 @@ export async function mergeBallots(_: MergeState, form: FormData): Promise<Merge
   if (!answer?.data) {
     // the merge may be entered before its answer is lost, or behind a 5xx: the same form, sent again, carries the same key
     return answer && answer.response.status < 500
-      ? { refused: undoneBy(answer, "слеете неприсъствените бюлетини"), key: randomUUID() }
+      ? { refused: notHeld(answer) ?? undoneBy(answer, "слеете неприсъствените бюлетини"), key: randomUUID() }
       : { refused: answer ? undoneBy(answer, "слеете неприсъствените бюлетини") : unknownOutcome("сливането на бюлетините"), key };
   }
-  redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
+  redirect(`${await screen()}?entrance=${entrance}&assembly=${assembly}`);
 }
 
 export type ProtocolState = { refused?: string; values?: Record<string, string>; key?: string; posted?: Schemas["ProtocolPostingView"] };
@@ -508,7 +519,7 @@ export async function appointProxy(_: ProxyState, form: FormData): Promise<Proxy
   // no answer: the proxy may be registered — and a principal has one per assembly; the same form, sent again, carries the same key
   if (!answer) return { refused: unknownOutcome("вписването на пълномощното"), values, key };
   if (!answer.data) return { refused: proxyRefused(answer), values, key: answer.response.status < 500 ? randomUUID() : key };
-  redirect(`/entrance/assembly?entrance=${values.entrance}&assembly=${values.assembly}`);
+  redirect(`${await screen()}?entrance=${values.entrance}&assembly=${values.assembly}`);
 }
 
 export type ExpulsionState = { refused?: string; values?: Record<string, string>; key?: string };
@@ -547,7 +558,7 @@ export async function recordExpulsionStep(_: ExpulsionState, form: FormData): Pr
       ? { refused: expulsionRefused(refused(answer), act), values, key: randomUUID() }
       : { refused: answer ? expulsionRefused(refused(answer), act) : unknownOutcome(step === "warning" ? "вписването на предупреждението" : "вписването на исковата молба"), values, key };
   }
-  redirect(`/entrance/assembly?entrance=${entrance}&assembly=${assembly}`);
+  redirect(`${await screen()}?entrance=${entrance}&assembly=${assembly}`);
 }
 
 export type NoticeSendState = { refused?: string; values?: Record<string, string>; key?: string; sent?: boolean };

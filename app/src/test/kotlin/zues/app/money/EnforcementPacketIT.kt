@@ -70,6 +70,7 @@ class EnforcementPacketIT {
     @BeforeEach
     fun decisions() {
         whenever(decisions.passed(any(), any())).thenReturn(true)
+        decisions.carriesSplitKeys()
         val tally = RecordedTally("PM-VOTE-002", "TOTAL", "GT", BigDecimal("50"), BigDecimal("100"), BigDecimal("100"), BigDecimal.ZERO, BigDecimal.ZERO, false, "h")
         val act = PostingAct(LocalDate.parse("2026-04-03"), "входа", UUID.randomUUID(), Instant.parse("2026-04-03T07:00:00Z"))
         whenever(decisions.announcement(any(), eq(announced))).thenReturn(DecisionAnnouncement(announced, "Вноска за управление", LocalDate.parse("2026-04-01"), tally, null, act))

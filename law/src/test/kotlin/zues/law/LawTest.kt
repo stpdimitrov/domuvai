@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.time.LocalDate
 
 class LawTest {
 
@@ -85,6 +86,24 @@ class LawTest {
     }
 
     @Test
+    fun `PM-DOC-003 with no board the protocol is signed by the manager and two owners or users, a confirmed figure of чл 57`() {
+        val c = constantOn(CONSTATIVE_PROTOCOL_OWNER_SIGNATORIES, "2026-12-25")
+        assertEquals("2" to "PM-DOC-003", c.value to c.rule)
+        assertEquals("чл. 57 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertTrue(runCatching { constantOn(CONSTATIVE_PROTOCOL_OWNER_SIGNATORIES, "2009-04-30") }.isFailure)
+    }
+
+    @Test
+    fun `PM-GOV-007 the cashbox is audited at least once a year, a confirmed figure of чл 24`() {
+        val c = constantOn(CASHBOX_AUDITS_PER_YEAR, "2026-12-31")
+        assertEquals("1" to "PM-GOV-007", c.value to c.rule)
+        assertEquals("чл. 24 ЗУЕС", c.source)
+        assertTrue(c.verified)
+        assertTrue(runCatching { constantOn(CASHBOX_AUDITS_PER_YEAR, "2009-04-30") }.isFailure)
+    }
+
+    @Test
     fun `PM-GOV-004 the election reminder is 60 days before a term ends — the catalogue's own figure, not the statute's, and not confirmed`() {
         val c = constantOn("MANDATE_ELECTION_REMINDER_DAYS", "2026-10-11")
         assertEquals("60", c.value)
@@ -123,6 +142,47 @@ class LawTest {
     @Test
     fun `PM-VOTE-007 major repair, major renewal and energy efficiency need at least 51 percent of all ideal parts, from the catalogue's baseline`() {
         listOf("MAJOR_REPAIR", "MAJOR_RENEWAL", "ENERGY_EFFICIENCY").forEach { assertFixedMajority(it, "51", "PM-VOTE-007") }
+    }
+
+    /** A recommended-answer majority (2026-12-24): its number, base and day, unverified with its TODO(legal), refused the day before. */
+    private fun assertRecommended(itemType: String, pct: String, comparison: Comparison, denominator: Denominator, from: LegalDate, point: String, rule: String) {
+        val m = majorityRuleOn(itemType, from)
+        assertEquals(listOf(pct, comparison, denominator, rule, "$itemType@$from"), listOf(m.thresholdPct, m.comparison, m.denominator, m.rule, m.id), itemType)
+        assertTrue(m.source.startsWith("чл. 17 $point ЗУЕС; recommended answer 2026-12-24"), m.source)
+        assertFalse(m.verified, itemType)                                                     // not confirmed by counsel
+        assertTrue(m.todoLegal!!.startsWith("Recommended answer, not confirmed by counsel"), itemType)
+        val refused = assertThrows(MajorityNotInForce::class.java) { majorityRuleOn(itemType, LocalDate.parse(from).minusDays(1).toString()) }
+        assertTrue(refused.known, itemType)
+        assertNull(refused.pending, itemType)
+    }
+
+    @Test
+    fun `PM-VOTE-004 a right of use over common parts or a change of their purpose needs all of the ideal parts`() {
+        assertRecommended("COMMON_PART_USE_RIGHT", "100", Comparison.AT_LEAST, Denominator.TOTAL, "2026-09-03", "ал. 2 т. 1", "PM-VOTE-004")
+    }
+
+    @Test
+    fun `PM-VOTE-010 each decision art 17 gives its own majority is its own item type, with its own number, base and day`() {
+        val more = Comparison.MORE_THAN
+        assertRecommended("DEBT_RELIEF", "75", Comparison.AT_LEAST, Denominator.TOTAL, "2026-09-03", "ал. 2 т. 4", "PM-VOTE-010")
+        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "UTILITY_OR_EV_CHARGING"))
+            assertRecommended(type, "50", more, Denominator.TOTAL, "2023-09-29", "ал. 2 т. 6", "PM-VOTE-010")
+        for (type in listOf("BOARD_ELECTION", "MAINTENANCE_OUTSOURCING"))
+            assertRecommended(type, "50", more, Denominator.TOTAL, "2023-09-29", "ал. 2 т. 7", "PM-VOTE-010")
+        assertRecommended("RUNNING_COST_SPLIT", "51", Comparison.AT_LEAST, Denominator.TOTAL, "2023-09-29", "ал. 2 т. 8", "PM-VOTE-010")
+        assertRecommended("COMMON_PART_LETTING", "50", more, Denominator.REPRESENTED, "2009-05-01", "ал. 3", "PM-VOTE-010")
+    }
+
+    @Test
+    fun `PM-GA-017 absent owners vote in writing on the types under points 4 and 6 from 31 December 2023, never on letting or an election`() {
+        assertEquals("т. 4", absenteeVotingOn("DEBT_RELIEF", "2023-12-31")?.point)
+        for (type in listOf("ADVERTISING", "DISTRICT_HEATING_OR_GAS", "UTILITY_OR_EV_CHARGING")) {
+            assertEquals("т. 6", absenteeVotingOn(type, "2023-12-31")?.point, type)
+            assertFalse(absenteeVotingOn(type, "2023-12-31")!!.verified, type)                   // TODO(legal): PM-GA-017
+            assertNull(absenteeVotingOn(type, "2023-12-30"), type)
+        }
+        for (type in listOf("COMMON_PART_LETTING", "COMMON_PART_USE_RIGHT", "BOARD_ELECTION", "MAINTENANCE_OUTSOURCING", "RUNNING_COST_SPLIT"))
+            assertNull(absenteeVotingOn(type, "2026-11-20"), type)
     }
 
     @Test
@@ -236,5 +296,60 @@ class LawTest {
         assertEquals("PM-REG-002", c.rule)
         assertFalse(c.verified)
         assertNotNull(c.todoLegal)
+    }
+
+    @Test
+    fun `PM-REG-001 the ordinance's one month after an election waits for the day ЕИСЕС starts, and the old row stays in force`() {
+        val w = awaitingStart(MUNICIPAL_FILING_TERM_MONTHS)!!
+        assertEquals("1", w.value)
+        assertEquals("PM-REG-001", w.rule)
+        assertTrue(w.source.contains("чл. 21 ал. 1"))
+        assertTrue(w.startsWhen.contains("open"))
+        assertTrue(w.todoLegal.contains("not confirmed by counsel"))
+        assertEquals("чл. 46б ЗУЕС", constantOn(MUNICIPAL_FILING_TERM_MONTHS, "2099-12-31").source)   // no day resolves the waiting row
+        assertTrue(CONSTANTS.none { it.code == MUNICIPAL_FILING_TERM_MONTHS && it.source.contains("Наредба") })
+    }
+
+    @Test
+    fun `PM-REG-002 the ordinance's 14 days after a change wait for the day ЕИСЕС starts, and the old row stays in force`() {
+        val w = awaitingStart(MUNICIPAL_CHANGE_TERM_DAYS)!!
+        assertEquals("14", w.value)
+        assertEquals("PM-REG-002", w.rule)
+        assertTrue(w.source.contains("чл. 21 ал. 2 и 3"))
+        assertEquals("чл. 46б ЗУЕС", constantOn(MUNICIPAL_CHANGE_TERM_DAYS, "2099-12-31").source)
+    }
+
+    @Test
+    fun `PM-PMC-002 the renewal is applied for up to one month before expiry under the ordinance, its start open, so no day resolves it`() {
+        val w = awaitingStart(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS)!!
+        assertEquals("1", w.value)
+        assertEquals("PM-PMC-002", w.rule)
+        assertTrue(w.source.contains("чл. 15 ал. 6"))
+        assertNull(constantInForce(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, "2099-12-31"))   // a waiting code answers none, never an error
+        assertThrows(NoSuchElementException::class.java) { constantOn(REGISTRATION_RENEWAL_APPLY_BEFORE_MONTHS, on) }
+    }
+
+    @Test
+    fun `PM-ORG-010 the joint meeting decides by two thirds of the representatives present, read from an unverified dated row`() {
+        val m = jointMeetingMajorityOn("2026-12-24")!!
+        assertFalse(m.row.verified)
+        assertEquals("PM-ORG-010", m.row.rule)
+        assertTrue(m.reachedBy(2, 3))      // exactly two thirds passes
+        assertFalse(m.reachedBy(3, 5))     // 60% does not
+        assertTrue(m.reachedBy(4, 6))
+        assertFalse(m.reachedBy(0, 0))     // nobody present decides nothing
+        assertNull(jointMeetingMajorityOn("2026-12-23"))   // not before the row is in force
+    }
+
+    @Test
+    fun `PM-DOC-005 a document kind's retention period is read on the legal date, and none is held yet`() {
+        // no period is sourced for any kind: every kind answers none, so nothing is deleted
+        DOCUMENT_RETENTION_KINDS.forEach { assertNull(documentRetentionOn(it, on)) }
+        // a dated row is read on the legal date, never before it is in force
+        val row = Constant(documentRetentionCode("PROTOCOL"), "120", "2027-01-01", "a test's source", false, rule = "PM-DOC-005")
+        assertNull(documentRetentionOn("PROTOCOL", "2026-12-31", listOf(row)))
+        assertEquals(row, documentRetentionOn("PROTOCOL", "2027-01-01", listOf(row)))
+        // a kind the law does not name is an error, never a none
+        assertThrows(IllegalArgumentException::class.java) { documentRetentionOn("OTHER", on) }
     }
 }

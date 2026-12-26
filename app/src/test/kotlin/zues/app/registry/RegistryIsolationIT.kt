@@ -8,12 +8,14 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.web.servlet.HandlerMapping
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -27,6 +29,7 @@ import zues.app.policy.Login
 import java.util.UUID
 
 private const val REGISTRY_RLS_REALM_IT = "https://id.example.test/realms/domuvai"
+private const val REGISTRY_RLS_ADMIN = "operator-reg-rls"
 
 /**
  * Row-level security on the registry schema (RLS-02; ADR-002 §2), against real PostgreSQL: another entrance's registry
@@ -36,7 +39,7 @@ private const val REGISTRY_RLS_REALM_IT = "https://id.example.test/realms/domuva
  * Docker-gated — skips locally, runs in CI.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REGISTRY_RLS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode="])
+@SpringBootTest(properties = ["domuvai.auth.issuer-uri=$REGISTRY_RLS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=$REGISTRY_RLS_ADMIN"])
 @AutoConfigureMockMvc
 class RegistryIsolationIT {
 
@@ -62,6 +65,7 @@ class RegistryIsolationIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var requestScope: RequestEntranceScope
     @Autowired lateinit var names: PartyNames
+    @Autowired lateinit var registrations: Registrations
 
     private val run = UUID.randomUUID().toString().take(8)
 
@@ -97,7 +101,7 @@ class RegistryIsolationIT {
             String::class.java,
         )
         assertThat(tables).contains("registry.unit", "registry.title", "registry.party", "registry.household_member")
-        assertThat(bare).containsExactlyInAnyOrder("entrance", "condominium", "reverted_import")
+        assertThat(bare).containsExactlyInAnyOrder("entrance", "reverted_import")   // condominium: through its entrances (REG-13)
 
         EntranceScope.within(EntranceScope.of(a.entrance)) {
             tables.forEach { table ->
@@ -129,7 +133,7 @@ class RegistryIsolationIT {
     @Test
     fun `PM-SEC-001 a connection that names no entrance sees no registry row at all`() {
         booked()
-        val tables = registryTables() + "registry.book_disclosure_unit"
+        val tables = registryTables() + "registry.book_disclosure_unit" + "registry.condominium"
         EntranceScope.within(EntranceScope.None) {
             tables.forEach { table ->
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java)).describedAs(table).isZero()
@@ -137,6 +141,55 @@ class RegistryIsolationIT {
         }
         EntranceScope.within(EntranceScope.System("test: the rows are there")) {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.title", Long::class.java)).isPositive()
+        }
+    }
+
+    private fun condominiumOf(entrance: UUID): UUID =
+        jdbc.queryForObject("SELECT condominium_id FROM registry.entrance WHERE id = ?", UUID::class.java, entrance)!!
+
+    @Test
+    fun `PM-PMC-007 A's scope reads its own building and none of B's, and cannot change, remove or found one it reaches through no entrance`() {
+        val a = booked()
+        val b = booked()
+        val condominiumA = condominiumOf(a.entrance)
+        val condominiumB = condominiumOf(b.entrance)
+        EntranceScope.within(EntranceScope.of(a.entrance)) {
+            // no WHERE: the database chooses
+            assertThat(jdbc.queryForList("SELECT id FROM registry.condominium", UUID::class.java)).containsExactly(condominiumA)
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.condominium WHERE id = ?", Long::class.java, condominiumB)).isZero()
+            assertThat(jdbc.update("UPDATE registry.condominium SET cadastral_id = 'чужд' WHERE id = ?", condominiumB)).isZero()
+            assertThat(jdbc.update("DELETE FROM registry.condominium WHERE id = ?", condominiumB)).isZero()
+            assertThatThrownBy { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (gen_random_uuid(), 'ул. Ничия 1')") }
+                .hasStackTraceContaining("violates row-level security policy")
+            // its own building: read and written through its entrance
+            assertThat(jdbc.update("UPDATE registry.condominium SET cadastral_id = 'свой' WHERE id = ?", condominiumA)).isEqualTo(1)
+        }
+        EntranceScope.within(EntranceScope.System("test: B's building as it stands")) {
+            assertThat(jdbc.queryForObject("SELECT cadastral_id FROM registry.condominium WHERE id = ?", String::class.java, condominiumB)).isNull()
+        }
+    }
+
+    @Test
+    fun `PM-PMC-007 a building and its first entrance are registered from a request naming no entrance, and a second entrance joins it`() {
+        // the real path: POST /api/registry/entrances names no entrance, so the request's scope is None
+        fun posted(body: String): EntranceCreated = json.readTree(
+            mvc.perform(
+                post("/api/registry/entrances").with(jwt().jwt { it.subject(REGISTRY_RLS_ADMIN).issuer(REGISTRY_RLS_REALM_IT) })
+                    .contentType(MediaType.APPLICATION_JSON).content(body),
+            ).andExpect(status().isCreated).andReturn().response.contentAsString,
+        ).let { EntranceCreated(UUID.fromString(it["entranceId"].asText()), UUID.fromString(it["condominiumId"].asText())) }
+        val first = posted("""{"address":"ул. Нова $run","label":"А","managementForm":"GA"}""")
+        val second = posted("""{"condominiumId":"${first.condominiumId}","label":"Б","managementForm":"GA"}""")
+        assertThat(second.condominiumId).isEqualTo(first.condominiumId)
+        val administrator = Asking(Login(REGISTRY_RLS_REALM_IT, REGISTRY_RLS_ADMIN), null)
+        EntranceScope.within(EntranceScope.None) {
+            assertThatThrownBy { registrations.entrance(RegisterEntrance(null, "В", "GA", UUID.randomUUID()), administrator) }
+                .isInstanceOf(NoSuchElementException::class.java)
+            // the building is still seen by none but its entrances
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.condominium WHERE id = ?", Long::class.java, first.condominiumId)).isZero()
+        }
+        EntranceScope.within(EntranceScope.of(second.entranceId)) {
+            assertThat(jdbc.queryForObject("SELECT address FROM registry.condominium WHERE id = ?", String::class.java, first.condominiumId)).isEqualTo("ул. Нова $run")
         }
     }
 

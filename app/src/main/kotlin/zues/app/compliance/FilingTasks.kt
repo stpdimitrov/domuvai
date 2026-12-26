@@ -8,12 +8,16 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.identity_org.ComingTerm
+import zues.app.identity_org.StatedTerm
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
+import zues.law.MUNICIPAL_CHANGE_TERM_DAYS
+import zues.law.MUNICIPAL_FILING_TERM_MONTHS
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -23,7 +27,8 @@ enum class FilingKind { FIRST_FILING, CHANGE_NOTICE }
 
 /**
  * One municipal filing task of an entrance as it stands on a day: the election it follows, its due day as the sweep
- * stored it, its status (PM-REG-008) and — for an open task only — whether its packet is complete as the reader would
+ * stored it (also the [lastDay] to act), the [term] in force on the election day it was counted from, the ordinance's
+ * [coming] term whose start is open, its status (PM-REG-008) and — for an open task only — whether its packet is complete as the reader would
  * read it (PM-REG-003); null for a FILED task, whose packet is no longer served.
  */
 data class FilingTaskEntry(
@@ -34,6 +39,9 @@ data class FilingTaskEntry(
     val dueOn: LocalDate,
     val status: FilingStatus,
     val packetComplete: Boolean?,
+    val lastDay: LocalDate,
+    val term: StatedTerm?,
+    val coming: ComingTerm?,
 )
 
 /**
@@ -43,16 +51,23 @@ data class FilingTaskEntry(
  */
 // Rule: PM-REG-001
 // Rule: PM-REG-002
+// TODO(legal): PM-REG-001 — the filing term and the start of the ordinance's are unconfirmed.
+// TODO(legal): PM-REG-002 — the change term and the start of the ordinance's are unconfirmed.
 fun filingTaskList(filings: List<FilingOnDay>, complete: (StatutoryTask) -> Boolean?): List<FilingTaskEntry> =
     filings.sortedWith(compareBy({ it.status == FilingStatus.FILED }, { it.task.dueOn }, { it.task.subject })).map {
+        val electedOn = LocalDate.parse(it.task.subject)
+        val code = if (it.task.ruleId == ComplianceSweep.REG_CHANGE) MUNICIPAL_CHANGE_TERM_DAYS else MUNICIPAL_FILING_TERM_MONTHS
         FilingTaskEntry(
             it.task.id,
             it.task.ruleId,
             if (it.task.ruleId == ComplianceSweep.REG_CHANGE) FilingKind.CHANGE_NOTICE else FilingKind.FIRST_FILING,
-            LocalDate.parse(it.task.subject),
+            electedOn,
             it.task.dueOn,
             it.status,
             if (it.status == FilingStatus.FILED) null else complete(it.task),
+            it.task.dueOn,
+            statedTerm(code, electedOn),
+            comingTerm(code),
         )
     }
 

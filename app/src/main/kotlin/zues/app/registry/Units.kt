@@ -3,7 +3,10 @@ package zues.app.registry
 import org.springframework.stereotype.Component
 import zues.app.UnitEntrance
 import zues.kernel.calendarDaysBetween
+import zues.law.AbsenceRegime
+import zues.law.absenceRegimeOn
 import zues.law.numberOn
+import zues.law.statutoryDeadline
 import java.time.LocalDate
 import java.util.UUID
 
@@ -68,12 +71,16 @@ class UnitsAdapter(
         // PM-FEE-006 counts absence "in a calendar year"; the run's legal date fixes the year.
         val yearStart = LocalDate.of(on.year, 1, 1)
         val yearEnd = yearStart.plusYears(1)   // exclusive
-        val graceDays = numberOn("ABSENCE_DECLARATION_GRACE_DAYS", on.toString()).toLong()
+        val graceDays = numberOn("ABSENCE_DECLARATION_GRACE_DAYS", on.toString()).toInt()
+        // PM-FEE-007 — "from 31.12.2023, 15 days from the change". The dated row that starts on that day is the
+        // one-person regime's, so it says which anchor the period's legal date takes: the registry types no date.
+        // TODO(legal): PM-FEE-007 — the anchor is the recommended answer of 2026-12-24, not confirmed by counsel.
+        val fromChange = absenceRegimeOn(on.toString()) == AbsenceRegime.ONE_PERSON
         return units.findByEntranceId(entranceId).map { unit ->
             val residents = household.findByUnitId(unit.id).filter { current(it.validFrom, it.validTo, on) }
             val pets = animals.findByUnitId(unit.id).filter { current(it.validFrom, it.validTo, on) }
             val absentDays = absences.findByUnitId(unit.id)
-                .filter { timely(it, graceDays) }
+                .filter { timely(it, graceDays, fromChange, on) }
                 .sumOf { daysInYear(it, yearStart, yearEnd) }
             UnitForCharging(
                 unitId = unit.id,
@@ -93,13 +100,17 @@ class UnitsAdapter(
     private fun current(from: LocalDate, to: LocalDate?, on: LocalDate) = from <= on && (to == null || on < to)
 
     /**
-     * PM-FEE-007 — the exemption "MUST NOT [be applied] retroactively beyond the configured
-     * window." A declaration handed in more than [graceDays] after the absence ends is late and
-     * is not applied. Timeliness turns on `handedInOn`, not on the day it was entered.
+     * PM-FEE-007 — the declaration is "MUST NOT [be applied] retroactively beyond the configured window". For a period
+     * from 31.12.2023 the window of [graceDays] runs from the change, the first day of the absence ([fromChange]);
+     * for an earlier period from `absentTo`, as before. Its last day is the shared utility's, rolled off a non-working
+     * day (PM-SYS-005). A declaration handed in after it is not applied. Timeliness turns on `handedInOn`, not on
+     * the day it was entered.
      */
-    // Rule: PM-FEE-007
-    private fun timely(d: AbsenceDeclaration, graceDays: Long) =
-        !d.handedInOn.isAfter(d.absentTo.plusDays(graceDays))
+    // Rule: PM-FEE-007, PM-SYS-005
+    private fun timely(d: AbsenceDeclaration, graceDays: Int, fromChange: Boolean, on: LocalDate): Boolean {
+        val anchor = if (fromChange) d.absentFrom else d.absentTo
+        return !d.handedInOn.isAfter(LocalDate.parse(statutoryDeadline(anchor.toString(), graceDays, on.toString())))
+    }
 
     /** The declared days that fall in the run's calendar year, clipped to it (PM-FEE-006). */
     private fun daysInYear(d: AbsenceDeclaration, yearStart: LocalDate, yearEnd: LocalDate): Long {

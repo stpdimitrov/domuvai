@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -111,7 +112,7 @@ class AssemblyPersistenceIT {
     }
 
     /** A month from now: far enough for any notice period, whenever this runs. */
-    private val meets: Instant = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+    private val meets: Instant = ordinaryMeetingAt()
 
     private fun convening(convenor: UUID, urgent: String = """"urgent":false""", at: Instant = meets) =
         """{"convenedBy":"$convenor","convenedAs":"BM","scheduledAt":"$at","place":"фоайето на вх. А","mode":"IN_PERSON",$urgent}"""
@@ -241,14 +242,16 @@ class AssemblyPersistenceIT {
     }
 
     @Test
-    fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT is refused while no threshold is confirmed, and nothing is stored`() {
+    fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT is stored bound to all of the ideal parts, a luxury work refused and nothing stored`() {
         val entranceId = entrance()
         val base = "/api/assembly/entrances/$entranceId/assemblies"
         val id = created(base, convening(manager(entranceId))).get("id").asText()
+        val bound = created("$base/$id/agenda", """{"text":"Право на ползване върху покрива","itemType":"COMMON_PART_USE_RIGHT"}""")
+        assertThat(bound.toString()).contains("COMMON_PART_USE_RIGHT@2026-09-03").contains("чл. 17 ал. 2 т. 1 ЗУЕС")   // TODO(legal): PM-VOTE-004
         mvc.perform(
-            post("$base/$id/agenda").contentType(MediaType.APPLICATION_JSON).content("""{"text":"Покривът под наем","itemType":"COMMON_PART_USE_RIGHT"}"""),
+            post("$base/$id/agenda").contentType(MediaType.APPLICATION_JSON).content("""{"text":"Фонтан","itemType":"LUXURY_EXPENSE"}"""),
         ).andExpect(status().isUnprocessableEntity)
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.agenda_item WHERE assembly_id = ?::uuid", Int::class.java, id)).isZero()
+        assertThat(jdbc.queryForList("SELECT item_type FROM assembly.agenda_item WHERE assembly_id = ?::uuid", String::class.java, id)).containsExactly("COMMON_PART_USE_RIGHT")
     }
 
     @Test
@@ -401,6 +404,34 @@ class AssemblyPersistenceIT {
             post("$base/$id/schedule").contentType(MediaType.APPLICATION_JSON).content("""{"scheduledAt":"${meets.plusSeconds(3600)}","place":"двора"}"""),
         ).andExpect(status().isOk)
         assertThat(read(base, id).get("status").asText()).isEqualTo("DRAFT")
+    }
+
+    @Test
+    fun `PM-SYS-002 a move to another day binds the items again, each binding kept with its basis and never edited`() {
+        val entranceId = entrance()
+        val convenor = manager(entranceId)
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val id = created(base, convening(convenor)).get("id").asText()
+        val item = created("$base/$id/agenda", """{"text":"Отчет","itemType":"GENERAL"}""").get("id").asText()
+        val nextDay = meets.plus(1, ChronoUnit.DAYS)
+        mvc.perform(post("$base/$id/schedule").contentType(MediaType.APPLICATION_JSON).content("""{"scheduledAt":"$nextDay","place":"двора"}"""))
+            .andExpect(status().isOk)
+
+        val rows = jdbc.queryForList(
+            "SELECT cause, legal_date::text AS day, majority_rule_id, basis, basis_hash, law_version, engine_version FROM assembly.agenda_binding WHERE agenda_item_id = ?::uuid ORDER BY bound_at, cause",
+            item,
+        )
+        assertThat(rows.map { it["cause"] to it["day"] }).containsExactly("ADDED" to zues.kernel.toSofiaDate(meets), "MOVED" to zues.kernel.toSofiaDate(nextDay))
+        assertThat(rows).allSatisfy {
+            assertThat(it["majority_rule_id"]).isEqualTo(jdbc.queryForObject("SELECT majority_rule_id FROM assembly.agenda_item WHERE id = ?::uuid", String::class.java, item))
+            assertThat(it["basis"] as String).contains("majority GENERAL@").contains("quorum GA_QUORUM_PCT@")
+            assertThat(it["basis_hash"] as String).hasSize(64)
+            assertThat(it["law_version"]).isEqualTo(zues.law.CATALOGUE_VERSION)
+            assertThat(it["engine_version"]).isEqualTo(zues.law.ENGINE_VERSION)
+        }
+        for (change in listOf("UPDATE assembly.agenda_binding SET cause = 'ADDED'", "DELETE FROM assembly.agenda_binding", "TRUNCATE assembly.agenda_binding")) {
+            assertThatThrownBy { jdbc.execute(change) }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("append-only")
+        }
     }
 
     @Test

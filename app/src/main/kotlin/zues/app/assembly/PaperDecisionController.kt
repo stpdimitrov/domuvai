@@ -96,6 +96,14 @@ class PaperDecisionController(private val decisions: PaperDecisions, private val
     @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     fun onShort(e: DelegationShort): Map<String, String> = mapOf("error" to (e.message ?: "majority not met"), "rule" to "PM-GOV-010")
 
+    /** A stated item the law does not let be recorded as said (short of a majority of all the parts, or not in force). */
+    // Rule: PM-FEE-002
+    // Rule: PM-FEE-003
+    // Rule: PM-VOTE-004
+    @ExceptionHandler(ItemNotCarried::class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    fun onItem(e: ItemNotCarried): Map<String, String> = mapOf("error" to (e.message ?: "majority not met"), "rule" to e.rule)
+
     /** A deciding body the entrance's management form does not have → 409 naming PM-GOV-014. */
     // Rule: PM-GOV-014
     @ExceptionHandler(BodyNotOfThisEntrance::class)

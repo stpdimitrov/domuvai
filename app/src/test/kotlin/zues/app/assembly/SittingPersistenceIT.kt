@@ -1,5 +1,6 @@
 package zues.app.assembly
 
+import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
@@ -133,7 +134,7 @@ class SittingPersistenceIT {
     }
 
     /** A month from now: far enough for any notice period, whenever this runs. */
-    private val meets: Instant = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)
+    private val meets: Instant = ordinaryMeetingAt()
 
     private fun convening(convenor: UUID, urgent: String = """"urgent":false""", at: Instant = meets) =
         """{"convenedBy":"$convenor","convenedAs":"BM","scheduledAt":"$at","place":"фоайето на вх. А","mode":"IN_PERSON",$urgent}"""

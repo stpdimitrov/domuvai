@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
+import zues.app.registry.DeclarationService
 import zues.app.registry.AssignTitle
 import zues.app.registry.OwnershipService
 import zues.app.registry.RegisterEntrance
@@ -28,7 +29,7 @@ import java.util.UUID
 
 /**
  * The legal health served from real PostgreSQL and every module's real answer (PM-SYS-008): after a sweep, an entrance
- * with a manager in term, no internal rules and no fund account reads "3 of 6 met" for its controller, and is refused to
+ * with a manager in term, no internal rules, no technical passport and no fund account reads "3 of 6 met" for its controller, and is refused to
  * an owner. Docker-gated — skips locally, runs in CI.
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -56,6 +57,7 @@ class LegalHealthIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var sweep: ComplianceSweep
+    @Autowired lateinit var declarations: DeclarationService
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
@@ -75,17 +77,21 @@ class LegalHealthIT {
         ownership.assignTitle(entrance, flat, AssignTitle(owner, "OWN", validFrom = "2020-01-01"))
         ownership.registerParty(RegisterParty(entrance, "Мария Иванова")).also { mandate(entrance, "BM", it) }
         ownership.registerParty(RegisterParty(entrance, "Петър Колев")).also { mandate(entrance, "CTL", it); logins.tie(realm, "login-controller", it) }
+        declarations.file(entrance, flat, owner, "ACQUISITION")          // or the owner's declaration reads overdue (PM-BOOK-003)
         sweep.run()
 
         mvc.perform(get("/api/compliance/entrances/$entrance/health").with(jwt().jwt { it.subject("login-controller").issuer(realm) }))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.on").value(today.toString()))
             .andExpect(jsonPath("$.score").value("3 of 6 met"))
+            .andExpect(jsonPath("$.catalogue.signOff").value("RELEASED_WITHOUT_SIGN_OFF"))   // PM-LAW-006
             .andExpect(jsonPath("$.checks[0].state").value("MET"))           // swept; nothing overdue
             .andExpect(jsonPath("$.checks[1].state").value("NOT_MET"))       // no internal rules
             .andExpect(jsonPath("$.checks[2].state").value("MET"))           // the manager in term
-            .andExpect(jsonPath("$.checks[3].state").value("UNKNOWN"))       // no passport held
-            .andExpect(jsonPath("$.checks[4].state").value("UNKNOWN"))       // no fund account
+            .andExpect(jsonPath("$.checks[3].state").value("NOT_MET"))       // no passport recorded (PM-MNT-005)
+            .andExpect(jsonPath("$.checks[4].state").value("NOT_MET"))       // no fund account (PM-FUND-001)
+            .andExpect(jsonPath("$.checks[4].rule").value("PM-FUND-001"))
+            .andExpect(jsonPath("$.unknown").value(0))
             .andExpect(jsonPath("$.checks[5].state").value("MET"))           // this year's assembly due by 31 December
         mvc.perform(get("/api/compliance/entrances/$entrance/health").with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
             .andExpect(status().isForbidden)

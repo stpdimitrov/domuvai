@@ -58,9 +58,9 @@ class EntranceIsolationIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
-    /** An entrance with two flats, its September billed and a payment taken: rows in charge_run, charge_line, posting, payment, tariff_version. */
+    /** An entrance with two flats, its September billed, a payment taken and its report corrected: rows in charge_run, charge_line, posting, payment, tariff_version, monthly_report(_correction). */
     private fun billedEntrance(): Pair<UUID, UUID> {
         val entrance = id(post("/api/registry/entrances", """{"address":"ул. Шипка 3","label":"А","managementForm":"GA"}"""), "entranceId")
         val units = json.readTree(
@@ -76,6 +76,15 @@ class EntranceIsolationIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"unitId":"${units[0]}","amountMinor":1000,"receivedInto":"CASH","valueDate":"2026-09-10"}"""),
         ).andExpect(status().isCreated)
+        // a month's report and a correction of it (PM-SYS-012): rows in monthly_report and monthly_report_correction
+        mvc.perform(post("/api/money/entrances/$entrance/monthly-reports/2026-09")).andExpect(status().isCreated)
+        mvc.perform(
+            post("/api/money/entrances/$entrance/payments").header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"unitId":"${units[0]}","amountMinor":500,"receivedInto":"CASH","valueDate":"2026-09-12"}"""),
+        ).andExpect(status().isCreated)
+        mvc.perform(post("/api/money/entrances/$entrance/monthly-reports/2026-09/corrections", """{"reason":"a late receipt"}"""))
+            .andExpect(status().isCreated)
         return entrance to units[0]
     }
 
@@ -149,6 +158,52 @@ class EntranceIsolationIT {
                     b, a,
                 )
             }.hasStackTraceContaining("violates row-level security policy")
+        }
+    }
+
+    /**
+     * A copy of one of [from]'s multi-leg journals under a new journal id, every leg balanced as stored; the first leg
+     * (by id) moved to [moveTo] and [itsUnit] when given. One statement, so the deferred balance check sees every leg.
+     */
+    private fun copyJournal(journal: UUID, from: UUID, moveTo: UUID? = null, itsUnit: UUID? = null): Int = jdbc.update(
+        """INSERT INTO money.posting
+           SELECT (jsonb_populate_record(NULL::money.posting, to_jsonb(p)
+                     || jsonb_build_object('id', gen_random_uuid(), 'journal_id', ?::uuid)
+                     || CASE WHEN ?::uuid IS NOT NULL AND row_number() OVER (ORDER BY p.id) = 1
+                             THEN jsonb_build_object('entrance_id', ?::uuid, 'unit_id', CASE WHEN p.unit_id IS NULL THEN NULL ELSE ?::uuid END)
+                             ELSE '{}'::jsonb END)).*
+             FROM money.posting p
+            WHERE p.journal_id = (SELECT journal_id FROM money.posting WHERE entrance_id = ?
+                                   GROUP BY journal_id HAVING count(*) >= 2 ORDER BY journal_id LIMIT 1)""",
+        journal, moveTo, moveTo, itsUnit, from,
+    )
+
+    private fun legsOf(journal: UUID) = jdbc.queryForList(
+        "SELECT entrance_id, amount_minor FROM money.posting WHERE journal_id = ?", journal,
+    )
+
+    @Test
+    fun `PM-PMC-008 a SYSTEM-scoped journal with a leg in B and its other legs in A is refused by the database, though it balances`() {
+        val (a, _) = billedEntrance()
+        val (b, flatOfB) = billedEntrance()
+        val system = EntranceScope.System("test: a writer RLS does not stop")
+        val journal = UUID.randomUUID()
+        EntranceScope.within(system) {
+            assertThatThrownBy { copyJournal(journal, from = a, moveTo = b, itsUnit = flatOfB) }
+                .hasStackTraceContaining("posting_journal_one_entrance")
+            assertThat(legsOf(journal)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `PM-FUND-005 the same journal kept in one entrance is stored in a SYSTEM scope, and still balances to zero`() {
+        val (a, _) = billedEntrance()
+        val journal = UUID.randomUUID()
+        EntranceScope.within(EntranceScope.System("test: a journal of one entrance")) {
+            assertThat(copyJournal(journal, from = a)).isGreaterThanOrEqualTo(2)
+            val legs = legsOf(journal)
+            assertThat(legs).allMatch { it["entrance_id"] == a }
+            assertThat(legs.sumOf { (it["amount_minor"] as Number).toLong() }).isZero()
         }
     }
 

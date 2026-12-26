@@ -2,10 +2,11 @@ import "server-only";
 import { api } from "@/lib/api/client";
 import { inTurn, reach } from "@/lib/console";
 import { PAPER_DECISIONS, paperOffer } from "@/lib/paperDecision";
+import { carriesSplit } from "@/lib/tariff";
 import { unansweredBy } from "@/lib/refusal";
 
 /** A decision a tariff line may cite: its id, and what the person sees to choose it. */
-export type Passed = { id: string; label: string };
+export type Passed = { id: string; label: string; split: boolean };   // split: it may be cited as the one that chose a key (PM-FEE-003)
 
 /**
  * Rule: PM-FEE-012 — the decisions this entrance's assembly passed, as the assembly API stores them: every assembly,
@@ -15,7 +16,7 @@ export type Passed = { id: string; label: string };
  * its words and offers nothing: the form vouches for nothing partial. The API reads the paper list as it reads an
  * assembly, so whoever may read one may read the other: a change there would stop this person's sign-off and issue too.
  */
-// Rule: PM-FEE-012, PM-FUND-007, PM-SEC-001
+// Rule: PM-FEE-012, PM-FEE-003, PM-FUND-007, PM-SEC-001
 export async function passedDecisions(entranceId: string): Promise<{ passed: Passed[] } | { refused: string }> {
   const listed = await reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies", { params: { path: { entranceId } } }));
   if (!listed?.data) return { refused: unansweredBy(listed, "общите събрания на входа") };
@@ -43,8 +44,9 @@ export async function passedDecisions(entranceId: string): Promise<{ passed: Pas
         .map(({ summary, item, read }) => ({
           id: read!.data!.id,
           label: `ОС ${summary.scheduledAt.slice(0, 10)}, т. ${item.ordinal}: ${item.text} — ${read!.data!.result} (${read!.data!.status})`,
+          split: carriesSplit({ itemType: item.itemType, majorityRuleId: read!.data!.majorityRuleId, status: read!.data!.status }, "sitting"),
         })),
-      ...paper.data.map(paperOffer),
+      ...paper.data.map((d) => ({ ...paperOffer(d), split: carriesSplit({ ...d.item }, "paper") })),
     ],
   };
 }

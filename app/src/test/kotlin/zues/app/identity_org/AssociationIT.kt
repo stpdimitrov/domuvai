@@ -45,6 +45,7 @@ class AssociationIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var logins: Logins
 
     private fun admin() = jwt().jwt { it.subject("operator-as").issuer(AS_REALM_IT) }
     private fun record(entrance: UUID, founders: List<UUID>) = mvc.perform(
@@ -85,9 +86,29 @@ class AssociationIT {
         // Rule: PM-LAW-007 — the stored basis, as stored, is the text its hash was taken over
         assertThat(jdbc.queryForObject("SELECT encode(sha256(convert_to(basis::text, 'UTF8')), 'hex') = basis_hash FROM identity_org.association_agreement WHERE entrance_id = ?", Boolean::class.java, entrance)).isTrue()
         bulstatThenGrantStanding(entrance)
+        agreementDocument(entrance, a)
 
         assertThatThrownBy { jdbc.update("UPDATE identity_org.association_agreement SET name = 'друго' WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
         assertThatThrownBy { jdbc.update("DELETE FROM identity_org.association_founder") }.isInstanceOf(DataAccessException::class.java)
+    }
+
+    // Rule: PM-GOV-013
+    private fun agreementDocument(entrance: UUID, managerParty: UUID) {
+        val generate = post("/api/identity/entrances/$entrance/association/document")
+        mvc.perform(generate.with(admin())).andExpect(status().isForbidden)                       // the administrator authors no document
+        val tag = UUID.randomUUID().toString().take(8)
+        logins.tie(AS_REALM_IT, "manager-$tag", managerParty)
+        jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (gen_random_uuid(), ?, 'BM', ?, '2026-01-01', '2099-01-01')", entrance, managerParty)
+        val manager = jwt().jwt { it.subject("manager-$tag").issuer(AS_REALM_IT) }
+        val hash = mvc.perform(post("/api/identity/entrances/$entrance/association/document").with(manager)).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.stored").value(true)).andReturn().response.contentAsString.substringAfter("\"contentHash\":\"").substringBefore("\"")
+        mvc.perform(post("/api/identity/entrances/$entrance/association/document").with(manager)).andExpect(status().isOk).andExpect(jsonPath("$.contentHash").value(hash))
+        val row = jdbc.queryForMap(
+            "SELECT d.kind, d.content_hash, d.author_party_id, convert_from(b.bytes, 'UTF8') AS text, encode(sha256(b.bytes), 'hex') AS taken FROM evidence.document d JOIN evidence.blob b USING (content_hash) WHERE d.entrance_id = ?", entrance,
+        )
+        assertThat(row["kind"]).isEqualTo("ASSOCIATION_AGREEMENT"); assertThat(row["content_hash"]).isEqualTo(hash); assertThat(row["taken"]).isEqualTo(hash)
+        assertThat(row["author_party_id"]).isEqualTo(managerParty)
+        assertThat(row["text"] as String).contains("Наименование: Сдружение Изгрев", "Седалище: София", "Цел: обновяване", "Ред за вземане на решения: с мнозинство", "Състав: трима", "Мандат: управлява")
     }
 
     private fun bulstat(entrance: UUID, code: String, on: String, ref: String) = mvc.perform(

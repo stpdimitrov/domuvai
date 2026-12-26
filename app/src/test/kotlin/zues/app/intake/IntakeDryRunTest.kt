@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import zues.law.numberOn
+import zues.charges.requireBusinessMultiple
 
 class IntakeDryRunTest {
 
@@ -140,11 +141,11 @@ class IntakeDryRunTest {
 
     @Test
     fun `PM-FEE-010 a unit the sheet marks as business use pays the assembly's multiple — a sheet that charged it the standard rate is named`() {
-        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple))
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple), "GA-2026-7")
         assertThat(report.violations).isEmpty()
         assertThat(report.reproduced).isTrue()
 
-        val standard = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000))
+        val standard = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000), "GA-2026-7")
         assertThat(standard.differences.single())
             .isEqualTo(UnitDiff("магазин", theirMinor = 1_000, ourMinor = 1_000L * multiple, deltaMinor = 1_000L * multiple - 1_000))
     }
@@ -165,6 +166,17 @@ class IntakeDryRunTest {
     }
 
     @Test
+    fun `PM-FEE-010 a sheet that charges the multiple with no decision named for it is a violation, not reproduced`() {
+        for (none in listOf(null, " ")) {
+            val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple), none)
+            assertThat(report.reproduced).isFalse()
+            assertThat(report.violations.single()).contains("businessMultiplierDecisionId").contains("PM-FEE-010").contains("магазин").doesNotContain("ап. 1")
+        }
+        val fund = listOf(TariffInput("REPAIR_FUND", "BY_IDEAL_PARTS", "GA-2026-1", totalMinor = 10_000))   // charged to no one: none needed
+        assertThat(IntakeDryRun.of("e1", period, on, multiple, fund, withShop(6_000, 4_000)).reproduced).isTrue()
+    }
+
+    @Test
     fun `PM-FEE-010 a multiple outside the law's range is the caller's error, whether or not a unit pays it`() {
         val tooMany = numberOn("BUSINESS_USE_MULTIPLIER_MAX", on).toInt() + 1
         val tooFew = numberOn("BUSINESS_USE_MULTIPLIER_MIN", on).toInt() - 1
@@ -182,5 +194,42 @@ class IntakeDryRunTest {
         val report = IntakeDryRun.of("e1", period, on, null, fund, withShop(6_000, 4_000))
         assertThat(report.violations).isEmpty()
         assertThat(report.reproduced).isTrue()
+    }
+
+    private fun withOwn(vararg rows: String) = FeeSheet.parse("designation,ideal_parts,occupants,fee_minor,business,кратност\n" + rows.joinToString("\n"))
+
+    @Test
+    fun `PM-FEE-010 each business unit pays its own multiple from the sheet, and a blank cell takes the request's`() {
+        val low = numberOn("BUSINESS_USE_MULTIPLIER_MIN", on).toInt()
+        val sheet = withOwn(
+            "ап. 1,40.0000,2,1000,не,1",                     // no business unit: its cell is not read
+            "магазин,30.0000,0,${1_000L * low},да,$low",
+            "кантора,30.0000,0,${1_000L * multiple},да,",
+        )
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), sheet, "GA-2026-7")
+        assertThat(report.violations).isEmpty()
+        assertThat(report.differences).isEmpty()
+        assertThat(report.reproduced).isTrue()
+
+        // every business unit with a figure of its own: the request needs none
+        val own = withOwn("магазин,100.0000,0,${1_000L * low},да,$low")
+        assertThat(IntakeDryRun.of("e1", period, on, null, perUnit(), own, "GA-2026-7").reproduced).isTrue()
+
+        val unset = IntakeDryRun.of("e1", period, on, null, perUnit(), sheet, "GA-2026-7")
+        assertThat(unset.violations.single()).contains("PM-FEE-010").contains("кантора").doesNotContain("магазин")
+    }
+
+    @Test
+    fun `PM-FEE-010 a unit's own multiple outside the range is a violation with the shared message, naming the unit`() {
+        val tooMany = numberOn("BUSINESS_USE_MULTIPLIER_MAX", on).toInt() + 1
+        val shared = runCatching { requireBusinessMultiple(tooMany, on) }.exceptionOrNull()!!.message
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withOwn("магазин,100.0000,0,1000,да,$tooMany"), "GA-2026-7")
+        assertThat(report.reproduced).isFalse()
+        assertThat(report.violations.single()).isEqualTo("магазин: $shared")
+        assertThatThrownBy { IntakeDryRun.of("e1", period, on, tooMany, perUnit(), sheet(1_000, 1_000)) }.hasMessage(shared)
+
+        val unread = withOwn("магазин,100.0000,0,1000,да,много")          // not a number: the row is not read, never guessed
+        assertThat(unread.rows).isEmpty()
+        assertThat(unread.violations.single()).contains("row 2")
     }
 }

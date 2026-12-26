@@ -2,6 +2,8 @@ package zues.app.compliance
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import zues.app.identity_org.TermStart
+import zues.app.identity_org.TermUnit
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -27,6 +29,12 @@ class FilingTasksTest {
         assertThat(listed.dueOn).isEqualTo(LocalDate.parse("2026-04-01"))
         assertThat(listed.status).isEqualTo(FilingStatus.DUE)
         assertThat(listed.packetComplete).isFalse()
+        assertThat(listed.lastDay).isEqualTo(stored.dueOn)
+        assertThat(listed.term!!.let { it.length to it.unit }).isEqualTo(1 to TermUnit.MONTHS)
+        assertThat(listed.term!!.source).isNotBlank()
+        assertThat(listed.term!!.confirmed).isFalse()
+        assertThat(listed.coming!!.source).contains("чл. 21 ал. 1")
+        assertThat(listed.coming!!.start).isEqualTo(TermStart.NOT_SET)
     }
 
     @Test
@@ -44,5 +52,7 @@ class FilingTasksTest {
         assertThat(listed[0].packetComplete).isTrue()
         assertThat(listed[1].packetComplete).isNull()                                           // a FILED task's packet is not served
         assertThat(complete).containsExactly(change.id)                                          // nor judged
+        assertThat(listed[0].term!!.let { it.length to it.unit }).isEqualTo(14 to TermUnit.DAYS)
+        assertThat(listed[0].coming!!.let { it.length to it.unit }).isEqualTo(14 to TermUnit.DAYS)
     }
 }

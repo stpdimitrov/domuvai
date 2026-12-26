@@ -73,6 +73,7 @@ class MinutesWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var assemblies: AssemblyRepository
+    @MockitoBean lateinit var archive: ProtocolArchiveRepository
     @MockitoBean lateinit var sittings: SittingRepository
     @MockitoBean lateinit var attendance: AttendanceService
     @MockitoBean lateinit var agenda: AgendaItemRepository
@@ -165,6 +166,7 @@ class MinutesWebTest {
                 .andExpect(jsonPath("$.missing[0]").value("VOTES"))
                 .andExpect(jsonPath("$.missing[1]").value("DECISIONS"))
                 .andExpect(jsonPath("$.complete").value(false))
+                .andExpect(jsonPath("$.archiveMissing").value(true))               // PM-GA-022: nothing says where the original is
         }
         whenever(decisions.findByAgendaItemId(open.id)).thenReturn(decision.copy(agendaItemId = open.id))
         mvc.perform(get(url).by("login-office-0")).andExpect(jsonPath("$.missing").isEmpty).andExpect(jsonPath("$.complete").value(true))

@@ -50,15 +50,21 @@ class EvidenceIsolationIT {
 
     private val paper = PaperOriginal("архивът в стаята на УС", "председателят на УС")
 
-    /** An entrance with a row in every evidence table: a document stored in its own scope, a deletion logged, a pack exported. */
+    /** An entrance with a row in every evidence table: a document stored in its own scope, a deletion logged, a pack exported, a case file exported, a protocol drawn and signed. */
     private fun entranceWithEvidence(bytes: ByteArray = "протокол ${UUID.randomUUID()}".toByteArray()): Entrance {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
         val author = ownership.registerParty(RegisterParty(entrance, "Мария Иванова"))
         val document = EntranceScope.within(EntranceScope.of(entrance)) {
-            documents.store(StoreDocument(entrance, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", bytes, author, paper))
+            documents.store(
+                StoreDocument(
+                    entrance, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", bytes, author, paper,
+                    signatureReport = SignatureReport("Валидатор ООД", java.time.Instant.parse("2026-10-22T14:00:00Z"), "TOTAL-PASSED", "application/xml", bytes),
+                ),
+            )
         }
         jdbc.update(
-            "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок')",
+            "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок', '{}', repeat('0', 64), '1.3', '0')",
             UUID.randomUUID(), entrance, document.entityRef, document.contentHash, author,
         )
         // a handover pack exported (PM-PMC-010): the archive's hash is checked by the table, so it is the archive's
@@ -66,6 +72,22 @@ class EvidenceIsolationIT {
             "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, manifest, basis, basis_hash, law_version, engine_version, content_hash, archive) " +
                 "VALUES (?, ?, current_date, ?, '[]', '{}', repeat('0', 64), '1.3', '0', encode(sha256(?), 'hex'), ?)",
             UUID.randomUUID(), entrance, author, bytes, bytes,
+        )
+        // a case file exported (PM-DOC-006): its entry in the access log (PM-SEC-004)
+        jdbc.update(
+            "INSERT INTO evidence.case_file_export (id, entrance_id, matter, entity_ref, exported_by, rule_id, document_ids, index_hash, content_hash) " +
+                "VALUES (?, ?, 'ARREARS', ?, ?, 'PM-MNT-001', ARRAY[?]::uuid[], repeat('0', 64), repeat('0', 64))",
+            UUID.randomUUID(), entrance, document.entityRef, author, document.id,
+        )
+        // a constative protocol drawn and signed (PM-DOC-003)
+        jdbc.update(
+            "INSERT INTO evidence.constative_protocol (document_id, content_hash, entrance_id, violation_id, executive, board_members, manager_party, owners_or_users, drawn_on, drawn_by, recorded_at) " +
+                "VALUES (?, ?, ?, ?, 'MANAGER', '{}', ?, 2, current_date, ?, now())",
+            document.id, document.contentHash, entrance, UUID.randomUUID(), author, author,
+        )
+        jdbc.update(
+            "INSERT INTO evidence.constative_protocol_signature (document_id, entrance_id, party_id, capacity, signed_hash, signed_at) VALUES (?, ?, ?, 'MANAGER', ?, now())",
+            document.id, entrance, author, document.contentHash,
         )
         return Entrance(entrance, author, document)
     }
@@ -90,7 +112,9 @@ class EvidenceIsolationIT {
                  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))""",
             String::class.java,
         )
-        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack")
+        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export",
+            "evidence.constative_protocol", "evidence.constative_protocol_signature",
+        )
         assertThat(bare).describedAs("every evidence table is under a policy: blob through its documents").isEmpty()
 
         EntranceScope.within(EntranceScope.of(a.id)) {
@@ -102,7 +126,8 @@ class EvidenceIsolationIT {
             // The same through evidence's own reads: asked for B's document under A's scope, the database hands over none
             assertThat(documents.find(b.id, b.document.id)).isNull()
             assertThat(documents.content(b.id, b.document.id)).isNull()
-            assertThat(documents.exportCaseFile(b.id, "arrears", b.document.entityRef)).isEmpty()
+            assertThat(documents.exportCaseFile(b.id, b.document.entityRef)).isEmpty()
+            assertThat(documents.signatureReport(b.id, b.document.id)).isNull()
             assertThat(documents.find(a.id, a.document.id)).isEqualTo(a.document)
         }
     }
@@ -129,7 +154,8 @@ class EvidenceIsolationIT {
             }.hasStackTraceContaining("violates row-level security policy")
             assertThatThrownBy {
                 jdbc.update(
-                    "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'x')",
+                    "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, basis, basis_hash, law_version, engine_version) " +
+                        "VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'x', '{}', repeat('0', 64), '1.3', '0')",
                     UUID.randomUUID(), b.id, b.document.entityRef, b.document.contentHash, b.author,
                 )
             }.hasStackTraceContaining("violates row-level security policy")

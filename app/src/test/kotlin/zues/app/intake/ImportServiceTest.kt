@@ -148,7 +148,7 @@ class ImportServiceTest {
     private val multiple = numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2026-05-01").toInt()   // read, never typed
     private fun commitRich(): Pair<CommitResult, ImportCommitted> {
         val req = FeeSheetDryRunRequest(
-            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple,
+            period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiple, businessMultiplierDecisionId = "GA-2026-7",
             lines = listOf(TariffInput("MAINTENANCE", "PER_UNIT", "GA-2026-1", rateMinor = 1_000)),
             csv = "designation,ideal_parts,occupants,fee_minor,area,owner,children,absent_days,animals,business\n" +
                 "ап. 1,60.0000,2,1000,72.50,Иван Петров,1,45,2,\n" +
@@ -191,6 +191,21 @@ class ImportServiceTest {
         val (result, event) = commitRich()
         assertThat(event.units.map { it.designation to it.businessUse }).containsExactly("ап. 1" to false, "ап. 2" to true)
         assertThat(result.manualEntries.map { it.field }).doesNotContain(IntakeField.BUSINESS_USE)
+    }
+
+    @Test
+    fun `PM-FEE-010 a business unit's own multiple is returned to be entered on the tariff, never adopted`() {
+        val req = FeeSheetDryRunRequest(
+            period = "2026-05", legalDate = "2026-05-01", businessMultiplierDecisionId = "GA-2026-7",
+            lines = listOf(TariffInput("MAINTENANCE", "PER_UNIT", "GA-2026-1", rateMinor = 1_000)),
+            csv = "designation,ideal_parts,occupants,fee_minor,business,кратност\nап. 1,60.0000,2,1000,,1\nап. 2,40.0000,1,${1_000 * multiple},да,$multiple",
+        )
+        val importId = UUID.randomUUID()
+        whenever(imports.readById(importId)).thenReturn(ImportRow(importId, entranceId, "REPRODUCED", sha256(req.csv), 2, 0, 0))
+        whenever(aggregates.update(any<ImportRow>())).thenAnswer { it.getArgument<ImportRow>(0) }
+
+        assertThat(service.commit(importId, committedBy, req).manualEntries)
+            .containsExactly(ManualEntry("ап. 2", IntakeField.BUSINESS_MULTIPLE, "$multiple", "PM-FEE-010"))
     }
 
     @Test

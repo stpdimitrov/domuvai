@@ -68,10 +68,25 @@ interface GaDecisions {
     /**
      * The agenda item type [decisionId] was taken under (e.g. `PM_DELEGATION`, Rule: PM-GOV-010) — for exactly the
      * sitting decisions [passed] answers true, under either id of a merged one (PM-VOTE-013). A paper decision claims no
-     * item or tally (DEC-01): it answers `PM_DELEGATION` only where it carries a delegation mark, which met the law's
-     * delegation majority as it was recorded (PM-PMC-004), and none otherwise — as anything [passed] answers false for.
+     * agenda item or tally (DEC-01): it answers the item type it states (PM-FEE-003), or `PM_DELEGATION` where it carries
+     * a delegation mark (PM-PMC-004), and none otherwise — as anything [passed] answers false for.
      */
     fun itemType(entranceId: UUID, decisionId: String): String?
+
+    /**
+     * The law's majority [decisionId] is shown to have met for its [itemType] (Rule: PM-FEE-003), as its row's id such
+     * as `RUNNING_COST_SPLIT@2023-09-29`: a sitting decision's, as its tally was counted against it; a paper decision's
+     * only where the protocol states the ideal parts in favour — a typed record without them shows no majority met. None
+     * for anything [itemType] answers none for, under either id of a merged decision (PM-VOTE-013).
+     */
+    fun itemMajority(entranceId: UUID, decisionId: String): String?
+
+    /**
+     * The agenda item a sitting of [entranceId] took [decisionId] on (Rule: PM-MNT-003) — passed or not, so a vote against
+     * an item is told from an id the assembly does not know; under either id of a merged decision (PM-VOTE-013). None for
+     * a paper decision (it claims no item, DEC-01), an annulled one, another entrance's or an unknown id.
+     */
+    fun agendaItem(entranceId: UUID, decisionId: String): UUID?
 
     /**
      * The correction that stands in place of [decisionId] (DEC-02, #398): where it names a paper decision of [entranceId]
@@ -198,15 +213,16 @@ class GaDecisionsAdapter(
 
     /**
      * The day a sitting's [decision] stands FINAL, as the decision's own view says it ([standing]): after the absentee
-     * window and the time to seek annulment, and on an eligible item only once its ballots are merged; none while that
+     * window and the time to seek annulment, and on an item whose sitting held absentee voting only once its ballots are merged; none while that
      * day is not known — no protocol posted, or an eligible item not merged.
      */
     // Rule: PM-VOTE-013
     // Rule: PM-GA-023
+    // Rule: PM-GA-017
     private fun finalOn(decision: Decision): LocalDate? {
         val decidedOn = toSofiaDate(decision.decidedAt)
         val posted = postings.findByAssemblyId(decision.assemblyId)?.postedOn
-        val eligible = agenda.findById(decision.agendaItemId).map { it.absenteeEligible }.orElse(false)
+        val eligible = decision.absenteeHeld   // ballots await their merge only where the sitting held absentee voting (PM-GA-017)
         val mergedOn = if (eligible) merged.findBySupersedes(decision.id)?.let { toSofiaDate(it.mergedAt) } else null
         return standing(decidedOn, posted?.toString(), decidedOn, eligible, mergedOn).finalOn?.let(LocalDate::parse)
     }
@@ -225,6 +241,7 @@ class GaDecisionsAdapter(
     // Rule: PM-VOTE-013
     // Rule: PM-GA-020
     // Rule: PM-SYS-013
+    // Rule: PM-GA-025
     override fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement? {
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
@@ -234,7 +251,7 @@ class GaDecisionsAdapter(
             val recorded = paper.latest(paper.findById(id).orElseThrow())   // a correction in its place, with its own posting (DEC-02)
             val posted = paperPostings.findByPaperDecisionId(recorded.id)?.takeIf { it.entranceId == entranceId }
                 ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }   // the recorded act, never a message (PM-SYS-013)
-            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted)
+            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted, recorded.statedTerm)
         }
         val counted = merge ?: merged.findBySupersedes(taken.id)
         val tally = RecordedTally(
@@ -245,18 +262,41 @@ class GaDecisionsAdapter(
         val posting = postings.findByAssemblyId(taken.assemblyId)?.takeIf { it.entranceId == entranceId }
             ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }
         val text = agenda.findById(taken.agendaItemId).orElseThrow().text
-        return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting)
+        return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting, taken.statedTerm)
     }
 
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
     // Rule: PM-VOTE-013
+    // Rule: PM-FEE-002
+    // Rule: PM-FEE-003
+    // Rule: PM-VOTE-004
     override fun itemType(entranceId: UUID, decisionId: String): String? {
         if (!passed(entranceId, decisionId)) return null
         val id = uuidOf(decisionId) ?: return null
         val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
-            ?: return paper.latest(paper.findById(id).orElseThrow()).delegationMajorityRuleId?.let { DELEGATION_ITEM }   // a paper decision: its mark, or none — a correction's in its place
+            // a paper decision: the type it states or its delegation mark, or none — a correction's in its place
+            ?: return paper.latest(paper.findById(id).orElseThrow()).let { it.itemType ?: it.delegationMajorityRuleId?.let { DELEGATION_ITEM } }
         return agenda.findById(taken.agendaItemId).map { it.itemType }.orElse(null)
+    }
+
+    // Rule: PM-FEE-003
+    // Rule: PM-VOTE-013
+    override fun itemMajority(entranceId: UUID, decisionId: String): String? {
+        if (itemType(entranceId, decisionId) == null) return null
+        val id = checkNotNull(uuidOf(decisionId))
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null)
+            // a paper decision: the type's majority only where the protocol states the parts that met it
+            ?: return paper.latest(paper.findById(id).orElseThrow()).let { it.itemMajorityRuleId?.takeIf { _ -> it.itemForParts != null } }
+        return taken.majorityRuleId
+    }
+
+    // Rule: PM-MNT-003
+    // Rule: PM-VOTE-013
+    override fun agendaItem(entranceId: UUID, decisionId: String): UUID? {
+        val id = uuidOf(decisionId) ?: return null
+        val taken = decisions.findById(merged.findById(id).orElse(null)?.supersedes ?: id).orElse(null) ?: return null
+        return taken.agendaItemId.takeIf { taken.entranceId == entranceId && taken.status != ANNULLED }
     }
 
     // Rule: PM-SEC-004

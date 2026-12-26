@@ -12,7 +12,11 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.kernel.Language
 import java.util.UUID
+
+/** In which language to generate the agreement: Bulgarian, the statutory language, by default (PM-SYS-003). */
+data class GenerateAgreementDocument(val language: Language? = null)
 
 /**
  * The owners' association's founding agreement (PM-GOV-011, PM-GOV-013): recorded by the deployment's administrator,
@@ -20,7 +24,15 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/api/identity/entrances/{entranceId}/association")
-class AssociationController(private val associations: Associations, private val who: WhoAsks) {
+class AssociationController(private val associations: Associations, private val generation: AssociationAgreementGeneration, private val who: WhoAsks) {
+
+    /** The agreement's document, generated from the stored agreement in Bulgarian and kept as evidence with its hash: 201 when stored now, 200 when it already was. */
+    // Rule: PM-GOV-013
+    // Rule: PM-SYS-003
+    @PostMapping("/document")
+    fun generate(@PathVariable entranceId: UUID, @RequestBody(required = false) request: GenerateAgreementDocument?, signedIn: JwtAuthenticationToken?): ResponseEntity<GeneratedAgreement> =
+        generation.generate(who.of(signedIn), entranceId, request?.language).let { ResponseEntity.status(if (it.stored) HttpStatus.CREATED else HttpStatus.OK).body(it) }
+
 
     // Rule: PM-GOV-011
     // Rule: PM-GOV-013
@@ -65,6 +77,16 @@ class AssociationController(private val associations: Associations, private val 
     @ExceptionHandler(DuplicateKeyException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onRace(e: DuplicateKeyException): Map<String, String> = mapOf("error" to "the entrance's association agreement is already recorded", "rule" to "PM-GOV-013")
+
+    /** The stored agreement lacks a field the rule says it records → 409 naming the fields; no document generated. */
+    // Rule: PM-GOV-013
+    @ExceptionHandler(AssociationAgreementIncomplete::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onIncomplete(e: AssociationAgreementIncomplete): Map<String, Any> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-GOV-013", "missing" to e.missing)
+
+    @ExceptionHandler(AgreementGenerationRefused::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onGenerationRefused(e: AgreementGenerationRefused): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
 
     @ExceptionHandler(MandateAdministrationForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)

@@ -2,6 +2,7 @@ package zues.app.registry
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.verify
@@ -45,7 +46,7 @@ class RegistryWebTest {
     fun `POST an entrance returns 201 with the created ids`() {
         val entranceId = UUID.randomUUID()
         val condominiumId = UUID.randomUUID()
-        whenever(registry.registerEntrance(any())).thenReturn(EntranceCreated(entranceId, condominiumId))
+        whenever(registry.registerEntrance(any(), any())).thenReturn(EntranceCreated(entranceId, condominiumId))
 
         mvc.perform(
             post("/api/registry/entrances")
@@ -61,14 +62,14 @@ class RegistryWebTest {
     fun `POST an entrance into an existing building passes the building through`() {
         val entranceId = UUID.randomUUID()
         val condominiumId = UUID.randomUUID()
-        whenever(registry.registerEntrance(any())).thenReturn(EntranceCreated(entranceId, condominiumId))
+        whenever(registry.registerEntrance(any(), any())).thenReturn(EntranceCreated(entranceId, condominiumId))
 
         mvc.perform(
             post("/api/registry/entrances")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"label":"Б","managementForm":"GA","condominiumId":"$condominiumId"}"""),
         ).andExpect(status().isCreated).andExpect(jsonPath("$.condominiumId").value(condominiumId.toString()))
-        verify(registry).registerEntrance(RegisterEntrance(null, "Б", "GA", condominiumId))
+        verify(registry).registerEntrance(eq(RegisterEntrance(null, "Б", "GA", condominiumId)), any())
     }
 
     @Test
@@ -100,7 +101,7 @@ class RegistryWebTest {
     fun `PM-SEC-001 with sign-in switched off nobody is asking — every entrance is listed, an entrance registered, and the policy is not asked`() {
         val entrances = listOf(Entrance(UUID.randomUUID(), UUID.randomUUID(), "А", "GA"), Entrance(UUID.randomUUID(), UUID.randomUUID(), "Б", "GA"))
         whenever(registry.listEntrances()).thenReturn(entrances)
-        whenever(registry.registerEntrance(any())).thenReturn(EntranceCreated(UUID.randomUUID(), UUID.randomUUID()))
+        whenever(registry.registerEntrance(any(), any())).thenReturn(EntranceCreated(UUID.randomUUID(), UUID.randomUUID()))
         mvc.perform(get("/api/registry/entrances")).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
         mvc.perform(post("/api/registry/entrances").contentType(MediaType.APPLICATION_JSON).content("""{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}"""))
             .andExpect(status().isCreated)
@@ -121,7 +122,7 @@ class RegistryWebTest {
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.rule").value("PM-SEC-001"))
             .andExpect(jsonPath("$.error").value("an entrance is registered by the deployment's administrator"))
-        verify(registry, org.mockito.kotlin.never()).registerEntrance(any())
+        verify(registry, org.mockito.kotlin.never()).registerEntrance(any(), any())
     }
 
     @Test

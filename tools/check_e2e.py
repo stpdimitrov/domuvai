@@ -16,9 +16,9 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
 5. #79: the landing sends a demo request nowhere by itself, so it never says one arrived. The first server has an
    address to write to (web/lib/contact.ts) and offers the form with it; the second has none, a third has a value
    that is not an address, and they offer neither.
-6. WEB-16 (PM-FEE-010): for the seeded entrance with a business unit, the charges screen shows the API's refusal and a
-   field for the assembly's multiple; given one, it shows the API's own figures — for two different multiples. No
-   figure is typed here: the check takes the ones the API accepts.
+6. WEB-16, CHG-BIZ (PM-FEE-010): for the seeded entrance with a business unit, the shop pays the multiple its tariff
+   version keeps, under the version's decision; a run sent a multiple is refused, and the charges screen shows the
+   API's figures with the version's multiple in the shop's row, offering no field for one (WEB-127). No figure is typed here: the check reads the version's.
 7. WEB-19: the portfolio lists every seeded entrance with the API's figures, its filter leaves out what it should, and
    its links carry the entrance and the date.
 8. WEB-20: the entrance screen shows the entrance asked for — who is past the deadline to declare for the book, and its
@@ -91,6 +91,20 @@ def sofia_year():
     return datetime.datetime.now(ZoneInfo("Europe/Sofia")).year
 
 
+# The statutory fixed holidays, as MM-DD — test data mirroring zues.law's calendar (law/.../Deadlines.kt), which the API
+# applies: an ordinary assembly is never held on one (PM-GA-004).
+HOLIDAYS = {"01-01", "03-03", "05-01", "05-06", "05-24", "09-06", "09-22", "12-24", "12-25", "12-26"}
+
+
+def meeting_day(ahead=30):
+    """A Sofia day [ahead] days on, moved forward until it and the eight days after it hold no holiday — this check
+    schedules there, then moves the meeting a day or two later."""
+    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=ahead)
+    while any((day + datetime.timedelta(days=n)).strftime("%m-%d") in HOLIDAYS for n in range(9)):
+        day += datetime.timedelta(days=1)
+    return day
+
+
 # (method, contract path) → how the live screens call it for the seeded entrance: the URL and the body.
 # The operations about one assembly need an assembly, and the seed convenes none: assembly_screen convenes one
 # through the page and validates these itself, signed in (WEB-25). Here they are listed so that the web calls nothing
@@ -137,6 +151,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/imports/{id}/revert"),
                      ("POST", "/api/money/entrances/{entranceId}/payments"),
                      ("POST", "/api/money/entrances/{entranceId}/remissions"),        # WEB-83: a remission recorded from the debts screen
+                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"),      # WEB-129: a credit or debit note from the unit statement
                      ("POST", "/api/money/entrances/{entranceId}/dunning-steps"),     # WEB-89: a dunning step recorded from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates"),   # WEB-90: a certificate issued from the debts screen
                      ("POST", "/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets"),       # WEB-91: a чл. 410 packet issued from the debts screen
@@ -198,6 +213,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
                      ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends"): 409,       # WEB-102: its protocol is not posted — a send goes only beside the posting (PM-SYS-007)
+                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"): 404,   # WEB-129: a charge line nothing has — no note issued, the demo stays as seeded (PM-FEE-015)
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)
@@ -205,7 +221,6 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements/{disbursementId}/cancel"): 409,  # the seeded cancelled one: cancelled once
                      ("POST", "/api/assembly/entrances/{entranceId}/execution-tasks/{taskId}/court-acts"): 404,   # WEB-108 (PM-GA-024): no task of this id — nothing entered
                      ("POST", "/api/money/entrances/{entranceId}/fund/measures"): 400,   # WEB-107: a cost of nothing — refused, nothing planned; the seeded fund's plan stays as seeded
-                     ("GET", "/api/money/units/{unitId}/default-interest"): 409,          # WEB-107 (PM-DEBT-006): the law holds no confirmed rate — a 409 naming the rule, never a zero; statement_screen reads the page
                      ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements"): 400,                    # the seeded manager on both sides: the demo stays as seeded (PM-FUND-010)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household"): 404,                  # no unit of this id: the seeded book is not written (WEB-45; household_screen writes through the page)
                      ("POST", "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/end"): 404,   # no resident of this id either (WEB-45)
@@ -261,9 +276,41 @@ ON_A_PAPER_DECISION = {("POST", "/api/assembly/entrances/{entranceId}/paper-deci
 ON_HOUSE_RULES = {("POST", "/api/identity/entrances/{entranceId}/internal-rules")}
 # The handover pack's export answers with an archive, not JSON: handover_pack_screen makes it through the page's own form (WEB-115).
 ON_A_HANDOVER_PACK = {("POST", "/api/evidence/entrances/{entranceId}/handover-packs")}
+# A resident's defect report goes through the page, its photograph uploaded as multipart (WEB-116b): my_defects_screen
+# files one as the seeded owner and reads it back.
+ON_MY_DEFECTS = {("POST", "/api/evidence/entrances/{entranceId}/documents"), ("POST", "/api/maintenance/entrances/{entranceId}/defect-reports"),
+                 ("GET", "/api/maintenance/entrances/{entranceId}/defect-reports/mine")}
 # An entrance and a party are registered through the page (WEB-50): registry_screen checks them itself, against the API's own list.
 # Units are registered through the page (WEB-50b): units_screen and registry_screen check them against the API's own list.
 ON_A_REGISTRATION = {("POST", "/api/registry/entrances"), ("POST", "/api/registry/parties"), ("POST", "/api/registry/entrances/{entranceId}/units")}
+
+
+# WEB-116 (PM-MNT-001..003, 013, 014): the maintenance reads, and the writes — each asked so that it is refused (an empty
+# body, or an id nothing has), nothing stored; maintenance_screen writes through the pages. All need a token.
+MAINTENANCE = "/api/maintenance/entrances/{entranceId}"
+MAINTENANCE_READS = [MAINTENANCE + p for p in ("/work-orders", "/tender-settings", "/work-orders/{workOrderId}/tender", "/defect-reports", "/defect-sla-settings", "/technical-passports", "/assets", "/shared-facilities")]
+MAINTENANCE_READS.append("/api/evidence/entrances/{entranceId}/documents")   # WEB-117: the certificate picker
+MAINTENANCE_READS += [MAINTENANCE + "/repair-plans", MAINTENANCE + "/access-requests"]   # WEB-118
+MAINTENANCE_READS += [MAINTENANCE + "/violations", MAINTENANCE + "/energy-programmes"]   # WEB-119
+MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
+    ("/work-orders", 400), ("/work-orders/{workOrderId}/urgent-take", 404), ("/work-orders/{workOrderId}/assembly-decision", 404),
+    ("/work-orders/{workOrderId}/completion", 404), ("/work-orders/{workOrderId}/tender/quotes", 404), ("/work-orders/{workOrderId}/tender/approval", 404),
+    ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
+    ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
+    ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
+    ("/assets/profile", 400),   # WEB-133: nothing stated — nothing stored
+    ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404),
+    ("/access-requests/{requestId}/mayor-request", 404), ("/access-requests/{requestId}/mayor-order", 404),   # WEB-121
+    ("/shared-facilities", 400), ("/shared-facilities/{facilityId}/agreements", 404),   # WEB-123
+    ("/violations", 400), ("/violations/{violationId}/steps", 404), ("/energy-programmes", 400), ("/energy-programmes/{programmeId}/stages", 404))}   # WEB-118, WEB-119
+KEPT_BY_THE_BOARD |= {("POST", path) for path in MAINTENANCE_WRITES}
+REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in MAINTENANCE_WRITES.items()})
+REFUSED_BY_DESIGN[("GET", MAINTENANCE + "/work-orders/{workOrderId}/tender")] = 404   # no order of this id
+
+
+def maintenance_call(path, body):
+    """A CALLS entry: the path with the entrance's id, and ids nothing has for the rest; bodies that name nothing."""
+    return lambda e: (re.sub(r"\{(workOrder|report|asset|request|violation|programme|facility)Id\}", NO_ONE, path.replace("{entranceId}", e)), body)
 
 
 def a_unit(entrance):
@@ -323,6 +370,7 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
+    ("GET", "/api/compliance/obligations/overdue"): lambda e: ("/api/compliance/obligations/overdue", None),   # WEB-131 (PM-PMC-011): the portfolio's risk board
     ("GET", "/api/compliance/entrances/{entranceId}/deviations"): lambda e: (f"/api/compliance/entrances/{e}/deviations", None),   # WEB-105 (PM-SYS-006)
     ("GET", "/api/compliance/entrances/{entranceId}/penalty-risks"): lambda e: (f"/api/compliance/entrances/{e}/penalty-risks", None),   # WEB-105 (PM-SYS-009)
     ("GET", "/api/compliance/entrances/{entranceId}/processing-register"): lambda e: (f"/api/compliance/entrances/{e}/processing-register", None),   # WEB-105 (PM-SEC-005)
@@ -496,6 +544,9 @@ CALLS = {
     ("POST", "/api/money/entrances/{entranceId}/payments"): lambda e: (
         f"/api/money/entrances/{e}/payments", {"unitId": a_unit(e), "amountMinor": 100, "receivedInto": "CASH", "valueDate": "2026-01-01"},
         {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", "/api/money/entrances/{entranceId}/charge-notes"): lambda e: (
+        f"/api/money/entrances/{e}/charge-notes", {"chargeLineId": NO_ONE, "kind": "CREDIT", "amountMinor": 100, "valueDate": "2026-10-01", "reason": "проверка"},
+        {"Idempotency-Key": str(uuid.uuid4())}),
     ("POST", "/api/money/entrances/{entranceId}/remissions"): lambda e: (
         f"/api/money/entrances/{e}/remissions", {"unitId": a_unit(e), "amountMinor": 100, "decisionId": NO_REMISSION_DECISION, "valueDate": "2026-10-01"},
         {"Idempotency-Key": str(uuid.uuid4())}),
@@ -512,6 +563,9 @@ CALLS = {
         f"/api/money/entrances/{e}/fund/disbursements/{seeded(e, 'CANCELLED')}/cancel",
         {"reason": "e2e: cancelled once"}, {"Idempotency-Key": str(uuid.uuid4())}),
 }
+CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})
+CALLS.update({("POST", path): maintenance_call(path, {"decisionId": "e2e-none", "urgency": "ROUTINE", "workClass": "USEFUL"}
+                                               if "{" in path.replace("{entranceId}", "") else {}) for path in MAINTENANCE_WRITES})
 
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
@@ -538,7 +592,7 @@ SCREENS = {
         "Общо за начисляване €705,00",
     ],
     "/entrance/fund?entrance={e}&period=2026-09": [
-        "BG87 UNCR 7000 1512 9981 02 · титуляр Мария Иванова",                    # the fund's account
+        "BG87 UNCR 7000 1512 9981 02 · титуляр Етажна собственост ул. Шипка 14, вх. Б",   # the fund's account: the condominium's (PM-FUND-004)
         "BG44 UNCR 7000 1512 3456 78 · титуляр Мария Иванова",                    # the operating one
         # what was paid into the operating account — named so, never a balance, while outflows are not recorded (WEB-17)
         "Само постъпления", "Постъпления по сметката €70,00 Поети задължения — Разполагаемо —", "не салдото в банката",
@@ -612,8 +666,9 @@ SCREENS = {
         "2 входа · 2 сгради · 8 обекта · към 30.09.2026",
         "1 вход дължи към 30.09.2026 · 0 входа с отрицателен фонд",
         "Всички 2 С дължимо 1 Отрицателен фонд 0",
-        "ул. Шипка 14, вх. Б · 6 об. — — — €156,50 €570,00 €145,00 — —",
-        "ул. Шипка 16, вх. А · 2 об. — — — €0,00 няма сметка — —",          # nothing issued; no fund account — said, not an error
+        "ул. Шипка 14, вх. Б · 6 об.", "€156,50 €570,00 €145,00",   # overdue, mandates and the plan follow the clock
+        "подредба: най-много просрочени задължения, после изтичащи мандати, после планът на фонда, после дължимото",   # PM-PMC-011
+        "ул. Шипка 16, вх. А · 2 об.", "€0,00 няма сметка",                 # nothing issued; no fund account — said, not an error
         "Общо 2 входа показани всички",
     ],
     # WEB-54 (PM-GA-022, PM-DOC-007) — the seed's paper decisions: the paper said to be the original, where it is and who keeps it
@@ -622,7 +677,7 @@ SCREENS = {
         "Протокол на ОС от 12.03.2026, т. 4 от 12.03.2026 · Месечни вноски: управление 6,00 € на лице",
         "Оригиналът на хартия е в: Папка „Протоколи“ у управителя · пази го: Мария Иванова",
     ],
-    "/portfolio?asOf=2026-10-20": ["ул. Шипка 14, вх. Б · 6 об. — — — €393,00 €570,00 €145,00 — —"],   # owed moves with the date
+    "/portfolio?asOf=2026-10-20": ["ул. Шипка 14, вх. Б · 6 об.", "€393,00 €570,00 €145,00"],   # owed moves with the date
     "/portfolio?asOf=2026-09-30&show=owing": ["ул. Шипка 14, вх. Б · 6 об.", "Общо 2 входа показани 1 от 2"],
     "/portfolio?asOf=2026-09-30&show=fund": ["Няма вход за този филтър.", "Общо 2 входа показани 0 от 2"],
 }
@@ -928,56 +983,42 @@ def eur(minor):
 
 def charges_multiple(api, web):
     """
-    Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's, so the charges screen holds none: without
-    one it shows the API's own refusal, which names the unit, and offers a field for it; with one it shows what the API
-    computes with that figure. The check types no figure either — it asks the API which ones it accepts, and reads
-    the screen for the lowest and the highest, so a screen that ignores the field, or sends a figure of its own, shows
-    the wrong totals for at least one. A figure the API refuses, or one that is not a whole number, is shown as
-    refused, with the field still there for the same entrance and period.
+    Rule: PM-FEE-010 — the multiple a business unit pays is the assembly's, kept per unit on the tariff version under its
+    own decision (CHG-BIZ): a run takes none. The check reads the figure from the version in force, never types one: the
+    API's preview charges the shop that figure under the version's decision, and a run sent any multiple — or a decision
+    of its own — is refused. The charges screen shows the API's figures and the version's multiple, with no field for one.
     """
     status, raw = fetch(api, "/api/registry/entrances", headers=as_person())    # the entrance's manager: it has no board (PM-GOV-006)
     entrance = next((e["id"] for e in json.loads(raw) if e["label"] == BUSINESS_LABEL), None) if status == 200 else None
     if not entrance:
         return [f"PM-FEE-010: the seed's business entrance ({BUSINESS_LABEL}) is not registered — nothing was checked"]
-    body = {"period": "2026-09", "legalDate": "2026-09-01"}   # the amounts are the seeded version's (PM-FEE-012)
+    status, raw = fetch(api, f"/api/money/entrances/{entrance}/tariff-versions?period=2026-09", headers=as_person())
+    version = (json.loads(raw) or [None])[0] if status == 200 else None
+    kept = (version or {}).get("businessMultiples") or []
+    if len(kept) != 1:
+        return [f"PM-FEE-010: the business entrance's version in force keeps {kept!r}, not the shop's one multiple — nothing was checked"]
+    shop, multiple, decision = kept[0]["unitId"], kept[0]["multiple"], version["decisionId"]
+    body = {"period": "2026-09", "legalDate": "2026-09-01"}   # the amounts and the multiple are the seeded version's (PM-FEE-012, PM-FEE-010)
     preview = lambda extra: fetch(api, f"/api/money/entrances/{entrance}/charge-runs/preview", {**body, **extra}, headers=as_person())
-    previews = {m: preview({"businessMultiplier": m}) for m in range(1, 10)}
-    accepted = {m: json.loads(raw) for m, (status, raw) in previews.items() if status == 200}
-    refused = {m: json.loads(raw).get("error", "") for m, (status, raw) in previews.items() if status == 400}
-    none_status, none_raw = preview({})
-    if len(accepted) < 2 or not refused or none_status != 400:
-        return [f"PM-FEE-010: of the multiples 1–9 the API accepts {sorted(accepted)} and answers a run with none HTTP {none_status} — "
-                f"two accepted, one refused and a refusal for none are needed to tell the screens apart"]
-
     failures = []
+    status, raw = preview({})
+    run = json.loads(raw) if status == 200 else {}
+    shop_lines = next((c["lines"] for c in run.get("charges", []) if c["unitId"] == shop), [])
+    multiplied = [line for line in shop_lines if line["stream"] != "REPAIR_FUND"]
+    if not multiplied or any(not line["derivation"].endswith(f"business ×{multiple} ({decision})") for line in multiplied):
+        failures.append(f"PM-FEE-010: a run with no multiple (HTTP {status}) does not charge the shop the version's ×{multiple} under {decision}: {shop_lines!r}")
+    for extra in ({"businessMultiplier": multiple}, {"businessMultiplier": multiple + 1, "businessMultiplierDecisionId": decision}, {"businessMultiplierDecisionId": decision}):
+        status, raw = preview(extra)
+        if status != 400 or "PM-FEE-010" not in raw:
+            failures.append(f"PM-FEE-010: a run sent {extra} answers HTTP {status}, not the refusal naming PM-FEE-010")
     screen = f"/entrance/charges?period=2026-09&entrance={entrance}"
-    hidden = lambda page, name, value: re.search(rf'<input(?=[^>]*\bname="{name}")(?=[^>]*\bvalue="{re.escape(value)}")[^>]*>', page)
-    links = lambda page, m: all(f'href="?period={p}&entrance={entrance}{m}"' in page.replace("&amp;", "&") for p in ("2026-08", "2026-10"))
-    asks = [("no multiple", screen, json.loads(none_raw).get("error", ""), "")]
-    asks += [(f"the refused multiple {m}", f"{screen}&multiple={m}", refused[m], f"&multiple={m}") for m in (min(refused), max(refused))]
-    asks += [("a multiple that is not a whole number", f"{screen}&multiple=3.5", "3.5", "")]
-    for how, url, says, kept in asks:
-        status, page = fetch(web, url)
-        text = visible_text(page)
-        if status != 200 or "API отказа изчислението" not in text or not says or says not in text:
-            failures.append(f"PM-FEE-010: {url} ({how}) does not show the refusal {says!r}")
-        if 'name="multiple"' not in page or not hidden(page, "entrance", entrance) or not hidden(page, "period", "2026-09"):
-            failures.append(f"PM-FEE-010: {url} ({how}) does not offer the field for the multiple with its entrance and period")
-        if not links(page, kept):
-            failures.append(f"PM-FEE-010: {url} ({how}) — a period link drops the entrance or the multiple")
-    if "магазин" not in asks[0][2]:
-        failures.append(f"PM-FEE-010: the API's refusal for a run with no multiple does not name the unit: {asks[0][2]!r}")
-    for m in (min(accepted), max(accepted)):
-        status, page = fetch(web, f"{screen}&multiple={m}")
-        text, run = visible_text(page), accepted[m]
-        wanted = [f"Общо за начисляване {eur(run['totalMinor'])}", f"×{m} — посочена ръчно"] + [f"{eur(c['totalMinor'])}" for c in run["charges"]]
-        missing = [want for want in wanted if want not in text]
-        if status != 200 or missing or "API отказа" in text:
-            failures.append(f"PM-FEE-010: {screen}&multiple={m} does not show the API's figures for ×{m} — missing {missing}")
-        if not links(page, f"&multiple={m}") or not hidden(page, "entrance", entrance) or not hidden(page, "period", "2026-09"):
-            failures.append(f"PM-FEE-010: {screen}&multiple={m} — a period link or the field drops the entrance, the period or the multiple")
-    print(f"{'BAD' if failures else 'ok '} PM-FEE-010 the charges screen: the API's refusal with a field for the multiple, then the API's "
-          f"figures for ×{min(accepted)} and ×{max(accepted)}")
+    status, page = fetch(web, screen)
+    text = visible_text(page)
+    if run and (status != 200 or f"Общо за начисляване {eur(run['totalMinor'])}" not in text or "API отказа" in text):
+        failures.append(f"PM-FEE-010: {screen} does not show the API's figures for the version's multiple")
+    if f"×{multiple}" not in text or 'name="multiple"' in page:
+        failures.append(f"PM-FEE-010: {screen} does not show the version's ×{multiple}, or still asks for a multiple")
+    print(f"{'BAD' if failures else 'ok '} PM-FEE-010 the shop pays the version's ×{multiple} under its decision; a run sent a multiple is refused")
     return failures
 
 
@@ -1226,7 +1267,7 @@ def submit_form(web, path, page, marker, fields, files=None):
     """
     A form posted as a browser with no script posts it: every hidden input the server rendered in the form that
     holds [marker] (a server action's own references among them), the visible fields given, multipart — signed in,
-    from this site's own page; [files], name → (filename, bytes), as a file input sends them. Answers status, Location, body.
+    from this site's own page; [files], name → (filename, bytes[, media type]), as a file input sends them. Answers status, Location, body.
     """
     forms = [f for f in re.findall(r"<form\b.*?</form>", page, re.S) if marker in f]
     if len(forms) != 1:
@@ -1239,9 +1280,9 @@ def submit_form(web, path, page, marker, fields, files=None):
     hidden = [(k, v) for k, v in hidden if v or k not in fields]    # an empty hidden field a script would fill (a picker's day) is the one given
     boundary = "----e2e" + uuid.uuid4().hex
     body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in hidden + list(fields.items()))
-    for name, (filename, content) in (files or {}).items():
+    for name, (filename, content, *kind) in (files or {}).items():
         body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-                 f"Content-Type: application/octet-stream\r\n\r\n").encode() + content + b"\r\n"
+                 f"Content-Type: {kind[0] if kind else 'application/octet-stream'}\r\n\r\n").encode() + content + b"\r\n"
     body += f"--{boundary}--\r\n".encode()
     target = urllib.parse.urlsplit(web)
     connection = http.client.HTTPConnection(target.hostname, target.port, timeout=60)
@@ -1299,7 +1340,7 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
         row = f"{offices.get(m['role'], m['role'])} {who} {date(m['validFrom'])} {date(m['validTo'])} {standing(m['standing'])}"
         failures += [] if row in text else [f"{path}: does not show the office {row!r}"]
 
-    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=30)
+    day = meeting_day()
     place = f"Входът, партер — проверката {uuid.uuid4().hex[:6]}"
     status, location, _ = submit_form(web, path, page, 'name="convenedAs"',
                                       {"convenedAs": "MB", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
@@ -1338,7 +1379,10 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
     if stored.get("place") != place or stored.get("convenedAs") != "MB" or stored.get("status") != "DRAFT":
         failures.append(f"{path}: the API stored {stored or status} — not the assembly the form asked for")
     wanted = [f"Кога {date(str(day))} 18:30", f"Къде {place}", "Начин присъствено", "Свикано от член на управителния съвет",
-              "Покана не е обявена", "Неотложно не", "чернова — поканата не е обявена", "Дневният ред е празен."]
+              "Покана не е обявена", "Неотложно не", "чернова — поканата не е обявена",
+              # PM-GOV-007: with a controller in office the template has already put their report on the new agenda
+              "Доклад на контролния съвет (контрольора)" if any(m["role"] == "CTL" and m["standing"]["kind"] == "IN_TERM" for m in mandates)
+              else "Дневният ред е празен."]
     failures += [f"{path}: the new assembly does not show {w!r}" for w in wanted if w not in shown]
     status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/assemblies/{made.group(1)}/quorum")
     if status == 200:
@@ -1350,21 +1394,22 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
 
     # WEB-27 (PM-GA-006, PM-VOTE-004): an item put on the agenda through the page's own form, bound to the majority the
     # API has in force for its type and shown as stored; a type whose majority waits on counsel, refused in the API's words.
-    # WEB-33 (PM-GA-017): the item is tagged for absentee ballots through the form's own checkbox, and the API keeps it.
+    # WEB-33 (PM-GA-017): a general item is not tagged for absentee ballots — CNS-02: only a decision under чл. 17 ал. 2 т. 3–6
+    # is; the useful-expenses item below is tagged through the form's own checkbox, and a tagged general item is refused.
     here = location.removeprefix(web)
     _, assembly_page = fetch(web, here)
     item = f"Отчет на управителя — проверката {uuid.uuid4().hex[:6]}"
-    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": item, "itemType": "GENERAL", "absenteeEligible": "on"})
+    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": item, "itemType": "GENERAL"})
     if status != 303 or back.removeprefix(web) != here:
         failures.append(f"{here}: adding an agenda item answers HTTP {status} → {back or 'nowhere'} — expected the assembly's page")
     else:
         status, raw = fetch(api, of)
         agenda = json.loads(raw).get("agenda", []) if status == 200 else []
         put = [i for i in agenda if i["text"] == item]
-        if len(put) != 1 or put[0]["itemType"] != "GENERAL" or put[0].get("absenteeEligible") is not True:
-            failures.append(f"{here}: the API stored the agenda {agenda or status} — not the item the form asked for, tagged for absentee ballots (PM-GA-017)")
+        if len(put) != 1 or put[0]["itemType"] != "GENERAL" or put[0].get("absenteeEligible") is not False:
+            failures.append(f"{here}: the API stored the agenda {agenda or status} — not the item the form asked for, untagged (PM-GA-017)")
         else:
-            row = f"{put[0]['ordinal']} {item} GENERAL · и неприсъствено {put[0]['majorityRuleId']}"
+            row = f"{put[0]['ordinal']} {item} GENERAL {put[0]['majorityRuleId']}"
             failures += [] if row in visible_text(fetch(web, here)[1]) else [f"{here}: the agenda does not show {row!r}"]
             # WEB-97 (PM-GA-026): the papers print the item the form stored — on the notice, the ballot and the extract —
             # and the place the form convened at, with nothing typed again
@@ -1386,18 +1431,23 @@ def assembly_screen(api, web, entrance, signed_in, owner_party=None, owner=None)
     # WEB-66 (PM-VOTE-005): a type with its own majority, offered by the form's list and bound by the API to that type's.
     # Added second: the checks below vote on and close the first item.
     useful = item + " (полезен разход)"
-    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": useful, "itemType": "USEFUL_EXPENSE"})
+    status, back, _ = submit_form(web, here, assembly_page, 'name="itemType"', {"text": useful, "itemType": "USEFUL_EXPENSE", "absenteeEligible": "on"})
     s, raw = fetch(api, of)
     put = [i for i in (json.loads(raw).get("agenda", []) if s == 200 else []) if i["text"] == useful]
     bound = put[0]["majorityRuleId"] if len(put) == 1 else ""
-    row = f"{put[0]['ordinal']} {useful} USEFUL_EXPENSE {bound}" if bound.startswith("USEFUL_EXPENSE@") else ""
+    row = f"{put[0]['ordinal']} {useful} USEFUL_EXPENSE · и неприсъствено {bound}" if bound.startswith("USEFUL_EXPENSE@") and put[0].get("absenteeEligible") is True else ""
     if status != 303 or not row or 'value="USEFUL_EXPENSE"' not in assembly_page or row not in visible_text(fetch(web, here)[1]):
-        failures.append(f"{here}: a useful-expenses item answers HTTP {status}, bound by the API to {bound or 'nothing'} — expected it offered, stored and shown with that type's majority")
-    pending = item + " (чака юрист)"
-    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "COMMON_PART_USE_RIGHT"})
+        failures.append(f"{here}: a useful-expenses item answers HTTP {status}, bound by the API to {bound or 'nothing'} — expected it offered, stored and shown with that type's majority, tagged for absentee ballots (PM-GA-017)")
+    general = item + " (неприсъствено)"
+    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": general, "itemType": "GENERAL", "absenteeEligible": "on"})
     said = visible_text(refused_page)
-    if status != 200 or back or "Системата не прие това:" not in said or "PM-VOTE-004" not in said or f'value="{html.escape(pending, quote=True)}"' not in refused_page:
-        failures.append(f"{here}: an item whose majority waits on counsel answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-VOTE-004), the form kept")
+    if status != 200 or back or "Системата не прие това:" not in said or "PM-GA-017" not in said:
+        failures.append(f"{here}: a general item tagged for absentee ballots answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-GA-017), the form kept")
+    pending = item + " (чака юрист)"
+    status, back, refused_page = submit_form(web, here, assembly_page, 'name="itemType"', {"text": pending, "itemType": "LUXURY_EXPENSE"})
+    said = visible_text(refused_page)
+    if status != 200 or back or "Системата не прие това:" not in said or "PM-MNT-001" not in said or f'value="{html.escape(pending, quote=True)}"' not in refused_page:
+        failures.append(f"{here}: an item whose majority waits on counsel answers HTTP {status} → {back or 'the page'} — expected the API's refusal (PM-MNT-001), the form kept")
 
     failures += proxies_on(api, web, entrance, here, of, owner, owner_party)
     failures += notice_picker(api, web, entrance, here)
@@ -2069,6 +2119,10 @@ def tariff_record(api, web, entrance):
     if status != 200 or "already" not in visible_text(again) and "вече" not in visible_text(again):
         failures.append(f"{path}: the same month again answered HTTP {status} without the API's refusal in its words")
     failures += [f"{path}: a recorded version has a control to edit or delete it ({w})" for w in ("Редактир", "Изтрий") if w in text]
+    # WEB-125 (PM-FEE-003): another key under a decision that did not choose it is the API's 409, said in plain words.
+    status, _, keyed = submit_form(web, path, page, "Запиши тарифната версия", {**fields, "validFrom": "2031-07", "line-key-0": "PER_UNIT"})
+    if status != 200 or "Тарифата не е записана (PM-FEE-003)" not in visible_text(keyed):
+        failures.append(f"{path}: a per-unit key with no split decision answered HTTP {status} {visible_text(keyed)[:200]!r}")
     print(f"{'ok ' if not failures else 'BAD'} PM-FEE-012 the tariff screen: a version recorded under a passed decision is listed; the same month again is the API's 409, shown")
     return failures
 
@@ -2100,7 +2154,8 @@ def statement_screen(api, web, entrance):
         want.append("По потребление — отделно от законовите ключове")   # PM-FEE-017: consumption lines apart
     if arrears.get("oldestDebt"):
         want.append(".".join(reversed(arrears["oldestDebt"]["dueOn"].split("-"))))
-    # WEB-107 (PM-DEBT-006): while the API answers 409 for the rate, the page says it awaits counsel and shows no interest figure
+    # WEB-107 (PM-DEBT-006): while the API answers 409 for the rate, the page says it awaits counsel and shows no interest figure;
+    # CNS-06: 2026 holds the recommended answer's rate, so the seed's day reads a figure — the page shows the API's
     i_status, i_raw = fetch(api, f"/api/money/units/{unit}/default-interest?on={as_of}")
     if i_status == 409 and "PM-DEBT-006" in i_raw:
         want.append("Законната лихва за забава не се изчислява")
@@ -2143,7 +2198,7 @@ def adequacy_screen(api, web, entrance):
 def execution_screen(api, web, entrance):
     """
     WEB-74 (PM-GA-025, PM-GA-024) — `/entrance/execution`: every task the API lists is shown with its subject and its due
-    day, the recomputed one where served, a paper decision's said to be one (WEB-93) — never labelled a deadline while a court's stay holds (PM-GA-024). None listed — this chain posts no protocol on the seeded entrance — is said so.
+    day, the recomputed one where served, a paper decision's said to be one (WEB-93) — never labelled a deadline while a court's stay holds (PM-GA-024). None listed is said so; the run posts the seeded tariff decision's protocol (e2e.yml), so one is.
     """
     path = f"/entrance/execution?entrance={entrance}"
     e_status, raw = fetch(api, f"/api/assembly/entrances/{entrance}/execution-tasks")
@@ -2198,6 +2253,7 @@ def binding_decisions_screen(api, web, entrance):
     text = visible_text(page)
     want = [w for d in decisions for w in (" ".join(d["text"].split()), ".".join(reversed(d["decidedOn"].split("-"))))]
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r} (WEB-130)" for w in ("План за ремонти в сила", "Незавършени ремонти") if w not in text]
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма записани решения на общото събрание."] if w not in text]
     stand = sum(d["inForce"] for d in decisions)
     shown = len(re.findall(r'class="badge calm">в сила<', page))
@@ -2518,7 +2574,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
         print("—   /entrance/petitions  NOT checked: no sign-in")
         return failures
     word = lambda said: "Системата не прие това:" in said      # a 400/409 of the API, in its words — not a 403: the lock and the "once" are the cause, not a role
-    day = datetime.datetime.now(ZoneInfo("Europe/Sofia")).date() + datetime.timedelta(days=30)
+    day = meeting_day()
     s, _, refused = submit_form(web, path, page, 'name="subject"', {"subject": "e2e: ремонт на покрива"})
     said = visible_text(refused)
     failures += [] if s == 200 and "Нямате право да откриете петиция:" in said and "ремонт на покрива" in refused else [f"{path}: a board member opening a petition answered HTTP {s} without the API's 403 in its words, or the form not kept"]
@@ -2554,7 +2610,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
         else:
             place = f"Входът — {uuid.uuid4().hex[:6]}"
             s, _, locked = submit_form(web, here, fetch(web, here)[1], "Свикай събранието",
-                                       {"demandUnmet": "не отговориха", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
+                                       {"demandUnmet": "не отговориха", "demandServedOn": "2026-01-05", "scheduledAt": f"{day}T18:30", "place": place, "mode": "IN_PERSON"})
             failures += [] if s == 200 and word(visible_text(locked)) and place in locked and "Събранието е свикано" not in visible_text(locked) else [f"{here}: convening on a locked petition answered HTTP {s} without the API's refusal in its words, or the form not kept"]
     finally:
         CARRIED[web] = board
@@ -2563,7 +2619,7 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
     failures += [] if f"Събрани {weighed['heldPct']}%" in visible_text(page) else [f"{here}: the board member's page does not show the weighing the API gave"]
     s, _, signing = submit_form(web, here, page, "Подпиши петицията", {})
     failures += [] if s == 200 and "Нямате право да подпишете петицията:" in visible_text(signing) else [f"{here}: a board member signing answered HTTP {s} without the API's 403 in its words"]
-    s, _, convening = submit_form(web, here, page, "Свикай събранието", {"demandUnmet": "x", "scheduledAt": f"{day}T18:30", "place": "x", "mode": "IN_PERSON"})
+    s, _, convening = submit_form(web, here, page, "Свикай събранието", {"demandUnmet": "x", "demandServedOn": "2026-01-05", "scheduledAt": f"{day}T18:30", "place": "x", "mode": "IN_PERSON"})
     failures += [] if s == 200 and "Нямате право да свикате събрание по петицията:" in visible_text(convening) else [f"{here}: a board member convening answered HTTP {s} without the API's 403 in its words"]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-003 the petitions: opened by the owner through the page and shown as the API weighs it "
           f"({weighed['heldPct']}% of {weighed['thresholdPct']}%, {'unlocked' if weighed['unlocked'] else 'locked'}); signed once; the board member refused in the API's words")
@@ -3098,6 +3154,202 @@ def handover_pack_screen(api, web, entrance, signed_in):
     return failures
 
 
+def maintenance_screen(api, web, entrance, signed_in):
+    """
+    WEB-116 (PM-MNT-001, PM-MNT-013, PM-MNT-014) — `/entrance/work-orders` and `/entrance/defects`, signed in (a board
+    member): an order raised through the page is listed and opened with its class, state and tender; a quote naming a
+    document nothing stored is refused in the API's words; a tender rule and an SLA recorded through the page are shown.
+    """
+    orders, defects = f"/entrance/work-orders?entrance={entrance}", f"/entrance/defects?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/work-orders, /entrance/defects  NOT checked: no sign-in")
+        return []
+    failures = []
+
+    def shows(path, *wanted):
+        status, page = fetch(web, path)
+        text = visible_text(page)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in text])
+        return page
+
+    def sent(path, marker, fields):
+        status, location, body = submit_form(web, path, fetch(web, path)[1], marker, fields)
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{path}: the form {marker!r} answers HTTP {status} {location!r}, not recorded")
+        return location
+
+    what = f"e2e ремонт {uuid.uuid4().hex[:8]}"
+    sent(orders, 'name="description"', {"workClass": "USEFUL", "description": what})
+    listed = shows(orders, what, "полезен", "заявена", "Правило за офертите")
+    opened = re.search(r'href="(/entrance/work-orders\?entrance=[^"]*order=[0-9a-f-]{36})"[^>]*>' + what, listed)
+    if opened:
+        path = html.unescape(opened.group(1))
+        page = shows(path, what, "с мнозинство на общото събрание", "Няма приложени оферти.")
+        status, _, body = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e", "amount": "10", "document": NO_ONE})
+        if status != 200 or "Системата не прие това" not in visible_text(body):
+            failures.append(f"{path}: a quote naming no stored document answers HTTP {status}, not the API's refusal")
+        status, location, _ = submit_form(web, path, page, 'name="amount"', {"contractor": "e2e оферент", "amount": "10", "document": ""},
+                                          files={"file": ("oferta.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{path}: a quote with an uploaded file answers HTTP {status} {location!r}, not recorded")
+        shows(path, "€10,00 — e2e оферент")
+        failures.extend(access_on_order(web, path))
+    else:
+        failures.append(f"{orders}: no link opens the order just raised")
+    sent(orders, 'name="threshold"', {"threshold": "500", "quotes": "3", "from": "2026-01-01"})
+    shows(orders, "над €500,00 — 3 оферти")
+    sent(defects, 'name="days"', {"urgency": "EMERGENCY", "days": "1", "from": "2026-01-01"})
+    shows(defects, "авария — 1 календарни дни", "Няма подадени сигнали.")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-013 PM-MNT-014 work orders and defects: raised, opened and set through the pages")
+    return failures
+
+
+def access_on_order(web, path):
+    """WEB-118 (PM-MNT-004): on an opened order — access asked of a unit with an owner, refused with a reason, escalated."""
+    failures, today = [], sofia_today()
+
+    def page(*wanted):
+        status, body = fetch(web, path)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in visible_text(body)])
+        return body
+
+    def sent(marker, fields):
+        return submit_form(web, path, fetch(web, path)[1], marker, fields)[0] == 303
+
+    listed = page("Достъп до обекти", "Няма искания за достъп.")
+    offered = re.search(r'<select name="unit".*?</select>', listed, re.S)
+    units = re.findall(r'value="([0-9a-f-]{36})"', offered.group(0)) if offered else []
+    asked = {"purpose": "SURVEY", "noticeGivenOn": today, "answerDueOn": "2099-01-01", "accessOn": "2099-01-01", "noticeDocument": ""}
+    if not any(sent('name="purpose"', {**asked, "unit": unit}) for unit in units):
+        return failures + [f"{path}: access is recorded for none of {len(units)} units"]
+    page("обследване", "чака отговор")
+    if not sent('name="refusalReason"', {"answer": "REFUSED", "answeredOn": today, "refusalReason": "e2e отсъства"}):
+        failures.append(f"{path}: the owner's refusal is not recorded")
+    page("отказан достъп", "e2e отсъства")
+    if not sent('name="note"', {"note": "e2e покана", "evidence": ""}):
+        failures.append(f"{path}: the escalation is not recorded")
+    page("ескалирано", "e2e покана")
+    return failures
+
+
+def repair_plan_screen(web, entrance, signed_in):
+    """WEB-118 (PM-MNT-015) — `/entrance/repair-plan`, signed in: no plan yet; one citing no passed decision is refused."""
+    path = f"/entrance/repair-plan?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/repair-plan  NOT checked: no sign-in")
+        return []
+    status, page = fetch(web, path)
+    failures = [f"{path}: does not show {w!r}" for w in ("Няма приет план за ремонти.", "Приета нова редакция на плана") if w not in visible_text(page)]
+    a_status, _, body = submit_form(web, path, page, 'name="items"', {"decision": "", "other": "e2e-none", "adoptedOn": "2026-01-05", "fromYear": "2027",
+                                                                     "toYear": "2028", "items": "2027; ремонт; необходим; 100; e2e покрив"})
+    if status != 200 or a_status != 200 or "Системата не прие това" not in visible_text(body):
+        failures.append(f"{path}: a plan citing no passed decision answers HTTP {a_status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-015 repair plan: read and refused through the page")
+    return failures
+
+
+def protocol_confirms(api, web, entrance, violations, today, what):
+    """WEB-121 (PM-DOC-004, PM-MNT-011): a constative protocol uploaded through the page confirms the newest violation."""
+    owners = json.loads(fetch(api, f"/api/registry/entrances/{entrance}/owners?on={today}")[1])
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="location"',
+        {"party": owners[0]["partyId"], "description": what, "occurredAt": f"{today}T00:00", "location": "e2e коридор",
+         "paperLocation": "", "paperCustodian": ""}, files={"file": ("akt.pdf", b"%PDF-1.4 akt " + what.encode(), "application/pdf")})
+    if status != 303 or "done=1" not in location:
+        return [f"{violations}: a constative protocol answers HTTP {status} {location!r}, not stored"]
+    page = fetch(web, violations)[1]
+    # the violation just recorded is the one whose section names it; its step form offers the protocol
+    section = [s for s in re.findall(r"<section\b.*?</section>", page, re.S) if what in s]
+    offered = re.search(r'<option value="([0-9a-f-]{36})"[^>]*>констативен протокол', section[0]) if section else None
+    if not offered:
+        return [f"{violations}: the stored protocol is not offered to the violation's step"]
+    violation = re.search(r'name="violation" value="([0-9a-f-]{36})"', section[0]).group(1)
+    status, location, _ = submit_form(web, violations, section[0], 'name="note"', {"status": "CONFIRMED", "on": today, "document": offered.group(1), "note": "", "violation": violation})
+    return [] if status == 303 else [f"{violations}: confirming with the protocol answers HTTP {status}, not recorded"]
+
+
+def violations_energy_screen(api, web, entrance, signed_in):
+    """
+    WEB-119 (PM-MNT-011, PM-MNT-012) — `/entrance/violations` and `/entrance/energy`, signed in (a board member): a violation
+    recorded with an uploaded photo is listed, and confirming it without a protocol is the API's refusal; an application
+    with no registered owners' association behind it is refused in the API's words.
+    """
+    violations, energy = f"/entrance/violations?entrance={entrance}", f"/entrance/energy?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/violations, /entrance/energy  NOT checked: no sign-in")
+        return []
+    failures, today, what = [], sofia_today(), f"e2e нарушение {uuid.uuid4().hex[:8]}"
+    status, location, _ = submit_form(web, violations, fetch(web, violations)[1], 'name="observedOn"',
+        {"kind": "SEIZURE_OF_COMMON_PARTS", "unit": "", "description": what, "observedOn": today, "document": "", "capturedAt": f"{today}T00:00"},
+        files={"file": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
+    if status != 303 or "done=1" not in location:
+        failures.append(f"{violations}: a violation with a photo answers HTTP {status} {location!r}, not recorded")
+    status, page = fetch(web, violations)
+    failures += [f"{violations}: does not show {w!r}" for w in (what, "заемане на обща част", "открито", "снимка ·") if w not in visible_text(page)]
+    form = [f for f in re.findall(r"<form\b.*?</form>", page, re.S) if 'name="note"' in f]
+    if form:
+        status, _, body = submit_form(web, violations, form[-1], 'name="note"', {"status": "CONFIRMED", "on": today, "document": "", "note": ""})
+        if status != 200 or "Системата не прие това" not in visible_text(body):
+            failures.append(f"{violations}: confirming with no protocol answers HTTP {status}, not the API's refusal")
+    failures += protocol_confirms(api, web, entrance, violations, today, what)
+    status, page = fetch(web, energy)
+    failures += [f"{energy}: does not show {w!r}" for w in ("изисква сдружение на собствениците", "Ново кандидатстване") if w not in visible_text(page)]
+    status, _, body = submit_form(web, energy, page, 'name="appliedOn"',
+        {"name": "e2e програма", "ref": "e2e", "source": "STATE", "appliedOn": "2000-01-03", "document": ""},
+        files={"file": ("e2e.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+    if status != 200 or "Системата не прие това" not in visible_text(body) or "PM-MNT-012" not in visible_text(body):
+        failures.append(f"{energy}: an application with no association answers HTTP {status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-011 PM-MNT-012 violations recorded with a photo; the association gate said in the API's words")
+    return failures
+
+
+def passport_assets_screen(web, entrance, signed_in):
+    """
+    WEB-117 (PM-MNT-005, PM-MNT-006, PM-MNT-007, PM-MNT-009) — `/entrance/passport` and `/entrance/assets`, signed in: a
+    lift registered through the page is not compliant and says why; its licensed contract and an inspection with an
+    uploaded certificate, and a function check (CNS-04), each through the page, leave it compliant with its next-due day. A passport citing no passed
+    decision is refused in the API's words, none recorded.
+    """
+    assets, passport = f"/entrance/assets?entrance={entrance}", f"/entrance/passport?entrance={entrance}"
+    if not signed_in:
+        print("—   /entrance/assets, /entrance/passport  NOT checked: no sign-in")
+        return []
+    failures = []
+
+    def shows(path, *wanted):
+        status, page = fetch(web, path)
+        text = visible_text(page)
+        failures.extend([f"{path}: HTTP {status}"] if status != 200 else [f"{path}: does not show {w!r}" for w in wanted if w not in text])
+        return page
+
+    def sent(marker, fields, files=None):
+        status, location, body = submit_form(web, assets, fetch(web, assets)[1], marker, fields, files)
+        if status != 303 or "done=1" not in location:
+            failures.append(f"{assets}: the form {marker!r} answers HTTP {status}, not recorded: {visible_text(body)[:200]}")
+
+    shows(assets, "Няма вписани съоръжения.")
+    sent('name="playground"', {"playground": "yes", "greenArea": "no", "parking": "no"})   # WEB-133 (PM-MNT-010)
+    shows(assets, "Налични, но невписани в регистъра: детска площадка")
+    what = f"e2e асансьор {uuid.uuid4().hex[:8]}"
+    sent('name="type"', {"type": "LIFT", "description": what})
+    shows(assets, what, "не съответства", "няма въведена проверка", "няма действащ договор за поддръжка с лицензирана фирма")
+    sent('name="licence"', {"contractor": "e2e поддръжка", "licence": "e2e-1", "validFrom": "2026-01-01", "validUntil": ""})
+    sent('name="inspector"', {"inspectedOn": "2026-01-02", "inspector": "e2e надзор", "outcome": "PASSED", "nextDueOn": "2099-01-02", "document": ""},
+         {"file": ("e2e.pdf", b"%PDF-1.4 " + what.encode(), "application/pdf")})
+    shows(assets, "не съответства", "няма въведен текущ преглед")   # CNS-04: a lift owes function checks too (PM-MNT-007)
+    sent('name="inspector"', {"kind": "CHECK", "inspectedOn": "2026-01-02", "inspector": "e2e сервиз", "outcome": "PASSED", "nextDueOn": "2099-01-02", "document": ""},
+         {"file": ("e2e.pdf", b"%PDF-1.4 check " + what.encode(), "application/pdf")})
+    if "не съответства" in visible_text(shows(assets, "e2e поддръжка, лиценз e2e-1", "e2e надзор, успешна; следваща до 02.01.2099", "текущ преглед, e2e сервиз", "съответства")):
+        failures.append(f"{assets}: a contracted, inspected lift is still shown not compliant")
+    page = shows(passport, "няма технически паспорт", "Нов технически паспорт")
+    status, _, body = submit_form(web, passport, page, 'name="measures"',
+                                  {"decision": "", "other": "e2e-none", "issuedOn": "2026-01-01", "issuer": "e2e", "validUntil": "", "document": "", "measures": "2099-01-01; 10; e2e мярка"},
+                                  files={"file": ("e2e.pdf", b"%PDF-1.4 passport " + what.encode(), "application/pdf")})
+    if status != 200 or "Системата не прие това" not in visible_text(body):
+        failures.append(f"{passport}: a passport citing no passed decision answers HTTP {status}, not the API's refusal")
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-005 PM-MNT-007 PM-MNT-009 passport and assets: registered, inspected and refused through the pages")
+    return failures
+
+
 def my_statement_screen(web, owner):
     """
     WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
@@ -3160,7 +3412,7 @@ def my_building_screen(web, owner):
         return [f"/my: HTTP {status}, or no link to the seeded owner's entrance"]
     status, page = fetch(web, link.group(1), headers=owner)
     text = visible_text(page)
-    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
+    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "План за ремонти в сила", "Незавършени ремонти", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
     failures += [f"{link.group(1)}: names a party ({f!r})" for f in ("partyId", "respondentPartyId", "convenedBy", "payee") if f in page]
@@ -3172,6 +3424,35 @@ def my_building_screen(web, owner):
         if st != 200 or 'name="agentKind"' not in one or "Пълномощно" not in visible_text(one):
             failures.append(f"{sitting.group(1)}: HTTP {st}, or no form to appoint one's own proxy (PM-GA-009)")
     print(f"{'ok ' if not failures else 'BAD'} /my/building  the owner's entrance: assemblies, decisions, the fund apart, house rules")
+    return failures
+
+
+def my_defects_screen(web, owner):
+    """
+    WEB-116b (PM-MNT-014, PM-DOC-009) — `/my/building/{entranceId}/defects`: the seeded owner, signed in, follows the
+    links from Начало, reports a defect in a common part with a photograph and the time it was taken (the file carries
+    none), and reads it back among their own reports, as reported.
+    """
+    if not owner:
+        print("—   /my/building defects  NOT checked: no seeded owner signed in")
+        return []
+    link = re.search(r'href="(/my/building/[0-9a-f-]{36})"', fetch(web, "/my", headers=owner)[1])
+    if not link:
+        return ["/my: no link to the seeded owner's entrance"]
+    path, what = link.group(1) + "/defects", f"e2e дефект {uuid.uuid4().hex[:8]}"
+    failures = [] if f'href="{path}"' in fetch(web, link.group(1), headers=owner)[1] else [f"{link.group(1)}: no link to the defects page"]
+    before, carried = fetch(web, path, headers=owner)[1], CARRIED.get(web)
+    CARRIED[web] = owner                                       # submit_form posts with what is carried for web
+    try:
+        status, location, body = submit_form(web, path, before, 'name="description"', {"unit": "", "commonPart": "покрив", "description": what, "capturedAt": "2026-12-20T10:30"},
+                                             files={"photo": ("e2e.jpg", b"\xff\xd8\xff\xd9" + what.encode(), "image/jpeg")})
+    finally:
+        CARRIED[web] = carried
+    if status != 303:
+        return failures + [f"{path}: the report form answers HTTP {status}, not the page afresh: {visible_text(body)[:200]}"]
+    text = visible_text(fetch(web, path, headers=owner)[1])
+    failures += [f"{path}: does not show {w!r}" for w in ("Подайте сигнал", "Моите сигнали", what, "покрив", "подаден", "още не е класифициран") if w not in text]
+    print(f"{'ok ' if not failures else 'BAD'} PM-MNT-014 PM-DOC-009 {path}  a resident's report with its photograph, filed and read back")
     return failures
 
 
@@ -3630,15 +3911,15 @@ def main():
 
     (called, unreadable), checked = web_calls(), set(CALLS)
     failures += unreadable
-    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK)]
-    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK) - called)]
+    failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK - ON_MY_DEFECTS)]
+    failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK | ON_MY_DEFECTS) - called)]
 
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
                     "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
-                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
@@ -3698,6 +3979,10 @@ def main():
     failures += disbursements_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_screen(api, web, entrance, signed_in=bool(args.user))
     failures += handover_pack_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += maintenance_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += passport_assets_screen(web, entrance, signed_in=bool(args.user))
+    failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
+    failures += violations_energy_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
@@ -3785,6 +4070,7 @@ def main():
     failures += my_statement_screen(web, owner)
     failures += my_declaration_screen(web, owner)
     failures += my_building_screen(web, owner)
+    failures += my_defects_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance

@@ -123,9 +123,10 @@ class DocumentsPersistenceIT {
         val entranceId = entrance()
         val stored = protocol(entranceId, party(entranceId), "assembly:${UUID.randomUUID()}", "оригинал".toByteArray())
 
-        // a document row: an update and a delete do nothing
+        // a document row: an update does nothing; a delete with no deletion logged is refused (PM-DOC-005)
         jdbc.update("UPDATE evidence.document SET entity_ref = 'assembly:00000000-0000-0000-0000-000000000000' WHERE id = ?", stored.id)
-        jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id)
+        assertThatThrownBy { jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id) }
+            .isInstanceOf(DataAccessException::class.java).hasMessageContaining("until its deletion is logged")
         assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
         // the bytes: refused outright
         assertThatThrownBy { jdbc.update("UPDATE evidence.blob SET bytes = ? WHERE content_hash = ?", "подмяна".toByteArray(), stored.contentHash) }
@@ -256,8 +257,8 @@ class DocumentsPersistenceIT {
         // the deletion log table exists and is immutable
         val logId = UUID.randomUUID()
         jdbc.update(
-            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO evidence.deletion_log (id, document_id, entrance_id, entity_ref, kind, content_hash, deleted_by, reason, " +
+                "basis, basis_hash, law_version, engine_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', repeat('0', 64), '1.3', '0')",
             logId, stored.id, entranceId, entity, "PROTOCOL", stored.contentHash, author, "statutory retention period elapsed",
         )
         assertThatThrownBy { jdbc.update("UPDATE evidence.deletion_log SET reason = 'changed' WHERE id = ?", logId) }
@@ -279,26 +280,39 @@ class DocumentsPersistenceIT {
         Thread.sleep(10)
         val third = documents.store(StoreDocument(entranceId, matter, "CERTIFICATE", "application/pdf", "сертификат".toByteArray(), author))
         // export returns them chronologically
-        val exported = documents.exportCaseFile(entranceId, "arrears", matter)
+        val exported = documents.exportCaseFile(entranceId, matter)
         assertThat(exported.map { it.id }).containsExactly(second.id, first.id, third.id)
         assertThat(exported.map { it.kind }).containsExactly(DocumentKind.NOTICE, DocumentKind.FILING, DocumentKind.CERTIFICATE)
         // another matter has no documents
-        assertThat(documents.exportCaseFile(entranceId, "expulsion", "unit:${UUID.randomUUID()}")).isEmpty()
+        assertThat(documents.exportCaseFile(entranceId, "unit:${UUID.randomUUID()}")).isEmpty()
     }
 
     @Test
     fun `PM-DOC-008 signature validation report is stored at signing time`() {
         val entranceId = entrance()
         val author = party(entranceId)
-        val validationReport = """{"signer":"Иван Петров","signedAt":"2026-10-22T14:00:00Z","valid":true}"""
+        val output = "<report>  TOTAL-PASSED </report>".toByteArray()
+        val validatedAt = java.time.Instant.parse("2026-10-22T14:00:00Z")
         val stored = documents.store(
             StoreDocument(
-                entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf",
-                "протокол с КЕП".toByteArray(), author, paper, null, null, validationReport,
+                entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", "протокол с КЕП".toByteArray(), author, paper,
+                signatureReport = SignatureReport("Валидатор ООД", validatedAt, "TOTAL-PASSED", "application/xml", output),
             ),
         )
-        assertThat(stored.signatureValidationReport).isEqualTo(validationReport)
-        assertThat(documents.find(entranceId, stored.id)!!.signatureValidationReport).isEqualTo(validationReport)
+        assertThat(stored.signatureReport!!.contentHash).isEqualTo(jdbc.queryForObject("SELECT encode(sha256(?), 'hex')", String::class.java, output))
+        assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
+        assertThat(documents.signatureReport(entranceId, stored.id)).isEqualTo(output)
+        // kept as stored: a change is nothing, and half a report is refused by the database
+        jdbc.update("UPDATE evidence.document SET signature_result = 'TOTAL-FAILED' WHERE id = ?", stored.id)
+        assertThat(documents.find(entranceId, stored.id)!!.signatureReport!!.result).isEqualTo("TOTAL-PASSED")
+        val half = UUID.randomUUID()
+        assertThatThrownBy {
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, document_key, version_no, signature_result) " +
+                    "SELECT ?, entrance_id, entity_ref, 'NOTICE', content_hash, media_type, author_party_id, stored_at, ?, 1, 'x' FROM evidence.document WHERE id = ?",
+                half, half, stored.id,
+            )
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("document_signature_report_whole")
     }
 
     @Test
@@ -315,7 +329,7 @@ class DocumentsPersistenceIT {
         val stored = documents.store(
             StoreDocument(
                 entranceId, "posting_act:${UUID.randomUUID()}", "POSTING_ACT", "image/jpeg",
-                originalBytes, author, null, null, null, null, PhotoMetadata(captured, displayHash),
+                originalBytes, author, photoMetadata = PhotoMetadata(captured, displayHash),
             ),
         )
         assertThat(stored.photoMetadata).isNotNull

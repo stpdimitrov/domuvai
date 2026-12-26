@@ -16,7 +16,8 @@ import java.util.UUID
  * An entrance's mandates and how each stands, for whoever the policy allows (Rule: PM-GOV-005 — the manager and the
  * board, whose election comes due; PM-GOV-008 — the controller; and the administrator, who records them). Who may is
  * decided as at today in Sofia, before anything is read; what is read is the date asked for. Nothing is stored, sent
- * or scheduled from it: it is the countdown's source, not a task.
+ * or scheduled from this read: it is the countdown's source. The election task is raised by `compliance`'s sweep from
+ * the same [MandateStanding] (PM-GOV-004).
  */
 @Service
 class MandateReading(private val standing: MandateStanding, private val names: PartyNames, private val policy: Policy, private val clock: Clock) {

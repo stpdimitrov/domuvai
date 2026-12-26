@@ -64,4 +64,19 @@ class ProcessingRegisterTest {
             assertThat(tables.getValue(table).filter(::personal)).describedAs("personal columns of $table").isEmpty()
         }
     }
+
+    @Test
+    fun `PM-SEC-005 a household member's month of birth is registered under occupants, with the purpose of the children's count`() {
+        assertThat(Register.TABLES.getValue(DataCategory.OCCUPANTS)).contains("registry.household_member_birth")
+        val occupants = Register.ENTRIES.single { it.category == DataCategory.OCCUPANTS }
+        assertThat(occupants.holds).contains("месецът и годината им на раждане")
+        assertThat(occupants.purposes.filter { "PM-FEE-005" in it.rules }.map { it.text }).containsExactly("децата под шест години не се броят за разходите за управление и поддържане")
+    }
+
+    @Test
+    fun `PM-SEC-005 the catalogue of common parts is registered under management bodies, with the purpose of PM-ORG-008`() {
+        assertThat(Register.TABLES.getValue(DataCategory.MANAGEMENT_BODIES)).contains("registry.common_part_entry")
+        val bodies = Register.ENTRIES.single { it.category == DataCategory.MANAGEMENT_BODIES }
+        assertThat(bodies.purposes.filter { "PM-ORG-008" in it.rules }.map { it.text }).containsExactly("каталогът на общите части на етажната собственост и кой е вписал всяка")
+    }
 }

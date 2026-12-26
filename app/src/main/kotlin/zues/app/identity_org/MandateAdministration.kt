@@ -283,7 +283,7 @@ class MandateAdministration(
         val to = requireNotNull(request.validTo) { "the day the mandate runs up to is required" + if (body == FIRM) " — the firm's contract has an end date (PM-PMC-006)" else "" }
         require(to.isAfter(from)) { "a mandate runs up to a day after its first" }
         withinTerm(body, from, to)
-        val warnings = if (body == FIRM) FirmContractTerm.warnings(from, to, lawOn) else emptyList()
+        val warnings = if (body == FIRM) FirmContractTerm.warnings(from, to, lawOn = lawOn) else emptyList()
         val protocol = protocolOf(request.protocolRef) { "the protocol that gave the mandate is required, in at most $PROTOCOL_REF_MAX characters" }
         val remuneration = request.remuneration?.let(::remunerationOf)
         seated(entranceId, body, party, from)

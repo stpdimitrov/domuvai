@@ -50,6 +50,8 @@ data class RecordPaperDecision(
     val delegation: DelegationMark? = null,
     /** The body whose decision it is, GENERAL_ASSEMBLY or ASSOCIATION (Rule: PM-GOV-014): required where the entrance has both. */
     val decidingBody: String? = null,
+    /** The item type the decision states, and the ideal parts in favour where the protocol states them (Rule: PM-FEE-002, PM-FEE-003, PM-VOTE-004). */
+    val item: ItemMark? = null,
 )
 
 /**
@@ -103,6 +105,12 @@ data class PaperDecision(
     val supersedes: UUID? = null,
     /** Why the record it supersedes was wrong; with [supersedes], never without. Who and when are this record's own. */
     val correctionReason: String? = null,
+    /** The item type the decision states, as an agenda item names it (Rule: PM-FEE-003); none where it states none — unknown. */
+    val itemType: String? = null,
+    /** The ideal parts in favour, in percent of all of them, where the protocol states them; only with [itemType]. */
+    val itemForParts: BigDecimal? = null,
+    /** The law's majority for [itemType] on the protocol's date; with the type, never without. */
+    val itemMajorityRuleId: String? = null,
 )
 
 /**
@@ -188,6 +196,9 @@ class PaperDecisions(
     // Rule: PM-GOV-010
     // Rule: PM-PMC-004
     // Rule: PM-GOV-014
+    // Rule: PM-FEE-002
+    // Rule: PM-FEE-003
+    // Rule: PM-VOTE-004
     @Transactional
     fun record(by: Asking, entranceId: UUID, key: String, request: RecordPaperDecision): PaperDecision = record(by, entranceId, key, request, null, null)
 
@@ -224,6 +235,10 @@ class PaperDecisions(
         val remission = request.remission
         val standing = request.standingAuthorisation?.also { it.requireFrom(date) }   // never lapsing before the protocol's date (PM-VOTE-009)
         val delegation = request.delegation?.met(date)   // the law's delegation majority on the protocol's date, or a 422 and nothing kept (PM-GOV-010)
+        val item = request.item?.met(date)
+        // a delegation is recorded by its own mark, which judges its majority: no stated type stands in for it, or beside it
+        if (item != null && (item.itemType == DELEGATION_ITEM) != (delegation != null))
+            throw ItemNotCarried("a delegation is recorded by its delegation mark, and a decision is of one item type (PM-GOV-010)", "PM-GOV-010")
         // a record that carries no mark hashes as before the mark was asked, so its key still replays
         val asked = when {
             standing != null -> VoteRequestKeys.hash(entranceId, by.login?.issuer, by.login?.subject, text, date, ref, location, custodian, spending?.purpose, spending?.ceilingMinor, REMISSION, remission?.hashed(), STANDING, standing.hashed())
@@ -233,6 +248,7 @@ class PaperDecisions(
         }.let { if (request.statedTerm == null) it else VoteRequestKeys.hash(it, TERM, request.statedTerm) }   // likewise a record that states no term
             .let { if (delegation == null) it else VoteRequestKeys.hash(it, DELEGATION_MARK, delegation.hashed()) }   // and one that delegates nothing
             .let { if (request.decidingBody == null) it else VoteRequestKeys.hash(it, BODY, body.name) }   // and one that names no body
+            .let { if (item == null) it else VoteRequestKeys.hash(it, ITEM_MARK, item.itemType, item.hashedParts()) }   // and one that states no item type
             .let { if (replaced == null) it else VoteRequestKeys.hash(it, SUPERSEDES, replaced.id, reason) }   // and one that corrects nothing
         when (val decided = keys.decide(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)) {
             is KeyDecision.Replay -> return checkNotNull(stored.findByRequestKeyId(UUID.fromString(decided.resultId))) { "the key's record is kept" }
@@ -247,7 +263,7 @@ class PaperDecisions(
                     UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
                     spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.parts, delegation?.majorityRuleId,
-                    body.name, replaced?.id, reason,
+                    body.name, replaced?.id, reason, item?.itemType, item?.parts, item?.majorityRuleId,
                 ),
             ).also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
@@ -367,12 +383,15 @@ data class PaperDecisionView(
     val correctionReason: String? = null,
     /** The correction that supersedes this record (DEC-02): read only when superseded records are asked for. */
     val supersededBy: UUID? = null,
+    /** The item type the decision states (PM-FEE-003); none where it states none. */
+    val item: ItemMark? = null,
 ) {
     companion object {
         fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null, supersededBy: UUID? = null) = PaperDecisionView(
             row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
             row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing, row.statedTerm,
             delegationOf(row.delegationForParts, row.delegationMajorityRuleId), row.decidingBody, row.supersedes, row.correctionReason, supersededBy,
+            itemOf(row.itemType, row.itemForParts, row.itemMajorityRuleId),
         )
     }
 }

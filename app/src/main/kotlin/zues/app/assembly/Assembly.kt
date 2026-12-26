@@ -64,6 +64,12 @@ data class AgendaItem(
      * set as it is put on the agenda, never after. An item that carries one cannot be closed rejected.
      */
     val necessaryReason: String? = null,
+    /** The pending item it carries, put before the next assembly by another module (Rule: PM-MNT-003); none on any other. */
+    val pendingItemId: UUID? = null,
+    /** Put there by the agenda template (Rule: PM-GOV-007): it leaves the agenda only with a reason; none on any other item. */
+    val templateRef: String? = null,
+    /** The cashbox audit report the controller's report item cites, where one was filed when the assembly was convened. */
+    val citedReportId: UUID? = null,
 )
 
 /** The item types that are works on the common parts, the only ones that may be marked necessary and urgent (Rule: PM-VOTE-008). */
@@ -94,4 +100,8 @@ interface AssemblyRepository : ListCrudRepository<Assembly, UUID> {
 
 interface AgendaItemRepository : ListCrudRepository<AgendaItem, UUID> {
     fun findByAssemblyIdOrderByOrdinal(assemblyId: UUID): List<AgendaItem>
+
+    /** The highest ordinal taken off this agenda, so none is given twice: a proxy may name items by it. */
+    @Query("SELECT max(ordinal) FROM assembly.agenda_removal WHERE assembly_id = :assemblyId")
+    fun lastRemovedOrdinal(assemblyId: UUID): Int?
 }

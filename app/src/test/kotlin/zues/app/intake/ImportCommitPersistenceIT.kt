@@ -306,7 +306,7 @@ class ImportCommitPersistenceIT {
             "designation,ideal_parts,occupants,fee_minor,business\nоб. 1,60.0000,2,1000,\nоб. 2,40.0000,0,${1_000 * multiple},да",
         )
         // the dry-run reproduces the sheet: the business unit at the multiple, the other at the standard rate
-        assertThat(IntakeDryRun.of("e", "2026-05", "2026-05-01", multiple, lines, sheet).reproduced).isTrue()
+        assertThat(IntakeDryRun.of("e", "2026-05", "2026-05-01", multiple, lines, sheet, "GA-2026-7").reproduced).isTrue()
 
         // what the listener hands the registry for that sheet (ImportAdoption, proved by ImportAdoptionTest): business
         // use, no separate entrance. Called directly, as this class does throughout — the listener's delivery is async.
@@ -321,16 +321,22 @@ class ImportCommitPersistenceIT {
             mvc.perform(
                 post("/api/assembly/entrances/$entranceId/paper-decisions").header("Idempotency-Key", UUID.randomUUID().toString())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""),
+                    .content("""{"item":{"itemType":"RUNNING_COST_SPLIT","forParts":"60"},"decisionText":"Вноска за поддръжка","protocolDate":"2026-03-12","protocolRef":"Протокол 1","archiveLocation":"Папка","custodian":"Мария Иванова"}"""),
             ).andExpect(status().isCreated).andReturn().response.contentAsString,
         ).get("id").asText()
+        // CHG-BIZ: the dry-run's multiple is adopted on the version, for the unit the commit marked business use, under
+        // the version's own decision — the stored run takes none of its own
+        val shop = units.findByEntranceId(entranceId).single { it.designation == "об. 2" }.id
         mvc.perform(
             post("/api/money/entrances/$entranceId/tariff-versions").contentType(MediaType.APPLICATION_JSON)
-                .content("""{"decisionId":"$decision","validFrom":"2026-05","lines":[{"stream":"MAINTENANCE","key":"PER_UNIT","rateMinor":1000}]}"""),
+                .content(
+                    """{"decisionId":"$decision","validFrom":"2026-05","lines":[{"stream":"MAINTENANCE","key":"PER_UNIT","rateMinor":1000}],""" +
+                        """"businessMultiples":[{"unitId":"$shop","multiple":$multiple}]}""",
+                ),
         ).andExpect(status().isCreated)
         val preview = mvc.perform(
             post("/api/money/entrances/$entranceId/charge-runs/preview").contentType(MediaType.APPLICATION_JSON).content(
-                """{"period":"2026-05","legalDate":"2026-05-01","businessMultiplier":$multiple}""",
+                """{"period":"2026-05","legalDate":"2026-05-01"}""",
             ),
         ).andExpect(status().isOk).andReturn().response.contentAsString
         val charged = json.readTree(preview).get("charges").associate { it.get("designation").asText() to it.get("totalMinor").asLong() }

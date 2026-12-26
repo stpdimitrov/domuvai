@@ -8,9 +8,17 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.doReturn
+import zues.app.registry.ChildrenCounted
+import zues.app.registry.CountingBasis
+import zues.app.registry.HouseholdCounting
+import zues.app.registry.HouseholdMember
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
+import zues.law.constantOn
 import zues.law.numberOn
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /**
@@ -24,19 +32,31 @@ class ChargeRunServiceTest {
     private val u2 = UUID.randomUUID()
     private val units: Units = mock()
     private var rows: List<TariffVersionRow> = emptyList()
-    private val service = ChargeRunService(units, tariffVersionsOver { rows })
+    /** Residents of the entrance and the month of birth on record for each, null with none. */
+    private var residents: List<Pair<HouseholdMember, YearMonth?>> = emptyList()
+    // registry's own reading of PM-FEE-005 over these residents, the age the law's on the legal date
+    private val household = object : HouseholdCounting {
+        override fun forPeriod(entranceId: UUID, period: YearMonth, on: LocalDate) = residents.map { (m, born) ->
+            ChildrenCounted.of(m, born, period, constantOn("CHILD_AGE_NOT_COUNTED", on.toString()).value.toInt())
+        }
+    }
+    private val service = ChargeRunService(units, tariffVersionsOver { rows }, household)
+
+    private fun resident(unitId: UUID, flaggedChild: Boolean, bornIn: String? = null) =
+        HouseholdMember(UUID.randomUUID(), entranceId, unitId, null, flaggedChild, LocalDate.of(2020, 1, 1), null) to bornIn?.let(YearMonth::parse)
 
     /** A run of [period] after the assembly adopted [lines] and [consumption] in a version in force since January. */
     private fun adopted(
         period: String,
         legalDate: String,
-        businessMultiplier: Int? = null,
+        businessMultiples: List<UnitMultiple> = emptyList(),
         lines: List<AdoptedLine>,
         consumption: List<MeteredPrice> = emptyList(),
         readings: List<ReadingRequest>? = null,
+        since: String = "2026-01",
     ): StoredChargeRunRequest {
-        rows = listOf(versionRow(entranceId, "2026-01", lines = lines, consumption = consumption))
-        return StoredChargeRunRequest(period, legalDate, businessMultiplier, readings)
+        rows = listOf(versionRow(entranceId, since, decisionId = "GA-2026-7", lines = lines, consumption = consumption, businessMultiples = businessMultiples))
+        return StoredChargeRunRequest(period, legalDate, readings = readings)
     }
 
     @BeforeEach
@@ -97,6 +117,58 @@ class ChargeRunServiceTest {
         assertThat(byUnit[u2.toString()]).isEqualTo(500)
     }
 
+    private fun perPerson(period: String) = adopted(
+        period = period, legalDate = "$period-01",
+        lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
+    )
+
+    @Test
+    fun `PM-FEE-005 a household member whose sixth birthday falls mid-period starts being counted from the following period`() {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+            listOf(UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2), UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1)),
+        )
+        // the hand-set flag still says a child: the month of birth on record wins over it
+        val child = resident(u1, flaggedChild = true, bornIn = "2020-03")
+        residents = listOf(resident(u1, flaggedChild = false), child, resident(u2, flaggedChild = false))
+
+        val march = service.compute(entranceId, perPerson("2026-03"))            // the sixth birthday's period: not yet
+        assertThat(march.run.charges.associate { it.unitId to it.total.amountMinor }[u1.toString()]).isEqualTo(500)
+        val april = service.compute(entranceId, perPerson("2026-04"))            // the following period: counted
+        assertThat(april.run.charges.associate { it.unitId to it.total.amountMinor }[u1.toString()]).isEqualTo(1_000)
+        assertThat(april.run.basis.units.first { it.unitId == u1.toString() }.childrenUnder6).isEqualTo(0)
+
+        // the basis says, per person, what the count came from, and the law row the age was read from
+        val counting = requireNotNull(april.counting)
+        assertThat(counting.members.single { it.memberId == child.first.id }.basis).isEqualTo(CountingBasis.BIRTH_MONTH)
+        assertThat(counting.childAge.code).isEqualTo("CHILD_AGE_NOT_COUNTED")
+        val stored = com.fasterxml.jackson.databind.ObjectMapper().readTree(BasisJson.of(april.run, april.version.id, counting))
+        val childRow = stored.path("householdCounting").path("members").single { it.path("memberId").asText() == child.first.id.toString() }
+        assertThat(childRow.path("counted").asBoolean()).isTrue()
+        assertThat(childRow.path("basis").asText()).isEqualTo("BIRTH_MONTH")
+        assertThat(stored.path("householdCounting").path("childAgeNotCounted").path("value").asText()).isEqualTo("6")
+    }
+
+    @Test
+    fun `PM-FEE-005 a member with no month of birth recorded is counted by the hand-set flag, and the basis says so`() {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(listOf(UnitForCharging(u1, "ап. 1", "100.0000", false, occupants = 3)))
+        val flagged = resident(u1, flaggedChild = true)
+        residents = listOf(resident(u1, flaggedChild = false), resident(u1, flaggedChild = false), flagged)
+
+        val run = service.compute(entranceId, perPerson("2026-04"))
+        assertThat(run.run.total.amountMinor).isEqualTo(1_000)                       // 500 × (3 − 1 child)
+        assertThat(run.run.basis.units.single().childrenUnder6).isEqualTo(1)
+        val counted = requireNotNull(run.counting).members.single { it.memberId == flagged.first.id }
+        assertThat(counted.counted).isFalse()
+        assertThat(counted.basis).isEqualTo(CountingBasis.HAND_SET_FLAG)
+    }
+
+    @Test
+    fun `PM-FEE-005 a period that is not a month is refused before anything is counted`() {
+        val request = perPerson("2026-04").copy(period = "2026-4")
+        assertThatThrownBy { service.compute(entranceId, request) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("period")
+    }
+
     @Test
     fun `a per-person run with no chargeable occupants is refused`() {
         // the default stub registers no occupants
@@ -122,25 +194,24 @@ class ChargeRunServiceTest {
     }
 
     @Test
-    fun `PM-FEE-006 a unit absent beyond the window is exempt from a per-person line`() {
-        val exemptionDays = numberOn("ABSENCE_EXEMPTION_DAYS", "2026-05-01").toInt()
-        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
-            listOf(
-                UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2, absentDays = exemptionDays + 1),
-                UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1),
-            ),
-        )
-        val response = service.preview(
-            entranceId,
-            adopted(
-                period = "2026-05", legalDate = "2026-05-01",
-                lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
-            ),
-        )
-        val byUnit = response.charges.associate { it.unitId to it.totalMinor }
-        assertThat(byUnit[u1.toString()]).isEqualTo(0)      // absent beyond the window — not billed per person
-        assertThat(byUnit[u2.toString()]).isEqualTo(500)    // billed normally
-        assertThat(response.totalMinor).isEqualTo(500)
+    fun `PM-FEE-006 a 2023-05 run exempts a unit absent beyond the window, a 2026-05 run charges one used up to 30 days as one person`() {
+        fun run(legalDate: String, absentDays: Int): Map<String, Long> {
+            whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+                listOf(
+                    UnitForCharging(u1, "ап. 1", "60.0000", false, occupants = 2, absentDays = absentDays),
+                    UnitForCharging(u2, "ап. 2", "40.0000", false, occupants = 1),
+                ),
+            )
+            val lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500))
+            return service.preview(entranceId, adopted(period = legalDate.take(7), legalDate = legalDate, lines = lines, since = legalDate.take(4) + "-01"))
+                .charges.associate { it.unitId to it.totalMinor }
+        }
+        val old = run("2023-05-01", numberOn("ABSENCE_EXEMPTION_DAYS", "2023-05-01").toInt() + 1)
+        assertThat(old[u1.toString()]).isEqualTo(0)         // the repealed exemption still governs the old period
+        assertThat(old[u2.toString()]).isEqualTo(500)
+        val now = run("2026-05-01", 365 - numberOn("ONE_PERSON_USE_DAYS", "2026-05-01").toInt())
+        assertThat(now[u1.toString()]).isEqualTo(500)       // two registered, used up to 30 days: as one person
+        assertThat(now[u2.toString()]).isEqualTo(500)
     }
 
     @Test
@@ -190,9 +261,34 @@ class ChargeRunServiceTest {
     private fun flatUnit() = UnitForCharging(u2, "ап. 2", "10.0000", separateEntrance = false, businessUse = false)
 
     private fun perUnit(multiplier: Int?, stream: String = "MAINTENANCE") = adopted(
-        period = "2026-05", legalDate = "2026-05-01", businessMultiplier = multiplier,
+        period = "2026-05", legalDate = "2026-05-01", businessMultiples = listOfNotNull(multiplier?.let { UnitMultiple(shop.toString(), it) }),
         lines = listOf(AdoptedLine(stream, "PER_UNIT", rateMinor = 1_000)),
     )
+
+    @Test
+    fun `PM-FEE-010 a run takes no multiple of its own — a x3 decision cannot bill x5`() {
+        val low = numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2026-05-01").toInt()                       // the decision's figure
+        business(shopUnit(), flatUnit().copy(idealParts = "60.0000"))
+        val request = perUnit(low)
+        assertThatThrownBy { service.preview(entranceId, request.copy(businessMultiplier = multiple)) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("takes no multiple").hasMessageContaining("PM-FEE-010")
+        assertThatThrownBy { service.preview(entranceId, request.copy(businessMultiplierDecisionId = "GA-2026-8")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("takes no multiple")
+        val shopCharge = service.preview(entranceId, request).charges.single { it.unitId == shop.toString() }
+        assertThat(shopCharge.totalMinor).isEqualTo(1_000L * low)                                    // the version's figure, under its decision
+        assertThat(shopCharge.lines.single().derivation).endsWith("business ×$low (GA-2026-7)")
+    }
+
+    @Test
+    fun `PM-FEE-014 a run's basis keeps each unit's multiple, so the bill is reproduced from it alone`() {
+        business(shopUnit(), flatUnit().copy(idealParts = "60.0000"))
+        val run = service.compute(entranceId, perUnit(multiple)).run
+        val basis = com.fasterxml.jackson.databind.ObjectMapper().readTree(BasisJson.of(run))
+        assertThat(basis.get("units").single { it.get("unitId").asText() == shop.toString() }.get("businessMultiple").asInt()).isEqualTo(multiple)
+        assertThat(basis.get("tariff").get("businessMultiplierDecisionId").asText()).isEqualTo("GA-2026-7")
+        val again = zues.charges.computeChargeRun(run.entranceId, run.basis.units, run.basis.tariff)
+        assertThat(again.charges).isEqualTo(run.charges)
+    }
 
     @Test
     fun `PM-FEE-010 business through the common parts pays the assembly's multiple — with its own street entrance, or with no business, a unit pays the standard rate`() {
@@ -204,7 +300,19 @@ class ChargeRunServiceTest {
     }
 
     @Test
-    fun `PM-FEE-010 a run that would charge the multiple with none given is refused, naming the units it would reach`() {
+    fun `PM-FEE-010 the decision that chose the multiple is carried to the line, and an empty shop pays one person times it`() {
+        business(shopUnit().copy(idealParts = "50.0000"), flatUnit().copy(idealParts = "50.0000", occupants = 1))
+        val request = adopted(
+            period = "2026-05", legalDate = "2026-05-01", businessMultiples = listOf(UnitMultiple(shop.toString(), multiple)),
+            lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)),
+        )
+        val shopCharge = service.preview(entranceId, request).charges.single { it.unitId == shop.toString() }
+        assertThat(shopCharge.totalMinor).isEqualTo(500L * multiple)                      // nobody registered: one person (PM-FEE-010)
+        assertThat(shopCharge.lines.single().derivation).endsWith("business ×$multiple (GA-2026-7)")
+    }
+
+    @Test
+    fun `PM-FEE-010 a run that would charge the multiple with none set on the version is refused, naming the units it would reach`() {
         business(shopUnit(), cornerUnit(), doorUnit(), flatUnit())
         assertThatThrownBy { service.preview(entranceId, perUnit(null)) }
             .isInstanceOf(IllegalArgumentException::class.java)

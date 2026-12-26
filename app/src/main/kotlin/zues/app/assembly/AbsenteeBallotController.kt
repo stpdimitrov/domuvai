@@ -80,6 +80,11 @@ class AbsenteeBallotController(private val ballots: AbsenteeBallotService, priva
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 
     /** An item not tagged or not closed, the window closed, a ballot already entered, a QES, a unit not weighed, a key used for another request. */
+    /** Absentee voting held on an item not tagged for it, or a ballot or merge where the sitting held none (PM-GA-017). */
+    @ExceptionHandler(AbsenteeNotHeld::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotHeld(e: AbsenteeNotHeld): Map<String, String> = mapOf("error" to (e.message ?: "conflict"), "rule" to "PM-GA-017")
+
     @ExceptionHandler(IllegalStateException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: IllegalStateException): Map<String, String> = mapOf("error" to (e.message ?: "conflict"))

@@ -22,6 +22,9 @@ data class FeeRow(
 ) {
     /** Rule: PM-FEE-010 — the sheet marks the unit as used for business. A blank cell is a no; [FeeSheet.parse] lets no other cell become a row. */
     val businessUse: Boolean get() = optional[IntakeField.BUSINESS_USE]?.let(FeeSheet::yesNo) ?: false
+
+    /** Rule: PM-FEE-010 — the unit's own multiple, where the sheet maps one and the cell is not blank. */
+    val businessMultiple: Int? get() = optional[IntakeField.BUSINESS_MULTIPLE]?.toInt()
 }
 
 data class ParsedSheet(val rows: List<FeeRow>, val violations: List<String>)
@@ -86,6 +89,7 @@ object FeeSheet {
         optional[IntakeField.BUILT_AREA]?.let { require(BigDecimal(it) > BigDecimal.ZERO && BigDecimal(it).scale() <= 2) }
         optional[IntakeField.CHILDREN_UNDER_6]?.let { require(it.toInt() >= 0) }
         optional[IntakeField.BUSINESS_USE]?.let(::yesNo)
+        optional[IntakeField.BUSINESS_MULTIPLE]?.let { it.toInt() }
         optional[IntakeField.OWNER_NAME]?.let { require(!IDENTITY_NUMBER.containsMatchIn(it)) }
     }
 

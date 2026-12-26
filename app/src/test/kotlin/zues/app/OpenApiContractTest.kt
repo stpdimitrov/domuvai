@@ -22,6 +22,7 @@ import zues.app.assembly.AssemblyService
 import zues.app.assembly.AttendanceService
 import zues.app.assembly.MinutesReading
 import zues.app.assembly.MinutesRecord
+import zues.app.assembly.ProtocolArchiveService
 import zues.app.assembly.NoticeService
 import zues.app.assembly.PetitionService
 import zues.app.assembly.ProxyService
@@ -93,6 +94,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var managementContracts: zues.app.registry.ManagementContracts
     @MockitoBean lateinit var filingParticularsEntries: zues.app.registry.FilingParticularsEntries
     @MockitoBean lateinit var municipalWaste: zues.app.registry.MunicipalWaste
+    @MockitoBean lateinit var commonParts: zues.app.registry.CommonParts
     @MockitoBean lateinit var absenteeMerges: zues.app.assembly.AbsenteeMergeService
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var attendance: AttendanceService
@@ -102,6 +104,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
     @MockitoBean lateinit var minutes: MinutesReading
+    @MockitoBean lateinit var protocolArchive: ProtocolArchiveService
     @MockitoBean lateinit var minutesRecord: MinutesRecord
     @MockitoBean lateinit var yearly: zues.app.assembly.YearlyAssembly
     @MockitoBean lateinit var imports: ImportService
@@ -115,13 +118,16 @@ class OpenApiContractTest {
     @MockitoBean lateinit var mandateAdministration: MandateAdministration
     @MockitoBean lateinit var staffAssignments: zues.app.identity_org.StaffAssignmentAdministration
     @MockitoBean lateinit var delegatedPowers: zues.app.identity_org.DelegatedPowersAdministration
+    @MockitoBean lateinit var serviceLevels: zues.app.identity_org.ServiceLevels
     @MockitoBean lateinit var mandateReading: MandateReading
     @MockitoBean lateinit var refusalToServe: zues.app.identity_org.RefusalToServe
     @MockitoBean lateinit var pmRegistrations: zues.app.identity_org.PmRegistrations
     @MockitoBean lateinit var pmInsurances: zues.app.identity_org.PmInsurances
+    @MockitoBean lateinit var dataAgreements: zues.app.identity_org.DataAgreements
     @MockitoBean lateinit var firmContracts: zues.app.identity_org.FirmContracts
     @MockitoBean lateinit var deployment: zues.app.identity_org.Deployment
     @MockitoBean lateinit var associations: zues.app.identity_org.Associations
+    @MockitoBean lateinit var associationAgreements: zues.app.identity_org.AssociationAgreementGeneration
     @MockitoBean lateinit var whoAsks: WhoAsks
     @MockitoBean lateinit var executionTasks: zues.app.assembly.ExecutionTasks
     @MockitoBean lateinit var courtActs: zues.app.assembly.CourtActs
@@ -141,13 +147,20 @@ class OpenApiContractTest {
     @MockitoBean lateinit var annualAccounts: zues.app.money.AnnualAccountsService
     @MockitoBean lateinit var fundAdequacies: zues.app.money.FundAdequacies
     @MockitoBean lateinit var handoverPacks: zues.app.evidence.HandoverPacks
+    @MockitoBean lateinit var documentUploads: zues.app.evidence.DocumentUploads
+    @MockitoBean lateinit var caseFiles: zues.app.evidence.CaseFiles
+    @MockitoBean lateinit var constativeProtocols: zues.app.evidence.ConstativeProtocols
     @MockitoBean lateinit var fundView: FundService
     @MockitoBean lateinit var monthlyReports: zues.app.money.MonthlyReportService
+    @MockitoBean lateinit var monthlyReportCorrections: zues.app.money.MonthlyReportCorrections
     @MockitoBean lateinit var fundHandover: FundHandoverService
     @MockitoBean lateinit var handoverSigning: HandoverSignatureService
     @MockitoBean lateinit var ledger: LedgerReads
     @MockitoBean lateinit var payments: PaymentService
     @MockitoBean lateinit var remissions: zues.app.money.RemissionService
+    @MockitoBean lateinit var chargeNotes: zues.app.money.ChargeNoteService
+    @MockitoBean lateinit var firmLedger: zues.app.money.FirmLedger
+    @MockitoBean lateinit var commonIncome: zues.app.money.CommonIncomeService
     @MockitoBean lateinit var dunning: zues.app.money.DunningService
     @MockitoBean lateinit var obligationCertificates: zues.app.money.ObligationCertificateService
     @MockitoBean lateinit var enforcementPackets: zues.app.money.EnforcementPacketService
@@ -161,6 +174,10 @@ class OpenApiContractTest {
     @MockitoBean lateinit var penaltyRisks: zues.app.compliance.PenaltyRiskReading
     @MockitoBean lateinit var filingPackets: zues.app.compliance.FilingPackets
     @MockitoBean lateinit var filingTasks: zues.app.compliance.FilingTasks
+    @MockitoBean lateinit var cashboxAudits: zues.app.compliance.CashboxAudits
+    @MockitoBean lateinit var agendaTemplate: zues.app.assembly.AgendaTemplate
+    @MockitoBean lateinit var foundingFilings: zues.app.compliance.FoundingFilings
+    @MockitoBean lateinit var obligations: zues.app.compliance.Obligations
     @MockitoBean lateinit var processingRegister: zues.app.compliance.ProcessingRegisterReading
     @MockitoBean lateinit var declarations: DeclarationService
     @MockitoBean lateinit var declarationFiling: zues.app.registry.DeclarationFiling
@@ -170,6 +187,17 @@ class OpenApiContractTest {
     @MockitoBean lateinit var myUnits: zues.app.registry.MyUnits
     @MockitoBean lateinit var bindingDecisions: zues.app.registry.BindingDecisionsRead
     @MockitoBean lateinit var registry: RegistryService
+    @MockitoBean lateinit var workOrders: zues.app.maintenance.WorkOrders
+    @MockitoBean lateinit var technicalPassports: zues.app.maintenance.TechnicalPassports
+    @MockitoBean lateinit var assets: zues.app.maintenance.Assets
+    @MockitoBean lateinit var accessRequests: zues.app.maintenance.AccessRequests
+    @MockitoBean lateinit var violations: zues.app.maintenance.Violations
+    @MockitoBean lateinit var tenders: zues.app.maintenance.Tenders
+    @MockitoBean lateinit var defectReports: zues.app.maintenance.DefectReports
+    @MockitoBean lateinit var energyProgrammes: zues.app.maintenance.EnergyProgrammes
+    @MockitoBean lateinit var repairPlans: zues.app.maintenance.RepairPlans
+    @MockitoBean lateinit var planSummaries: zues.app.maintenance.PlanSummaries
+    @MockitoBean lateinit var sharedFacilities: zues.app.maintenance.SharedFacilityService
 
     @TestConfiguration
     class SystemClock {

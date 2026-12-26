@@ -64,18 +64,23 @@ data class DecisionView(
     val standingAuthorisation: StandingAuthorisation? = null,
     /** The body that took it, its assembly's: GENERAL_ASSEMBLY or ASSOCIATION (PM-GOV-014). */
     val decidingBody: String,
+    /** The sitting decided to hold absentee voting on the item, as its minutes record (PM-GA-017): only then are ballots entered and merged. */
+    val absenteeHeld: Boolean = false,
 )
 
 /**
  * Closing an item: the calendar date the decision states as its term, if it states one (PM-GA-025), and the fund
  * spending mark it carries, if it spends fund money (PM-FUND-006), and the remission mark, if it remits units' debt
  * (PM-DEBT-010), and the standing authorisation, if it authorises the board's urgent spending (PM-VOTE-009). No body states none of them.
+ * [absenteeHeld]: the assembly decided at the sitting to hold absentee voting on this item, tagged for it, and the minutes
+ * record it (PM-GA-017) — without it no absent owner's ballot is entered on the item.
  */
 data class CloseItem(
     val statedTerm: LocalDate? = null,
     val spending: SpendingMark? = null,
     val remission: RemissionMark? = null,
     val standingAuthorisation: StandingAuthorisation? = null,
+    val absenteeHeld: Boolean? = null,
 )
 
 /**
@@ -107,13 +112,14 @@ class DecisionActs(
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
     // Rule: PM-VOTE-009
+    // Rule: PM-GA-017
     @Transactional
     fun close(
         who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, key: String, statedTerm: LocalDate? = null, spending: SpendingMark? = null,
-        remission: RemissionMark? = null, standing: StandingAuthorisation? = null,
+        remission: RemissionMark? = null, standing: StandingAuthorisation? = null, absenteeHeld: Boolean = false,
     ): Decision {
         val by = acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
-        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending, remission, standing)
+        return decisions.close(entranceId, assemblyId, itemId, key, by, statedTerm, spending, remission, standing, absenteeHeld)
     }
 
     /** The decision on [itemId], for anyone who reads the entrance's assemblies — asked before anything is read. None yet is a 404. */
@@ -129,14 +135,14 @@ class DecisionActs(
 
     /**
      * [decision] as it stands today: superseded by its merged decision once the absentee ballots are merged, and FINAL —
-     * on an eligible item — only then (PM-VOTE-013); the day its protocol was posted, if that is entered.
+     * on an item whose sitting held absentee voting (PM-GA-017) — only then (PM-VOTE-013); the day its protocol was posted, if that is entered.
      */
     // Rule: PM-VOTE-013
     // Rule: PM-GA-023
     // Rule: PM-GOV-014
     fun view(decision: Decision): DecisionView {
         val posted = postings.findByAssemblyId(decision.assemblyId)?.postedOn
-        val eligible = agenda.findById(decision.agendaItemId).map { it.absenteeEligible }.orElse(false)
+        val eligible = decision.absenteeHeld   // only where the sitting held absentee voting do ballots await their merge (PM-GA-017)
         val merge = if (eligible) merged.findBySupersedes(decision.id) else null
         val standing = standing(toSofiaDate(decision.decidedAt), posted?.toString(), toSofiaDate(clock.instant()), eligible, merge?.let { toSofiaDate(it.mergedAt) })
         fun BigDecimal.plain() = stripTrailingZeros().toPlainString()
@@ -148,7 +154,7 @@ class DecisionActs(
             merge?.outcome ?: decision.outcome, standing.status, standing.absenteeCloses, posted?.toString(), standing.annulmentCloses, standing.finalOn,
             merge?.basisHash ?: decision.basisHash, decision.decidedAt, decision.closedBy, merge?.let { decision.id }, merge?.mergedAt, merge?.mergedBy,
             markOf(decision.spendingPurpose, decision.spendingCeilingMinor), remissionMarks.ofDecision(decision.id),
-            standingMarks.ofDecision(decision.id), assemblies.findById(decision.assemblyId).orElseThrow().decidingBody,
+            standingMarks.ofDecision(decision.id), assemblies.findById(decision.assemblyId).orElseThrow().decidingBody, decision.absenteeHeld,
         )
     }
 }
@@ -176,13 +182,14 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     // Rule: PM-FUND-006
     // Rule: PM-DEBT-010
     // Rule: PM-VOTE-009
+    // Rule: PM-GA-017
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun close(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID,
         @RequestHeader("Idempotency-Key") idempotencyKey: String, signedIn: JwtAuthenticationToken?,
         @RequestBody(required = false) request: CloseItem?,
-    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending, request?.remission, request?.standingAuthorisation))
+    ): DecisionView = acts.view(acts.close(who.of(signedIn), entranceId, assemblyId, itemId, idempotencyKey, request?.statedTerm, request?.spending, request?.remission, request?.standingAuthorisation, request?.absenteeHeld ?: false))
 
     // Rule: PM-VOTE-011
     // Rule: PM-VOTE-013
@@ -201,6 +208,11 @@ class DecisionController(private val acts: DecisionActs, private val who: WhoAsk
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
+
+    /** Absentee voting held on an item not tagged for it, or a ballot or merge where the sitting held none (PM-GA-017). */
+    @ExceptionHandler(AbsenteeNotHeld::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotHeld(e: AbsenteeNotHeld): Map<String, String> = mapOf("error" to (e.message ?: "conflict"), "rule" to "PM-GA-017")
 
     /** Not open, not the sitting's day, already closed, a vote from an owner the sitting did not weigh. */
     @ExceptionHandler(IllegalStateException::class)
@@ -239,6 +251,11 @@ class AbsenteeMergeController(private val merges: AbsenteeMergeService, private 
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
+
+    /** Absentee voting held on an item not tagged for it, or a ballot or merge where the sitting held none (PM-GA-017). */
+    @ExceptionHandler(AbsenteeNotHeld::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotHeld(e: AbsenteeNotHeld): Map<String, String> = mapOf("error" to (e.message ?: "conflict"), "rule" to "PM-GA-017")
 
     /** An item not tagged or not closed, day 7 not over, already merged. */
     @ExceptionHandler(IllegalStateException::class)

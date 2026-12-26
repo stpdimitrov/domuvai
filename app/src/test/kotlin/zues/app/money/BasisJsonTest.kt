@@ -11,6 +11,8 @@ import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.constantInForce
+import com.fasterxml.jackson.databind.ObjectMapper
 
 /**
  * Pure tests of the basis serializer — the reproducibility half of PM-FEE-014: the same run
@@ -53,9 +55,25 @@ class BasisJsonTest {
     }
 
     @Test
-    fun `PM-FEE-014 an unnamed basis hashes exactly as it did before lines could be named`() {
-        // Pinned from the serializer as it stood before items existed: any change to the format fails here.
-        assertThat(BasisJson.hash(BasisJson.of(run(10_000)))).isEqualTo("4c0a399738100ad09501766fdaf1b5337834d886b7aa0b01f035717f82a6ac1e")
+    fun `PM-FEE-014 an unnamed basis hashes as the format of engine 0_28_0 pins it`() {
+        // Pinned when the constants became dated rows (engine 0.28.0; before it the pin was 4c0a3997…, the object of
+        // numbers a stored basis of then still holds): any further change to the format fails here.
+        assertThat(BasisJson.hash(BasisJson.of(run(10_000)))).isEqualTo("5917fc1414908b115a4d3f132a6ae3bb565573d38c52ae6fa9534e4d52b23652")
+    }
+
+    @Test
+    fun `PM-LAW-002 the basis keeps each constant it read as the law's dated row, its value as text`() {
+        val json = ObjectMapper().readTree(BasisJson.of(run(10_000)))
+        val constants = json.get("constants")
+        assertThat(constants.isArray).isTrue()                                         // a basis before 0.28.0 holds an object here
+        val regime = constants.single { it.get("code").asText() == "ABSENCE_REGIME" }
+        val row = constantInForce("ABSENCE_REGIME", "2026-05-01")!!
+        assertThat(regime.get("value").isTextual).isTrue()
+        assertThat(regime.get("value").asText()).isEqualTo(row.value)
+        assertThat(regime.get("inForceFrom").asText()).isEqualTo(row.inForceFrom)
+        assertThat(regime.get("source").asText()).isEqualTo(row.source)
+        assertThat(regime.get("verified").asBoolean()).isEqualTo(row.verified)
+        constants.forEach { assertThat(it.get("value").isTextual).describedAs(it.toString()).isTrue() }   // never a float
     }
 
     @Test

@@ -71,7 +71,7 @@ class PostingActorIT {
     @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port: the tariff a run bills cites a decision it answers as passed (PM-FEE-012)
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
     @Autowired lateinit var tx: TransactionTemplate
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"

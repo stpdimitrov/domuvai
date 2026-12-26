@@ -55,7 +55,9 @@ export function ConveneOnPetitionForm({ entrance, petition }: { entrance: string
       <input type="hidden" name="petition" value={petition} />
       <div className="wide acct-title">Свикване по петицията</div>
       <div className="wide as-hint">Ако искането не е уважено, подписалите могат да свикат събранието сами. Дали петицията е отключена, решава системата.</div>
+      <div className="wide as-hint">Подписалите свикват сами едва след като изтече срокът на управителния съвет (управителя), броен от деня, в който искането му е връчено. Ако е рано, системата казва до кога тече срокът.</div>
       <label className="wide">Как искането не е било уважено<input type="text" name="demandUnmet" defaultValue={v.demandUnmet} maxLength={1000} required /></label>
+      <label>Искането е връчено на<input type="date" name="demandServedOn" defaultValue={v.demandServedOn} required /></label>
       <label>Дата и час (София)<input type="datetime-local" name="scheduledAt" defaultValue={v.scheduledAt} required /></label>
       <label>Начин
         <select name="mode" defaultValue={v.mode || "IN_PERSON"}>

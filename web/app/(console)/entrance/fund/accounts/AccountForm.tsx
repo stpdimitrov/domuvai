@@ -31,7 +31,7 @@ export default function AccountForm({ entrance, purposes, parties }: { entrance:
       <label>IBAN<input type="text" name="iban" defaultValue={input?.iban} placeholder="BG.." autoComplete="off" /></label>
       <label>На името на (титуляр)<input type="text" name="holderName" defaultValue={input?.holderName} /></label>
       <label>Титулярът е
-        <select name="holderKind" defaultValue={input?.holderKind ?? "MANAGER"}>
+        <select name="holderKind" defaultValue={input?.holderKind ?? "CONDOMINIUM"}>
           {Object.entries(HOLDER).map(([code, w]) => <option key={code} value={code}>{w} ({code})</option>)}
         </select>
       </label>

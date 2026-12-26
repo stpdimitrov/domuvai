@@ -96,6 +96,21 @@ class ComplianceIsolationIT {
         transactions.executeWithoutResult { events.publishEvent(taken) }             // precondition_deviation, kept on the listener's thread
         jdbc.update("INSERT INTO compliance.task (id, entrance_id, obligation_code, rule_id, due_date) VALUES (?, ?, 'X', 'PM-REG-001', ?)", UUID.randomUUID(), entrance, today)
         jdbc.update("INSERT INTO compliance.registry_filing (id, entrance_id, registry) VALUES (?, ?, 'MUNICIPAL')", UUID.randomUUID(), entrance)
+        jdbc.update(
+            "INSERT INTO compliance.cashbox_report (id, entrance_id, audited_on, period_from, period_to, findings, document_id, filed_by, filed_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, ?, ?, ?, 'x', ?, ?, now(), 'x', repeat('0', 64), 'x', 'x')",
+            UUID.randomUUID(), entrance, today, today, today, UUID.randomUUID(), controller,
+        )
+        jdbc.update(
+            "INSERT INTO compliance.founding_filing (id, entrance_id, step, happened_on, document_id, recorded_by, recorded_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, 'REGISTER_FILED', ?, ?, ?, now(), 'x', repeat('0', 64), 'x', 'x')",
+            UUID.randomUUID(), entrance, today, UUID.randomUUID(), manager,
+        )
+        jdbc.update(
+            "INSERT INTO compliance.obligation_record (id, entrance_id, task_id, owner_role, recorded_by, recorded_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, ?, 'BM', ?, now(), 'x', repeat('0', 64), 'x', 'x')",
+            UUID.randomUUID(), entrance, task, manager,
+        )
         repeat(200) {
             if (jdbc.queryForObject("SELECT count(*) FROM compliance.precondition_deviation WHERE id = ?", Long::class.java, taken.deviationId)!! > 0) return Entrance(entrance, task)
             Thread.sleep(50)
@@ -123,7 +138,8 @@ class ComplianceIsolationIT {
         )
         assertThat(tables).containsExactlyInAnyOrder(
             "compliance.task", "compliance.registry_filing", "compliance.precondition_deviation", "compliance.statutory_task",
-            "compliance.filing_acknowledgement", "compliance.filing_contact_read",
+            "compliance.filing_acknowledgement", "compliance.filing_contact_read", "compliance.cashbox_report",
+            "compliance.founding_filing", "compliance.obligation_record",
         )
         assertThat(bare).describedAs("no entrance_id, and not reached through a parent: the night's record only").containsExactly("sweep_run")
 

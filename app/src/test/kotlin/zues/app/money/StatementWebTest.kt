@@ -22,13 +22,14 @@ class StatementWebTest {
     @MockitoBean lateinit var whoAsks: zues.app.identity_org.WhoAsks
 
     private val unitId = UUID.randomUUID()
+    private val lineId = UUID.randomUUID()
 
     @Test
     fun `GET statement returns the balance and itemised lines`() {
         whenever(statements.forUnit(unitId)).thenReturn(
             UnitStatement(
                 unitId, 18_000,
-                listOf(StatementLine("2026-05", "MANAGEMENT", "BY_IDEAL_PARTS", BigDecimal("60.000000"), 6_000, "derived")),
+                listOf(StatementLine("2026-05", "MANAGEMENT", "BY_IDEAL_PARTS", BigDecimal("60.000000"), 6_000, "derived", chargeLineId = lineId, correctedMinor = 6_000, notes = emptyList())),
             ),
         )
         mvc.perform(get("/api/money/units/$unitId/statement"))
@@ -36,6 +37,7 @@ class StatementWebTest {
             .andExpect(jsonPath("$.balanceMinor").value(18000))
             .andExpect(jsonPath("$.lines[0].component").value("MANAGEMENT"))
             .andExpect(jsonPath("$.lines[0].derivation").value("derived"))
+            .andExpect(jsonPath("$.lines[0].chargeLineId").value(lineId.toString()))
     }
 
     @Test

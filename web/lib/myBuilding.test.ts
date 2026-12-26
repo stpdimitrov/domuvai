@@ -60,7 +60,7 @@ test("PM-FUND-009 the fund shows the balance and the available amount apart, wit
 
 test("PM-BOOK-011 nothing about another person reaches a resident's page: no party id, no payee, no holder's name", () => {
   const view = assemblyFacts({ id: A, entranceId: E, convenedBy: PARTY, convenedAs: "BM", decidingBody: "GA", mode: "IN_PERSON", place: "входа",
-    scheduledAt: "2026-12-20T16:00:00Z", status: "NOTICED", urgent: false,
+    scheduledAt: "2026-12-20T16:00:00Z", status: "NOTICED", urgent: false, removedItems: [],
     agenda: [{ id: "i2", ordinal: 2, text: "Изключване", itemType: "EXPULSION", majorityRuleId: "PM-GA-013", absenteeEligible: false, respondentPartyId: PARTY },
              { id: "i1", ordinal: 1, text: "Бюджет", itemType: "BUDGET", majorityRuleId: "PM-GA-013", absenteeEligible: true }] });
   assert.deepEqual(view.agenda, [{ ordinal: 1, text: "Бюджет" }, { ordinal: 2, text: "Изключване" }]);

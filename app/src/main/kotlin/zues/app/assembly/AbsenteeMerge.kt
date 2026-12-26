@@ -107,7 +107,7 @@ class AbsenteeMergeService(
     /**
      * Merges the absentee ballots on [itemId] into its tally, by whoever runs the assembly (RECORD_VOTE, PM-SEC-001),
      * once day 7 has closed — "the tally reopens until day 7": the votes in effect and every ballot, against the majority
-     * the item was bound to. Entered on an eligible item even with no ballot: it is what makes the item final.
+     * the item was bound to. Entered on an item whose sitting held absentee voting even with no ballot: it is what makes the item final.
      * Entered under [key] (PM-SYS-014): the same request under the same key stores nothing more and is answered with the
      * merge the first one made, even though the item is merged; the same key for another request or operation is an
      * [IdempotencyKeyReused]. Where the ballots would turn an item marked necessary and urgent into a rejection, the merge
@@ -137,6 +137,7 @@ class AbsenteeMergeService(
             .orElseThrow { NoSuchElementException("no item $itemId on the agenda of assembly $assemblyId") }
         check(item.absenteeEligible) { "this item is not tagged for absentee ballots: its decision has nothing to merge (PM-GA-017)" }
         val decision = decisions.findByAgendaItemId(itemId) ?: throw IllegalStateException("the item is not closed at its sitting: it has no tally to merge into")
+        if (!decision.absenteeHeld) throw AbsenteeNotHeld("the sitting held no absentee voting on this item: its decision has nothing to merge (PM-GA-017)")
         val closes = standing(toSofiaDate(decision.decidedAt), null, toSofiaDate(clock.instant())).absenteeCloses
         check(toSofiaDate(clock.instant()) > closes) { "absentee ballots are entered until $closes, day 7: they are merged after it (PM-VOTE-013)" }
         check(merged.findBySupersedes(decision.id) == null) { "the absentee ballots on this item are merged: once (PM-VOTE-013)" }
@@ -149,7 +150,7 @@ class AbsenteeMergeService(
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN).holdings
         val atTheClose = presentAtTheClose(decision.basis, sitting.basis)
         val represented = representedWithBallots(atTheClose, absent, owned)
-        // TODO(legal): PM-VOTE-010 — a PM-VOTE-010 item reaches here only once counsel's MajorityRule for its type is in zues.law (#653).
+        // TODO(legal): PM-VOTE-010 — a PM-VOTE-010 item is decided on the recommended answer's row (2026-12-24), not confirmed by counsel.
         val rule = majorities.on(item.itemType, decision.majorityRuleId.substringAfter('@'))
         check(rule.id == decision.majorityRuleId) { "the item was decided on ${decision.majorityRuleId}, the law now names ${rule.id}" }
         val result = tally(inEffect + absent.map { Cast(it.id, it.partyId, it.unitId, it.weight, VoteChoice.valueOf(it.choice)) }, owned, represented, rule, excludedBy(rule, item))

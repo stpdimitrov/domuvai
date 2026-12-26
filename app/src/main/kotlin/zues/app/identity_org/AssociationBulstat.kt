@@ -34,6 +34,6 @@ object BulstatCode {
     private fun check(code: String, from: Int, first: IntArray, second: IntArray): Int {
         fun rest(weights: IntArray) = weights.indices.sumOf { code[from + it].digitToInt() * weights[it] } % 11
         val r = rest(first).takeIf { it != 10 } ?: rest(second)
-        return if (r == 10) 0 else r
+        return if (r == 10) 0 else r   // not-legal: the BULSTAT check-digit arithmetic (mod 11), not a statutory number
     }
 }

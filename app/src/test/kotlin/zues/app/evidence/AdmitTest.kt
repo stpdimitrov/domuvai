@@ -21,16 +21,35 @@ class AdmitTest {
         StoreDocument(UUID.randomUUID(), entityRef, kind, "application/pdf", content, UUID.randomUUID(), paperOriginal, null, null, null, photoMetadata, breach)
 
     @Test
-    fun `PM-DOC-002 untyped uploads are not accepted for statutory slots - each of the six kinds the rule names is, and nothing else`() {
+    fun `PM-DOC-002 untyped uploads are not accepted for statutory slots - each of the six kinds the rule names is, a defect photo is, and nothing else`() {
         val breach = BreachRecord(UUID.randomUUID(), "test breach", java.time.Instant.now(), "test location")
         assertThat(DocumentKind.entries.map { kind ->
-            admit(request(kind.name, breach = if (kind == DocumentKind.CONSTATIVE_PROTOCOL) breach else null))
+            if (kind == DocumentKind.DEFECT_PHOTO) admit(photo(PhotoMetadata(java.time.Instant.now(), null)))
+            else if (kind == DocumentKind.ASSOCIATION_AGREEMENT) admit(request(kind.name, entityRef = "association:${UUID.randomUUID()}"))
+            else admit(request(kind.name, breach = if (kind == DocumentKind.CONSTATIVE_PROTOCOL) breach else null))
         }).containsExactlyElementsOf(DocumentKind.entries)
         assertThat(DocumentKind.entries.map { it.name })
-            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE")
+            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO", "ASSOCIATION_AGREEMENT")
         for (untyped in listOf(null, "", "OTHER", "protocol", "SCAN")) {
             assertThatThrownBy { admit(request(untyped)) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-DOC-002")
         }
+    }
+
+    @Test
+    fun `PM-GOV-013 an association agreement is admitted only as a document of the agreement it records`() {
+        assertThat(admit(request("ASSOCIATION_AGREEMENT", entityRef = "association:${UUID.randomUUID()}"))).isEqualTo(DocumentKind.ASSOCIATION_AGREEMENT)
+        assertThatThrownBy { admit(request("ASSOCIATION_AGREEMENT", entityRef = "entrance:${UUID.randomUUID()}")) }.hasMessageContaining("PM-GOV-013")
+    }
+
+    private fun photo(metadata: PhotoMetadata?, mediaType: String = "image/jpeg") =
+        StoreDocument(UUID.randomUUID(), "entrance:${UUID.randomUUID()}", "DEFECT_PHOTO", mediaType, byteArrayOf(1), UUID.randomUUID(), photoMetadata = metadata)
+
+    @Test
+    fun `PM-MNT-014 PM-DOC-009 a defect photo is an image that keeps the moment it was captured`() {
+        val captured = PhotoMetadata(java.time.Instant.parse("2026-12-24T09:15:00Z"), null)
+        assertThat(admit(photo(captured))).isEqualTo(DocumentKind.DEFECT_PHOTO)
+        assertThatThrownBy { admit(photo(null)) }.hasMessageContaining("PM-DOC-009")
+        assertThatThrownBy { admit(photo(captured, "application/pdf")) }.hasMessageContaining("PM-MNT-014")
     }
 
     @Test
@@ -79,5 +98,17 @@ class AdmitTest {
             .hasMessageContaining("SHA-256")
         // null display copy is allowed (no resized version yet)
         assertThat(admit(request("POSTING_ACT", photoMetadata = PhotoMetadata(captured, null)))).isEqualTo(DocumentKind.POSTING_ACT)
+    }
+
+    @Test
+    fun `PM-DOC-008 a validation report names its validator and result and has content`() {
+        fun request(validator: String, result: String, content: ByteArray) = StoreDocument(
+            UUID.randomUUID(), "assembly:${UUID.randomUUID()}", "NOTICE", "application/pdf", byteArrayOf(1), UUID.randomUUID(),
+            signatureReport = SignatureReport(validator, java.time.Instant.parse("2026-10-22T14:00:00Z"), result, "application/xml", content),
+        )
+        assertThat(admit(request("Валидатор ООД", "INDETERMINATE", byteArrayOf(1)))).isEqualTo(DocumentKind.NOTICE)
+        listOf(request(" ", "x", byteArrayOf(1)), request("v", " ", byteArrayOf(1)), request("v", "x", byteArrayOf())).forEach {
+            assertThatThrownBy { admit(it) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-DOC-008")
+        }
     }
 }

@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
-import { entranceAt, reach, type EntranceAt } from "@/lib/console";
+import { entranceAt, isProfessional, reach, type EntranceAt } from "@/lib/console";
 import { nameFor } from "@/lib/partyName";
 import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
 import { refused, unanswered, type Refused } from "@/lib/refusal";
+import { noticeDeadline } from "@/lib/gaWizard";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
 import { remissionMarkLine } from "@/lib/remission";
 import { spendingLine } from "@/lib/spending";
@@ -108,11 +109,11 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
     });
     const expulsions = await Promise.all(expelled.map(({ decisionId }) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion", { params: { path: { ...path, decisionId } } }))));
-    const tagged = items.filter((i, n) => i.absenteeEligible && decisions[n]?.data);   // Rule: PM-GA-017 — ballots come after the item is closed
-    const ballots = await Promise.all(tagged.map((i) =>
+    const held = items.filter((i, n) => decisions[n]?.data?.absenteeHeld);   // Rule: PM-GA-017 — ballots only where the sitting decided to hold them
+    const ballots = await Promise.all(held.map((i) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots", ofItem(i.id)))));
     return {
-      ballots: Object.fromEntries(tagged.map((i, n) => [i.id, part(ballots[n])])),
+      ballots: Object.fromEntries(held.map((i, n) => [i.id, part(ballots[n])])),
       expulsions: Object.fromEntries(expelled.map(({ item }, n) => [item, part(expulsions[n])])),
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
@@ -170,6 +171,7 @@ export default async function AssemblyPage({ searchParams }: { searchParams: Pro
     typeof query.assembly === "string" ? query.assembly : undefined,   // a repeated parameter is a list, and no assembly
   );
   const entrance = view.kind === "ok" ? view.entrance : undefined;
+  const professional = await isProfessional();   // Rule: PM-PMC-015 — the guide is the self-managed mode's
 
   return (
     <>
@@ -178,6 +180,7 @@ export default async function AssemblyPage({ searchParams }: { searchParams: Pro
           <Link href="/portfolio" className="crumb">Портфейл /</Link>
           <span className="entrance-pill"><span className="name">{entrance?.label ?? "—"}</span></span>
           <span className="meta">Общи събрания</span>
+          {!professional && entrance && <Link href={`/entrance/assembly/wizard?entrance=${entrance.id}${typeof query.assembly === "string" ? `&assembly=${encodeURIComponent(query.assembly)}` : ""}`} className="chip active">Водач стъпка по стъпка</Link>}
         </div>
       </div>
 
@@ -347,6 +350,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           {a.status === "DRAFT" && (   // only a recorded posting act makes it NOTICED (PM-GA-007, PM-SYS-013)
             <>
               <div style={{ margin: "20px 0 0", ...HEADING }}>Обявяване на поканата</div>
+              {(a.latestNoticeDay || a.latestNoticeAt) && <div className="as-note" style={{ color: "#7A5210" }}>{noticeDeadline(a, date, sofiaTime)}</div>}   {/* Rule: PM-GA-004, PM-GA-005 — the api's */}
               <div className="co-card" style={{ marginTop: 12 }}>
                 <PartyPicker id="parties-notice" entrance={entrance} role="OWN" dayField="postedAt" />
                 <NoticeForm entrance={entrance} assembly={a.id} parties="parties-notice" />
@@ -525,7 +529,7 @@ function Votes({ item, ballots, votes, decision, entrance, assembly, myself, uni
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-vote-${item.id}`} entrance={entrance} role="OWN" myself={myself} />
           <VoteForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-vote-${item.id}`} mintedKey={randomUUID()} by={myself} />
-          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} units={book} unread={unread} />
+          <CloseForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} eligible={item.absenteeEligible} units={book} unread={unread} />
         </div>
       )}
       {decision && !open && <Decided decision={decision} designation={(id) => book?.find((u) => u.id === id)?.designation} />}
@@ -538,7 +542,7 @@ function Votes({ item, ballots, votes, decision, entrance, assembly, myself, uni
           {ballots.ok && <ul>{ballots.data.map((b) => <li key={b.id}><Party id={b.ownerPartyId} /> · {ballotLine(b)}</li>)}</ul>}
         </div>
       )}
-      {item.absenteeEligible && decision?.ok && !decision.data.supersedes && (   // closed, tagged, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
+      {decision?.ok && decision.data.absenteeHeld && !decision.data.supersedes && (   // held at the sitting, not merged (PM-GA-017, PM-VOTE-013); the window and who may act are the API's
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />
           <BallotForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-ballot-${item.id}`} mintedKey={randomUUID()} />
@@ -567,6 +571,7 @@ function Expulsion({ expulsion, entrance, assembly, decision }: { expulsion: Par
 // Rule: PM-VOTE-012
 // Rule: PM-VOTE-013
 // Rule: PM-VOTE-016
+// Rule: PM-GA-017
 // Rule: PM-GA-023
 // Rule: PM-FUND-006
 // Rule: PM-DEBT-010
@@ -587,7 +592,9 @@ function Decided({ decision, designation }: { decision: Part<Schemas["DecisionVi
         <div><span className="k">Представени</span><span className="num">{d.represented}%</span> · заседание {d.sessionNo}</div>
         <div><span className="k">За · против · възд.</span><span className="num">{d.tallyFor}% · {d.tallyAgainst}% · {d.tallyAbstain}%</span></div>
         <div><span className="k">Приключено</span>{sofiaTime(d.decidedAt)} · <Party id={d.closedBy} /></div>
-        <div><span className="k">Гласуване неприсъствено до</span>{date(d.absenteeCloses)}</div>
+        {d.absenteeHeld   // Rule: PM-GA-017
+          ? <div><span className="k">Гласуване неприсъствено до</span>{date(d.absenteeCloses)}</div>
+          : <div><span className="k">Неприсъствено гласуване</span>няма — събранието не е решило да се проведе</div>}
         <div><span className="k">Протокол обявен</span>{d.protocolPostedOn ? date(d.protocolPostedOn) : <span style={DIM}>не е обявен — срокът за обжалване не тече</span>}</div>
         {d.annulmentCloses && <div><span className="k">Обжалване до</span>{date(d.annulmentCloses)}</div>}
         {d.finalOn && <div><span className="k">Окончателно от</span>{date(d.finalOn)}</div>}

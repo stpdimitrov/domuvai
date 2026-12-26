@@ -14,8 +14,9 @@ export const PURPOSE: Record<string, string> = {
   REPAIR_RENEWAL: "Сметка на фонд „Ремонт и обновяване“",
   OPERATING: "Оперативна сметка",
 };
-/** In whose name the account is opened (PM-FUND-004): the chair of the board (the manager), or the association. */
+/** In whose name the account is opened (PM-FUND-004): the fund's is the condominium's or the association's (чл. 50 ал. 3); the chair's name stays on accounts recorded so and on an operating one. */
 export const HOLDER: Record<string, string> = {
+  CONDOMINIUM: "етажната собственост",
   MANAGER: "председателя на управителния съвет (управителя)",
   ASSOCIATION: "сдружението на собствениците",
 };
@@ -54,7 +55,7 @@ export function accountOf(input: AccountInput): AccountBody | { refused: string 
   if (!(input.purpose in PURPOSE)) return { refused: "Изберете за какво е сметката." };
   if (!iban) return { refused: "Въведете IBAN на сметката." };
   if (!holderName) return { refused: "Въведете на чие име е открита сметката." };
-  if (!(input.holderKind in HOLDER)) return { refused: "Изберете дали сметката е на името на управителя или на сдружението." };
+  if (!(input.holderKind in HOLDER)) return { refused: "Изберете на чие име е сметката: на етажната собственост, на сдружението или на управителя." };
   return { purpose: input.purpose, iban, holderName, holderKind: input.holderKind, ...(holderPartyId && { holderPartyId }) };
 }
 

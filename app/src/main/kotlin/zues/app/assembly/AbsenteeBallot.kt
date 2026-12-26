@@ -14,6 +14,7 @@ import zues.kernel.CivilDate
 import zues.kernel.IdempotencyKey
 import zues.kernel.KeyDecision
 import zues.kernel.toSofiaDate
+import zues.law.absenteeVotingOn
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -103,7 +104,7 @@ class AbsenteeBallotService(
 ) {
     /**
      * Enters [request]'s ballot on [itemId], by whoever runs the assembly (RECORD_VOTE, PM-SEC-001): the item is tagged
-     * eligible and closed, the owner was not represented at its sitting, and has no ballot on it yet. One row per unit
+     * eligible and closed, its sitting decided to hold absentee voting on it (PM-GA-017), the owner was not represented at its sitting, and has no ballot on it yet. One row per unit
      * they own on the sitting's day, weighed as a vote is. The request carries [key] (PM-SYS-014): the same request under
      * the same key — a queue replayed — enters nothing and is answered with the rows the first one made, even once the
      * window has closed; the same key for another request or operation is an [IdempotencyKeyReused].
@@ -130,6 +131,10 @@ class AbsenteeBallotService(
             .orElseThrow { NoSuchElementException("no item $itemId on the agenda of assembly $assemblyId") }
         check(item.absenteeEligible) { "this item is not tagged for absentee ballots (PM-GA-017)" }
         val decision = decisions.findByAgendaItemId(itemId) ?: throw IllegalStateException("absentee ballots are entered after the item is closed at its sitting")
+        if (!decision.absenteeHeld) throw AbsenteeNotHeld("the assembly did not decide at the sitting to hold absentee voting on this item, as its minutes would record: no absent owner's ballot (PM-GA-017)")
+        check(absenteeVotingOn(item.itemType, toSofiaDate(decision.decidedAt)) != null) {   // a backstop for an item tagged before the type was checked
+            "absent owners vote in writing only on a decision under чл. 17 ал. 2 т. 3–6, from 2023-12-31 — not on an item of type ${item.itemType} (PM-GA-017)"
+        }
         withinAbsenteeWindow(toSofiaDate(decision.decidedAt), receivedOn.toString(), toSofiaDate(clock.instant()))
         val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.sessionNo == decision.sessionNo }
         val owner = request.ownerPartyId

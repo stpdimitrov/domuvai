@@ -58,7 +58,7 @@ class PaymentPersistenceIT {
     @MockitoBean lateinit var decisions: GaDecisions
 
     @BeforeEach
-    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true) }
+    fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
     /** An entrance with ап. 1 (60%) and ап. 2 (40%), each billed for April and May; returns (entrance, ап. 1). */
     private fun billedUnit(): Pair<UUID, UUID> {

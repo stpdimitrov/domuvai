@@ -8,6 +8,7 @@ import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -27,6 +28,7 @@ import zues.law.ENGINE_VERSION
 import zues.law.FUND_FLOOR_SHARE_PCT
 import zues.law.MINIMUM_WAGE_MINOR
 import zues.law.constantOn
+import zues.law.majorityRuleOn
 import zues.law.fundFloorOn
 import java.time.LocalDate
 import java.time.YearMonth
@@ -38,7 +40,12 @@ class TariffVersionTest {
     private val entrance = UUID.randomUUID()
     private val versions: TariffVersionRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
-    private val decisions: GaDecisions = mock { on { passed(any(), any()) } doReturn true }
+    private val split = majorityRuleOn(RUNNING_COST_SPLIT, "2026-01-01").id                // the law row's id, never typed
+    private val decisions: GaDecisions = mock {
+        on { passed(any(), any()) } doReturn true
+        on { itemType(any(), any()) } doReturn RUNNING_COST_SPLIT                       // every cited decision carried the split (PM-FEE-003)
+        on { itemMajority(any(), any()) } doReturn split
+    }
     private val units: Units = mock {
         on { forEntrance(any(), any()) } doReturn listOf(
             UnitForCharging(UUID.randomUUID(), "1", "60.0000", false),
@@ -192,5 +199,108 @@ class TariffVersionTest {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.floorMinor").value(621)).andExpect(jsonPath("$.entranceContributionMinor").value(1553))
             .andExpect(jsonPath("$.rule").value("PM-FUND-002"))
+    }
+
+    @Test
+    fun `PM-FEE-003 a key other than per person on a decision not shown to carry the split at its majority is refused naming the rule, and nothing is stored`() {
+        val controller = MockMvcBuilders.standaloneSetup(TariffVersionController(tariffs, mock(), mock())).build()
+        for ((type, met) in listOf(null to null, "GENERAL" to majorityRuleOn("GENERAL", "2026-01-01").id, RUNNING_COST_SPLIT to null)) {     // untyped; another type; typed with no parts stated
+            whenever(decisions.itemType(any(), any())).thenReturn(type)
+            whenever(decisions.itemMajority(any(), any())).thenReturn(met)
+            for (key in listOf("BY_IDEAL_PARTS", "PER_UNIT")) {
+                controller.perform(
+                    post("/api/money/entrances/$entrance/tariff-versions").contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"decisionId":"GA-2027-1","validFrom":"2027-01","lines":[{"stream":"MANAGEMENT","key":"$key","totalMinor":1500}]}"""),
+                ).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-FEE-003"))
+            }
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FEE-003 the key decision is the one cited apart, else the version's own, and the basis keeps it with the majority it met`() {
+        tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, keyDecisionId = "GA-2027-2"))
+        verify(decisions).itemMajority(entrance, "GA-2027-2")
+        assertThat(stored().basis!!.json).contains("\"splitKey\":{\"decisionId\":\"GA-2027-2\",\"majorityRuleId\":\"$split\"}")
+        whenever(decisions.supersededBy(any(), eq("GA-2027-2"))).thenReturn("GA-2027-3")                  // a key decision a correction superseded
+        assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-02", lines = maintenance, keyDecisionId = "GA-2027-2")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("GA-2027-3").hasMessageContaining("PM-FEE-003")
+    }
+
+    @Test
+    fun `PM-FEE-002 per-person management and maintenance, and the fund by its parts, ask no key decision`() {
+        whenever(decisions.itemType(any(), any())).thenReturn(null)
+        tariffs.record(
+            entrance,
+            RecordTariffVersion("GA-2027-1", "2027-01", lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 600), AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 6_000))),
+        )
+        assertThat(stored().basis!!.json).doesNotContain("splitKey")
+        assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-02", lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 600)), keyDecisionId = "GA-2027-2")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-002")      // a key decision cited for no key is not kept silently
+    }
+
+    @Test
+    fun `PM-FEE-002 a version begun before the law bound the split to a majority is recorded with no key decision`() {
+        whenever(decisions.itemType(any(), any())).thenReturn(null)
+        val before = YearMonth.from(LocalDate.parse(split.substringAfter('@')).minusMonths(1)).toString()
+        tariffs.record(entrance, RecordTariffVersion("GA-2023-1", before, lines = maintenance))
+        assertThat(stored().basis!!.json).doesNotContain("splitKey")
+    }
+
+    // --- PM-FEE-010: each business unit's multiple is the version's, under its decision ---
+
+    private val shop = UUID.randomUUID()
+    private val flat = UUID.randomUUID()
+    private val corner = UUID.randomUUID()
+    private val min = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2027-01-01").toInt()   // read, never typed
+    private val max = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MAX", "2027-01-01").toInt()
+
+    private fun withShop() = whenever(units.forEntrance(eq(entrance), any())).thenReturn(
+        listOf(
+            UnitForCharging(shop, "магазин", "40.0000", separateEntrance = false, businessUse = true),
+            UnitForCharging(flat, "ап. 1", "30.0000", separateEntrance = false),
+            UnitForCharging(corner, "ъглов магазин", "30.0000", separateEntrance = true, businessUse = true),
+        ),
+    )
+    private fun multiples(vararg m: Pair<UUID, Int>) = m.map { (unit, multiple) -> UnitMultiple(unit.toString(), multiple) }
+
+    @Test
+    fun `PM-FEE-010 a version keeps each business unit's multiple under its own decision, in its row and its basis`() {
+        withShop()
+        val view = tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, businessMultiples = multiples(shop to max)))
+        assertThat(view.businessMultiples).containsExactly(UnitMultiple(shop.toString(), max))
+        val row = stored()
+        assertThat(jacksonObjectMapper().readTree(row.lines.json).get("businessMultiples").single().get("multiple").asInt()).isEqualTo(max)
+        val basis = jacksonObjectMapper().readTree(row.basis!!.json)
+        assertThat(basis.get("businessMultiples").single().get("unitId").asText()).isEqualTo(shop.toString())   // PM-FEE-014: kept to reproduce
+        assertThat(basis.get("decisionId").asText()).isEqualTo("GA-2027-1")
+    }
+
+    @Test
+    fun `PM-FEE-010 a multiple outside the law's range is refused, and nothing is stored`() {
+        withShop()
+        for (outside in listOf(min - 1, max + 1)) {
+            assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, businessMultiples = multiples(shop to outside))) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("statutory range").hasMessageContaining("PM-FEE-010")
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-FEE-010 a multiple no unit would pay is refused — a flat, a separate street entrance, no unit of the entrance, twice, or nothing it multiplies`() {
+        withShop()
+        val fundOnly = listOf(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 10_000))
+        val refused = listOf(
+            maintenance to multiples(flat to min) to "ап. 1",
+            maintenance to multiples(corner to min) to "ъглов магазин",
+            maintenance to multiples(UUID.randomUUID() to min) to "not a unit of this entrance",
+            maintenance to multiples(shop to min, shop to max) to "once per version",
+            fundOnly to multiples(shop to min) to "management and maintenance only",
+        )
+        for ((given, says) in refused) {
+            assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-2027-1", "2027-01", lines = given.first, businessMultiples = given.second)) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(says).hasMessageContaining("PM-FEE-010")
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
     }
 }

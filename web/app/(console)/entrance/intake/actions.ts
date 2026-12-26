@@ -1,6 +1,7 @@
 "use server";
 
 import { api, type Schemas } from "@/lib/api/client";
+import { multipleFields } from "@/lib/basis";
 import { reach } from "@/lib/console";
 import { minorOf } from "@/lib/money";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
@@ -9,7 +10,7 @@ type Field = Schemas["ProposedMapping"]["mapping"][string];
 type Line = Schemas["FeeSheetDryRunRequest"]["lines"][number];
 
 /** The tariff a dry-run is asked with, as the person typed it — kept so the form comes back as it was filled. */
-export type RunInput = { period: string; legalDate: string; multiplier: string; lines: { stream: string; key: string; item: string; per: string; amount: string; decision: string }[] };
+export type RunInput = { period: string; legalDate: string; multiplier: string; decision: string; lines: { stream: string; key: string; item: string; per: string; amount: string; decision: string }[] };
 
 /**
  * What the page holds between the two steps: the sheet as read, the API's proposal for it and, once confirmed, the
@@ -99,14 +100,14 @@ function carriedBy(form: FormData) {
  * never compared here. A dry-run stores nothing; a record stores the verdict and answers the import's id. Who may do
  * either is the API's (the manager or the board, G-1); a refusal is shown in its words, the form kept.
  */
-// Rule: PM-SEC-001, PM-FEE-014, PM-FEE-012
+// Rule: PM-SEC-001, PM-FEE-014, PM-FEE-012, PM-FEE-010
 async function runSheet(_: ProfileState, form: FormData, step: "dry-run" | "record" | "commit"): Promise<ProfileState> {
   const got = carriedBy(form);
   if ("refused" in got) return got;
   const { entrance, csv, sheet, columns, confirmed } = got;
   const text = textOf(form);
   const run: RunInput = {
-    period: text("period"), legalDate: text("legalDate"), multiplier: text("multiplier"),
+    period: text("period"), legalDate: text("legalDate"), multiplier: text("multiplier"), decision: text("multiplierDecision"),
     lines: Array.from({ length: [...form.keys()].filter((k) => k.startsWith("stream-")).length }, (_, j) => ({
       stream: text(`stream-${j}`), key: text(`key-${j}`), item: text(`item-${j}`),
       per: text(`per-${j}`), amount: text(`amount-${j}`), decision: text(`decision-${j}`),
@@ -125,7 +126,7 @@ async function runSheet(_: ProfileState, form: FormData, step: "dry-run" | "reco
   }
   const multiple = run.multiplier.trim();
   if (multiple && !/^\d{1,3}$/.test(multiple)) return { ...kept, refused: "Множителят за стопанска дейност е цяло число." };
-  const body = { csv, mapping: confirmed, period: run.period, legalDate: run.legalDate, lines, ...(multiple && { businessMultiplier: Number(multiple) }) };
+  const body = { csv, mapping: confirmed, period: run.period, legalDate: run.legalDate, lines, ...multipleFields(multiple, run.decision) };
   if (step === "dry-run") {
     const answer = await reach(() => api.POST("/api/intake/entrances/{entranceId}/fee-sheet/dry-run", { params: { path: { entranceId: entrance } }, body }));
     if (!answer?.data) return { ...kept, refused: answer ? undoneBy(answer, "изчислите пробно") : "Системата не отговори — нищо не е записано. Опитайте отново." };

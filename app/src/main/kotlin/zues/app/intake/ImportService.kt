@@ -51,6 +51,7 @@ class ImportService(
         // reproduce does not throw — it is a recorded NEEDS_REVIEW import, which is the point.
         val report = IntakeDryRun.of(
             entranceId.toString(), request.period, request.legalDate, request.businessMultiplier, request.lines, sheet,
+            request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         val id = aggregates.insert(
             ImportRow(
@@ -93,6 +94,7 @@ class ImportService(
         val sheet = FeeSheet.parse(request.csv, request.mapping)
         val report = IntakeDryRun.of(
             record.entranceId.toString(), request.period, request.legalDate, request.businessMultiplier, request.lines, sheet,
+            request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         if (!report.reproduced) {
             // What stopped it is said: figures that differ, or a rule the tariff breaks (e.g. PM-FEE-011) while the figures add up.
@@ -112,7 +114,12 @@ class ImportService(
             )
         }
         val manual = sheet.rows.flatMap { row ->
-            NOT_ADOPTED.mapNotNull { (field, rule) -> row.optional[field]?.let { ManualEntry(row.designation, field, it, rule) } }
+            NOT_ADOPTED.mapNotNull { (field, rule) -> row.optional[field]?.let { ManualEntry(row.designation, field, it, rule) } } +
+                // Rule: PM-FEE-010 — a business unit's own multiple is the tariff's, entered against its decision; the registry holds none
+                listOfNotNull(
+                    row.optional[IntakeField.BUSINESS_MULTIPLE]?.takeIf { row.businessUse }
+                        ?.let { ManualEntry(row.designation, IntakeField.BUSINESS_MULTIPLE, it, "PM-FEE-010") },
+                )
         }
         // rows_changed is 0: adoption is insert-only into a fresh entrance; merge is a later slice.
         events.publishEvent(

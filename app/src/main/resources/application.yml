@@ -10,6 +10,12 @@ spring:
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:postgres}
 
+  # Uploads (EVD-01): the servlet takes files up to domuvai.evidence.upload.max-bytes — product settings, not law.
+  servlet:
+    multipart:
+      max-file-size: ${DOMUVAI_UPLOAD_MAX_BYTES:20971520}
+      max-request-size: ${DOMUVAI_UPLOAD_MAX_REQUEST_BYTES:22020096}
+
   # Flyway owns the schema. V1 is the hand-reviewed DDL; it creates its own schemas and
   # keeps its history table in public, where the unqualified DOMAINs (money_minor, …) live.
   flyway:
@@ -49,12 +55,20 @@ domuvai:
 
   # The law watch (PM-LAW-004, PM-LAW-008): on in the worker only (DOMUVAI_WORKER_LAW_WATCH=on). Each source is
   # `id`, `name`, `url` and `schedule` (a cron, Sofia time), listed under domuvai.law-watch.sources by the deployment —
-  # tools/law-watch/sources.yml names the candidates. A source that fails `dead-after` runs in a row is an incident;
+  # tools/law-watch/sources.yml names the candidates. A list of bills in progress (PM-LAW-010) is a source with
+  # `kind: bills` and its `keywords`: a matching bill raises a low-priority watch item. A source that fails `dead-after` runs in a row is an incident;
   # an operational setting, not a legal number.
   worker:
     law-watch: ${DOMUVAI_WORKER_LAW_WATCH:off}
   law-watch:
     dead-after: ${DOMUVAI_LAW_WATCH_DEAD_AFTER:3}
+
+  # Documents uploaded over HTTP (EVD-01): the largest file accepted, in bytes, and the media types accepted — product
+  # settings of the deployment, not law. The servlet's own multipart limits below follow the first.
+  evidence:
+    upload:
+      max-bytes: ${DOMUVAI_UPLOAD_MAX_BYTES:20971520}
+      media-types: ${DOMUVAI_UPLOAD_MEDIA_TYPES:image/jpeg,image/png,image/heic,image/webp,application/pdf}
 
 management:
   endpoints:

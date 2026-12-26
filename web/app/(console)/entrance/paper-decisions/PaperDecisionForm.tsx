@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { record, type PaperDecisionState } from "./actions";
+import { PAPER_TYPES } from "@/lib/paperDecision";
 import PaperRecord from "./PaperRecord";
 import SpendingFields from "@/app/(console)/SpendingFields";
 import RemissionFields, { type BookUnit } from "@/app/(console)/RemissionFields";
@@ -29,6 +30,13 @@ export default function PaperDecisionForm({ entrance, mintedKey, units, unread }
       <label>Протокол (номер или описание)<input type="text" name="protocolRef" defaultValue={v.protocolRef} required autoComplete="off" /></label>
       <label>Къде се пази оригиналът<input type="text" name="archiveLocation" defaultValue={v.archiveLocation} required autoComplete="off" /></label>
       <label>Кой пази оригинала<input type="text" name="custodian" defaultValue={v.custodian} required autoComplete="off" /></label>
+      <label>Вид на решението (ако е известен)
+        <select name="itemType" defaultValue={v.itemType ?? ""}>   {/* Rule: PM-FEE-003, PM-VOTE-004 — none chosen: unknown, never guessed */}
+          <option value="">не е посочен</option>
+          {PAPER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+      </label>
+      <label>Идеални части „за“, % (ако са записани)<input type="text" name="forParts" inputMode="decimal" defaultValue={v.forParts} autoComplete="off" /></label>
       <SpendingFields values={v} />
       <RemissionFields units={units} unread={unread} values={v} />
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}

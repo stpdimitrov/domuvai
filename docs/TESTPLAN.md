@@ -6,15 +6,15 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **185** (79%) |
-| Remaining | **48** |
-| Proposed slices at ~10 rules each | **11** |
+| Proved by a test named after the rule | **212** (91%) |
+| Remaining | **21** |
+| Proposed slices at ~10 rules each | **7** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
 ## Gate 1 — the fee engine reproduces the firm's spreadsheet to the cent
 
-3 rule(s) remaining across 2 slice(s).
+1 rule(s) remaining across 1 slice(s).
 
 ### S-G1-01 · `kernel` · SYS · 1 rule(s)
 
@@ -22,35 +22,20 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-SYS-015` | MUST | Budget is a dated config value; a bundle regression breaks the build, not the pilot. |
 
-### S-G1-02 · `registry` · ORG · 2 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-ORG-008` | SHOULD | Roof, façade, stairwell, lift shaft are seeded per building type. |
-| `PM-ORG-010` | MAY | Shared asset costs allocate across participating entrances before per-unit split. |
-
 ## Gate 2 — one lawful general assembly, end to end
 
-5 rule(s) remaining across 2 slice(s).
+2 rule(s) remaining across 1 slice(s).
 
-### S-G2-01 · `identity-org` · GOV · 1 rule(s) · ⚠ 1 unconfirmed
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-GOV-012` | MUST ⚠ | Two chained statutory tasks with hard due dates and evidence upload. |
-
-### S-G2-02 · `policy` · SEC · 4 rule(s) · ⚠ 1 unconfirmed
+### S-G2-01 · `policy` · SEC · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-SEC-009` | MUST NOT ⚠ | Camera asset requires a decision reference. |
-| `PM-SEC-006` | MUST | Onboarding checklist includes the data agreement. |
 | `PM-SEC-010` | MUST | Encryption settings are asserted by an automated compliance check, not by documentation alone. |
 | `PM-SEC-012` | MUST NOT | A stolen phone exposes one household's data at most, never the building's. |
 
 ## Gate 4 — the risk board is credible
 
-40 rule(s) remaining across 7 slice(s).
+18 rule(s) remaining across 5 slice(s).
 
 ### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
 
@@ -76,54 +61,22 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 | `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
-### S-G4-03 · `compliance` · REG · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G4-03 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-REG-004` | MUST | Each entrance stores its unique EIS identification code once assigned. |
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 5 rule(s)
+### S-G4-04 · `identity-org` · PMC · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-009` | MUST | Two ledgers, two document series. |
-| `PM-PMC-016` | MUST | Controller retains read access to company-kept records for that building. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
-| `PM-PMC-012` | SHOULD | SLA breach visible before the client raises it. |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
-### S-G4-05 · `law` · LAW · 3 rule(s)
+### S-G4-05 · `law` · LAW · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-LAW-006` | MUST | The catalogue version cannot be published without an approval row carrying a source reference. |
 | `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
-| `PM-LAW-010` | SHOULD | A bill touching ЗУЕС raises a low-priority watch item months ahead of the ДВ publication. |
-
-### S-G4-06 · `maintenance` · MNT · 10 rule(s) · ⚠ 3 unconfirmed
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-MNT-007` | MUST ⚠ | Lift asset carries next-inspection date; a lapse blocks "compliant" status. |
-| `PM-MNT-008` | MUST ⚠ | Annual fire-safety task with certificate upload. |
-| `PM-MNT-010` | MUST ⚠ | Optional asset types enabled per building profile. |
-| `PM-MNT-001` | MUST | Class is mandatory on every work order and drives the approval route. |
-| `PM-MNT-002` | MUST | The system escalates rather than closes such a work order. |
-| `PM-MNT-003` | MUST | Emergency work order auto-creates a ratification agenda item. |
-| `PM-MNT-004` | MUST | Access request workflow with notice period, refusal reason and escalation. |
-| `PM-MNT-005` | MUST | Each passport measure becomes a scheduled compliance task with a fund estimate. |
-| `PM-MNT-006` | MUST | Overdue obligations appear on the portfolio risk board. |
-| `PM-MNT-009` | MUST | Asset register with inspection cadence per asset type. |
-
-### S-G4-07 · `maintenance` · MNT · 6 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-MNT-011` | MUST NOT | Violation record links photos, the internal-rules version and the constative protocol. |
-| `PM-MNT-012` | MUST | Programme workflow blocks at the association gate. |
-| `PM-MNT-015` | MUST | Multi-year plan entity linked to budget and fund projections. |
-| `PM-MNT-016` | MUST | Defect within warranty routes to the contractor, not to the fund. |
-| `PM-MNT-013` | SHOULD | Approval above a threshold requires N quotes attached. |
-| `PM-MNT-014` | SHOULD | Ticket SLA per urgency class. |
 

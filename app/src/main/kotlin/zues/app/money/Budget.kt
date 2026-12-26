@@ -127,6 +127,12 @@ class Budgets(
         return BudgetView(row.id, row.decisionId, row.year, lines)
     }
 
+    /** Rule: PM-FEE-013 — the year's budget as the assembly adopted it, its decision and lines; none where the entrance has none (PM-MNT-015 reads it). */
+    // Rule: PM-FEE-013
+    @Transactional(readOnly = true)
+    fun adopted(entranceId: UUID, year: Int): BudgetView? =
+        budgets.findByEntranceIdAndYear(entranceId, year)?.let { BudgetView(it.id, it.decisionId, it.year, json.readValue(it.lines.json)) }
+
     /** Rule: PM-FEE-013 — the year's budget against the entrance's postings dated in that year. */
     // Rule: PM-FEE-013
     @Transactional(readOnly = true)

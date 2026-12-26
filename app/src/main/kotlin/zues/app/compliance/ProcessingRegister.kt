@@ -55,10 +55,11 @@ object Register {
             ),
         ),
         RegisterEntry(
-            DataCategory.OCCUPANTS, "членовете на домакинствата, временно пребиваващите, домашните животни и периодите на отсъствие",
+            DataCategory.OCCUPANTS, "членовете на домакинствата и месецът и годината им на раждане, временно пребиваващите, домашните животни и периодите на отсъствие",
             listOf(
                 Purpose("разделите на книгата на етажната собственост", listOf("PM-BOOK-002", "PM-BOOK-005", "PM-BOOK-008")),
                 Purpose("разпределянето на разходите на брой лица", listOf("PM-FEE-002")),
+                Purpose("децата под шест години не се броят за разходите за управление и поддържане", listOf("PM-FEE-005")),
             ),
         ),
         RegisterEntry(
@@ -72,6 +73,7 @@ object Register {
                 Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
                 Purpose("договорът за управление на затворения комплекс и вписването му в Агенцията по вписванията", listOf("PM-ORG-006", "PM-ORG-007")),
                 Purpose("подаването на данните на етажната собственост в общинския регистър и потвърждението му", listOf("PM-REG-001", "PM-REG-002", "PM-REG-008")),
+                Purpose("каталогът на общите части на етажната собственост и кой е вписал всяка", listOf("PM-ORG-008")),
             ),
         ),
         RegisterEntry(
@@ -111,33 +113,59 @@ object Register {
     // Rule: PM-SEC-005
     val TABLES: Map<DataCategory, Set<String>> = mapOf(
         DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights"),
-        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
+        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
-            "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "compliance.task",
+            "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.pm_data_agreement", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "identity_org.service_level", "compliance.task",
             "registry.management_contract",
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
+            "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
+            "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
+            "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
+            "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
+            "registry.common_part_entry",   // names who entered each part of the catalogue of common parts (PM-ORG-008)
+            "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
+            "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
+            "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
+            "maintenance.repair_plan",   // names who recorded the version the assembly adopted (PM-MNT-015)
+            "maintenance.asset", "maintenance.asset_contract", "maintenance.feature_profile",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
+            "maintenance.asset_inspection",   // names who recorded it, and the inspector — an inspector may be a person (PM-MNT-009)
+            "maintenance.access_request", "maintenance.access_answer", "maintenance.access_escalation", "maintenance.access_mayor_request", "maintenance.access_mayor_order",   // name who recorded them, the unit asked into and an owner's refusal (PM-MNT-004)
+            "maintenance.violation", "maintenance.violation_step",   // name who recorded them and the unit whose owner is said to have done the works (PM-MNT-011)
+            "maintenance.energy_programme", "maintenance.energy_programme_stage",   // name who recorded them (PM-MNT-012)
+            "maintenance.tender_setting", "maintenance.work_quote", "maintenance.tender_approval",   // name who recorded them; a quote its contractor — a sole trader is a person (PM-MNT-013)
+            "maintenance.defect_report", "maintenance.defect_report_entry", "maintenance.defect_sla_setting",   // name the resident who reported, the unit and who recorded each step (PM-MNT-014)
+            "maintenance.shared_facility", "maintenance.share_agreement", "maintenance.share_participant", "maintenance.joint_meeting_representative",   // name who recorded them, and each entrance's representatives at a joint meeting with their votes (PM-ORG-010)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
             "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
             "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
-            "assembly.paper_decision", "assembly.execution_court_act", "assembly.expulsion_step", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
+            "assembly.paper_decision", "assembly.protocol_archive", "assembly.execution_court_act", "assembly.expulsion_step", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
             "assembly.decision",
         ),
         DataCategory.PAYMENTS to setOf(
             "money.charge_line", "money.posting", "money.payment", "money.arrear", "money.remission", "money.dunning_step",
             "money.obligation_certificate", "money.enforcement_packet", "money.fund_account", "money.fund_disbursement",
             "money.fund_handover_statement", "money.fund_handover_signature", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
+            "money.monthly_report_correction",   // a corrected report snapshot names who issued it (PM-SYS-012)
+            "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
+            "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
+            "money.common_income", "money.common_income_use",   // the common parts' income and its uses, and who recorded them (PM-FEE-020)
+            "money.firm_invoice", "money.firm_posting",   // the firm's own invoices and ledger: the firm, the entrance billed and who issued it (PM-PMC-009)
         ),
-        DataCategory.DOCUMENTS to setOf("evidence.document", "evidence.blob", "evidence.handover_pack"),
+        DataCategory.DOCUMENTS to setOf(
+            "evidence.document", "evidence.blob", "evidence.handover_pack",
+            "evidence.constative_protocol", "evidence.constative_protocol_signature",   // name who drew a protocol and who must sign and signed it (PM-DOC-003)
+        ),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",
-            "assembly.paper_decision_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log",
+            "assembly.paper_decision_read", "assembly.protocol_archive_read", "money.obligation_certificate_log", "money.enforcement_packet_log", "evidence.deletion_log", "evidence.case_file_export",
             "identity_org.house_rules_act", "compliance.precondition_deviation", "compliance.filing_contact_read",
             "registry.condominium_identifier_entry",
             "policy.subject_request", "policy.subject_request_answer", "policy.personal_data_act", "policy.breach_incident", "policy.breach_report",
+            "maintenance.shared_facility_disclosure",   // who of a participating entrance read the custodian's facility (PM-ORG-010, ADR-004 §4.4)
         ),
     )
 
@@ -145,11 +173,11 @@ object Register {
     val NO_PERSONAL_DATA: Set<String> = setOf(
         "registry.condominium", "registry.entrance", "registry.reverted_import",
         "assembly.protocol", "assembly.execution_task",
-        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key",
+        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item", "assembly.agenda_binding",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "maintenance.work_order",
-        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident",   // the statute as published
+        "compliance.registry_filing", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
+        "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
     )
 }
 

@@ -4,6 +4,7 @@ import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, eur, reach } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { lineWords } from "@/lib/basis";
+import { multipleUnits } from "@/lib/tariff";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import { passedDecisions } from "../decisions";
 import TariffForm from "./TariffForm";
@@ -22,6 +23,9 @@ export default async function TariffPage({ searchParams }: { searchParams: Promi
   const view = await entranceAt(typeof asked.entrance === "string" ? asked.entrance : undefined);
   const loaded = view.kind === "ok" ? await reach(() => api.GET("/api/money/entrances/{entranceId}/tariff-versions", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const decisions = view.kind === "ok" ? await passedDecisions(view.entrance.id) : null;
+  // Rule: PM-FEE-010 — the units a multiple is set for, and their names on the versions' figures
+  const units = view.kind === "ok" ? await reach(() => api.GET("/api/registry/entrances/{entranceId}/units", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const designation = new Map((units?.data ?? []).map((u) => [u.id, u.designation]));
   const done = typeof asked.done === "string" ? asked.done : undefined;
   return (
     <>
@@ -51,6 +55,11 @@ export default async function TariffPage({ searchParams }: { searchParams: Promi
               <div style={{ font: "400 12.5px/1.6 'IBM Plex Sans'", color: "#3D413E", marginTop: 6 }}>
                 {[...v.lines.map(lineWords), ...v.consumption.map((m) => `${m.item} ${eur(m.priceMinor)}`)].join(" · ") || "—"}
               </div>
+              {v.businessMultiples.length > 0 && (
+                <div style={{ font: "400 12.5px/1.6 'IBM Plex Sans'", color: "#3D413E" }}>
+                  Кратност: {v.businessMultiples.map((m) => `${designation.get(m.unitId) ?? m.unitId} ×${m.multiple}`).join(" · ")}
+                </div>
+              )}
               <div style={{ font: "400 11.5px/1.5 'IBM Plex Mono', monospace", color: "#6B6F6C", marginTop: 4 }}>
                 По решение на общото събрание <code>{v.decisionId}</code> · версия <code>{v.id}</code>
               </div>
@@ -59,6 +68,8 @@ export default async function TariffPage({ searchParams }: { searchParams: Promi
           <TariffForm
             entrance={view.entrance.id}
             decisions={decisions && "passed" in decisions ? decisions.passed : []}
+            business={multipleUnits(units?.data ?? [])}
+            unitsUnread={view.kind === "ok" && !units?.data ? unansweredBy(units, "обектите на входа") : undefined}
             unread={decisions && "refused" in decisions ? decisions.refused : undefined}
           />
         </>

@@ -70,6 +70,11 @@ class IdentityOrgIsolationIT {
             jdbc.update("INSERT INTO identity_org.management_mandate (id, entrance_id, body, valid_from, valid_to, delegation_decision_id) VALUES (?, ?, 'PMC', '2026-01-01', '2027-01-01', 'decision')", it, entrance)
         }
         jdbc.update("INSERT INTO identity_org.pm_registration (id, entrance_id, mandate_id, trader_eik, register_no, valid_until, at) VALUES (gen_random_uuid(), ?, ?, '131234567', 'ПУ-1', '2027-01-01', now())", entrance, firm)
+        jdbc.update(
+            """INSERT INTO identity_org.service_level (id, entrance_id, mandate_id, in_force_from, tier, service, item_kind, item_class, target, amount, unit, by_issuer, by_subject, recorded_at)
+               VALUES (gen_random_uuid(), ?, ?, '2026-01-01', 'Стандарт', 'Авария', 'DEFECT_REPORT', 'EMERGENCY', 'RESPONSE', 4, 'HOURS', 'iss', 'sub', now())""",
+            entrance, firm,
+        )
         jdbc.update("INSERT INTO identity_org.board_service_refusal (id, entrance_id, party_id, on_day, protocol_ref, reason, at) VALUES (gen_random_uuid(), ?, ?, '2026-02-01', 'Протокол № 1', 'LASTING_ILLNESS', now())", entrance, manager)
         jdbc.update(
             """INSERT INTO identity_org.house_rules_version (id, entrance_id, number, text, text_sha256, protocol_ref, adopted_on, in_force_from, recorded_at)

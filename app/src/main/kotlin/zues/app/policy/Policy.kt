@@ -16,6 +16,12 @@ data class Asking(val login: Login?, val party: UUID?)
 /** What is asked for, each with the rule that governs it — the rule a refusal cites. */
 enum class Action(val governedBy: String) {
     // An action is asked of a kind of resource; [Policy.ADMINISTERED] says which, for the administrator's.
+    /** an entrance's compliance calendar: each obligation, its owner, due day and evidence document */
+    READ_OBLIGATIONS("PM-MNT-006"),
+
+    /** reassigning a calendar obligation, or naming its evidence document */
+    KEEP_OBLIGATIONS("PM-MNT-006"),
+
     /** the whole Book of the Condominium of an entrance */
     READ_BOOK("PM-BOOK-006"),
 
@@ -93,6 +99,8 @@ enum class Action(val governedBy: String) {
 
     /** recording how an owner present at a sitting voted on an item of the agenda, or correcting it — by whoever runs the assembly */
     RECORD_VOTE("PM-SEC-001"),
+    /** recording where a sitting protocol\'s paper original is kept */
+    RECORD_PROTOCOL_ARCHIVE("PM-GA-022"),
 
     /** how each owner voted on an item, row by row — another person's vote: the manager, the board and the controller only; everyone else reads the result (the owner's decision of 2026-10-24) */
     READ_VOTES("PM-SEC-002"),
@@ -141,6 +149,33 @@ enum class Action(val governedBy: String) {
 
     /** an entrance's staff assignments: which firm put which person on it, under which mandate, from when to when */
     READ_STAFF_ASSIGNMENTS("PM-PMC-007"),
+
+    /** raising a work order of an entrance, in its class, and recording the general assembly's decision on it */
+    RECORD_WORK_ORDER("PM-MNT-001"),
+
+    /** an entrance's work orders: each with its class, the route the class decides and its history */
+    READ_WORK_ORDERS("PM-MNT-001"),
+
+    /** an owner or user reporting a defect of the entrance, with its photos and its location */
+    REPORT_DEFECT("PM-MNT-014"),
+
+    /** the defects one has reported oneself, each with its status — another's reports are not among them */
+    READ_OWN_DEFECTS("PM-MNT-014"),
+
+    /** an entrance's repair plan in force and its open works — each work's description, class, state and day; no actor, contractor, price history or document */
+    READ_PLAN_SUMMARY("PM-ORG-012"),
+
+    /** signing, as oneself, the constative protocol of a breach — as a member of the board, the manager, or an owner or user */
+    SIGN_CONSTATIVE_PROTOCOL("PM-DOC-003"),
+
+    /** filing the report of a cashbox audit to the general assembly — the control board's or the controller's own report */
+    FILE_CASHBOX_REPORT("PM-GOV-007"),
+
+    /** recording, with its evidence, a step of an association's filing after its founding meeting */
+    FILE_FOUNDING_EVIDENCE("PM-GOV-012"),
+
+    /** the firm's own revenue ledger: issuing a management-fee invoice in the firm's own series, and reading the series */
+    KEEP_FIRM_LEDGER("PM-PMC-009"),
 }
 
 /**
@@ -239,7 +274,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 33
+        const val MATRIX_VERSION = 42
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -292,7 +327,20 @@ class Policy(private val sources: List<RoleSource>) {
          * the sole manager may — the executive powers the assembly delegates to a firm (PM-PMC-004) — and of that only
          * what the contract's checklist in force that day delegates, of the acts the law module marks delegable
          * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. None is
-         * delegable until counsel answers, so a firm's staff may still do nothing (#957).
+         * delegable until counsel answers, so a firm's staff may still do nothing (#957). An entrance's work orders: raised,
+         * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
+         * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
+         * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008
+         * leaves it, its own reports (PM-GOV-007); no firm's staff line, since it is no manager's power (CMP-23). The
+         * evidence of an association's filing after its founding meeting: recorded by the manager and the board — the rule
+         * names the chair, and the policy holds no chair apart from the board (PM-GOV-012). An entrance's compliance
+         * calendar: the manager and the board, who keep it — reassigning an obligation and naming its evidence — and the
+         * controller, who reads everything (PM-GOV-008); a firm's staff only as delegated (PM-PMC-005) (PM-MNT-006). The
+         * constative protocol of a breach: signed, each for themselves, by the board's members, the manager, an owner or a
+         * user — the signatories the law names (PM-DOC-003); which of them a given protocol needs is evidence's to say from
+         * the governance in office, not the matrix's. The firm's own revenue ledger and its invoice series — the firm's
+         * books, not any entrance's: kept by the deployment's administrator, on the deployment, and by no office of an
+         * entrance nor a firm's staff, pending the owner (PM-PMC-009).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -309,6 +357,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.RECORD_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
+            Action.KEEP_FIRM_LEDGER to Resource.Deployment::class.java,
         )
 
         // Rule: PM-PMC-005
@@ -437,9 +486,38 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_BREACHES, Role.MB, "PM-SEC-008"),
             Permit(Action.READ_BREACHES, Role.CTL, "PM-GOV-008"),
             Permit(Action.RECORD_STAFF_ASSIGNMENT, Role.SYS_ADMIN, "PM-PMC-007"),
+            // the firm's own ledger is the deployment's, never an entrance's: no office of an entrance keeps it (PM-PMC-009)
+            Permit(Action.KEEP_FIRM_LEDGER, Role.SYS_ADMIN, "PM-PMC-009"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.BM, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.MB, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.RECORD_WORK_ORDER, Role.BM, "PM-MNT-001"),
+            Permit(Action.RECORD_WORK_ORDER, Role.MB, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.BM, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.MB, "PM-MNT-001"),
+            Permit(Action.READ_WORK_ORDERS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.REPORT_DEFECT, Role.OWN, "PM-MNT-014"),
+            Permit(Action.REPORT_DEFECT, Role.USR, "PM-MNT-014"),
+            Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
+            Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
+            // the decisions bind owners and users, so they see the plans outstanding: a narrow read, never the work orders (PM-ORG-012; the owner, #1156)
+            Permit(Action.READ_PLAN_SUMMARY, Role.OWN, "PM-ORG-012"),
+            Permit(Action.READ_PLAN_SUMMARY, Role.USR, "PM-ORG-012"),
+            Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
+            // the board preserves the protocols' paper originals (PM-GA-022); the sole manager is the board of one
+            Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.MB, "PM-GA-022"),
+            Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.BM, "PM-GA-022"),
+            Permit(Action.FILE_FOUNDING_EVIDENCE, Role.BM, "PM-GOV-012"),
+            Permit(Action.FILE_FOUNDING_EVIDENCE, Role.MB, "PM-GOV-012"),
+            Permit(Action.READ_OBLIGATIONS, Role.BM, "PM-MNT-006"),
+            Permit(Action.READ_OBLIGATIONS, Role.MB, "PM-MNT-006"),
+            Permit(Action.READ_OBLIGATIONS, Role.CTL, "PM-GOV-008"),
+            Permit(Action.KEEP_OBLIGATIONS, Role.BM, "PM-MNT-006"),
+            Permit(Action.KEEP_OBLIGATIONS, Role.MB, "PM-MNT-006"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.MB, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.BM, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.OWN, "PM-DOC-003"),
+            Permit(Action.SIGN_CONSTATIVE_PROTOCOL, Role.USR, "PM-DOC-003"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

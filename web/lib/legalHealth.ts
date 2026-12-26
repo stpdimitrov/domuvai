@@ -9,6 +9,10 @@
 export type Check = { check: string; state: string; reason: string; rule: string };
 export type Health = { met: number; of: number; unknown: number; checks: Check[] };
 
+/** The fields the card reads of the schema's `CatalogueStanding` and `GazetteSource`. */
+export type Source = { act: string; issue?: string | null; article: string };
+export type Catalogue = { version: string; signOff: string; approvedBy?: string | null; approvedOn?: string | null; sources: Source[] };
+
 /** One row of the card: the check's name, its state in words, the badge's tone, and the API's reason and rule. */
 export type Row = { key: string; label: string; state: string; tone: "green" | "crit" | "warn"; reason: string; rule: string };
 
@@ -48,4 +52,20 @@ export function rows(h: Health): Row[] {
         : [UNKNOWN, "warn" as const];
     return { key: c.check, label: LABEL[c.check] ?? c.check, state, tone, reason: c.reason, rule: c.rule };
   });
+}
+
+/** The catalogue's line on the card: a warning unless the API says the version is approved. */
+export type CatalogueNotice = { warn: boolean; text: string };
+
+/**
+ * Rule: PM-LAW-006 — the rule catalogue's sign-off state, as the API read it. Only an APPROVED version names its
+ * approver and the ДВ references; anything else is a warning naming the version, "без правна заверка".
+ */
+// Rule: PM-LAW-006
+export function catalogueNotice(c: Catalogue): CatalogueNotice {
+  const name = `Каталог на правилата, версия ${c.version}`;
+  if (c.signOff !== "APPROVED") return { warn: true, text: `${name} — без правна заверка` };
+  const on = c.approvedOn ? ` на ${c.approvedOn.split("-").reverse().join(".")}` : "";
+  const refs = c.sources.map((s) => [s.act, s.issue, s.article].filter(Boolean).join(", ")).join("; ");
+  return { warn: false, text: `${name} — заверен от ${c.approvedBy ?? "неназован"}${on} · ${refs}` };
 }

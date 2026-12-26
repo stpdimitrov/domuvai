@@ -153,7 +153,7 @@ class MonthlyReportTest {
     @Test
     fun `PM-REG-009 reports are issued and posted only by who keeps the accounts, and read as the fund is`() {
         val access: MoneyAccess = mock { on { keeper(any<UUID>(), anyOrNull()) } doThrow MoneyWriteForbidden("PM-SEC-001") }
-        val mvc = MockMvcBuilders.standaloneSetup(MonthlyReportController(service, access, mock())).setControllerAdvice(MoneyRefusals()).build()
+        val mvc = MockMvcBuilders.standaloneSetup(MonthlyReportController(service, mock(), access, mock())).setControllerAdvice(MoneyRefusals()).build()
         val path = "/api/money/entrances/$entrance"
         mvc.perform(post("$path/monthly-reports/2027-11")).andExpect(status().isForbidden)
         mvc.perform(post("$path/monthly-reports/2027-11/posting").contentType(MediaType.APPLICATION_JSON).content("""{"postedOn":"2027-12-01","place":"Табло"}"""))
