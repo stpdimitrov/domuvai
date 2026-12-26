@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
 import { assemblyLines, decisionHistory, fundFacts, notShown, rulesInForce } from "@/lib/myBuilding";
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
+import { openWorks, planLines } from "@/lib/outstanding";
 import { openPetition } from "./actions";
 
 /**
@@ -19,13 +20,17 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
   await connection();
   const { entranceId } = await params;
   const path = { params: { path: { entranceId } } };
-  const [assemblies, decisions, fund, standing, rules] = await Promise.all([
+  const [assemblies, decisions, fund, standing, rules, plans, works] = await Promise.all([
     api.GET("/api/assembly/entrances/{entranceId}/assemblies", path).catch(() => null),
     api.GET("/api/registry/entrances/{entranceId}/binding-decisions", path).catch(() => null),
     api.GET("/api/money/entrances/{entranceId}/fund", path).catch(() => null),
     api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", path).catch(() => null),
     api.GET("/api/identity/entrances/{entranceId}/internal-rules", path).catch(() => null),
+    api.GET("/api/maintenance/entrances/{entranceId}/repair-plans", path).catch(() => null),
+    api.GET("/api/maintenance/entrances/{entranceId}/work-orders", path).catch(() => null),
   ]);
+  const plan = plans?.data ? planLines(plans.data) : null;
+  const open = works?.data ? openWorks(works.data) : [];
   const inForce = !standing?.data ? { said: notShown(standing, "правилника за вътрешния ред") }
     : standing.data.missing || rules?.data ? rulesInForce(standing.data, rules?.data ?? [])
     : { said: notShown(rules, "правилника за вътрешния ред") };
@@ -68,6 +73,18 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
           : <ul>{decisionHistory(decisions.data).map((d) => (
               <li key={d.id}><span>{d.text}<small>{d.day} · {d.source} · {d.adopted}</small></span><b>{d.standing.text}</b></li>
             ))}</ul>}
+      </section>
+
+      <section className="period">
+        <h2>Планове и ремонти</h2>
+        <h3>План за ремонти в сила</h3>
+        {!plans?.data ? <p>{notShown(plans, "плана за ремонти")}</p>
+          : !plan ? <p>Няма приет план за ремонти.</p>
+          : <><p><small>{plan.title}</small></p><ul>{plan.items.map((i) => <li key={i.key}><span>{i.text}</span></li>)}</ul></>}
+        <h3>Незавършени ремонти</h3>
+        {!works?.data ? <p>{notShown(works, "ремонтните поръчки")}</p>
+          : open.length === 0 ? <p>Няма незавършени ремонти.</p>
+          : <ul>{open.map((w) => <li key={w.id}><span>{w.text}<small>{w.state}</small></span></li>)}</ul>}
       </section>
 
       <section className="period">

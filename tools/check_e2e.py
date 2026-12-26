@@ -2207,6 +2207,7 @@ def execution_screen(api, web, entrance):
     want = [w for t in tasks for w in (t["subject"], ("Спрян срок " if t["status"] == "STAYED" else "Изпълнение до ") + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
     want += ["решение от хартиен протокол" for t in tasks if not t.get("assemblyId")]   # WEB-93: a paper decision's task says where it was taken
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r} (WEB-130)" for w in ("План за ремонти в сила", "Незавършени ремонти") if w not in text]
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма задачи за изпълнение."] if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-025 the execution tasks: {len(tasks)} as the API lists them")
     return failures
@@ -2250,6 +2251,7 @@ def binding_decisions_screen(api, web, entrance):
     text = visible_text(page)
     want = [w for d in decisions for w in (" ".join(d["text"].split()), ".".join(reversed(d["decidedOn"].split("-"))))]
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
+    failures += [f"{path}: does not show {w!r} (WEB-130)" for w in ("План за ремонти в сила", "Незавършени ремонти") if w not in text]
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма записани решения на общото събрание."] if w not in text]
     stand = sum(d["inForce"] for d in decisions)
     shown = len(re.findall(r'class="badge calm">в сила<', page))
@@ -3406,7 +3408,7 @@ def my_building_screen(web, owner):
         return [f"/my: HTTP {status}, or no link to the seeded owner's entrance"]
     status, page = fetch(web, link.group(1), headers=owner)
     text = visible_text(page)
-    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
+    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "План за ремонти в сила", "Незавършени ремонти", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
     failures += [f"{link.group(1)}: names a party ({f!r})" for f in ("partyId", "respondentPartyId", "convenedBy", "payee") if f in page]
