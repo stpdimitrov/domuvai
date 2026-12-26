@@ -535,7 +535,7 @@ const val JOINT_MEETING_MAJORITY: String = "JOINT_MEETING_MAJORITY"
  * period, in months from the day it was stored (PM-DOC-005): `DOCUMENT_RETENTION_<kind>_MONTHS`. A kind not named here
  * has no code, and asking for its period is an error — stop and ask (PM-SYS-001).
  */
-val DOCUMENT_RETENTION_KINDS: List<String> = listOf("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO")
+val DOCUMENT_RETENTION_KINDS: List<String> = listOf("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO", "ASSOCIATION_AGREEMENT")
 
 fun documentRetentionCode(kind: String): String {
     require(kind in DOCUMENT_RETENTION_KINDS) { "no retention period is held for a document of kind $kind — stop and ask (PM-SYS-001)" }

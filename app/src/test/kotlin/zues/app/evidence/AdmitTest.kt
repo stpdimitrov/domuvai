@@ -25,13 +25,20 @@ class AdmitTest {
         val breach = BreachRecord(UUID.randomUUID(), "test breach", java.time.Instant.now(), "test location")
         assertThat(DocumentKind.entries.map { kind ->
             if (kind == DocumentKind.DEFECT_PHOTO) admit(photo(PhotoMetadata(java.time.Instant.now(), null)))
+            else if (kind == DocumentKind.ASSOCIATION_AGREEMENT) admit(request(kind.name, entityRef = "association:${UUID.randomUUID()}"))
             else admit(request(kind.name, breach = if (kind == DocumentKind.CONSTATIVE_PROTOCOL) breach else null))
         }).containsExactlyElementsOf(DocumentKind.entries)
         assertThat(DocumentKind.entries.map { it.name })
-            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO")
+            .containsExactlyInAnyOrder("PROTOCOL", "NOTICE", "POSTING_ACT", "CONSTATIVE_PROTOCOL", "FILING", "CERTIFICATE", "DEFECT_PHOTO", "ASSOCIATION_AGREEMENT")
         for (untyped in listOf(null, "", "OTHER", "protocol", "SCAN")) {
             assertThatThrownBy { admit(request(untyped)) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-DOC-002")
         }
+    }
+
+    @Test
+    fun `PM-GOV-013 an association agreement is admitted only as a document of the agreement it records`() {
+        assertThat(admit(request("ASSOCIATION_AGREEMENT", entityRef = "association:${UUID.randomUUID()}"))).isEqualTo(DocumentKind.ASSOCIATION_AGREEMENT)
+        assertThatThrownBy { admit(request("ASSOCIATION_AGREEMENT", entityRef = "entrance:${UUID.randomUUID()}")) }.hasMessageContaining("PM-GOV-013")
     }
 
     private fun photo(metadata: PhotoMetadata?, mediaType: String = "image/jpeg") =

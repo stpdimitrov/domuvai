@@ -21,7 +21,7 @@ export const STAGE = { APPLICATION: "кандидатстване", AUDIT: "об
 export const KIND = {
   PROTOCOL: "протокол", NOTICE: "покана", POSTING_ACT: "акт за залепване", CONSTATIVE_PROTOCOL: "констативен протокол",
   FILING: "подаден или получен документ", CERTIFICATE: "удостоверение", DEFECT_PHOTO: "снимка",
-  QUOTE: "оферта", PROGRAMME_EVIDENCE: "доказателство по програма", VIOLATION_PHOTO: "снимка на нарушение",
+  QUOTE: "оферта", PROGRAMME_EVIDENCE: "доказателство по програма", VIOLATION_PHOTO: "снимка на нарушение", ASSOCIATION_AGREEMENT: "споразумение за сдружаване",
 };
 
 /** A stored document as a select names it: what, when (Sofia), and enough of its id to tell two apart. */
