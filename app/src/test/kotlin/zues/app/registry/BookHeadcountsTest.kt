@@ -51,6 +51,7 @@ class BookHeadcountsTest {
         Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { holdings[it.party!!] = Held(role, entranceId, setOf(UUID.randomUUID())) }
 
     private val on = LocalDate.parse("2026-05-01")
+    private val may = HeadcountAsOf(YearMonth.parse("2026-05"), on)
     private val flat = UnitForCharging(UUID.randomUUID(), "ап. 1", "100.0000", separateEntrance = false, occupants = 3, childrenUnder6 = 1, animals = 2)
     private val theCounts = listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))
     private val residents = listOf(
@@ -72,11 +73,11 @@ class BookHeadcountsTest {
     fun `PM-BOOK-006 the declared counts go to the manager, the board and the controller — and to no other role`() {
         val readers = setOf(Role.BM, Role.MB, Role.CTL)
         for (role in Role.entries) {
-            val answer = headcounts().declared(entranceId, person("login-$role", role), on)
+            val answer = headcounts().declared(entranceId, person("login-$role", role), may)
             assertThat(answer).describedAs("$role").isEqualTo(if (role in readers) BookAnswer.Served(theCounts) else BookAnswer.Refused("PM-BOOK-006"))
         }
         for (nobody in listOf(Asking(Login(AN_ISSUER, "untied"), null), Asking(null, null))) {
-            assertThat(headcounts().declared(entranceId, nobody, on)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+            assertThat(headcounts().declared(entranceId, nobody, may)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         }
     }
 
@@ -84,7 +85,7 @@ class BookHeadcountsTest {
     fun `PM-BOOK-007 a served read is entered with its actor, the standing purpose and the run's date, before the counts are read`() {
         val manager = person("login-manager", Role.BM)
 
-        headcounts().declared(entranceId, manager, on)
+        headcounts().declared(entranceId, manager, may)
 
         val entry = written.single()
         assertThat(listOf(entry.entranceId, entry.actor, entry.purpose, entry.kind, entry.bookDate, entry.outcome, entry.ruleId, entry.loginSubject))
@@ -100,7 +101,7 @@ class BookHeadcountsTest {
     fun `PM-SEC-004 a refusal is entered too, with no counts read`() {
         val owner = person("login-owner", Role.OWN)
 
-        assertThat(headcounts().declared(entranceId, owner, on)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        assertThat(headcounts().declared(entranceId, owner, may)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
 
         val entry = written.single()
         assertThat(listOf(entry.actor, entry.kind, entry.bookDate, entry.outcome, entry.ruleId)).containsExactly(owner.party, "HEADCOUNT_READ", on, "REFUSED", "PM-BOOK-006")
@@ -122,7 +123,7 @@ class BookHeadcountsTest {
 
     @Test
     fun `PM-BOOK-007 with sign-in switched off the counts are given to nobody and entered so, and somebody signed in is decided all the same`() {
-        assertThat(headcounts("off").declared(entranceId, Asking(null, null), on)).isEqualTo(BookAnswer.Served(theCounts))
+        assertThat(headcounts("off").declared(entranceId, Asking(null, null), may)).isEqualTo(BookAnswer.Served(theCounts))
         val entry = written.single()
         assertThat(listOf(entry.actor, entry.kind, entry.bookDate, entry.outcome)).containsExactly(null, "HEADCOUNT_READ", on, "OPEN")
         written.clear()
@@ -130,7 +131,7 @@ class BookHeadcountsTest {
         assertThat(headcounts("off").declared(entranceId, Asking(null, null), null)).isEqualTo(BookAnswer.Served(emptyList<DeclaredHeadcount>()))
         assertThat(written).isEmpty()
 
-        assertThat(headcounts("off").declared(entranceId, person("login-owner", Role.OWN), on)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        assertThat(headcounts("off").declared(entranceId, person("login-owner", Role.OWN), may)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         assertThat(headcounts("off").declared(entranceId, person("login-owner", Role.OWN), null)).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         assertThat(written.map { it.outcome }).containsExactly("REFUSED", "REFUSED")
     }
@@ -140,8 +141,22 @@ class BookHeadcountsTest {
         whenever(units.forEntrance(entranceId, on)).thenReturn(listOf(flagged))
         val manager = person("login-manager", Role.BM)
 
-        assertThat(headcounts().declared(entranceId, manager, on)).isEqualTo(BookAnswer.Served(listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))))
+        assertThat(headcounts().declared(entranceId, manager, may)).isEqualTo(BookAnswer.Served(listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))))
         verify(household).forPeriod(entranceId, YearMonth.parse("2026-05"), on)   // the period of the run's legal date, read on it
+    }
+
+    @Test
+    fun `PM-FEE-005 the children not counted are the run's own period's, even when its legal date is in the next month`() {
+        val june = LocalDate.parse("2026-06-03")
+        whenever(units.forEntrance(entranceId, june)).thenReturn(listOf(flat))
+        whenever(household.forPeriod(entranceId, YearMonth.parse("2026-05"), june)).thenReturn(residents)
+        whenever(household.forPeriod(entranceId, YearMonth.parse("2026-06"), june)).thenReturn(residents.map { it.copy(counted = true) })
+
+        val declared = headcounts().declared(entranceId, person("login-manager", Role.BM), HeadcountAsOf(YearMonth.parse("2026-05"), june))
+
+        assertThat(declared).isEqualTo(BookAnswer.Served(listOf(DeclaredHeadcount(flat.unitId, "ап. 1", 3, 1))))   // May's one child, not June's none
+        verify(household, never()).forPeriod(entranceId, YearMonth.parse("2026-06"), june)
+        assertThat(written.single().bookDate).isEqualTo(june)
     }
 
     @Test
@@ -151,7 +166,7 @@ class BookHeadcountsTest {
         // the run's own reading (ChargeRunService): the residents HouseholdCounting does not count, per unit
         val billed = residents.filter { !it.counted }.groupingBy { it.unitId }.eachCount()
 
-        val declared = (headcounts().declared(entranceId, person("login-manager", Role.BM), on) as BookAnswer.Served).value
+        val declared = (headcounts().declared(entranceId, person("login-manager", Role.BM), may) as BookAnswer.Served).value
 
         assertThat(declared.associate { it.unitId to it.childrenUnder6 }).isEqualTo(mapOf(flat.unitId to billed.getValue(flat.unitId), other.unitId to 0))
     }
