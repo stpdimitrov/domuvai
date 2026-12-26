@@ -27,6 +27,8 @@ import zues.app.registry.TitleRepository
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import zues.app.money.FundFloors
 
 /**
  * The commit seam against real PostgreSQL, proved in two halves so no test depends on the async
@@ -70,6 +72,7 @@ class ImportCommitPersistenceIT {
     @Autowired lateinit var parties: PartyRepository
     @Autowired lateinit var savepoint: zues.app.registry.ImportSavepoint
     @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     private val ON = LocalDate.parse("2026-05-01")
 

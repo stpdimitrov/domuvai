@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.util.UUID
 import zues.app.SharedPostgres
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import zues.app.money.FundFloors
 
 /**
  * A mis-recorded paper decision corrected on a real Postgres, sign-in switched off as the demo runs (#398): what was
@@ -46,6 +48,7 @@ class PaperDecisionCorrectionIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var decisions: GaDecisions
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     private fun send(path: String, body: String) = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body))
     private fun idOf(path: String, body: String, field: String = "id"): String =
