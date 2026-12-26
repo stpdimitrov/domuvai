@@ -119,3 +119,27 @@ class FirmContracts(
         const val FIRM = "PMC"
     }
 }
+
+/** The firm's own mandate (`PMC`) in force in an entrance on a day, and the firm it names. */
+data class FirmMandate(val mandateId: UUID, val firmId: UUID)
+
+/**
+ * Which firm manages an entrance on a day (Rule: PM-PMC-009): the firm's own mandate in force there that day, the
+ * latest-begun where several are — or none, and none in a self-managed deployment, which has no firm (PM-PMC-014).
+ * In-process only, for the firm's own ledger in `money`: it asks no policy, and is read in the scope of the entrance
+ * asked about ([AskedEntrance]), never wider. What leaves it is two ids, nothing of the book.
+ */
+@Service
+class FirmInForce(private val mandates: MandateStore, private val asked: AskedEntrance, private val deployment: Deployment) {
+
+    // Rule: PM-PMC-009
+    // Rule: PM-PMC-014
+    fun of(entranceId: UUID, day: LocalDate): FirmMandate? {
+        if (!deployment.has(DeploymentFeature.PROFESSIONAL_MANAGER)) return null
+        return asked.read(entranceId) {
+            val all = mandates.ofEntrance(entranceId)
+            all.filter { it.body == StaffAssignment.FIRM_BODY && it.partyId != null && it.inForceOn(day, all) }.maxByOrNull { it.validFrom }
+                ?.let { FirmMandate(it.id, it.partyId!!) }
+        }
+    }
+}

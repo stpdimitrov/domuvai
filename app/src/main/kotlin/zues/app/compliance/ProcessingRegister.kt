@@ -153,6 +153,7 @@ object Register {
             "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
             "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
             "money.common_income", "money.common_income_use",   // the common parts' income and its uses, and who recorded them (PM-FEE-020)
+            "money.firm_invoice", "money.firm_posting",   // the firm's own invoices and ledger: the firm, the entrance billed and who issued it (PM-PMC-009)
         ),
         DataCategory.DOCUMENTS to setOf(
             "evidence.document", "evidence.blob", "evidence.handover_pack",

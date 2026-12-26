@@ -170,6 +170,9 @@ enum class Action(val governedBy: String) {
 
     /** recording, with its evidence, a step of an association's filing after its founding meeting */
     FILE_FOUNDING_EVIDENCE("PM-GOV-012"),
+
+    /** the firm's own revenue ledger: issuing a management-fee invoice in the firm's own series, and reading the series */
+    KEEP_FIRM_LEDGER("PM-PMC-009"),
 }
 
 /**
@@ -268,7 +271,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 40
+        const val MATRIX_VERSION = 41
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -332,7 +335,9 @@ class Policy(private val sources: List<RoleSource>) {
          * controller, who reads everything (PM-GOV-008); a firm's staff only as delegated (PM-PMC-005) (PM-MNT-006). The
          * constative protocol of a breach: signed, each for themselves, by the board's members, the manager, an owner or a
          * user — the signatories the law names (PM-DOC-003); which of them a given protocol needs is evidence's to say from
-         * the governance in office, not the matrix's.
+         * the governance in office, not the matrix's. The firm's own revenue ledger and its invoice series — the firm's
+         * books, not any entrance's: kept by the deployment's administrator, on the deployment, and by no office of an
+         * entrance nor a firm's staff, pending the owner (PM-PMC-009).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -349,6 +354,7 @@ class Policy(private val sources: List<RoleSource>) {
             Action.RECORD_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.READ_HOUSE_RULES to Resource.OfEntrance::class.java,
             Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
+            Action.KEEP_FIRM_LEDGER to Resource.Deployment::class.java,
         )
 
         // Rule: PM-PMC-005
@@ -477,6 +483,8 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_BREACHES, Role.MB, "PM-SEC-008"),
             Permit(Action.READ_BREACHES, Role.CTL, "PM-GOV-008"),
             Permit(Action.RECORD_STAFF_ASSIGNMENT, Role.SYS_ADMIN, "PM-PMC-007"),
+            // the firm's own ledger is the deployment's, never an entrance's: no office of an entrance keeps it (PM-PMC-009)
+            Permit(Action.KEEP_FIRM_LEDGER, Role.SYS_ADMIN, "PM-PMC-009"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.BM, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.MB, "PM-PMC-007"),
             Permit(Action.READ_STAFF_ASSIGNMENTS, Role.CTL, "PM-GOV-008"),

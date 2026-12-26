@@ -2710,6 +2710,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/firms/{firmId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The firm's own invoice series, in the order of its numbers — read by the deployment's administrator; empty in a self-managed deployment, which has no firm */
+        get: operations["get_money_firms_firmId_invoices"];
+        put?: never;
+        /** Issue a management-fee invoice of the firm to an entrance it manages that day — the condominium or its association — numbered in the firm's own series, gapless from 1 and separate from every entrance's documents; one balanced journal in the firm's own ledger (debit FIRM_RECEIVABLE, credit FIRM_MANAGEMENT_FEE_REVENUE), nothing posted to any entrance's journal; the amount as entered, no VAT applied until an accountant confirms it; kept with its basis, never edited; an entrance the firm does not manage, or a self-managed deployment, is a 409 — by the deployment's administrator, the sign-in stored as who issued it */
+        post: operations["post_money_firms_firmId_invoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/units/{unitId}/arrears": {
         parameters: {
             query?: never;
@@ -4917,6 +4935,25 @@ export interface components {
             validTo?: string;
             warnings: components["schemas"]["LegalWarning"][];
         };
+        FirmInvoiceView: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            billedTo: "CONDOMINIUM" | "ASSOCIATION";
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            firmId: string;
+            /** Format: uuid */
+            invoiceId: string;
+            issuedOn: string;
+            /** Format: int64 */
+            number: number;
+            period: string;
+            vat?: string;
+        };
         FirmOnboarding: {
             items: components["schemas"]["OnboardingItem"][];
             /** Format: uuid */
@@ -5262,6 +5299,16 @@ export interface components {
             kind: "CREDIT" | "DEBIT";
             reason: string;
             valueDate: string;
+        };
+        IssueFirmInvoiceRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            billedTo: "CONDOMINIUM" | "ASSOCIATION";
+            description: string;
+            /** Format: uuid */
+            entranceId: string;
+            period: string;
         };
         IssueHandoverRequest: {
             /** Format: int64 */
@@ -20105,6 +20152,122 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_firms_firmId_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmInvoiceView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_money_firms_firmId_invoices: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                firmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueFirmInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmInvoiceView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
