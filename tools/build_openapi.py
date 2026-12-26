@@ -511,6 +511,17 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}'):
    ("A month's report as archived, its posting if recorded, and whether the month's postings still sum to it "
     "(`matchesLedger`) — read as the fund is", ['PM-REG-009', 'PM-SEC-002']),
+ ('post', '/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections'):
+   ("Record a documented correction of a month's issued report: the figures as the journal now holds them, stored as a "
+    "new snapshot citing the one it supersedes, the reason, and the journals posted since that moved them; refused when "
+    "nothing changed or a changed line no journal since explains — never an overwrite — for the manager and the board",
+    ['PM-SYS-012', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}/export'):
+   ("Re-export a month's report: the snapshot in force as stored — the original, or its latest correction — the same "
+    "figures and hash on every export whatever the journal holds since — read as the fund is", ['PM-SYS-012', 'PM-SEC-002']),
+ ('get', '/api/money/entrances/{entranceId}/monthly-reports/{month}/snapshots'):
+   ("Every snapshot of a month's report, the original first, each correction with the snapshot it supersedes, its "
+    "reason and the journals it cites — read as the fund is", ['PM-SYS-012', 'PM-SEC-002']),
  ('get', '/api/money/entrances/{entranceId}/income-expense-book'):
    ("The income and expenses book from one month to another: each month's figures as the journal holds them, beside "
     "the month's report where one is issued and whether they match it exactly — read as the fund is",

@@ -60,7 +60,7 @@ class EntranceIsolationIT {
     @BeforeEach
     fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }
 
-    /** An entrance with two flats, its September billed and a payment taken: rows in charge_run, charge_line, posting, payment, tariff_version. */
+    /** An entrance with two flats, its September billed, a payment taken and its report corrected: rows in charge_run, charge_line, posting, payment, tariff_version, monthly_report(_correction). */
     private fun billedEntrance(): Pair<UUID, UUID> {
         val entrance = id(post("/api/registry/entrances", """{"address":"ул. Шипка 3","label":"А","managementForm":"GA"}"""), "entranceId")
         val units = json.readTree(
@@ -76,6 +76,15 @@ class EntranceIsolationIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"unitId":"${units[0]}","amountMinor":1000,"receivedInto":"CASH","valueDate":"2026-09-10"}"""),
         ).andExpect(status().isCreated)
+        // a month's report and a correction of it (PM-SYS-012): rows in monthly_report and monthly_report_correction
+        mvc.perform(post("/api/money/entrances/$entrance/monthly-reports/2026-09")).andExpect(status().isCreated)
+        mvc.perform(
+            post("/api/money/entrances/$entrance/payments").header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"unitId":"${units[0]}","amountMinor":500,"receivedInto":"CASH","valueDate":"2026-09-12"}"""),
+        ).andExpect(status().isCreated)
+        mvc.perform(post("/api/money/entrances/$entrance/monthly-reports/2026-09/corrections", """{"reason":"a late receipt"}"""))
+            .andExpect(status().isCreated)
         return entrance to units[0]
     }
 

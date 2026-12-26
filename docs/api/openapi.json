@@ -3127,6 +3127,17 @@
         },
         "type": "object"
       },
+      "CorrectReport": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "CourtActView": {
         "properties": {
           "actedOn": {
@@ -10721,6 +10732,70 @@
         "required": [
           "place",
           "postedOn"
+        ],
+        "type": "object"
+      },
+      "ReportSnapshotView": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "citedJournals": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/MonthlyFigures"
+          },
+          "figuresHash": {
+            "type": "string"
+          },
+          "issuedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "snapshotId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "supersedes": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "citedJournals",
+          "engineVersion",
+          "figures",
+          "figuresHash",
+          "issuedOn",
+          "lawVersion",
+          "month",
+          "sequence",
+          "snapshotId"
         ],
         "type": "object"
       },
@@ -29949,6 +30024,208 @@
         ]
       }
     },
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections": {
+      "post": {
+        "operationId": "post_money_entrances_entranceId_monthly_reports_month_corrections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSnapshotView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record a documented correction of a month's issued report: the figures as the journal now holds them, stored as a new snapshot citing the one it supersedes, the reason, and the journals posted since that moved them; refused when nothing changed or a changed line no journal since explains — never an overwrite — for the manager and the board",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-SYS-012",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/export": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_monthly_reports_month_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSnapshotView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Re-export a month's report: the snapshot in force as stored — the original, or its latest correction — the same figures and hash on every export whatever the journal holds since — read as the fund is",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-SYS-012",
+          "PM-SEC-002"
+        ]
+      }
+    },
     "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting": {
       "post": {
         "operationId": "post_money_entrances_entranceId_monthly_reports_month_posting",
@@ -30052,6 +30329,105 @@
         "x-rules": [
           "PM-REG-009",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/snapshots": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_monthly_reports_month_snapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportSnapshotView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every snapshot of a month's report, the original first, each correction with the snapshot it supersedes, its reason and the journals it cites — read as the fund is",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-SYS-012",
+          "PM-SEC-002"
         ]
       }
     },

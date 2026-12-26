@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.identity_org.WhoAsks
+import zues.kernel.ReportNotReproduced
 import java.time.DateTimeException
 import java.time.YearMonth
 import java.util.UUID
@@ -24,7 +25,12 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/api/money/entrances/{entranceId}")
-class MonthlyReportController(private val reports: MonthlyReportService, private val access: MoneyAccess, private val who: WhoAsks) {
+class MonthlyReportController(
+    private val reports: MonthlyReportService,
+    private val snapshots: MonthlyReportCorrections,
+    private val access: MoneyAccess,
+    private val who: WhoAsks,
+) {
 
     // Rule: PM-REG-009
     @PostMapping("/monthly-reports/{month}")
@@ -49,6 +55,28 @@ class MonthlyReportController(private val reports: MonthlyReportService, private
         return reports.read(entranceId, YearMonth.parse(month))
     }
 
+    // Rule: PM-SYS-012
+    @PostMapping("/monthly-reports/{month}/corrections")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun correct(@PathVariable entranceId: UUID, @PathVariable month: String, @RequestBody request: CorrectReport, signedIn: JwtAuthenticationToken?): ReportSnapshotView {
+        val keeper = access.keeper(entranceId, who.of(signedIn))                           // Rule: PM-SEC-001
+        return snapshots.correct(entranceId, YearMonth.parse(month), request, keeper)
+    }
+
+    // Rule: PM-SYS-012
+    @GetMapping("/monthly-reports/{month}/export")
+    fun export(@PathVariable entranceId: UUID, @PathVariable month: String, signedIn: JwtAuthenticationToken?): ReportSnapshotView {
+        access.fund(entranceId, who.of(signedIn))                                         // Rule: PM-SEC-002
+        return snapshots.export(entranceId, YearMonth.parse(month))
+    }
+
+    // Rule: PM-SYS-012
+    @GetMapping("/monthly-reports/{month}/snapshots")
+    fun snapshots(@PathVariable entranceId: UUID, @PathVariable month: String, signedIn: JwtAuthenticationToken?): List<ReportSnapshotView> {
+        access.fund(entranceId, who.of(signedIn))                                         // Rule: PM-SEC-002
+        return snapshots.chain(entranceId, YearMonth.parse(month))
+    }
+
     // Rule: PM-REG-010
     @GetMapping("/income-expense-book")
     fun book(@PathVariable entranceId: UUID, @RequestParam from: String, @RequestParam to: String, signedIn: JwtAuthenticationToken?): List<BookMonth> {
@@ -66,9 +94,12 @@ class MonthlyReportController(private val reports: MonthlyReportService, private
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not issued"))
 
-    /** The month already issued or already posted, or the table's unique key on a raced one → 409. */
-    @ExceptionHandler(ReportConflict::class, DuplicateKeyException::class)
+    /**
+     * The month already issued or already posted, nothing to correct, a changed line no journal since explains
+     * (PM-SYS-012), or the table's unique key on a raced one → 409.
+     */
+    @ExceptionHandler(ReportConflict::class, ReportNotReproduced::class, DuplicateKeyException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onConflict(e: RuntimeException): Map<String, String> =
-        mapOf("error" to ((e as? ReportConflict)?.message ?: "this entrance's report for that month is already issued or posted"))
+        mapOf("error" to ((e as? ReportConflict ?: e as? ReportNotReproduced)?.message ?: "this entrance's report for that month is already issued or posted"))
 }
