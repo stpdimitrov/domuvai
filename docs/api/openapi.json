@@ -5036,6 +5036,43 @@
         ],
         "type": "object"
       },
+      "GenerateAgreementDocument": {
+        "properties": {
+          "language": {
+            "enum": [
+              "BG",
+              "EN"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GeneratedAgreement": {
+        "properties": {
+          "agreementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "stored": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agreementId",
+          "contentHash",
+          "documentId",
+          "stored"
+        ],
+        "type": "object"
+      },
       "HandoverPackView": {
         "properties": {
           "basisHash": {
@@ -11801,7 +11838,8 @@
               "CONSTATIVE_PROTOCOL",
               "FILING",
               "CERTIFICATE",
-              "DEFECT_PHOTO"
+              "DEFECT_PHOTO",
+              "ASSOCIATION_AGREEMENT"
             ],
             "type": "string"
           },
@@ -20122,10 +20160,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -20232,10 +20278,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -20345,10 +20399,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -20376,6 +20438,125 @@
           "PM-REG-005",
           "PM-SEC-001",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/association/document": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_association_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateAgreementDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedAgreement"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Generate the association agreement's document from the stored agreement — name, seat, purpose, decision-making order, each body's composition and mandate, the founders with their ideal parts — in Bulgarian only (400 for another language), laid out from the stored fields and no other clause, and keep it as evidence (an ASSOCIATION_AGREEMENT document of the agreement) with its SHA-256 hash: 201 when stored now, 200 with the document already stored when the agreement gives the same bytes. 409 naming PM-GOV-013 and the missing fields where the stored agreement lacks any; 404 where none is recorded. By the manager or the board, who record the association's founding evidence, each a registered person, its author (403 otherwise, the administrator included)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-GOV-013",
+          "PM-SYS-003",
+          "PM-GOV-012"
         ]
       }
     },

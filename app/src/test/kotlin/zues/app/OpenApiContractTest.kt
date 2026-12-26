@@ -126,6 +126,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var firmContracts: zues.app.identity_org.FirmContracts
     @MockitoBean lateinit var deployment: zues.app.identity_org.Deployment
     @MockitoBean lateinit var associations: zues.app.identity_org.Associations
+    @MockitoBean lateinit var associationAgreements: zues.app.identity_org.AssociationAgreementGeneration
     @MockitoBean lateinit var whoAsks: WhoAsks
     @MockitoBean lateinit var executionTasks: zues.app.assembly.ExecutionTasks
     @MockitoBean lateinit var courtActs: zues.app.assembly.CourtActs

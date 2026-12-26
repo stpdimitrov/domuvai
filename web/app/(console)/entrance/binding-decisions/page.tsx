@@ -3,6 +3,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { lineOf } from "@/lib/bindingDecisions";
 import { entranceAt, reach } from "@/lib/console";
+import { openWorks, planLines } from "@/lib/outstanding";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -31,9 +32,16 @@ function Decision({ decision }: { decision: Schemas["BindingDecision"] }) {
 // Rule: PM-ORG-012
 export default async function BindingDecisionsPage({ searchParams }: { searchParams: Promise<{ entrance?: string }> }) {
   const view = await entranceAt((await searchParams).entrance);
-  const listed = view.kind === "ok"
-    ? await reach(() => api.GET("/api/registry/entrances/{entranceId}/binding-decisions", { params: { path: { entranceId: view.entrance.id } } }))
-    : null;
+  const path = { entranceId: view.kind === "ok" ? view.entrance.id : "" };
+  const [listed, plans, works] = view.kind === "ok"
+    ? await Promise.all([
+        reach(() => api.GET("/api/registry/entrances/{entranceId}/binding-decisions", { params: { path } })),
+        reach(() => api.GET("/api/maintenance/entrances/{entranceId}/repair-plans", { params: { path } })),
+        reach(() => api.GET("/api/maintenance/entrances/{entranceId}/work-orders", { params: { path } })),
+      ])
+    : [null, null, null];
+  const plan = plans?.data ? planLines(plans.data) : null;
+  const open = works?.data ? openWorks(works.data) : [];
   return (
     <>
       <div className="topbar">
@@ -47,10 +55,22 @@ export default async function BindingDecisionsPage({ searchParams }: { searchPar
       </div>
       {view.kind === "ok" ? (
         <>
-          <div style={NOTE}>Решенията на общото събрание обвързват и следващите собственици, ползватели и обитатели. Предстоящите планове още не се показват тук.</div>
+          <div style={NOTE}>Решенията на общото събрание обвързват и следващите собственици, ползватели и обитатели.</div>
           {!listed?.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(listed, "решенията на входа")}</div>}
           {listed?.data?.length === 0 && <div style={NOTE}>Входът няма записани решения на общото събрание.</div>}
           {listed?.data?.map((d) => <Decision key={d.id} decision={d} />)}
+          <section className="co-card as-facts" style={{ margin: "16px 24px" }}>
+            <div className="acct-title">План за ремонти в сила</div>
+            {!plans?.data ? <div className="as-refused" role="alert">{unansweredBy(plans, "плана за ремонти")}</div>
+              : !plan ? <div>Няма приет план за ремонти.</div>
+              : <><div>{plan.title}</div><ul>{plan.items.map((i) => <li key={i.key}>{i.text}</li>)}</ul></>}
+          </section>
+          <section className="co-card as-facts" style={{ margin: "16px 24px" }}>
+            <div className="acct-title">Незавършени ремонти</div>
+            {!works?.data ? <div className="as-refused" role="alert">{unansweredBy(works, "ремонтните поръчки")}</div>
+              : open.length === 0 ? <div>Няма незавършени ремонти.</div>
+              : <ul>{open.map((w) => <li key={w.id}>{w.text} — {w.state}</li>)}</ul>}
+          </section>
         </>
       ) : (
         <div style={NOTE}>
