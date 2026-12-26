@@ -12,6 +12,9 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import zues.app.identity_org.EndedKeeping
+import zues.app.identity_org.EndedMandates
+import zues.app.policy.Role
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Isolation
@@ -43,7 +46,13 @@ class FundServiceTest {
     private val keyRows: FundRequestKeyRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-09-28T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 29 September in Sofia
     private val decisions: GaDecisions = mock()
-    private val service = FundService(aggregates, accounts, disbursements, postings, FundRequestKeys(keyRows, aggregates), decisions, jdbc, lateNight)
+    private val ended: EndedMandates = mock()
+    private val statements: FundHandoverRepository = mock()
+    private val signatures: HandoverSignatureRepository = mock()
+    private val service = FundService(
+        aggregates, accounts, disbursements, postings, FundRequestKeys(keyRows, aggregates), decisions, jdbc, lateNight,
+        FundHandoverBlock(ended, statements, signatures),
+    )
 
     private val entranceId = UUID.randomUUID()
     private val chair = UUID.randomUUID()
@@ -491,5 +500,36 @@ class FundServiceTest {
         assertThatThrownBy { cancel(works, key = "k-pay") }.isInstanceOf(IdempotencyKeyReused::class.java)          // same record, other operation
         assertThat(inserted).hasSize(1)                                                          // the first sign-off only
         assertThat(updated).hasSize(1)                                                           // only the one payout
+    }
+
+    @Test
+    fun `PM-GOV-018 while the outgoing manager has not signed the handover act no disbursement is signed off or paid out - once signed, both go through`() {
+        val outgoing = UUID.randomUUID()
+        val mandate = UUID.randomUUID()
+        whenever(ended.endedBy(entranceId, LocalDate.parse("2026-09-29")))
+            .thenReturn(listOf(EndedKeeping(mandate, outgoing, Role.BM, LocalDate.parse("2023-05-01"), LocalDate.parse("2026-09-15"))))
+        val statement = FundHandoverRow(
+            UUID.randomUUID(), entranceId, fund.id, null, LocalDate.parse("2026-09-15"), outgoing, chair,
+            0, 50_000, 0, 50_000, 50_000, 0, "EUR", JsonbValue("{}"), "hash-of-the-act", "v", "e", LocalDate.parse("2026-09-16"), Instant.parse("2026-09-16T08:00:00Z"),
+        )
+        whenever(statements.findByEntranceIdOrderByIssuedAtDesc(entranceId)).thenReturn(listOf(statement))
+        val row = signedOff()
+
+        assertThatThrownBy { commit() }.isInstanceOf(HandoverOpen::class.java)
+            .hasMessageContaining("mandate $mandate").hasMessageContaining("PM-GOV-018")
+        assertThatThrownBy { pay(row) }.isInstanceOf(HandoverOpen::class.java).hasMessageContaining("mandate $mandate")
+        assertThat(inserted).isEmpty()
+        assertThat(updated).isEmpty()
+        assertThat(journal).isEmpty()
+
+        fun signature(side: HandoverSide, party: UUID) = HandoverSignatureRow(
+            UUID.randomUUID(), statement.id, entranceId, side.name, party, "hash-of-the-act", "fake", "sig", Instant.parse("2026-09-20T08:00:00Z"), Instant.parse("2026-09-20T08:00:00Z"),
+        )
+        whenever(signatures.findByStatementId(statement.id)).thenReturn(listOf(signature(HandoverSide.INCOMING, chair)))
+        assertThatThrownBy { commit() }.isInstanceOf(HandoverOpen::class.java)          // the incoming side's signature does not release it
+
+        whenever(signatures.findByStatementId(statement.id)).thenReturn(listOf(signature(HandoverSide.OUTGOING, outgoing)))
+        assertThat(commit().amountMinor).isEqualTo(20_000)
+        assertThat(pay(row).status).isEqualTo("PAID")
     }
 }

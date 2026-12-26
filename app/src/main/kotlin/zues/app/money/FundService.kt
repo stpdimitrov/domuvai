@@ -123,6 +123,7 @@ class FundService(
     private val decisions: GaDecisions,
     private val jdbc: JdbcTemplate,
     private val clock: Clock,
+    private val handoverBlock: FundHandoverBlock,
 ) {
     /** A repeat with the same key and request returns the disbursement the first one signed off, as it stands now (DEVBRIEF §8). */
     @Transactional
@@ -130,6 +131,7 @@ class FundService(
         lock(entranceId)
         keys.prior(entranceId, idempotencyKey, FundOperation.COMMIT, command.asRequest())?.let { return DisbursementView.of(disbursements.findById(it).orElseThrow()) }
         val fund = fundAccount(entranceId)
+        handoverBlock.refuseWhileOpen(entranceId, today(), "sign off a disbursement")      // Rule: PM-GOV-018
         require(command.amountMinor > 0) { "amountMinor must be positive" }
         val purpose = enumValueOf<DisbursementPurpose>(command.purpose)                 // Rule: PM-FUND-006
         require(purpose != DisbursementPurpose.PASSPORT_MEASURE || !command.passportMeasure.isNullOrBlank()) {
@@ -195,6 +197,7 @@ class FundService(
         val row = open(entranceId, disbursementId)
         val paidBy = holder(fundAccount(entranceId), command.paidBy, "pay out")
         val today = today()
+        handoverBlock.refuseWhileOpen(entranceId, today, "pay out a disbursement")          // Rule: PM-GOV-018
         require(!command.paidOn.isAfter(today)) { "a payout cannot be dated after today ($today)" }
         require(!command.paidOn.isBefore(row.committedOn)) { "a payout cannot be dated before the sign-off (${row.committedOn})" }
         val paid = aggregates.update(row.copy(status = DisbursementStatus.PAID.name, paidOn = command.paidOn, paidBy = paidBy))
