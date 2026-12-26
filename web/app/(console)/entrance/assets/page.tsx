@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { api } from "@/lib/api/client";
-import { ASSET, KIND, LAPSE, OUTCOME, TASK } from "@/lib/assets";
+import { ASSET, FEATURE, KIND, LAPSE, OUTCOME, PRESENT, TASK } from "@/lib/assets";
 import { entranceAt, reach } from "@/lib/console";
 import { options } from "@/lib/maintenance";
 import { dayOf } from "@/lib/registers";
@@ -8,12 +8,12 @@ import { unansweredBy } from "@/lib/refusal";
 import { ActForm } from "@/app/(console)/ActForm";
 import { certificateFields } from "../certificates";
 import EntranceShell, { CARD, NOTE } from "../EntranceShell";
-import { recordContract, recordInspection, register } from "./actions";
+import { recordContract, recordInspection, recordProfile, register } from "./actions";
 
 export const metadata: Metadata = { title: "Съоръжения и проверки — Етаж" };
 
 /** The entrance's asset register: contracts, inspections, next due and whether each is compliant, and why not (WEB-117). */
-// Rule: PM-MNT-006, PM-MNT-007, PM-MNT-009
+// Rule: PM-MNT-006, PM-MNT-007, PM-MNT-009, PM-MNT-010
 export default async function AssetsPage({ searchParams }: { searchParams: Promise<{ entrance?: string; done?: string }> }) {
   const asked = await searchParams;
   const view = await entranceAt(asked.entrance);
@@ -27,6 +27,23 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
   return (
     <EntranceShell view={view} title="Съоръжения и проверки" done={asked.done}>
       {!read?.data && <div className="as-refused" role="alert" style={CARD}>{unansweredBy(read, "регистъра на съоръженията")}</div>}
+      {/* Rule: PM-MNT-010 — the profile as last recorded and what it states present but the register lacks: both the API's */}
+      {read?.data && (
+        <section className="co-card as-facts" style={CARD} aria-label="Профил на сградата">
+          <div className="acct-title">Профил на сградата</div>
+          {read.data.profile ? (
+            Object.entries(FEATURE).map(([name, label]) => (
+              <div key={name}><span className="k">{label}</span>{PRESENT[read.data.profile?.[name as keyof typeof FEATURE] ? "yes" : "no"]}</div>
+            ))
+          ) : <div>Не е вписан: детска площадка, зелена площ и паркинг не могат да се впишат, докато не бъде.</div>}
+          {read.data.missingAssets.length > 0 && (
+            <div className="as-refused" role="alert">Налични, но невписани в регистъра: {read.data.missingAssets.map((t) => ASSET[t]).join(", ")}</div>
+          )}
+          <ActForm act={recordProfile} hidden={{ entrance: entranceId }} title="Впиши профила" button="Впиши профила"
+            hint="Последният вписан профил е в сила. Вече вписаните съоръжения остават."
+            fields={Object.entries(FEATURE).map(([name, label]) => ({ name, label, options: options(PRESENT) }))} />
+        </section>
+      )}
       {read?.data?.assets.length === 0 && <div style={NOTE}>Няма вписани съоръжения.</div>}
       {certificate?.refused && <div className="as-refused" role="alert" style={CARD}>{certificate.refused}</div>}
       {read?.data?.assets.map(({ asset, compliant, lapses, nextDueOn }) => {

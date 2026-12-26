@@ -28,6 +28,16 @@ export function byPeriod<L extends StatementLine>(lines: L[]): Period<L>[] {
   return [...periods.values()];
 }
 
+/**
+ * Rule: PM-FEE-016 — a pre-2026 record shown both ways: the lev amount, the euro amount and the rate, each as the API
+ * gives it. The web converts nothing; the two formatters are passed in.
+ */
+// Rule: PM-FEE-016
+export const bgnLine = (
+  l: { valueDate: string; originalMinor: number; rate: string; convertedMinor: number },
+  lev: (minor: number) => string, eur: (minor: number) => string,
+) => `${day(l.valueDate)} · ${lev(l.originalMinor)} = ${eur(l.convertedMinor)} · курс ${l.rate}`;
+
 const BAND: Record<string, string> = { CURRENT: "в срок", "0-30": "0–30 дни", "31-60": "31–60 дни", "61-90": "61–90 дни", "90+": "над 90 дни" };
 
 /**
