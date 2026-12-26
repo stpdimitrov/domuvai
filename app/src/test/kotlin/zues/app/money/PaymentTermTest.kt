@@ -106,7 +106,7 @@ class PaymentTermTest {
         whenever(decisions.announcement(any(), eq("GA-1"))).thenReturn(announcedOn("GA-1", LocalDate.parse("2026-12-01")))
         val starts = AnnouncedTermStarts(lines, decisions)
             .of(listOf(charge(5_000, debtDate), charge(1_000, LocalDate.parse("2026-11-01"), journal = legacy)))
-        assertThat(starts).containsEntry(debtDate, debtDate).containsEntry(LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-01"))
+        assertThat(starts).containsEntry(debtDate, DebtTerm(debtDate)).containsEntry(LocalDate.parse("2026-11-01"), DebtTerm(LocalDate.parse("2026-11-01")))
     }
 
     @Test
@@ -120,5 +120,72 @@ class PaymentTermTest {
         assertThat(read.buckets.first()).isEqualTo(AgeingBucket("CURRENT", 5_000))
         assertThat(read.oldestDebt).isNull()
         assertThat(arrears.openDebts(unitId, LocalDate.parse("2027-06-01")).single().dueOn).isNull()
+    }
+
+    /** The run cites GA-1, announced 2026-12-01 — before the 2027-01-02 debt, so its term begins on the debt's own date. */
+    private fun citing(statedTerm: String?) {
+        whenever(lines.decisionsOf(run)).thenReturn(listOf("GA-1"))
+        whenever(decisions.announcement(any(), eq("GA-1")))
+            .thenReturn(announcedOn("GA-1", LocalDate.parse("2026-12-01")).copy(statedTerm = statedTerm?.let(LocalDate::parse)))
+        whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(charge(5_000, debtDate)))
+    }
+
+    private fun arrears() = ArrearsService(postings).also { it.starts = AnnouncedTermStarts(lines, decisions) }
+
+    @Test
+    fun `PM-DEBT-001 a charge whose decision states a term falls due on that day, not the law's 14 days, and the arrear names it`() {
+        citing("2027-01-08")   // a Friday, ten days before the law's term would end (Monday 18.01)
+        val arrears = arrears()
+        assertThat(arrears.openDebts(unitId, LocalDate.parse("2027-01-11")).single())
+            .isEqualTo(OpenDebt(debtDate, LocalDate.parse("2027-01-08"), 5_000))
+        assertThat(arrears.forUnit(unitId, LocalDate.parse("2027-01-07")).buckets.first().amountMinor).isEqualTo(5_000)   // the day before: CURRENT
+        val aged = arrears.forUnit(unitId, LocalDate.parse("2027-01-11"))
+        assertThat(aged.oldestDebt).isEqualTo(OldestDebt(LocalDate.parse("2027-01-08"), 3, DueBy.STATED_TERM))
+        assertThat(aged.buckets.single { it.band == "0-30" }.amountMinor).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `PM-DEBT-001 a stated term on a statutory holiday moves to the next working day - 3 March 2027 to Thursday the 4th`() {
+        citing("2027-03-03")   // Ден на Освобождението, a Wednesday
+        val arrears = arrears()
+        assertThat(arrears.openDebts(unitId, LocalDate.parse("2027-03-05")).single().dueOn).isEqualTo(LocalDate.parse("2027-03-04"))
+        assertThat(arrears.forUnit(unitId, LocalDate.parse("2027-03-04")).oldestDebt).isEqualTo(OldestDebt(LocalDate.parse("2027-03-04"), 0, DueBy.STATED_TERM))
+        assertThat(dueOf(DebtTerm(debtDate, LocalDate.parse("2027-01-09")), ::paymentTermOn)).isEqualTo(Due(LocalDate.parse("2027-01-11"), DueBy.STATED_TERM))   // a Saturday, too
+    }
+
+    @Test
+    fun `PM-DEBT-001 a decision stating no term leaves the law's term - PM-DEBT-002 14 days, the arrear naming PAYMENT_TERM_DAYS`() {
+        citing(null)
+        val arrears = arrears()
+        assertThat(arrears.openDebts(unitId, LocalDate.parse("2027-01-19")).single())
+            .isEqualTo(OpenDebt(debtDate, LocalDate.parse("2027-01-18"), 5_000))
+        assertThat(arrears.forUnit(unitId, LocalDate.parse("2027-01-19")).oldestDebt).isEqualTo(OldestDebt(LocalDate.parse("2027-01-18"), 1, DueBy.PAYMENT_TERM_DAYS))
+    }
+
+    @Test
+    fun `PM-DEBT-001 a term stated before the term begins sets no due day, and a decision stating none beside one that does keeps the later law's term`() {
+        citing("2026-12-20")   // passed before the 2027-01-02 charge was raised
+        assertThat(arrears().forUnit(unitId, LocalDate.parse("2027-01-19")).oldestDebt).isEqualTo(OldestDebt(LocalDate.parse("2027-01-18"), 1, DueBy.PAYMENT_TERM_DAYS))
+
+        whenever(lines.decisionsOf(run)).thenReturn(listOf("GA-1", "GA-2"))
+        whenever(decisions.announcement(any(), eq("GA-1")))
+            .thenReturn(announcedOn("GA-1", LocalDate.parse("2026-12-01")).copy(statedTerm = LocalDate.parse("2027-01-08")))
+        whenever(decisions.announcement(any(), eq("GA-2"))).thenReturn(announcedOn("GA-2", LocalDate.parse("2026-12-01")))
+        assertThat(AnnouncedTermStarts(lines, decisions).of(listOf(charge(5_000, debtDate))))
+            .containsEntry(debtDate, DebtTerm(debtDate, LocalDate.parse("2027-01-08"), unstated = true))
+        assertThat(arrears().openDebts(unitId, LocalDate.parse("2027-01-19")).single())
+            .isEqualTo(OpenDebt(debtDate, LocalDate.parse("2027-01-18"), 5_000))
+        // a stated term later than the law's wins, and the law's term is then not the one named
+        assertThat(dueOf(DebtTerm(debtDate, LocalDate.parse("2027-02-01"), unstated = true), ::paymentTermOn)).isEqualTo(Due(LocalDate.parse("2027-02-01"), DueBy.STATED_TERM))
+    }
+
+    @Test
+    fun `PM-DEBT-001 default interest runs from the day after the stated term and its basis names the source`() {
+        citing("2027-01-08")
+        whenever(postings.findByUnitIdAndAccount(unitId, "RECEIVABLE")).thenReturn(listOf(charge(100_000, debtDate)))
+        val read = DefaultInterestService(postings, Clock.systemUTC(), ::paymentTermOn, table).also { it.starts = AnnouncedTermStarts(lines, decisions) }
+            .forUnit(unitId, LocalDate.parse("2027-01-11"))
+        assertThat(read.charges.single().segments).containsExactly(InterestSegment(LocalDate.parse("2027-01-09"), LocalDate.parse("2027-01-11"), 100_000, 300))
+        assertThat(read.basis).contains("\"dueBy\":\"STATED_TERM\"")
     }
 }

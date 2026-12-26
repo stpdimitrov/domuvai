@@ -437,6 +437,16 @@ class GaDecisionsTest {
     }
 
     @Test
+    fun `PM-GA-025 the announcement answers the term the decision states - a sitting's and a paper decision's - and none where none is stated`() {
+        val term = LocalDate.parse("1970-03-01")
+        val sitting = roof().copy(statedTerm = term).also { whenever(decisions.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(announced(sitting.id)!!.statedTerm).isEqualTo(term)
+        val onPaper = recorded().copy(statedTerm = term).also { whenever(paper.findById(it.id)).thenReturn(Optional.of(it)) }
+        assertThat(announced(onPaper.id)!!.statedTerm).isEqualTo(term)
+        assertThat(announced(roof().id)!!.statedTerm).isNull()
+    }
+
+    @Test
     fun `PM-DEBT-004 a paper decision answers from its recorded protocol - no tally, and no posting while none is recorded`() {
         val onPaper = recorded()
         assertThat(announced(onPaper.id)).isEqualTo(DecisionAnnouncement(onPaper.id.toString(), "text", onPaper.protocolDate, null, "ref", null))

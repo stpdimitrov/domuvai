@@ -49,9 +49,10 @@ data class UnitArrears(
 
 /**
  * A unit's oldest debt still open (Rule: PM-DEBT-002): the day it fell due, and how far past it the read date is — 0 while
- * not yet due. A debt whose decision is not yet announced has no due day and is never the oldest.
+ * not yet due. A debt whose decision is not yet announced has no due day and is never the oldest. [dueBy] names what set
+ * the day (Rule: PM-DEBT-001): the term its decision states, or the law's payment term.
  */
-data class OldestDebt(val dueOn: LocalDate, val overdueDays: Long)
+data class OldestDebt(val dueOn: LocalDate, val overdueDays: Long, val dueBy: DueBy = DueBy.PAYMENT_TERM_DAYS)
 
 /**
  * A debt the payer can name (Rule: PM-DEBT-008): the date a payment designates it by, the day it fell due and what is
@@ -79,9 +80,9 @@ data class EntranceArrears(
 /**
  * Arrears ageing for a unit (Rule: PM-DEBT-001). Reads the unit's receivable postings made by the
  * read date — and its advance postings, for the credit it holds — — a charge is owed until a payment posts its credit (ADR-006), and a payment made
- * after the read date had not reduced it yet. A charge falls due `PAYMENT_TERM_DAYS` after its
- * term begins — the later of its value date and its decision's announcement ([TermStarts], Rule: PM-DEBT-002) —
- * through the one deadline utility, a weekend or holiday moving it to the next working day (Rule: PM-SYS-005). The
+ * after the read date had not reduced it yet. A charge falls due on the term its decision states (PM-GA-025), or else
+ * `PAYMENT_TERM_DAYS` after its term begins — the later of its value date and its decision's announcement ([TermStarts],
+ * Rule: PM-DEBT-002) — either through the one deadline utility ([dueOf]), a weekend or holiday moving it to the next working day (Rule: PM-SYS-005). The
  * term is the one in force on the day it begins, not on the read date (Rule: PM-SYS-002): the read date picks which
  * postings count, never when a debt fell due. Overdue days are counted from that due date, a debt not yet due — or
  * whose decision is not yet announced — is CURRENT, and a payment's credit is banded with the debt it settled.
@@ -122,7 +123,7 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
         val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)
         val open = Ledger.openDebts(receivables, asOf).sortedBy { it.valueDate }
         val begun = if (open.isEmpty()) emptyMap() else starts.of(receivables)
-        return open.map { OpenDebt(it.valueDate, dueOn(begun[it.valueDate], termOn), it.outstandingMinor) }
+        return open.map { OpenDebt(it.valueDate, dueOf(begun[it.valueDate], termOn)?.on, it.outstandingMinor) }
     }
 
     /** Rule: PM-DEBT-001 — the entrance's receivable and advance postings, unit by unit, each aged exactly as [forUnit] ages it. */
@@ -146,7 +147,7 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
 
     private fun aged(
         unitId: UUID, receivables: List<PostingRow>, advances: List<PostingRow>, asOf: LocalDate, remitted: List<PostingRow> = emptyList(),
-        steps: List<DunningStepRow> = emptyList(), termStarts: Map<LocalDate, LocalDate?>? = null,
+        steps: List<DunningStepRow> = emptyList(), termStarts: Map<LocalDate, DebtTerm?>? = null,
     ): UnitArrears {
         val rows = receivables.filter { !it.valueDate.isAfter(asOf) }
         // Rule: PM-DEBT-001 — the unit's credit from overpayments made by the read date (an ADVANCE credit is negative).
@@ -157,21 +158,21 @@ class ArrearsService(private val postings: PostingRepository, private val termOn
         // date before any term has none, and reads as nothing owed; a debt begun before any term stops the read — the
         // unit's and its entrance's — naming the missing constant. A debt with no due day yet is CURRENT.
         val begun = termStarts ?: if (rows.isEmpty()) emptyMap() else starts.of(rows)
-        val dueOn = rows.map { Ledger.debtDate(it) }.distinct().associateWith { dueOn(begun[it], termOn) }
+        val due = rows.map { Ledger.debtDate(it) }.distinct().associateWith { dueOf(begun[it], termOn) }
         val byBand = rows
-            .groupBy { row -> dueOn.getValue(Ledger.debtDate(row))?.let { Ageing.band(calendarDaysBetween(it, asOf)) } ?: Ageing.BANDS.first() }
+            .groupBy { row -> due.getValue(Ledger.debtDate(row))?.on?.let { Ageing.band(calendarDaysBetween(it, asOf)) } ?: Ageing.BANDS.first() }
             .mapValues { (_, ps) -> ps.sumOf { it.amountMinor } }
         // The oldest debt still open: a charge's date whose postings — the charge and the credits that settled it — net
         // above zero. The oldest is the one that fell due first, which a change of term can make a later charge.
-        val oldestDueOn = rows.groupBy { Ledger.debtDate(it) }
+        val oldestDue = rows.groupBy { Ledger.debtDate(it) }
             .filterValues { debt -> debt.sumOf { it.amountMinor } > 0 }
-            .keys.mapNotNull { dueOn.getValue(it) }.minOrNull()
+            .keys.mapNotNull { due.getValue(it) }.minByOrNull { it.on }
         return UnitArrears(
             unitId = unitId,
             asOf = asOf.toString(),
             totalMinor = totalMinor,
             buckets = Ageing.BANDS.map { AgeingBucket(it, byBand[it] ?: 0) },
-            oldestDebt = oldestDueOn?.let { OldestDebt(it, maxOf(0, calendarDaysBetween(it, asOf))) },
+            oldestDebt = oldestDue?.let { OldestDebt(it.on, maxOf(0, calendarDaysBetween(it.on, asOf)), it.by) },
             advanceMinor = advanceMinor,
             netMinor = maxOf(0, totalMinor - advanceMinor),
             // Rule: PM-DEBT-010 — the remissions recorded by the read date, shown as such (a REMITTED debit is positive).

@@ -108,6 +108,7 @@ class Violations(
     private val documents: Documents, private val policy: Policy, private val clock: Clock,
 ) {
 
+    // Rule: PM-GOV-017
     // Rule: PM-MNT-011
     @Transactional
     fun record(by: Asking, entranceId: UUID, r: RecordViolation): Violation {
