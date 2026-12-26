@@ -71,6 +71,49 @@ class LawRowsTest {
         assertNull(lawRowSignOff(testRow, setOf(testRow.line), listOf(signOff().copy(approvedBy = null))), "a broken approval does not fall back to history")
     }
 
+    private fun ownerRelease(r: LawRow = testRow) = LawRowSignOff(
+        r.table, r.key, null, null, null, listOf(source), "$NO_SIGN_OFF a test owner's release",
+        SignOff.RELEASED_WITHOUT_SIGN_OFF, owner = "A. Owner", ownerDecision = "A. Owner, 2027-01-15 09:30, project chat: \"Take the recommended answer.\"",
+    )
+
+    @Test
+    fun `PM-LAW-006 a new row released on the owner's decision without legal sign-off is flagged, never approved, and with no entry is still refused`() {
+        assertEquals(emptyList<String>(), lawRowRefusals(listOf(testRow), emptySet(), listOf(ownerRelease())))
+        assertEquals(SignOff.RELEASED_WITHOUT_SIGN_OFF, lawRowSignOff(testRow, emptySet(), listOf(ownerRelease())))
+        assertTrue(lawRowRefusals(listOf(testRow), emptySet(), emptyList()).single().contains("is new since"))
+        assertNull(lawRowSignOff(testRow, emptySet(), emptyList()))
+    }
+
+    @Test
+    fun `PM-LAW-006 an owner's release naming an approval, no owner, no dated quoted decision or no ДВ source is refused`() {
+        fun refused(s: LawRowSignOff) = lawRowRefusals(listOf(testRow), emptySet(), listOf(s)).single()
+        assertTrue(refused(ownerRelease().copy(legalCapacity = "a bar registration")).contains("names an approval"))
+        assertTrue(refused(ownerRelease().copy(approvedBy = "A. Counsel")).contains("names an approval"))
+        assertTrue(refused(ownerRelease().copy(owner = " ")).contains("names no owner"))
+        assertTrue(refused(ownerRelease().copy(ownerDecision = null)).contains("date and time"))
+        assertTrue(refused(ownerRelease().copy(ownerDecision = "A. Owner, 2027-01-15: \"Take it.\"")).contains("date and time"))
+        assertTrue(refused(ownerRelease().copy(ownerDecision = "A. Owner, 2027-01-15 09:30, take it")).contains("date and time"))
+        assertTrue(refused(ownerRelease().copy(record = "a release")).contains("does not say so"))
+        assertTrue(refused(ownerRelease().copy(sources = emptyList())).contains("no ДВ issue and article"))
+        assertTrue(refused(ownerRelease().copy(sources = listOf(source.copy(issue = null)))).contains("does not name an act, a ДВ issue"))
+        assertTrue(refused(signOff().copy(owner = "A. Owner")).contains("cites an owner's decision"))
+        assertNull(lawRowSignOff(testRow, emptySet(), listOf(ownerRelease().copy(owner = null))))
+    }
+
+    @Test
+    fun `PM-LAW-006 the 2026 minimum wage row is released without legal sign-off on the owner's decision, its ДВ issue from secondary sources`() {
+        val wage = lawRows().single { it.key.startsWith("$MINIMUM_WAGE_MINOR|") }
+        assertEquals("$MINIMUM_WAGE_MINOR|62020|2026-01-01|verified=false", wage.key)
+        assertEquals(SignOff.RELEASED_WITHOUT_SIGN_OFF, lawRowSignOff(wage, historical))
+        val entry = LAW_ROW_SIGN_OFFS.single { it.key == wage.key }
+        assertEquals("Stoyan", entry.owner)
+        assertTrue(entry.ownerDecision!!.contains("2026-12-26 21:35"))
+        assertEquals(listOf(GazetteSource("ПМС № 243 от 13.11.2025", "ДВ бр. 98/2025", "чл. 1")), entry.sources)
+        assertTrue(entry.record.contains("Bloomberg Tax") && entry.record.contains("trudipravo.bg") && entry.record.contains("not from the gazette"))
+        assertNull(entry.approvedBy)
+        assertTrue(CONSTANTS.single { it.code == MINIMUM_WAGE_MINOR }.todoLegal!!.contains("not from the gazette"))
+    }
+
     @Test
     fun `PM-LAW-006 changing a historical row's value, day or verified flag makes a new row the gate refuses`() {
         val record = setOf(testRow.line)

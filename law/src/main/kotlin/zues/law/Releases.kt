@@ -137,6 +137,11 @@ internal fun approvalRefusal(
     val on = approvedOn ?: return "$what names $approvedBy but no approval day"
     if (!DAY.matches(on)) return "$what's approval day $on is not yyyy-MM-dd"
     if (publishedOn != null && on > publishedOn) return "$what was published $publishedOn, before its approval on $on"
+    return sourcesRefusal(what, sources)
+}
+
+/** Rule: PM-LAW-006 — why [sources] do not record the ДВ issue and article, or null: at least one, every one complete. */
+internal fun sourcesRefusal(what: String, sources: List<GazetteSource>): String? {
     if (sources.isEmpty()) return "$what's approval records no ДВ issue and article"
     sources.firstOrNull { it.act.isBlank() || it.issue?.let(ISSUE::matches) != true || !ARTICLE.containsMatchIn(it.article) }
         ?.let { return "$what's source $it does not name an act, a ДВ issue (ДВ бр. N/yyyy) and an article" }

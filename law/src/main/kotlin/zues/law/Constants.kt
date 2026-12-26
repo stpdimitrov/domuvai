@@ -302,12 +302,16 @@ internal val CONSTANTS: List<Constant> = listOf(   // Rule: PM-LAW-007 — appen
     ),
     // PM-FUND-002 — the national minimum wage for a month, in EUR minor units: EUR 620.20 from 2026-01-01, set by the
     // Council of Ministers' decree ПМС № 243 от 13.11.2025 (named by Eurofound; EUR 620.20 / BGN 1,213 reported by BTA).
-    // No figure before 2026 is held, so a day before 2026-01-01 has no floor. Unconfirmed until the ДВ issue is read.
-    // TODO(legal): PM-FUND-002 — check the decree's ДВ issue and the amount against the gazette.
+    // No figure before 2026 is held, so a day before 2026-01-01 has no floor. Released without legal sign-off on the
+    // owner's decision (Stoyan, 2026-12-26 21:35; LAW_ROW_SIGN_OFFS); the ДВ issue, бр. 98 от 18.11.2025, is confirmed
+    // from Bloomberg Tax and trudipravo.bg, not from the gazette. Unconfirmed until the gazette is read.
+    // TODO(legal): PM-FUND-002 — read the amount and ДВ бр. 98 от 18.11.2025 in the gazette itself; counsel to sign off.
     Constant(
         MINIMUM_WAGE_MINOR, "62020", "2026-01-01",
         "ПМС № 243 от 13.11.2025 за определяне на минимална работна заплата за страната", false, rule = "PM-FUND-002",
-        todoLegal = "Confirm the amount and the decree's ДВ issue against the gazette (ПМС № 243 от 13.11.2025).",
+        todoLegal = "Released without legal sign-off on the owner's decision of 2026-12-26 21:35. The ДВ issue (бр. 98 от " +
+            "18.11.2025) was confirmed from Bloomberg Tax and trudipravo.bg, not from the gazette: read the amount and the " +
+            "issue in the gazette itself, and have counsel sign off (ПМС № 243 от 13.11.2025).",
     ),
     // PM-REG-001 — the chair of the board or the manager files the condominium's data with the municipal register within
     // a term of the election: one month, as the catalogue's source states; some administrations state 14 days. Unconfirmed.
