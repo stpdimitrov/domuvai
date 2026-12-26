@@ -2469,6 +2469,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a documented correction of a month's issued report: the figures as the journal now holds them, stored as a new snapshot citing the one it supersedes, the reason, and the journals posted since that moved them; refused when nothing changed or a changed line no journal since explains — never an overwrite — for the manager and the board */
+        post: operations["post_money_entrances_entranceId_monthly_reports_month_corrections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Re-export a month's report: the snapshot in force as stored — the original, or its latest correction — the same figures and hash on every export whatever the journal holds since — read as the fund is */
+        get: operations["get_money_entrances_entranceId_monthly_reports_month_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/entrances/{entranceId}/monthly-reports/{month}/posting": {
         parameters: {
             query?: never;
@@ -2480,6 +2514,23 @@ export interface paths {
         put?: never;
         /** Record that a month's issued report was posted at a visible, publicly accessible place — the day (from its issue to today) and the place; once — for the manager and the board */
         post: operations["post_money_entrances_entranceId_monthly_reports_month_posting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/entrances/{entranceId}/monthly-reports/{month}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every snapshot of a month's report, the original first, each correction with the snapshot it supersedes, its reason and the journals it cites — read as the fund is */
+        get: operations["get_money_entrances_entranceId_monthly_reports_month_snapshots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4360,6 +4411,9 @@ export interface components {
         CorrectPaperDecision: {
             decision?: components["schemas"]["RecordPaperDecision"];
             reason?: string;
+        };
+        CorrectReport: {
+            reason: string;
         };
         CourtActView: {
             /** Format: date */
@@ -6752,6 +6806,25 @@ export interface components {
             /** Format: uuid */
             postedBy?: string;
             postedOn: string;
+        };
+        ReportSnapshotView: {
+            basisHash: string;
+            citedJournals: string[];
+            engineVersion: string;
+            figures: components["schemas"]["MonthlyFigures"];
+            figuresHash: string;
+            /** Format: uuid */
+            issuedBy?: string;
+            issuedOn: string;
+            lawVersion: string;
+            month: string;
+            reason?: string;
+            /** Format: int32 */
+            sequence: number;
+            /** Format: uuid */
+            snapshotId: string;
+            /** Format: uuid */
+            supersedes?: string;
         };
         Representative: {
             name: string;
@@ -18917,6 +18990,144 @@ export interface operations {
             };
         };
     };
+    post_money_entrances_entranceId_monthly_reports_month_corrections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectReport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_monthly_reports_month_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     post_money_entrances_entranceId_monthly_reports_month_posting: {
         parameters: {
             query?: never;
@@ -18940,6 +19151,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyReportView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_monthly_reports_month_snapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSnapshotView"][];
                 };
             };
             /** @description Bad Request */
