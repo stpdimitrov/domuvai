@@ -14,8 +14,10 @@ import zues.app.identity_org.WhoAsks
 import zues.app.policy.Asking
 import zues.app.registry.BookAnswer
 import zues.app.registry.BookHeadcounts
+import zues.app.registry.HeadcountAsOf
 import zues.app.registry.Units
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /** How a unit's billed headcount and its declared one differ (Rule: PM-BOOK-012). */
@@ -52,7 +54,7 @@ data class HeadcountCheck(
 /**
  * Reconciles the book against the fee headcount (Rule: PM-BOOK-012). The persons a period billed are the ones in the
  * basis its run keeps (PM-FEE-014); the persons the book declares are the registry's, read now, for the run's own
- * legal date. They differ when the book was changed afterwards for a date the run had already billed. Nothing is
+ * billing period and legal date (PM-FEE-005). They differ when the book was changed afterwards for a date the run had already billed. Nothing is
  * corrected here: an issued period stays as issued (PM-FEE-015), and what to do about a difference is a person's.
  * Who may read the book, and its record of that read, are the registry's (Rule: PM-BOOK-006, PM-BOOK-007).
  */
@@ -70,9 +72,12 @@ class HeadcountCheckService(
      * or not. No transaction here: the book keeps its entry in its own, and a refusal thrown inside one would take it back.
      */
     // Rule: PM-BOOK-012
+    // Rule: PM-FEE-005
     fun check(entranceId: UUID, period: String, who: Asking): HeadcountCheck {
         val found = runs.findByEntranceIdAndPeriod(entranceId, period)
-        val answer = when (val read = book.declared(entranceId, who, found?.legalDate)) {
+        // the run's own billing period, not the legal date's month: both sides count the period's children (PM-FEE-005)
+        val asOf = found?.let { HeadcountAsOf(YearMonth.parse(it.period), it.legalDate) }
+        val answer = when (val read = book.declared(entranceId, who, asOf)) {
             is BookAnswer.Refused -> throw MoneyReadForbidden(read.ruleId)
             is BookAnswer.Served -> read.value
         }
