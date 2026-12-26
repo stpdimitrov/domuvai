@@ -63,6 +63,7 @@ class EnforcementPacketIT {
     @Autowired lateinit var tariffs: TariffVersions
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoBean lateinit var decisions: GaDecisions
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     private val announced = UUID.randomUUID().toString()
     private val paper = UUID.randomUUID().toString()
