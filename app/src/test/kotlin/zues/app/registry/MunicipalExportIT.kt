@@ -178,7 +178,9 @@ class MunicipalExportIT {
         val p = place()
         val (municipality, _) = municipality(p.entrance, "Община")
         grant(p, municipality, today).andExpect(status().isCreated)
+        grant(p, municipality, today, by = p.controller).andExpect(status().isForbidden)   // a refused attempt: a row of municipal_access_act to guard
         system {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.municipal_access_act WHERE entrance_id = ?", Int::class.java, p.entrance)).isEqualTo(1)
             assertThat(jdbc.queryForObject("SELECT recorded_by_subject FROM identity_org.municipal_access WHERE entrance_id = ?", String::class.java, p.entrance)).isEqualTo(p.manager)
             assertThatThrownBy { jdbc.update("UPDATE identity_org.municipal_access SET last_day = valid_from WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
             assertThatThrownBy { jdbc.update("DELETE FROM identity_org.municipal_access WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
