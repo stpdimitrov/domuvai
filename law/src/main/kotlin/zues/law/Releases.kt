@@ -92,6 +92,7 @@ internal val CATALOGUE_RELEASES: List<CatalogueRelease> = listOf(   // Rule: PM-
 )
 
 private val ISSUE = Regex("""^ДВ бр\. \d{1,3}/(19|20)\d{2}$""")
+private val DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 private val ARTICLE = Regex("""^(чл\. \d+[а-я]?|§ \d+)\b""")
 
 private fun parts(version: String): Pair<Int, Int> =
@@ -120,13 +121,25 @@ fun releaseRefusal(version: String, releases: List<CatalogueRelease> = CATALOGUE
             return "catalogue v$version is released without sign-off but its record does not say so and cite the owner's decision"
         return null
     }
-    if (row.approvedBy.isNullOrBlank()) return "catalogue v$version has no named approver with legal sign-off (${row.record})"
-    if (row.legalCapacity.isNullOrBlank()) return "catalogue v$version names ${row.approvedBy} but not the capacity in which they sign off legally"
-    val on = row.approvedOn ?: return "catalogue v$version names ${row.approvedBy} but no approval day"
-    if (on > row.publishedOn) return "catalogue v$version was published ${row.publishedOn}, before its approval on $on"
-    if (row.sources.isEmpty()) return "catalogue v$version's approval records no ДВ issue and article"
-    row.sources.firstOrNull { it.act.isBlank() || it.issue?.let(ISSUE::matches) != true || !ARTICLE.containsMatchIn(it.article) }
-        ?.let { return "catalogue v$version's source $it does not name an act, a ДВ issue (ДВ бр. N/yyyy) and an article" }
+    return approvalRefusal("catalogue v$version", row.approvedBy, row.legalCapacity, row.approvedOn, row.publishedOn, row.sources, row.record)
+}
+
+/**
+ * Rule: PM-LAW-006 — why an approval of [what] is incomplete, or null: a named approver, the capacity in which they sign
+ * off legally, an approval day (on or before [publishedOn] where it was published), and at least one source naming an
+ * act, a ДВ issue (`ДВ бр. N/yyyy`) and an article (`чл. N…` or `§ N…`), every source complete.
+ */
+internal fun approvalRefusal(
+    what: String, approvedBy: String?, legalCapacity: String?, approvedOn: LegalDate?, publishedOn: LegalDate?, sources: List<GazetteSource>, record: String,
+): String? {
+    if (approvedBy.isNullOrBlank()) return "$what has no named approver with legal sign-off ($record)"
+    if (legalCapacity.isNullOrBlank()) return "$what names $approvedBy but not the capacity in which they sign off legally"
+    val on = approvedOn ?: return "$what names $approvedBy but no approval day"
+    if (!DAY.matches(on)) return "$what's approval day $on is not yyyy-MM-dd"
+    if (publishedOn != null && on > publishedOn) return "$what was published $publishedOn, before its approval on $on"
+    if (sources.isEmpty()) return "$what's approval records no ДВ issue and article"
+    sources.firstOrNull { it.act.isBlank() || it.issue?.let(ISSUE::matches) != true || !ARTICLE.containsMatchIn(it.article) }
+        ?.let { return "$what's source $it does not name an act, a ДВ issue (ДВ бр. N/yyyy) and an article" }
     return null
 }
 
