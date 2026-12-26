@@ -7342,6 +7342,13 @@
       },
       "OldestDebt": {
         "properties": {
+          "dueBy": {
+            "enum": [
+              "STATED_TERM",
+              "PAYMENT_TERM_DAYS"
+            ],
+            "type": "string"
+          },
           "dueOn": {
             "format": "date",
             "type": "string"
@@ -7352,6 +7359,7 @@
           }
         },
         "required": [
+          "dueBy",
           "dueOn",
           "overdueDays"
         ],
