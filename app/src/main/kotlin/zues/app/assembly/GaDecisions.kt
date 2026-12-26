@@ -241,6 +241,7 @@ class GaDecisionsAdapter(
     // Rule: PM-VOTE-013
     // Rule: PM-GA-020
     // Rule: PM-SYS-013
+    // Rule: PM-GA-025
     override fun announcement(entranceId: UUID, decisionId: String): DecisionAnnouncement? {
         if (!passed(entranceId, decisionId)) return null
         val id = checkNotNull(uuidOf(decisionId))
@@ -250,7 +251,7 @@ class GaDecisionsAdapter(
             val recorded = paper.latest(paper.findById(id).orElseThrow())   // a correction in its place, with its own posting (DEC-02)
             val posted = paperPostings.findByPaperDecisionId(recorded.id)?.takeIf { it.entranceId == entranceId }
                 ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }   // the recorded act, never a message (PM-SYS-013)
-            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted)
+            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted, recorded.statedTerm)
         }
         val counted = merge ?: merged.findBySupersedes(taken.id)
         val tally = RecordedTally(
@@ -261,7 +262,7 @@ class GaDecisionsAdapter(
         val posting = postings.findByAssemblyId(taken.assemblyId)?.takeIf { it.entranceId == entranceId }
             ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }
         val text = agenda.findById(taken.agendaItemId).orElseThrow().text
-        return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting)
+        return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting, taken.statedTerm)
     }
 
     // Rule: PM-GOV-010

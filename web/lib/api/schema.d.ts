@@ -5832,6 +5832,8 @@ export interface components {
             source: string;
         };
         OldestDebt: {
+            /** @enum {string} */
+            dueBy: "STATED_TERM" | "PAYMENT_TERM_DAYS";
             /** Format: date */
             dueOn: string;
             /** Format: int64 */
