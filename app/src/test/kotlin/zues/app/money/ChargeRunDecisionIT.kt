@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.util.UUID
 import zues.app.SharedPostgres
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 
 /**
  * The issue through the real port, over real rows: a run bills the tariff version in force for its period, recorded on a
@@ -47,6 +48,7 @@ class ChargeRunDecisionIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var chargeRuns: ChargeRunRepository
     @Autowired lateinit var jdbc: JdbcTemplate
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     /** Each write under a fresh `Idempotency-Key`, which the keyed ones (a paper decision among them) require (PM-SYS-014); the others ignore it. */
     private fun send(path: String, body: String) = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body))

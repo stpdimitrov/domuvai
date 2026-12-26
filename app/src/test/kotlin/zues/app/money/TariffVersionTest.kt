@@ -52,7 +52,7 @@ class TariffVersionTest {
             UnitForCharging(UUID.randomUUID(), "2", "40.0000", false),
         )
     }
-    private val floors: FundFloors = mock()                                             // no minimum wage in force, as the law holds today
+    private val floors: FundFloors = mock()                                             // no floor unless a test holds one: the law's own is LawTest's
     private val tariffs = TariffVersions(versions, aggregates, decisions, jacksonObjectMapper(), units, floors)
 
     /** A floor of 6.21: 1% of a test minimum wage of 620.01, up to the cent. A test figure, never the law's (TODO(legal): PM-FUND-002). */
