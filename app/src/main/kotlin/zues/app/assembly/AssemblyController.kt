@@ -101,6 +101,10 @@ data class AssemblyView(
     val notice: NoticeDeliveryView? = null,
     /** The template items taken off the agenda, each with its reason (PM-GOV-007); on the read only. */
     val removedItems: List<RemovedAgendaItem> = emptyList(),
+    /** An ordinary assembly's last Sofia day to post its notice and still meet as scheduled (PM-GA-004); none once posted, and for an urgent one. */
+    val latestNoticeDay: String? = null,
+    /** An urgent assembly's last instant to post its notice and still meet as scheduled (PM-GA-005); none once posted, and for an ordinary one. */
+    val latestNoticeAt: Instant? = null,
 )
 
 /** One assembly in an entrance's list: which it is, where it stands, when it meets, in what capacity it was convened, and which body decides at it (PM-GOV-014). */
@@ -199,11 +203,17 @@ class AssemblyController(
 
     /** [minutes]: none on the writes — an assembly convened or moved has not met. */
     // Rule: PM-GA-019
+    // Rule: PM-GA-004
+    // Rule: PM-GA-005
     private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, a.urgencyReason, a.noticePostedAt,
         agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, it.necessaryReason, it.templateRef, it.citedReportId) },
         a.decidingBody, minutes?.dueOn, minutes?.overdue, minutes?.late,
+        latestNoticeDay = if (unposted(a) && !a.urgent) latestNoticeDay(a.scheduledAt) else null,
+        latestNoticeAt = if (unposted(a) && a.urgent) latestNoticeAt(a.scheduledAt) else null,
     )
+
+    private fun unposted(a: Assembly) = a.noticePostedAt == null && a.status == AssemblyStatus.DRAFT.name
 
     private fun view(m: MajorityRule) =
         MajorityView(m.id, m.rule, m.thresholdPct, m.comparison.name, m.denominator.name, m.source, m.verified)

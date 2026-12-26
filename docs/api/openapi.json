@@ -822,6 +822,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "latestNoticeAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "latestNoticeDay": {
+            "type": "string"
+          },
           "minutesDueOn": {
             "type": "string"
           },
@@ -20328,13 +20335,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -20446,13 +20453,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -20567,13 +20574,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -20686,13 +20693,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
