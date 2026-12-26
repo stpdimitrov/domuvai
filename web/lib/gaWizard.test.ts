@@ -38,3 +38,12 @@ test("PM-PMC-015 each step acts through the assembly screen's own forms, only in
   assert.doesNotMatch(actions, /redirect\(`\/entrance/, "every act returns to the screen it was sent from");
   assert.match(actions, /"\/entrance\/assembly\/wizard" : "\/entrance\/assembly"/);
 });
+
+test("PM-GA-004 the notice step says the latest posting day or time the API reports, and nothing where it reports none", () => {
+  const draft = { status: "DRAFT", agenda: [{ id: "a" }] };
+  const said = (by: { latestNoticeDay?: string; latestNoticeAt?: string }) => deadlineOf({ assembly: { ...draft, ...by } }, date, time);
+  assert.equal(said({ latestNoticeDay: "2027-01-05" }), "Поканата трябва да бъде поставена най-късно на ден 2027-01-05.");
+  assert.equal(said({ latestNoticeAt: "T1" }), "Поканата трябва да бъде поставена най-късно на час T1 (софийско време).");   // Rule: PM-GA-005
+  assert.equal(said({}), undefined);
+  assert.match(source("page.tsx"), /noticeDeadline\(a, date, sofiaTime\)/, "the assembly screen says it too");
+});

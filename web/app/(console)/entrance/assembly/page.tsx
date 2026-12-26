@@ -7,6 +7,7 @@ import { nameFor } from "@/lib/partyName";
 import { postingRead } from "@/lib/protocol";
 import { FORM, SCOPE } from "@/lib/proxy";
 import { refused, unanswered, type Refused } from "@/lib/refusal";
+import { noticeDeadline } from "@/lib/gaWizard";
 import { sofiaLocal, sofiaTime } from "@/lib/sofia";
 import { remissionMarkLine } from "@/lib/remission";
 import { spendingLine } from "@/lib/spending";
@@ -349,6 +350,7 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           {a.status === "DRAFT" && (   // only a recorded posting act makes it NOTICED (PM-GA-007, PM-SYS-013)
             <>
               <div style={{ margin: "20px 0 0", ...HEADING }}>Обявяване на поканата</div>
+              {(a.latestNoticeDay || a.latestNoticeAt) && <div className="as-note" style={{ color: "#7A5210" }}>{noticeDeadline(a, date, sofiaTime)}</div>}   {/* Rule: PM-GA-004, PM-GA-005 — the api's */}
               <div className="co-card" style={{ marginTop: 12 }}>
                 <PartyPicker id="parties-notice" entrance={entrance} role="OWN" dayField="postedAt" />
                 <NoticeForm entrance={entrance} assembly={a.id} parties="parties-notice" />
