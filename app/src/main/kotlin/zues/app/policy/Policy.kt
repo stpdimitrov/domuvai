@@ -277,7 +277,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 42
+        const val MATRIX_VERSION = 43
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
