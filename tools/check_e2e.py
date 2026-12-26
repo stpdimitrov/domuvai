@@ -369,6 +369,7 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
+    ("GET", "/api/compliance/obligations/overdue"): lambda e: ("/api/compliance/obligations/overdue", None),   # WEB-131 (PM-PMC-011): the portfolio's risk board
     ("GET", "/api/compliance/entrances/{entranceId}/deviations"): lambda e: (f"/api/compliance/entrances/{e}/deviations", None),   # WEB-105 (PM-SYS-006)
     ("GET", "/api/compliance/entrances/{entranceId}/penalty-risks"): lambda e: (f"/api/compliance/entrances/{e}/penalty-risks", None),   # WEB-105 (PM-SYS-009)
     ("GET", "/api/compliance/entrances/{entranceId}/processing-register"): lambda e: (f"/api/compliance/entrances/{e}/processing-register", None),   # WEB-105 (PM-SEC-005)
@@ -664,8 +665,9 @@ SCREENS = {
         "2 входа · 2 сгради · 8 обекта · към 30.09.2026",
         "1 вход дължи към 30.09.2026 · 0 входа с отрицателен фонд",
         "Всички 2 С дължимо 1 Отрицателен фонд 0",
-        "ул. Шипка 14, вх. Б · 6 об. — — — €156,50 €570,00 €145,00 — —",
-        "ул. Шипка 16, вх. А · 2 об. — — — €0,00 няма сметка — —",          # nothing issued; no fund account — said, not an error
+        "ул. Шипка 14, вх. Б · 6 об.", "€156,50 €570,00 €145,00",   # overdue, mandates and the plan follow the clock
+        "подредба: най-много просрочени задължения, после изтичащи мандати, после планът на фонда, после дължимото",   # PM-PMC-011
+        "ул. Шипка 16, вх. А · 2 об.", "€0,00 няма сметка",                 # nothing issued; no fund account — said, not an error
         "Общо 2 входа показани всички",
     ],
     # WEB-54 (PM-GA-022, PM-DOC-007) — the seed's paper decisions: the paper said to be the original, where it is and who keeps it
@@ -674,7 +676,7 @@ SCREENS = {
         "Протокол на ОС от 12.03.2026, т. 4 от 12.03.2026 · Месечни вноски: управление 6,00 € на лице",
         "Оригиналът на хартия е в: Папка „Протоколи“ у управителя · пази го: Мария Иванова",
     ],
-    "/portfolio?asOf=2026-10-20": ["ул. Шипка 14, вх. Б · 6 об. — — — €393,00 €570,00 €145,00 — —"],   # owed moves with the date
+    "/portfolio?asOf=2026-10-20": ["ул. Шипка 14, вх. Б · 6 об.", "€393,00 €570,00 €145,00"],   # owed moves with the date
     "/portfolio?asOf=2026-09-30&show=owing": ["ул. Шипка 14, вх. Б · 6 об.", "Общо 2 входа показани 1 от 2"],
     "/portfolio?asOf=2026-09-30&show=fund": ["Няма вход за този филтър.", "Общо 2 входа показани 0 от 2"],
 }
