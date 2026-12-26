@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** · 2026-12-05 |
+| **Status** | Accepted 2026-12-26 — owner, decision card "Accept ADR-014: the web app stays thin, offline is only a send queue?" → "Accept it". Mobile is paused by the owner (2026-12-26 21:35); native or not is the owner's later decision |
 | **Date** | 2026-12-05 |
 | **Deciders** | Stoyan Dimitrov |
 | **Supersedes** | — (confirms ADR-010 §7 "Option 1" and ADR-011 §2 at a stated scale; narrows the "offline queue" box in `ARCHDETAIL.md` §1) |
