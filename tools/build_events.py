@@ -57,6 +57,8 @@ C = {
  "DeliveryFailed":            ("notify", {"notice_id":U,"party_id":U,"channel":"str","failed_at":IN,"reason":"str"}),
  "ComplianceTaskRaised":      ("compliance", {"task_id":U,"obligation_code":"str","due_on":LD,"rule_id":RID,"owner_party_id":U+"?"}),
  "ComplianceTaskOverdue":     ("compliance", {"task_id":U,"obligation_code":"str","due_on":LD,"days_overdue":"int","rule_id":RID}),
+ "DeviationTaken":            ("compliance", {"deviation_id":U,"module":"str","act":"str","act_id":U,"precondition":"str","reason":"str",
+                                                "recorded_by":U,"recorded_at":IN,"basis":"str","basis_hash":"str","law_version":"str","engine_version":"str"}),
  "FilingSubmitted":           ("compliance", {"filing_id":U,"authority":"str","filing_kind":"str","submitted_at":IN}),
  "FilingAcknowledged":        ("compliance", {"filing_id":U,"authority":"str","acknowledged_at":IN,"reference":"str"}),
  "DocumentStored":            ("evidence", {"document_id":U,"kind":"str","content_hash":"str","stored_at":IN,"retention_until":LD+"?"}),

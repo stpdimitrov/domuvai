@@ -57,7 +57,7 @@ Boot from this file. Everything a session needs is in this repo; nothing needed 
 | Rule catalogue, 233 rules | done |
 | Functional specification | done |
 | Module catalogue, 14 modules / 3 deployables | done |
-| Event catalogue, 38 events | done |
+| Event catalogue (`tools/build_events.py` prints the count) | done |
 | Cross-cutting standards, NFRs, build order | done |
 | Ten ADRs | done — 8 Accepted, 2 awaiting counsel |
 | A7 traceability generator | done |

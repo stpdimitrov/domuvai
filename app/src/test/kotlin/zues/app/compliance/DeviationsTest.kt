@@ -18,6 +18,9 @@ import zues.app.policy.Role
 import zues.app.policy.RoleSource
 import zues.kernel.PreconditionOutcome
 import zues.kernel.checkPrecondition
+import zues.law.CATALOGUE_VERSION
+import zues.law.ENGINE_VERSION
+import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -41,9 +44,10 @@ class DeviationsTest {
     private val transactions = TransactionTemplate(mock<PlatformTransactionManager>())
     private val deviations = Deviations(repository, aggregates, policy, Clock.fixed(at, ZoneOffset.UTC), transactions)
 
-    private fun deviation(by: String = manager.toString(), reason: String = "the notice went up a day late; the owners agreed to sit") =
-        checkPrecondition("notice posted 7 days before", met = false, PreconditionOutcome.Deviation("notice posted 7 days before", reason, by, at))
-            as PreconditionOutcome.Deviation
+    private val late = PaperworkPrecondition.LATE_UPLOAD.code
+
+    private fun deviation(by: String = manager.toString(), reason: String = "the minutes went up a day late", precondition: String = late) =
+        checkPrecondition(precondition, met = false, PreconditionOutcome.Deviation(precondition, reason, by, at)) as PreconditionOutcome.Deviation
 
     private fun taken(id: UUID = UUID.randomUUID(), module: String = "assembly", act: String = "convene", d: PreconditionOutcome.Deviation = deviation()) =
         DeviationTaken(id, entrance, module, act, UUID.randomUUID(), d)
@@ -60,13 +64,40 @@ class DeviationsTest {
     }
 
     @Test
+    fun `PM-SYS-006 a paperwork deviation is accepted and published with its basis, basis hash, law and engine versions`() {
+        val events = mock<ApplicationEventPublisher>()
+        for (paperwork in PaperworkPrecondition.entries) {
+            val actId = UUID.randomUUID()
+            val taken = DeviationGate(events).take(entrance, "maintenance", "close-work-order", actId, deviation(precondition = paperwork.code))
+            verify(events).publishEvent(taken)
+            assertThat(taken.deviation.precondition).isEqualTo(paperwork.code)
+            assertThat(taken.basis).contains(paperwork.code, "maintenance", "close-work-order", actId.toString(), "the minutes went up a day late", "PM-SYS-006")
+            assertThat(taken.basisHash).isEqualTo(ComplianceSweep.sha256(taken.basis)).matches("[0-9a-f]{64}")
+            assertThat(taken.lawVersion).isEqualTo(CATALOGUE_VERSION)
+            assertThat(taken.engineVersion).isEqualTo(ENGINE_VERSION)
+        }
+        assertThatThrownBy { taken().copy(basis = "something else") }.hasMessageContaining("basis hash").hasMessageContaining("PM-SYS-006")
+    }
+
+    @Test
+    fun `PM-SYS-006 a notice, quorum or majority deviation is refused, names the rule, and nothing is published`() {
+        val events = mock<ApplicationEventPublisher>()
+        for (precondition in listOf("notice", "notice posted 7 days before", "quorum", "majority", "LATE_UPLOAD", "late-upload ")) {
+            assertThatThrownBy { DeviationGate(events).take(entrance, "assembly", "convene", UUID.randomUUID(), deviation(precondition = precondition)) }
+                .isInstanceOf(DeviationRefused::class.java).hasMessageContaining("PM-SYS-006").hasMessageContaining("never notice, quorum or majority")
+            assertThatThrownBy { taken(d = deviation(precondition = precondition)) }.isInstanceOf(DeviationRefused::class.java)
+        }
+        verify(events, never()).publishEvent(any<Any>())
+    }
+
+    @Test
     fun `PM-SYS-006 PM-SEC-004 a published deviation is kept once, with its act, however often it is delivered`() {
         val event = taken()
         whenever(repository.existsById(event.deviationId)).thenReturn(false)
         deviations.on(event)
         verify(aggregates).insert(DeviationView(
-            event.deviationId, entrance, "assembly", "convene", event.actId, "notice posted 7 days before",
-            "the notice went up a day late; the owners agreed to sit", manager, at,
+            event.deviationId, entrance, "assembly", "convene", event.actId, late, "the minutes went up a day late", manager, at,
+            event.basis, event.basisHash, CATALOGUE_VERSION, ENGINE_VERSION,
         ))
 
         val again = mock<JdbcAggregateTemplate>()
@@ -77,7 +108,7 @@ class DeviationsTest {
 
     @Test
     fun `PM-GOV-008 the manager, the board and the controller read an entrance's deviations, and an owner, a user and the administrator are refused`() {
-        val kept = listOf(DeviationView(UUID.randomUUID(), entrance, "assembly", "convene", UUID.randomUUID(), "p", "r", manager, at))
+        val kept = listOf(DeviationView(UUID.randomUUID(), entrance, "assembly", "convene", UUID.randomUUID(), late, "r", manager, at, "b", "0".repeat(64), "1.9", "0"))
         whenever(repository.findByEntranceIdOrderByRecordedAtAscIdAsc(entrance)).thenReturn(kept)
         for (role in listOf(Role.BM, Role.MB, Role.CTL)) {
             val reader = UUID.randomUUID().also { roles[it] = role }

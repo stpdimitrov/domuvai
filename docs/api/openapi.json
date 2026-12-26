@@ -3667,12 +3667,24 @@
             "format": "uuid",
             "type": "string"
           },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
           "entranceId": {
             "format": "uuid",
             "type": "string"
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
             "type": "string"
           },
           "module": {
