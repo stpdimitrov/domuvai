@@ -6,9 +6,9 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **212** (91%) |
-| Remaining | **21** |
-| Proposed slices at ~10 rules each | **7** |
+| Proved by a test named after the rule | **219** (94%) |
+| Remaining | **14** |
+| Proposed slices at ~10 rules each | **5** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
@@ -35,48 +35,31 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-18 rule(s) remaining across 5 slice(s).
+11 rule(s) remaining across 3 slice(s).
 
-### S-G4-01 · `agent` · AI · 10 rule(s) · ⚠ 1 unconfirmed
+### S-G4-01 · `agent` · AI · 8 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-AI-011` | MUST ⚠ | Disclosure on first contact per session; a visible escalation control at all times. |
-| `PM-AI-001` | MUST NOT | A mandate cannot be assigned to a non-human actor; the agent has no role in the permission matrix, only a delegation from one. |
-| `PM-AI-002` | MUST | A notice cannot be posted, minutes published, fund money released or a чл. 410 packet exported without a human release record. |
-| `PM-AI-003` | MUST | A capability registry is the enforcement point; adding a capability without a class fails the build. |
 | `PM-AI-004` | MUST NOT | An answer containing an unsourced legal number is blocked before it reaches the user. |
 | `PM-AI-005` | MUST | With no grounding, the answer is "that is not in this building's records" — never a plausible reconstruction. |
 | `PM-AI-006` | MUST | A resident asking about a neighbour's household gets a refusal and an audit entry, even though the agent could read it for the manager. |
 | `PM-AI-007` | MUST | Any AI-authored document reaching a resident is reconstructible years later. |
-| `PM-AI-008` | MUST NOT | The agent has no write credential on any ledger or payment rail. |
-| `PM-AI-009` | MUST | Disabling the model changes no due date anywhere in the system. |
-
-### S-G4-02 · `agent` · AI · 4 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
 | `PM-AI-010` | MUST | A draft protocol missing attendance percentages never reaches the release screen. |
-| `PM-AI-012` | MUST NOT | The agent cannot be registered as a proxy holder and cannot cast a ballot. |
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 | `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
-### S-G4-03 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
+### S-G4-02 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-04 · `identity-org` · PMC · 2 rule(s)
+### S-G4-03 · `identity-org` · PMC · 2 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
-
-### S-G4-05 · `law` · LAW · 1 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-LAW-009` | SHOULD | Draft arrives as an `action_proposal` with the source article quoted and cited. |
 

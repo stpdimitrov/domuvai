@@ -1,0 +1,53 @@
+package zues.app.agent
+
+import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.importer.ClassFileImporter
+import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.ArchRule
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import zues.app.money.PaymentService
+
+/**
+ * The dependency rule of ADR-016 §2.2: in one JVM a database role holds only if the agent's code cannot reach another
+ * module's write API in-process. So `zues.app.agent..` depends on itself, the platform libraries, the kernel and an
+ * allow-list of other modules' published READ interfaces — and on nothing else of theirs. The list is empty until a
+ * capability needs a read; each line added names a read interface, never a service, command or repository.
+ */
+class AgentBoundaryTest {
+
+    companion object {
+        /** Other modules' published read interfaces the agent may call, by fully-qualified name. None yet. */
+        val READ_INTERFACES: Set<String> = emptySet()
+
+        private val PLATFORM = arrayOf("java..", "javax..", "kotlin..", "org.jetbrains..", "org.springframework..", "zues.kernel..", "zues.app.agent..")
+
+        fun onlyReadInterfaces(): ArchRule = classes().that().resideInAPackage("zues.app.agent..")
+            .should().onlyDependOnClassesThat(
+                com.tngtech.archunit.base.DescribedPredicate.describe("the agent's own, the platform's or an allow-listed read interface") {
+                    it.isPrimitive || it.isArray || PLATFORM.any { p -> it.packageName == p.removeSuffix("..") || it.packageName.startsWith(p.removeSuffix("..") + ".") } ||
+                        it.name in READ_INTERFACES
+                },
+            )
+            .because("ADR-016 §2.2, PM-AI-008: the agent reaches no write API of another module")
+    }
+
+    private val agent: JavaClasses = ClassFileImporter().withImportOption(ImportOption.DoNotIncludeTests()).importPackages("zues.app.agent")
+
+    @Test
+    fun `PM-AI-008 the agent module depends on no other module's write API - only on allow-listed read interfaces`() {
+        assertThat(agent.map { it.name }).contains(CapabilityDispatcher::class.java.name)   // the import saw the module
+        onlyReadInterfaces().check(agent)
+    }
+
+    /** A class in the agent's packages that calls the money module's payment service — what the rule exists to stop. */
+    class ReachesAWriteApi(private val payments: PaymentService) { fun reach() = payments.toString() }
+
+    @Test
+    fun `PM-AI-008 the rule fires on an agent class that reaches money's payment service`() {
+        val offender = ClassFileImporter().importClasses(ReachesAWriteApi::class.java)
+        assertThatThrownBy { onlyReadInterfaces().check(offender) }.hasMessageContaining("PaymentService")
+    }
+}
