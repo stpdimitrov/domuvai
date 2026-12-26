@@ -848,6 +848,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence/entrances/{entranceId}/constative-protocols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that day by the governance in office: every member of the board, or, with no board, the manager and the law's number of owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation register is, by the manager, the board and the controller */
+        get: operations["get_evidence_entrances_entranceId_constative_protocols_documentId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete once every required signature is recorded */
+        post: operations["post_evidence_entrances_entranceId_constative_protocols_documentId_signatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evidence/entrances/{entranceId}/documents": {
         parameters: {
             query?: never;
@@ -1512,7 +1563,7 @@ export interface paths {
         /** The entrance's asset register on today in Sofia: each lift, boiler, gas, electrical, water, fire-safety or other installation with its service contracts and inspections, each inspection with the compliance task its next-due day became, owed by the manager, in that task's state today; the building profile and the features it states present with no asset registered; compliant only with no lapse — never inspected, failed, past its next-due day, or, for a lift, no service contract with a licensed body in force; a fire-safety asset is judged besides on its evacuation signage, its escape routes kept clear and — unless its building's class is one the law exempts — its evacuation plan. Read by the manager, the board and the controller (403 otherwise) */
         get: operations["get_maintenance_entrances_entranceId_assets"];
         put?: never;
-        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed */
+        /** Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed */
         post: operations["post_maintenance_entrances_entranceId_assets"];
         delete?: never;
         options?: never;
@@ -3645,14 +3696,15 @@ export interface components {
             inspections: components["schemas"]["Inspection"][];
             /** Format: date-time */
             recordedAt: string;
+            surveillance?: components["schemas"]["Surveillance"];
             /** @enum {string} */
-            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            type: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
         };
         AssetRegister: {
             assets: components["schemas"]["AssetStanding"][];
             /** Format: uuid */
             entranceId: string;
-            missingAssets: ("LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER")[];
+            missingAssets: ("LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER")[];
             /** Format: date */
             on: string;
             profile?: components["schemas"]["FeatureProfile"];
@@ -4244,6 +4296,18 @@ export interface components {
             eisCode?: string;
             entranceLabel: string;
         };
+        ConstativeProtocol: {
+            complete: boolean;
+            contentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: date */
+            drawnOn: string;
+            required: components["schemas"]["RequiredSignatories"];
+            signatures: components["schemas"]["ProtocolSignature"][];
+            /** Format: uuid */
+            violationId: string;
+        };
         ConsumptionLineRequest: {
             decisionId: string;
             item: string;
@@ -4510,6 +4574,15 @@ export interface components {
             requestReference?: string;
             requestingBody?: string;
             unitIds?: string[];
+        };
+        DrawProtocol: {
+            /** Format: uuid */
+            breachingPartyId?: string;
+            /** @enum {string} */
+            language?: "BG" | "EN";
+            location?: string;
+            /** Format: uuid */
+            violationId?: string;
         };
         DryRunReport: {
             differences: components["schemas"]["UnitDiff"][];
@@ -5982,6 +6055,15 @@ export interface components {
             /** Format: date */
             postedOn: string;
         };
+        ProtocolSignature: {
+            /** @enum {string} */
+            capacity: "BOARD_MEMBER" | "MANAGER" | "OWNER_OR_USER";
+            /** Format: uuid */
+            partyId: string;
+            /** Format: date-time */
+            signedAt: string;
+            signedHash: string;
+        };
         ProxyRefused: {
             error: string;
             /** Format: int32 */
@@ -6499,12 +6581,16 @@ export interface components {
             animals: components["schemas"]["NewAnimalRequest"][];
         };
         RegisterAsset: {
+            decisionId?: string;
             description?: string;
             /** Format: date */
             enteredServiceOn?: string;
             fireClass?: string;
+            lawfulBasis?: string;
+            /** Format: uuid */
+            signageDocumentId?: string;
             /** @enum {string} */
-            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            type?: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
         };
         RegisterEntranceRequest: {
             address?: string;
@@ -6700,6 +6786,15 @@ export interface components {
             requestedOn?: string;
             signingOwners?: string[];
         };
+        RequiredSignatories: {
+            boardMembers: string[];
+            /** @enum {string} */
+            executive: "BOARD" | "MANAGER";
+            /** Format: uuid */
+            manager?: string;
+            /** Format: int32 */
+            ownersOrUsers: number;
+        };
         RescheduleRequest: {
             place: string;
             /** Format: date-time */
@@ -6770,7 +6865,7 @@ export interface components {
             /** Format: uuid */
             assetId: string;
             /** @enum {string} */
-            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "OTHER";
+            assetType: "LIFT" | "BOILER" | "HEATING_APPLIANCE" | "GAS" | "ELECTRICAL" | "WATER" | "FIRE_SAFETY" | "PLAYGROUND" | "GREEN_AREA" | "PARKING" | "CAMERA" | "OTHER";
             /** Format: uuid */
             custodianEntranceId: string;
             /** Format: uuid */
@@ -6978,6 +7073,17 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             rule: string;
+        };
+        Surveillance: {
+            decisionId: string;
+            lawfulBasis: string;
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: date */
+            retentionInForceFrom: string;
+            retentionSource: string;
+            /** Format: uuid */
+            signageDocumentId: string;
         };
         TakeUrgentWorks: {
             decisionId?: string;
@@ -11229,6 +11335,210 @@ export interface operations {
             };
         };
     };
+    post_evidence_entrances_entranceId_constative_protocols: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawProtocol"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_evidence_entrances_entranceId_constative_protocols_documentId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_evidence_entrances_entranceId_constative_protocols_documentId_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstativeProtocol"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_evidence_entrances_entranceId_documents: {
         parameters: {
             query?: {
@@ -14158,6 +14468,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets: {
@@ -14217,6 +14538,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets_profile: {
@@ -14267,6 +14599,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14336,6 +14679,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_maintenance_entrances_entranceId_assets_assetId_inspections: {
@@ -14387,6 +14741,17 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -352,7 +352,7 @@ RUNNING = {
  ('post', '/api/maintenance/entrances/{entranceId}/assets/profile'):
    ("Record the entrance's building profile — whether it has a playground, a common green area and parking, all three stated (400 otherwise; 404 for an unknown entrance). The latest recorded stands; only a feature stated present may be registered as an asset, and a present one with none registered is listed as missing. Assets already registered stay. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-010']),
  ('post', '/api/maintenance/entrances/{entranceId}/assets'):
-   ("Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-008', 'PM-MNT-009', 'PM-MNT-010']),
+   ("Register an asset of the common parts — its type and what it is, and for a fire-safety asset optionally its building's class of functional fire hazard (400 otherwise, or for a class on any other type; 404 for an unknown entrance). A playground, common green area or parking only where the entrance's building profile states it present (400 otherwise). Its first inspection becomes a compliance calendar task due the day of registration, so an asset never inspected shows overdue; the first inspection recorded meets it. A camera (video surveillance of the common parts) only with its lawful basis, a general-assembly decision and its signage's stored document (400 otherwise, or for these on any other type; 404 for an unknown document), the decision one the assembly answers as passed and a footage retention held in force today by the law (409 otherwise — none is configured, so none is registered, never a default); it owes no inspection, and the platform stores no footage. By the manager or the board (403 otherwise). Never changed", ['PM-MNT-008', 'PM-MNT-009', 'PM-MNT-010', 'PM-SEC-009']),
  ('get', '/api/maintenance/entrances/{entranceId}/access-requests'):
    ("The entrance's requests to owners for access to their unit, each with its unit's owners in force today (party ids only), its answer, escalation and any request to the mayor and the mayor's order, and its status today in Sofia — awaiting the answer, granted, refused, unanswered past its due day, escalated, the mayor's order due, overdue past its due day, or made. Read by the manager, the board and the controller (403 otherwise)", ['PM-MNT-004']),
  ('post', '/api/maintenance/entrances/{entranceId}/access-requests'):
@@ -614,6 +614,21 @@ RUNNING = {
     "Sofia, kind, title, file, SHA-256). By whoever reads every document and the arrears of the entrance (the manager, the "
     "board, the controller; 403 otherwise); 400 for an entityRef not <type>:<uuid>; 404 when the matter has no document. Each export is entered in an insert-only "
     "log — who, which matter, which documents, the hashes", ['PM-DOC-006', 'PM-DOC-008', 'PM-SEC-004']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols'):
+   ("Draw the constative protocol of a recorded violation (violationId, from the maintenance register, still open): its "
+    "text in Bulgarian only (language BG, or 400), stored as a CONSTATIVE_PROTOCOL document of the violation with the "
+    "breach — who (breachingPartyId), what and when from the register, where (location). Its signatories are fixed that "
+    "day by the governance in office: every member of the board, or, with no board, the manager and the law's number of "
+    "owners or users (409 with neither). By the manager or the board (403 otherwise); 404 for no such violation",
+    ['PM-DOC-003', 'PM-SYS-003']),
+ ('get', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}'):
+   ("A constative protocol: who must sign it, the signatures recorded, and whether it is complete — read as the violation "
+    "register is, by the manager, the board and the controller", ['PM-DOC-003']),
+ ('post', '/api/evidence/entrances/{entranceId}/constative-protocols/{documentId}/signatures'):
+   ("Sign a constative protocol as oneself — the sign-in's party, over the document's hash: a board member of a board's "
+    "protocol; the manager, or an owner or user of the entrance that day, of a manager's (403 for anyone else). Once per "
+    "person, and no more owners or users than the law's number (409); never changed. Returns the protocol, complete "
+    "once every required signature is recorded", ['PM-DOC-003', 'PM-SEC-004']),
  ('post', '/api/evidence/entrances/{entranceId}/documents'):
    ("Upload a document (multipart: the file, its kind, the entity it belongs to as <type>:<uuid>): stored unchanged under "
     "its SHA-256 with its author — the sign-in's party — and the moment stored; a re-upload names the version it supersedes "
