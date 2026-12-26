@@ -1,5 +1,7 @@
 package zues.app.assembly
 
+import zues.kernel.Language
+import zues.kernel.assertStatutoryLanguage
 import zues.kernel.toSofiaDate
 import zues.law.Comparison
 import zues.law.Denominator
@@ -99,10 +101,13 @@ internal fun namedOnPapers(of: MinutesContent): List<UUID> = of.attendance.flatM
  * Every paper of the assembly from [scheduledAt] — the date and hour the notice states — and the minutes' own dataset
  * [of]. A paper never takes a field of its own: change an item's wording in the dataset once and every paper carries it.
  * [names] are the book's names of [namedOnPapers] as given to this reader; no paper prints a party id.
+ * All five are statutory documents, so they are produced in Bulgarian and refused in any other [language].
  */
 // Rule: PM-GA-026
 // Rule: PM-GA-017
-fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?): AssemblyDocuments {
+// Rule: PM-SYS-003
+fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, String>?, language: Language = Language.BG): AssemblyDocuments {
+    assertStatutoryLanguage(language)
     fun name(party: UUID) = names?.get(party) ?: UNNAMED
     val items = of.agenda.map { it.item }
     val agenda = agendaText(items)
