@@ -169,7 +169,10 @@ class TariffVersionIT {
             .andExpect(jsonPath("$.floorMinor").value(floor.floorMinor)).andExpect(jsonPath("$.minimumWageMinor").value(floor.minimumWage.value.toLong()))
         version("2027-01", 2_000).andExpect(status().isCreated)                              // 40% of 20.00 meets it
         val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, law_version, engine_version FROM money.tariff_version WHERE entrance_id = ?", entrance)
-        assertThat(row["basis"] as String).contains("\"checked\":true", "\"floorMinor\":${floor.floorMinor}", floor.minimumWage.source)
+        val checked = json.readTree(row["basis"] as String).get("fundFloor")
+        assertThat(checked.get("checked").asBoolean()).isTrue()
+        assertThat(checked.get("floorMinor").asLong()).isEqualTo(floor.floorMinor)
+        assertThat(checked.get("minimumWage").get("source").asText()).isEqualTo(floor.minimumWage.source)
         assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(row["basis"] as String))   // as stored (FEE-15, PM-LAW-007)
         assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
     }
