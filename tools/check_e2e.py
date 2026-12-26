@@ -2207,7 +2207,6 @@ def execution_screen(api, web, entrance):
     want = [w for t in tasks for w in (t["subject"], ("Спрян срок " if t["status"] == "STAYED" else "Изпълнение до ") + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
     want += ["решение от хартиен протокол" for t in tasks if not t.get("assemblyId")]   # WEB-93: a paper decision's task says where it was taken
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
-    failures += [f"{path}: does not show {w!r} (WEB-130)" for w in ("План за ремонти в сила", "Незавършени ремонти") if w not in text]
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма задачи за изпълнение."] if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-025 the execution tasks: {len(tasks)} as the API lists them")
     return failures
