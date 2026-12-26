@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assetOf, contractOf, inspectionOf, measuresOf, passportOf } from "./assets.ts";
+import { assetOf, contractOf, inspectionOf, measuresOf, passportOf, profileOf } from "./assets.ts";
 
 test("PM-MNT-005 each passport measure goes with its deadline and fund estimate in minor units", () => {
   assert.deepEqual(measuresOf("31.12.2027; 1200,50; покрив; улуци\n\n"), [{ dueOn: "2027-12-31", fundEstimateMinor: 120050, description: "покрив; улуци" }]);
@@ -23,4 +23,10 @@ test("PM-MNT-007 a lift's contract carries its licence as typed", () => {
 test("PM-MNT-009 an asset is registered with its type and what it is", () => {
   assert.deepEqual(assetOf({ type: "BOILER", description: " котле " }), { type: "BOILER", description: "котле" });
   assert.ok("refused" in assetOf({ type: "toString", description: "x" }));
+});
+
+test("PM-MNT-010 the building profile states all three optional features, an unanswered one is refused", () => {
+  assert.deepEqual(profileOf({ playground: "yes", greenArea: "no", parking: "yes" }), { playground: true, greenArea: false, parking: true });
+  assert.ok("refused" in profileOf({ playground: "yes", greenArea: "no", parking: "" }));
+  assert.ok("refused" in profileOf({ playground: "toString", greenArea: "no", parking: "no" }));
 });

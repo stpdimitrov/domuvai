@@ -75,6 +75,18 @@ export function contractOf(input: Input): Schemas["RecordServiceContract"] | Ref
   return { contractor: text(input, "contractor"), licenceRef: text(input, "licence") || undefined, validFrom: text(input, "validFrom"), validUntil: text(input, "validUntil") || undefined };
 }
 
+/** The optional features a building profile states, each asked outright: none is taken as absent unless said so. */
+export const PRESENT = { yes: "има", no: "няма" };
+export const FEATURE = { playground: "Детска площадка", greenArea: "Обща зелена площ", parking: "Паркинг" };
+
+// Rule: PM-MNT-010
+export function profileOf(input: Input): Schemas["RecordFeatureProfile"] | Refused {
+  const said = Object.keys(FEATURE).map((name) => text(input, name));
+  if (!said.every((v) => Object.hasOwn(PRESENT, v))) return { refused: "Посочете за всяко от трите има ли го или няма." };
+  const [playground, greenArea, parking] = said.map((v) => v === "yes");
+  return { playground, greenArea, parking };
+}
+
 /** An inspection, of the kind chosen; the next-due day is sent only as typed — the web computes none (⚠ PM-MNT-007, PM-MNT-008). */
 // Rule: PM-MNT-006, PM-MNT-007, PM-MNT-008, PM-MNT-009
 export function inspectionOf(input: Input, documentId: string): Schemas["RecordInspection"] | Refused {

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { noteText } from "@/lib/chargeNote";
 import { entranceAt, eur, reach } from "@/lib/console";
+import { lev } from "@/lib/money";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { remissionText } from "@/lib/remission";
 import { AWAITING, chargeLines, interestOf } from "@/lib/defaultInterest";
-import { ageing, byPeriod, COMPONENT, KEY, oldest } from "@/lib/statement";
+import { ageing, bgnLine, byPeriod, COMPONENT, KEY, oldest } from "@/lib/statement";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import NoteForm from "./NoteForm";
 
@@ -93,7 +94,7 @@ function Line({ line, at }: { line: Schemas["StatementLine"]; at: NoteAt }) {
  * the derivation, as the API words it; consumption lines apart, with their item and reading (Rule: PM-FEE-017). The
  * balance is the API's, from the ledger — the web sums nothing.
  */
-// Rule: PM-FEE-018, PM-FEE-017, PM-DEBT-010
+// Rule: PM-FEE-018, PM-FEE-017, PM-DEBT-010, PM-FEE-016
 function Statement({ statement, at }: { statement: Schemas["UnitStatement"]; at: NoteAt }) {
   const periods = byPeriod(statement.lines);
   return (
@@ -113,6 +114,13 @@ function Statement({ statement, at }: { statement: Schemas["UnitStatement"]; at:
           {p.metered.map((l, i) => <Line key={`m${i}`} line={l} at={at} />)}
         </div>
       ))}
+      {/* Rule: PM-FEE-016 — dual display of pre-2026 lev records: both amounts and the rate, the API's */}
+      {statement.bgnHistory.length > 0 && (
+        <div style={{ marginTop: 10 }} role="group" aria-label="Записи в лева">
+          <div style={{ fontWeight: 500 }}>Записи отпреди еврото (в лева и в евро)</div>
+          {statement.bgnHistory.map((l, i) => <div key={i}>{bgnLine(l, lev, eur)}</div>)}
+        </div>
+      )}
       {/* Rule: PM-DEBT-010 — each remission apart, with the decision it cites: not a payment, and the web sums none */}
       {statement.remissions.length > 0 && (
         <div style={{ marginTop: 10 }} role="group" aria-label="Опрощавания">

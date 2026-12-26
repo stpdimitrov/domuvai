@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ageing, byPeriod, oldest, type StatementLine } from "./statement.ts";
+import { eur, lev } from "./money.ts";
+import { ageing, bgnLine, byPeriod, oldest, type StatementLine } from "./statement.ts";
 
 const line = (l: Partial<StatementLine>): StatementLine =>
   ({ period: "2026-09", component: "MAINTENANCE", allocationKey: "PER_PERSON", quantity: 2, amountMinor: 900, derivation: "2 × 4,50 €", ...l });
@@ -35,4 +36,10 @@ test("PM-DEBT-001 the arrears are aged in the API's bands and order, and the old
   assert.match(oldest({ dueOn: "2026-06-15", overdueDays: 135 }), /падеж 15\.06\.2026 — просрочено с 135 дни/);
   assert.match(oldest({ dueOn: "2026-10-30", overdueDays: -2 }), /падеж 30\.10\.2026 — в срок/);
   assert.equal(oldest(undefined), "Няма открито задължение.");
+});
+
+test("PM-FEE-016 a pre-2026 record shows both amounts and the rate as the API gives them, none converted here", () => {
+  const given = { valueDate: "2025-11-03", originalMinor: 1234567, rate: "1.95583", convertedMinor: 1 };
+  assert.equal(bgnLine(given, lev, eur), "03.11.2025 · 12.345,67 лв = €0,01 · курс 1.95583");   // convertedMinor is shown, never recomputed
+  assert.equal(lev(-5), "−0,05 лв");
 });
