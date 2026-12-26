@@ -175,6 +175,8 @@ class PolicyTest {
                 "REPORT_DEFECT USR PM-MNT-014",
                 "READ_OWN_DEFECTS OWN PM-MNT-014",
                 "READ_OWN_DEFECTS USR PM-MNT-014",
+                "READ_PLAN_SUMMARY OWN PM-ORG-012",
+                "READ_PLAN_SUMMARY USR PM-ORG-012",
                 "FILE_CASHBOX_REPORT CTL PM-GOV-007",
                 "RECORD_PROTOCOL_ARCHIVE MB PM-GA-022",
                 "RECORD_PROTOCOL_ARCHIVE BM PM-GA-022",

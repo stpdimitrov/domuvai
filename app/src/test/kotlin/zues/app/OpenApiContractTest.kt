@@ -197,6 +197,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var defectReports: zues.app.maintenance.DefectReports
     @MockitoBean lateinit var energyProgrammes: zues.app.maintenance.EnergyProgrammes
     @MockitoBean lateinit var repairPlans: zues.app.maintenance.RepairPlans
+    @MockitoBean lateinit var planSummaries: zues.app.maintenance.PlanSummaries
     @MockitoBean lateinit var sharedFacilities: zues.app.maintenance.SharedFacilityService
 
     @TestConfiguration

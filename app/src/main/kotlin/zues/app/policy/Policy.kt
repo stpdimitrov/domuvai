@@ -162,6 +162,9 @@ enum class Action(val governedBy: String) {
     /** the defects one has reported oneself, each with its status — another's reports are not among them */
     READ_OWN_DEFECTS("PM-MNT-014"),
 
+    /** an entrance's repair plan in force and its open works — each work's description, class, state and day; no actor, contractor, price history or document */
+    READ_PLAN_SUMMARY("PM-ORG-012"),
+
     /** signing, as oneself, the constative protocol of a breach — as a member of the board, the manager, or an owner or user */
     SIGN_CONSTATIVE_PROTOCOL("PM-DOC-003"),
 
@@ -501,6 +504,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.REPORT_DEFECT, Role.USR, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.OWN, "PM-MNT-014"),
             Permit(Action.READ_OWN_DEFECTS, Role.USR, "PM-MNT-014"),
+            // the decisions bind owners and users, so they see the plans outstanding: a narrow read, never the work orders (PM-ORG-012; the owner, #1156)
+            Permit(Action.READ_PLAN_SUMMARY, Role.OWN, "PM-ORG-012"),
+            Permit(Action.READ_PLAN_SUMMARY, Role.USR, "PM-ORG-012"),
             Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
             // the board preserves the protocols' paper originals (PM-GA-022); the sole manager is the board of one
             Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.MB, "PM-GA-022"),
