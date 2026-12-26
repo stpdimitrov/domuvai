@@ -281,6 +281,20 @@ class AssemblyWebTest {
     }
 
     @Test
+    fun `PM-GA-004 PM-GA-005 a read of an unposted assembly says the last day or instant to post its notice - none once posted`() {
+        person("login-owner-notice-day", Role.OWN)
+        fun read(a: Assembly) = whenever(assemblies.read(entranceId, a.id)).thenReturn(a to emptyList()).let {
+            mvc.perform(get("$base/${a.id}").by("login-owner-notice-day")).andExpect(status().isOk)
+        }
+        val ordinary = draft(manager, "BM").copy(urgent = false, urgencyReason = null)
+        read(ordinary).andExpect(jsonPath("$.latestNoticeDay").value("2026-11-12")).andExpect(jsonPath("$.latestNoticeAt").doesNotExist())
+        val urgent = draft(manager, "BM")
+        read(urgent).andExpect(jsonPath("$.latestNoticeAt").value("2026-11-19T17:00:00Z")).andExpect(jsonPath("$.latestNoticeDay").doesNotExist())
+        val posted = ordinary.copy(status = "NOTICED", noticePostedAt = Instant.parse("2026-11-01T08:00:00Z"))
+        read(posted).andExpect(jsonPath("$.latestNoticeDay").doesNotExist()).andExpect(jsonPath("$.latestNoticeAt").doesNotExist())
+    }
+
+    @Test
     fun `PM-GA-002 an entrance's assemblies are listed as the service orders them - the one meeting latest first, with what finds and opens one, and nothing more`() {
         person("login-owner-reads", Role.OWN)
         val later = draft(manager, "BM").copy(scheduledAt = at.plusSeconds(86_400), status = "NOTICED")

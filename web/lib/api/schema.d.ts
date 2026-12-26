@@ -3805,6 +3805,9 @@ export interface components {
             entranceId: string;
             /** Format: uuid */
             id: string;
+            /** Format: date-time */
+            latestNoticeAt?: string;
+            latestNoticeDay?: string;
             minutesDueOn?: string;
             minutesLate?: boolean;
             minutesOverdue?: boolean;

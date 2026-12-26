@@ -28,6 +28,37 @@ fun noticeInTime(postedAt: Instant, scheduledAt: Instant, urgent: Boolean): Bool
 // TODO(legal): PM-GA-004 — posting day + 8 is the recommended answer of 2026-12-24, not confirmed by counsel
 private fun earliestDay(postedOn: String) = addCalendarDays(postedOn, numberOn("GA_NOTICE_EARLIEST_DAY", postedOn).toInt())
 
+/**
+ * The last Sofia day on which a notice may be posted for an ordinary meeting at [scheduledAt] — the inverse of
+ * [earliestDay]: the latest day whose earliest meeting day, under the law in force on that day, is not after the meeting's
+ * Sofia day. Counted back through the kernel day utility and never rolled off a weekend or holiday (PM-SYS-005): rolling
+ * it would shorten the notice. Posting on it is in time by [noticeInTime]; posting the day after is not.
+ */
+// Rule: PM-GA-004
+// Rule: PM-SYS-005
+fun latestNoticeDay(scheduledAt: Instant): String {
+    val meetingDay = toSofiaDate(scheduledAt)
+    var day = meetingDay
+    // The period is read on each candidate day, so a change of the law between posting and meeting is honoured.
+    while (earliestDay(day) > meetingDay) day = addCalendarDays(day, -1)
+    return day
+}
+
+/**
+ * The last instant at which a notice may be posted for an urgent meeting at [scheduledAt]: the law's hours before it,
+ * read on the Sofia day of that instant — the day [noticeInTime] reads them on.
+ */
+// Rule: PM-GA-005
+fun latestNoticeAt(scheduledAt: Instant): Instant {
+    // TODO(legal): PM-GA-005 — the shortened period is unconfirmed
+    fun before(on: String) = scheduledAt.minus(numberOn("GA_URGENT_NOTICE_HOURS", on).toLong(), ChronoUnit.HOURS)
+    var at = before(toSofiaDate(scheduledAt))
+    // Read again on the posting instant's own day; a law change across those hours settles within a step or two.
+    repeat(3) { at = before(toSofiaDate(at)) }
+    while (!noticeInTime(at, scheduledAt, urgent = true)) at = at.minus(1, ChronoUnit.HOURS)
+    return at
+}
+
 /** Why a meeting is too soon after [postedAt], stating the period the law has in force that day. */
 fun tooSoon(postedAt: Instant, urgent: Boolean): String {
     val on = toSofiaDate(postedAt)
