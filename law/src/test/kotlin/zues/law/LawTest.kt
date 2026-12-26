@@ -207,7 +207,7 @@ class LawTest {
         assertNotNull(c.todoLegal)        // the number is confirmed, the day it came into force is not
         assertNull(constantInForce("GA_EXECUTION_DAYS", "2026-09-02"))
     }
-    // Test figures for the minimum wage, never the law's: none is sourced (TODO(legal): PM-FUND-002).
+    // Test figures for the minimum wage, never the law's (TODO(legal): PM-FUND-002).
     private fun wage(minor: String, from: LegalDate) = Constant(MINIMUM_WAGE_MINOR, minor, from, "a test figure", false, rule = "PM-FUND-002")
     private fun withShare(vararg wages: Constant) = wages.toList() + constantOn(FUND_FLOOR_SHARE_PCT, "2026-12-05")
 
@@ -226,9 +226,19 @@ class LawTest {
     }
 
     @Test
-    fun `PM-FUND-002 the minimum wage is a dated value the law names, and none is held until one is sourced`() {
-        assertNull(constantInForce(MINIMUM_WAGE_MINOR, "2026-12-05"))            // named: a none, never a throw
-        assertNull(fundFloorOn("2026-12-05"))                                    // so no floor is in force on any day
+    fun `PM-FUND-002 the law's minimum wage of EUR 620,20 is in force from 2026-01-01, so the floor is 621 cents then and none on 2025-12-31`() {
+        val wage = constantInForce(MINIMUM_WAGE_MINOR, "2026-01-01")!!
+        assertEquals("62020", wage.value)                                        // EUR 620.20 in minor units, never a float
+        assertEquals("2026-01-01", wage.inForceFrom)
+        assertTrue(wage.source.startsWith("ПМС № 243 от 13.11.2025"))
+        assertFalse(wage.verified)                                               // the ДВ issue is still to be read
+        assertNotNull(wage.todoLegal)
+        val floor = fundFloorOn("2026-01-01")!!
+        assertEquals(621L, floor.floorMinor)                                     // 1% of 620.20 is 6.202: up to the cent, never down
+        assertEquals(wage, floor.minimumWage)
+        assertEquals(floor.floorMinor, fundFloorOn("2026-12-05")!!.floorMinor)  // the same row all year
+        assertNull(constantInForce(MINIMUM_WAGE_MINOR, "2025-12-31"))            // named: a none, never a throw
+        assertNull(fundFloorOn("2025-12-31"))                                    // no figure before 2026 is held: no floor
     }
 
     /** Whether a FOR share, in percent of the rule's base, meets the rule — read off its comparison, as the tally does. */

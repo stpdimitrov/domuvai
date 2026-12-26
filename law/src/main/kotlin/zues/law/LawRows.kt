@@ -10,7 +10,9 @@ package zues.law
  * gate was built was recorded once, generated, in [HISTORICAL_ROWS_RESOURCE] as released without legal sign-off: it
  * keeps working and is flagged, never approved. That file is a frozen record — never regenerated to admit a new row.
  * A row added since needs a [LawRowSignOff] entry in [LAW_ROW_SIGN_OFFS]; `LawRowsTest`'s PM-LAW-006 gate fails the
- * build otherwise.
+ * build otherwise. An entry is an approval, or — as [SignOff.RELEASED_WITHOUT_SIGN_OFF] — the record of an owner's
+ * decision to release that one row without legal sign-off: the owner named, no approver or legal capacity, the decision
+ * quoted with its date and time, and the ДВ issue and article. Such a row is flagged, never approved.
  */
 
 /** A dated law row as the gate sees it: the table, and what makes it this figure — its code, value, day and whether it is verified. */
@@ -53,17 +55,39 @@ data class LawRowSignOff(
     val legalCapacity: String?,
     val approvedOn: LegalDate?,
     val sources: List<GazetteSource>,
-    /** where the approval is recorded */
+    /** where the approval is recorded or, released without sign-off, what was decided instead and on what evidence */
     val record: String,
+    val signOff: SignOff = SignOff.APPROVED,
+    /** released without sign-off: the owner who decided it */
+    val owner: String? = null,
+    /** released without sign-off: the owner's decision quoted, with its date and time (yyyy-MM-dd HH:mm) */
+    val ownerDecision: String? = null,
 )
 
-internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = emptyList()   // Rule: PM-LAW-006 — append-only, oldest first
+private val DECIDED_AT = Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""")
+private val QUOTED = Regex("""["“„][^"“”„]+["”“]""")
+
+internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-006 — append-only, oldest first
+    // PM-FUND-002 — the 2026 national minimum wage. Released on the owner's decision, not counsel's approval; verified stays false.
+    LawRowSignOff(
+        "CONSTANT", "$MINIMUM_WAGE_MINOR|62020|2026-01-01|verified=false",
+        null, null, null,
+        listOf(GazetteSource("ПМС № 243 от 13.11.2025", "ДВ бр. 98/2025", "чл. 1")),
+        "$NO_SIGN_OFF released on the owner's decision, never counsel's approval (PR #1182). The ДВ issue, бр. 98 от " +
+            "18.11.2025, was confirmed from two secondary sources — Bloomberg Tax (\"Decree No. 243 of 11/13/25, Official " +
+            "Gazette No. 98\", published Nov. 18) and trudipravo.bg (\"обн. ДВ, бр. 98 от 18.11.2025 г.\") — not from the " +
+            "gazette itself, which was not opened (dv.parliament.bg unreachable).",
+        SignOff.RELEASED_WITHOUT_SIGN_OFF,
+        owner = "Stoyan",
+        ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
+    ),
+)
 
 /** Rule: PM-LAW-006 — the sign-off state of a live row: approved, historical, or null when the gate refuses it. */
 fun lawRowSignOff(row: LawRow, historical: Set<String>, signOffs: List<LawRowSignOff> = LAW_ROW_SIGN_OFFS): SignOff? {
     val entries = signOffs.filter { it.table == row.table && it.key == row.key }
     return when {
-        entries.size == 1 && approvalRefusal("law row ${row.table} ${row.key}", entries.single()) == null -> SignOff.APPROVED
+        entries.size == 1 && approvalRefusal("law row ${row.table} ${row.key}", entries.single()) == null -> entries.single().signOff
         entries.isEmpty() && row.line in historical -> SignOff.RELEASED_WITHOUT_SIGN_OFF
         else -> null
     }
@@ -99,5 +123,16 @@ fun lawRowRefusals(
         signOffs.filter { (it.table to it.key) !in liveKeys }.map { "the sign-off of law row ${it.table} ${it.key} names no row any table holds" }
 }
 
-private fun approvalRefusal(what: String, s: LawRowSignOff): String? =
-    approvalRefusal(what, s.approvedBy, s.legalCapacity, s.approvedOn, null, s.sources, s.record)
+private fun approvalRefusal(what: String, s: LawRowSignOff): String? = when (s.signOff) {
+    SignOff.APPROVED -> if (s.owner != null || s.ownerDecision != null) "$what is approved but cites an owner's decision — record it as approved or not"
+        else approvalRefusal(what, s.approvedBy, s.legalCapacity, s.approvedOn, null, s.sources, s.record)
+    SignOff.RELEASED_WITHOUT_SIGN_OFF -> when {
+        s.approvedBy != null || s.legalCapacity != null || s.approvedOn != null ->
+            "$what is released without sign-off but names an approval — record it as approved or not"
+        s.owner.isNullOrBlank() -> "$what is released without sign-off but names no owner who decided it"
+        s.ownerDecision?.let { DECIDED_AT.containsMatchIn(it) && QUOTED.containsMatchIn(it) } != true ->
+            "$what is released without sign-off but does not quote the owner's decision with its date and time"
+        !s.record.startsWith(NO_SIGN_OFF) -> "$what is released without sign-off but its record does not say so"
+        else -> sourcesRefusal(what, s.sources)
+    }
+}
