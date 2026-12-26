@@ -3972,6 +3972,15 @@
         },
         "type": "object"
       },
+      "EndMunicipalAccess": {
+        "properties": {
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EndStaffAssignment": {
         "properties": {
           "on": {
@@ -6930,6 +6939,35 @@
         ],
         "type": "object"
       },
+      "MunicipalAccessEnded": {
+        "properties": {
+          "accessId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessId",
+          "lastDay"
+        ],
+        "type": "object"
+      },
+      "MunicipalAccessRecorded": {
+        "properties": {
+          "accessId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessId"
+        ],
+        "type": "object"
+      },
       "MyUnit": {
         "properties": {
           "designation": {
@@ -9780,6 +9818,23 @@
           "plannedYear",
           "title"
         ],
+        "type": "object"
+      },
+      "RecordMunicipalAccess": {
+        "properties": {
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RecordNoticeSendRequest": {
@@ -22854,6 +22909,212 @@
         "x-rules": [
           "PM-PMC-012",
           "PM-PMC-014",
+          "PM-SEC-001",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/municipal-access": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_municipal_access",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMunicipalAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalAccessRecorded"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record that a party — the municipality — may read this entrance's export from a first day through an optional last day — only the entrance's manager or board (403 naming PM-SEC-001 otherwise). Kept as recorded, with the login that recorded it. While it is in force the party holds MUN in this entrance only, which reads the adopted ЗМДТ statement of users and nothing else",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-SEC-001",
+          "PM-REG-006",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/identity/entrances/{entranceId}/municipal-access/{accessId}/end": {
+      "post": {
+        "operationId": "post_identity_entrances_entranceId_municipal_access_accessId_end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "accessId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndMunicipalAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalAccessEnded"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Record the last day a municipal access runs, once (409 after) — only the entrance's manager or board. From the next day the party holds no MUN in the entrance. A row of its own: the access is never edited",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
           "PM-SEC-001",
           "PM-SEC-004"
         ]
@@ -37893,12 +38154,13 @@
             "description": "Conflict"
           }
         },
-        "summary": "The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else)",
+        "summary": "The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller, and — read-only, this and no other read — the municipality while the manager's record of its access is in force (403 to anyone else)",
         "tags": [
           "registry"
         ],
         "x-rules": [
-          "PM-REG-006"
+          "PM-REG-006",
+          "PM-SEC-001"
         ]
       }
     },

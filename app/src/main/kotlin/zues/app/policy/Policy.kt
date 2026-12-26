@@ -182,6 +182,12 @@ enum class Action(val governedBy: String) {
 
     /** recording that the outgoing side signed a fund handover act on paper, with its evidence and the hash it covers — by the incoming keeper or the administrator */
     RECORD_PAPER_HANDOVER("PM-GOV-018"),
+
+    /** recording that a party — the municipality — may read an entrance's export, from a day through an optional last day, or the last day it ends with */
+    RECORD_MUNICIPAL_ACCESS("PM-SEC-001"),
+
+    /** the ЗМДТ statements of users the general assembly adopted for a year, read back as stored — no draft, no book: the municipality's export */
+    EXPORT_ZMDT_STATEMENT("PM-REG-006"),
 }
 
 /**
@@ -280,7 +286,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 44
+        const val MATRIX_VERSION = 45
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -348,7 +354,9 @@ class Policy(private val sources: List<RoleSource>) {
          * books, not any entrance's: kept by the deployment's administrator, on the deployment, and by no office of an
          * entrance nor a firm's staff, pending the owner (PM-PMC-009). The parties registered in no
          * entrance — ids, and the entrances their mandates show: the deployment's administrator, who registers parties
-         * and records mandates, and nobody else; no name is in it, so it reads no book (the owner's decision on #451, 2026-12-26).
+         * and records mandates, and nobody else; no name is in it, so it reads no book (the owner's decision on #451, 2026-12-26). The municipality
+         * (MUN, a read-only export): recorded by the entrance's manager or board, and given one line — the adopted ЗМДТ
+         * statement of users (PM-REG-006); no draft, no book, no charges (the owner's decision of 2026-12-26 21:28).
          */
         /**
          * What each of the administrator's actions is asked of. A line of theirs is carried on that kind of resource
@@ -533,6 +541,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.RECORD_PAPER_HANDOVER, Role.BM, "PM-GOV-018"),
             Permit(Action.RECORD_PAPER_HANDOVER, Role.MB, "PM-GOV-018"),
             Permit(Action.RECORD_PAPER_HANDOVER, Role.SYS_ADMIN, "PM-GOV-018"),
+            // the municipality's export: granted by the manager or the board, and the one line MUN holds (the owner, 2026-12-26 21:28)
+            Permit(Action.RECORD_MUNICIPAL_ACCESS, Role.BM, "PM-SEC-001"),
+            Permit(Action.RECORD_MUNICIPAL_ACCESS, Role.MB, "PM-SEC-001"),
+            Permit(Action.EXPORT_ZMDT_STATEMENT, Role.MUN, "PM-REG-006"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

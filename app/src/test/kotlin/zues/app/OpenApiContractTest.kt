@@ -118,6 +118,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var personalDataClocks: zues.app.policy.PersonalDataClocks
     @MockitoBean lateinit var mandateAdministration: MandateAdministration
     @MockitoBean lateinit var staffAssignments: zues.app.identity_org.StaffAssignmentAdministration
+    @MockitoBean lateinit var municipalAccess: zues.app.identity_org.MunicipalAccessAdministration
     @MockitoBean lateinit var delegatedPowers: zues.app.identity_org.DelegatedPowersAdministration
     @MockitoBean lateinit var serviceLevels: zues.app.identity_org.ServiceLevels
     @MockitoBean lateinit var mandateReading: MandateReading

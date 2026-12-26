@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            44 to listOf(
+            45 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -195,6 +195,9 @@ class PolicyTest {
                 "RECORD_PAPER_HANDOVER BM PM-GOV-018",
                 "RECORD_PAPER_HANDOVER MB PM-GOV-018",
                 "RECORD_PAPER_HANDOVER SYS_ADMIN PM-GOV-018",
+                "RECORD_MUNICIPAL_ACCESS BM PM-SEC-001",
+                "RECORD_MUNICIPAL_ACCESS MB PM-SEC-001",
+                "EXPORT_ZMDT_STATEMENT MUN PM-REG-006",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
@@ -203,6 +206,7 @@ class PolicyTest {
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
                 "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL", "RECORD_PAPER_HANDOVER",
+                "RECORD_MUNICIPAL_ACCESS",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
@@ -214,6 +218,18 @@ class PolicyTest {
         )
         assertThat(Policy.MATRIX.filter { it.role == Role.SYS_ADMIN }.map { it.action }).containsExactlyInAnyOrderElementsOf(Policy.ADMINISTERED.keys)
         assertThat(Role.entries.map { it.name }).containsExactly("OWN", "USR", "OCC", "BM", "MB", "CTL", "CSH", "PMC_STAFF", "MUN", "SYS_ADMIN")
+    }
+
+    @Test
+    fun `PM-SEC-001 MUN exports the adopted ZMDT statement of its entrance and does nothing else`() {
+        val municipality = holder(Role.MUN)
+        val here = Resource.OfEntrance(entrance)
+        assertThat(policy.decide(municipality, Action.EXPORT_ZMDT_STATEMENT, here, day)).isEqualTo(Decision(true, "PM-REG-006", Role.MUN, Policy.MATRIX_VERSION))
+        assertThat(Action.entries.filter { policy.decide(municipality, it, here, day).allowed }).containsExactly(Action.EXPORT_ZMDT_STATEMENT)
+        assertThat(policy.decide(municipality, Action.EXPORT_ZMDT_STATEMENT, Resource.OfEntrance(another), day).allowed).isFalse()
+        assertThat(Policy.MATRIX.filter { it.role == Role.MUN }.map { it.action }).containsExactly(Action.EXPORT_ZMDT_STATEMENT)
+        for (role in listOf(Role.OWN, Role.USR, Role.CTL, Role.CSH)) assertThat(policy.decide(holder(role), Action.RECORD_MUNICIPAL_ACCESS, here, day).allowed).describedAs("$role").isFalse()
+        for (role in listOf(Role.BM, Role.MB)) assertThat(policy.decide(holder(role), Action.RECORD_MUNICIPAL_ACCESS, here, day).allowed).describedAs("$role").isTrue()
     }
 
     @Test

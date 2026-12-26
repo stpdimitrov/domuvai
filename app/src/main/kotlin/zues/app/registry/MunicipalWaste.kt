@@ -78,7 +78,7 @@ class ContainerAcknowledged(message: String) : RuntimeException(message)
  * and an application for containers (Rule: PM-REG-007). Each is recorded against a GA decision in force of the entrance
  * — none without one — read through [BindingDecisions], the port assembly implements. Recorded by the manager or the
  * board, as the book is (ENTER_BOOK, PM-BOOK-005; no access line of its own), read by those who read the book
- * (READ_BOOK); the statement's counts are a read of the book, entered in its access log (HEADCOUNT_READ). Everything
+ * (READ_BOOK), and the adopted statements also by the municipality (EXPORT_ZMDT_STATEMENT, MUN); the statement's counts are a read of the book, entered in its access log (HEADCOUNT_READ). Everything
  * stored is append-only (PM-SEC-004).
  */
 @Service
@@ -127,7 +127,7 @@ class MunicipalWaste(
     // Rule: PM-REG-006
     @Transactional(readOnly = true)
     fun task(entranceId: UUID, year: Int, who: Asking): ZmdtStatementTask {
-        decide(Action.READ_BOOK, entranceId, who)
+        decide(Action.READ_BOOK, entranceId, who, or = Action.EXPORT_ZMDT_STATEMENT)
         require(year > 0) { "PM-REG-006: a statement is for a year" }
         if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
@@ -223,10 +223,14 @@ class MunicipalWaste(
         entranceId,
     )
 
-    private fun decide(action: Action, entranceId: UUID, who: Asking) {
+    /** Allowed [action] — or [or], the municipality's export of the adopted statement (PM-SEC-001 MUN) — or a 403 naming [action]'s rule. */
+    // Rule: PM-SEC-001
+    private fun decide(action: Action, entranceId: UUID, who: Asking, or: Action? = null) {
         if (open && who.login == null && who.party == null) return
-        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
-        if (!decision.allowed) throw BookReadForbidden(decision.ruleId)
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), today)
+        if (decision.allowed || (or != null && policy.decide(who, or, Resource.OfEntrance(entranceId), today).allowed)) return
+        throw BookReadForbidden(decision.ruleId)
     }
 
     private fun now() = Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS))
