@@ -1021,6 +1021,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/association/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate the association agreement's document from the stored agreement — name, seat, purpose, decision-making order, each body's composition and mandate, the founders with their ideal parts — in Bulgarian only (400 for another language), laid out from the stored fields and no other clause, and keep it as evidence (an ASSOCIATION_AGREEMENT document of the agreement) with its SHA-256 hash: 201 when stored now, 200 with the document already stored when the agreement gives the same bytes. 409 naming PM-GOV-013 and the missing fields where the stored agreement lacks any; 404 where none is recorded. By the manager or the board, who record the association's founding evidence, each a registered person, its author (403 otherwise, the administrator included) */
+        post: operations["post_identity_entrances_entranceId_association_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/internal-rules": {
         parameters: {
             query?: never;
@@ -4949,6 +4966,18 @@ export interface components {
             article: string;
             issue?: string;
         };
+        GenerateAgreementDocument: {
+            /** @enum {string} */
+            language?: "BG" | "EN";
+        };
+        GeneratedAgreement: {
+            /** Format: uuid */
+            agreementId: string;
+            contentHash: string;
+            /** Format: uuid */
+            documentId: string;
+            stored: boolean;
+        };
         HandoverPackView: {
             basisHash: string;
             contentHash: string;
@@ -7045,7 +7074,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "PROTOCOL" | "NOTICE" | "POSTING_ACT" | "CONSTATIVE_PROTOCOL" | "FILING" | "CERTIFICATE" | "DEFECT_PHOTO";
+            kind: "PROTOCOL" | "NOTICE" | "POSTING_ACT" | "CONSTATIVE_PROTOCOL" | "FILING" | "CERTIFICATE" | "DEFECT_PHOTO" | "ASSOCIATION_AGREEMENT";
             mediaType: string;
             paperOriginal?: components["schemas"]["PaperOriginal"];
             photoMetadata?: components["schemas"]["PhotoMetadata"];
@@ -12018,6 +12047,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
@@ -12099,6 +12130,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
@@ -12180,6 +12213,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: unknown;
+                    } | {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_association_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GenerateAgreementDocument"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedAgreement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    } | {
                         [key: string]: string;
                     };
                 };
