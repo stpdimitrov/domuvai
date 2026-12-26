@@ -41,6 +41,8 @@ data class MunicipalAccess(
 @Repository
 class MunicipalAccessStore(private val jdbc: JdbcClient, private val clock: Clock) {
 
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
     fun add(a: MunicipalAccess, by: Login) {
         jdbc.sql(
             "INSERT INTO identity_org.municipal_access (id, entrance_id, party_id, valid_from, last_day, recorded_by_issuer, recorded_by_subject, recorded_at) " +
@@ -48,6 +50,8 @@ class MunicipalAccessStore(private val jdbc: JdbcClient, private val clock: Cloc
         ).params(a.id, a.entranceId, a.partyId, a.validFrom, a.lastDay, by.issuer, by.subject, Timestamp.from(clock.instant())).update()
     }
 
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
     fun end(id: UUID, entranceId: UUID, lastDay: LocalDate, by: Login) {
         jdbc.sql(
             "INSERT INTO identity_org.municipal_access_end (access_id, entrance_id, last_day, recorded_by_issuer, recorded_by_subject, recorded_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -55,6 +59,7 @@ class MunicipalAccessStore(private val jdbc: JdbcClient, private val clock: Cloc
     }
 
     /** Every access record of the entrance, ended ones among them — or only one party's. */
+    // Rule: PM-SEC-001
     fun ofEntrance(entranceId: UUID, partyId: UUID? = null): List<MunicipalAccess> =
         jdbc.sql(
             "SELECT a.id, a.entrance_id, a.party_id, a.valid_from, a.last_day, e.last_day AS ended FROM identity_org.municipal_access a " +
@@ -66,6 +71,14 @@ class MunicipalAccessStore(private val jdbc: JdbcClient, private val clock: Cloc
                 rs.getObject("valid_from", LocalDate::class.java), rs.getObject("last_day", LocalDate::class.java), rs.getObject("ended", LocalDate::class.java),
             )
         }.list()
+
+    /** A refused attempt of a signed-in login to record or end an access: an entry that stays (Rule: PM-SEC-004). */
+    // Rule: PM-SEC-004
+    fun refused(act: String, entranceId: UUID, by: Login, accessId: UUID?, partyId: UUID?) {
+        jdbc.sql(
+            "INSERT INTO identity_org.municipal_access_act (id, act, entrance_id, access_id, party_id, by_issuer, by_subject, rule_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).params(UUID.randomUUID(), act, entranceId, accessId, partyId, by.issuer, by.subject, Action.RECORD_MUNICIPAL_ACCESS.governedBy, Timestamp.from(clock.instant())).update()
+    }
 }
 
 /**
@@ -105,7 +118,7 @@ class MunicipalAccessAdministration(private val store: MunicipalAccessStore, pri
     // Rule: PM-SEC-004
     @Transactional
     fun record(by: Asking, entranceId: UUID, request: RecordMunicipalAccess): MandateAnswer<MunicipalAccessRecorded> {
-        val login = allowed(by, entranceId) ?: return MandateAnswer.Refused(Action.RECORD_MUNICIPAL_ACCESS.governedBy)
+        val login = allowed(by, entranceId) ?: return refused(by, "RECORD_REFUSED", entranceId, null, request.partyId)
         val party = requireNotNull(request.partyId) { "the party given access is required" }
         val from = requireNotNull(request.validFrom) { "the access's first day is required" }
         require(request.lastDay == null || !request.lastDay.isBefore(from)) { "the access's last day is on or after its first" }
@@ -122,17 +135,24 @@ class MunicipalAccessAdministration(private val store: MunicipalAccessStore, pri
     // Rule: PM-SEC-004
     @Transactional
     fun end(by: Asking, entranceId: UUID, accessId: UUID, request: EndMunicipalAccess): MandateAnswer<MunicipalAccessEnded> {
-        val login = allowed(by, entranceId) ?: return MandateAnswer.Refused(Action.RECORD_MUNICIPAL_ACCESS.governedBy)
+        val login = allowed(by, entranceId) ?: return refused(by, "END_REFUSED", entranceId, accessId, null)
         val last = requireNotNull(request.lastDay) { "the access's last day is required" }
         val access = store.ofEntrance(entranceId).firstOrNull { it.id == accessId } ?: throw NoSuchElementException("the entrance has no municipal access $accessId")
         access.endedLastDay?.let { throw MunicipalAccessAlreadyEnded("the access ended with $it: its end is recorded once") }
         require(!last.isBefore(access.validFrom.minusDays(1))) { "an access ends no earlier than the day before its first" }
+        require(access.lastDay == null || !last.isAfter(access.lastDay)) { "an end cuts an access short: its last day is no later than the record's own, ${access.lastDay}" }
         try {
             store.end(accessId, entranceId, last, login)
         } catch (e: DataIntegrityViolationException) {
             throw MunicipalAccessAlreadyEnded("the access has an end recorded already")
         }
         return MandateAnswer.Done(MunicipalAccessEnded(accessId, last))
+    }
+
+    /** The refusal, and — for a signed-in caller — its entry, which stays: the refusal is not rolled back with anything. */
+    private fun <T> refused(by: Asking, act: String, entranceId: UUID, accessId: UUID?, partyId: UUID?): MandateAnswer<T> {
+        by.login?.let { store.refused(act, entranceId, it, accessId, partyId) }
+        return MandateAnswer.Refused(Action.RECORD_MUNICIPAL_ACCESS.governedBy)
     }
 
     private fun allowed(by: Asking, entranceId: UUID): Login? =

@@ -124,6 +124,12 @@ class MunicipalExportIT {
             .andExpect(jsonPath("$.adopted[0].lines[0].designation").value("ап. 1"))
             .andExpect(jsonPath("$.adopted[0].totalOccupants").value(2))
 
+        // the export is a read of the book's counts by an outside party: on the book's access log, served to that party
+        system {
+            assertThat(jdbc.queryForList("SELECT outcome FROM registry.book_access WHERE entrance_id = ? AND actor = ? AND kind = 'HEADCOUNT_READ'", String::class.java, p.entrance, municipality))
+                .containsExactly("SERVED")
+        }
+
         // the draft, the book and every other read are refused
         mvc.perform(get("/api/registry/entrances/${p.entrance}/zmdt-statements/draft").param("asOf", today.toString()).by(subject)).andExpect(status().isForbidden)
         mvc.perform(get("/api/registry/entrances/${p.entrance}/container-applications").by(subject)).andExpect(status().isForbidden)
@@ -150,9 +156,21 @@ class MunicipalExportIT {
         statement(p, endedSubject).andExpect(status().isForbidden)
         end(today.minusDays(2)).andExpect(status().isConflict)
 
+        // an end cuts an access short, never past the record's own last day
+        val (bounded, _) = municipality(p.entrance, "Община — срочен достъп")
+        val boundedId = grant(p, bounded, today.minusDays(5), lastDay = today.plusDays(5)).andExpect(status().isCreated)
+            .andReturn().response.contentAsString.substringAfter("\"accessId\":\"").substringBefore('"')
+        mvc.perform(post("/api/identity/entrances/${p.entrance}/municipal-access/$boundedId/end").by(p.manager).json("""{"lastDay":"${today.plusDays(6)}"}"""))
+            .andExpect(status().isBadRequest)
+
         // a non-manager — the controller, the municipality itself — cannot record access
         grant(p, ended, today, by = p.controller).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
         grant(p, ended, today, by = endedSubject).andExpect(status().isForbidden)
+        mvc.perform(post("/api/identity/entrances/${p.entrance}/municipal-access/$id/end").by(p.controller).json("""{"lastDay":"$today"}""")).andExpect(status().isForbidden)
+        system {
+            assertThat(jdbc.queryForList("SELECT act FROM identity_org.municipal_access_act WHERE entrance_id = ? ORDER BY at, act", String::class.java, p.entrance))
+                .containsExactlyInAnyOrder("RECORD_REFUSED", "RECORD_REFUSED", "END_REFUSED")
+        }
     }
 
     @Test
@@ -164,6 +182,7 @@ class MunicipalExportIT {
             assertThat(jdbc.queryForObject("SELECT recorded_by_subject FROM identity_org.municipal_access WHERE entrance_id = ?", String::class.java, p.entrance)).isEqualTo(p.manager)
             assertThatThrownBy { jdbc.update("UPDATE identity_org.municipal_access SET last_day = valid_from WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
             assertThatThrownBy { jdbc.update("DELETE FROM identity_org.municipal_access WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
+            assertThatThrownBy { jdbc.update("DELETE FROM identity_org.municipal_access_act WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
         }
     }
 }

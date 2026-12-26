@@ -123,15 +123,28 @@ class MunicipalWaste(
         }.orForbidden()
     }
 
-    /** The year's task: due as the law holds it, and what was adopted for it. */
+    /**
+     * The year's task: due as the law holds it, and what was adopted for it. Those who read the book read it as before;
+     * the municipality (MUN) reads it as its export — the per-unit counts are personal data given to an outside party,
+     * so its read is entered in the book's access log (HEADCOUNT_READ), in a transaction of the entry's own that commits
+     * before the answer leaves, whatever follows. No transaction is held around this: the entry is never read-only's.
+     */
     // Rule: PM-REG-006
-    @Transactional(readOnly = true)
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
     fun task(entranceId: UUID, year: Int, who: Asking): ZmdtStatementTask {
-        decide(Action.READ_BOOK, entranceId, who, or = Action.EXPORT_ZMDT_STATEMENT)
-        require(year > 0) { "PM-REG-006: a statement is for a year" }
-        if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
-        val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
-        return ZmdtStatementTask(year, due, if (due == null) NO_DUE_DAY else null, statements(entranceId, year))
+        val build = {
+            require(year > 0) { "PM-REG-006: a statement is for a year" }
+            if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
+            val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
+            ZmdtStatementTask(year, due, if (due == null) NO_DUE_DAY else null, statements(entranceId, year))
+        }
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        if (open && who.login == null && who.party == null) return build()
+        val readsBook = policy.decide(who, Action.READ_BOOK, Resource.OfEntrance(entranceId), today)
+        if (readsBook.allowed) return build()
+        if (!policy.decide(who, Action.EXPORT_ZMDT_STATEMENT, Resource.OfEntrance(entranceId), today).allowed) throw BookReadForbidden(readsBook.ruleId)
+        return access.standing(entranceId, who, BookAccessKind.HEADCOUNT_READ, Action.EXPORT_ZMDT_STATEMENT, today, EXPORT_PURPOSE, serve = build).orForbidden()
     }
 
     // Rule: PM-REG-007
@@ -223,14 +236,10 @@ class MunicipalWaste(
         entranceId,
     )
 
-    /** Allowed [action] — or [or], the municipality's export of the adopted statement (PM-SEC-001 MUN) — or a 403 naming [action]'s rule. */
-    // Rule: PM-SEC-001
-    private fun decide(action: Action, entranceId: UUID, who: Asking, or: Action? = null) {
+    private fun decide(action: Action, entranceId: UUID, who: Asking) {
         if (open && who.login == null && who.party == null) return
-        val today = LocalDate.parse(toSofiaDate(clock.instant()))
-        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), today)
-        if (decision.allowed || (or != null && policy.decide(who, or, Resource.OfEntrance(entranceId), today).allowed)) return
-        throw BookReadForbidden(decision.ruleId)
+        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        if (!decision.allowed) throw BookReadForbidden(decision.ruleId)
     }
 
     private fun now() = Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS))
@@ -240,6 +249,7 @@ class MunicipalWaste(
     companion object {
         const val DRAFT_PURPOSE = "the ЗМДТ statement of users, drafted for the GA"
         const val ADOPT_PURPOSE = "the ЗМДТ statement of users, as the GA adopted it"
+        const val EXPORT_PURPOSE = "the ЗМДТ statement of users as the GA adopted it, exported to the municipality"
         const val NO_DUE_DAY = "TODO(legal): PM-REG-006 — the municipal deadline is not sourced; the task carries no due day"
     }
 }
