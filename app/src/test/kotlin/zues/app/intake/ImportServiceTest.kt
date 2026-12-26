@@ -194,6 +194,21 @@ class ImportServiceTest {
     }
 
     @Test
+    fun `PM-FEE-010 a business unit's own multiple is returned to be entered on the tariff, never adopted`() {
+        val req = FeeSheetDryRunRequest(
+            period = "2026-05", legalDate = "2026-05-01", businessMultiplierDecisionId = "GA-2026-7",
+            lines = listOf(TariffInput("MAINTENANCE", "PER_UNIT", "GA-2026-1", rateMinor = 1_000)),
+            csv = "designation,ideal_parts,occupants,fee_minor,business,кратност\nап. 1,60.0000,2,1000,,1\nап. 2,40.0000,1,${1_000 * multiple},да,$multiple",
+        )
+        val importId = UUID.randomUUID()
+        whenever(imports.readById(importId)).thenReturn(ImportRow(importId, entranceId, "REPRODUCED", sha256(req.csv), 2, 0, 0))
+        whenever(aggregates.update(any<ImportRow>())).thenAnswer { it.getArgument<ImportRow>(0) }
+
+        assertThat(service.commit(importId, committedBy, req).manualEntries)
+            .containsExactly(ManualEntry("ап. 2", IntakeField.BUSINESS_MULTIPLE, "$multiple", "PM-FEE-010"))
+    }
+
+    @Test
     fun `PM-FEE-010 a commit whose sheet has a business unit and no multiple is refused, and says why`() {
         val req = FeeSheetDryRunRequest(
             period = "2026-05", legalDate = "2026-05-01",
