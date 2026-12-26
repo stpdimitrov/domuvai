@@ -31,6 +31,7 @@ import zues.kernel.toSofiaDate
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import zues.app.money.FundFloors
 
 /**
  * The headcount check against a real run (PM-BOOK-012, PM-FEE-005): the book's declared children are read for the run's
@@ -65,6 +66,7 @@ class BookHeadcountPeriodIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @MockitoBean lateinit var decisions: GaDecisions
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     @BeforeEach
     fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }

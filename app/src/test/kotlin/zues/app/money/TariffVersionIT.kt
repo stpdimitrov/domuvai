@@ -122,7 +122,7 @@ class TariffVersionIT {
         val multiple = zues.law.numberOn("BUSINESS_USE_MULTIPLIER_MIN", "2027-01-01").toInt()   // read, never typed
         fun version(from: String, unit: String, m: String) = send(
             "/api/money/entrances/$entrance/tariff-versions",
-            """{"decisionId":"$decision","validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":450}],"businessMultiples":[{"unitId":"$unit","multiple":$m}]}""",
+            """{"decisionId":"$decision","validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":450},{"stream":"REPAIR_FUND","key":"BY_IDEAL_PARTS","totalMinor":2000}],"businessMultiples":[{"unitId":"$unit","multiple":$m}]}""",
         )
         version("2027-02", shop, "$multiple.5").andExpect(status().isBadRequest)
         version("2027-02", flat, "$multiple").andExpect(status().isBadRequest)
@@ -155,11 +155,24 @@ class TariffVersionIT {
     }
 
     @Test
-    fun `PM-FUND-002 a version keeps its basis, its hash and the versions that read it — unchecked while no minimum wage is in force`() {
+    fun `PM-FUND-002 a version keeps its basis, its hash and the versions that read it — checked against the law's floor in force`() {
         val entrance = entrance()
-        record(entrance, paperDecision(entrance), "2027-01").andExpect(status().isCreated)
+        send("/api/registry/entrances/$entrance/units", """{"units":[
+            {"designation":"ап. 1","unitType":"FLAT","idealParts":"40.0000"},
+            {"designation":"ап. 2","unitType":"FLAT","idealParts":"60.0000"}]}""").andExpect(status().isCreated)
+        val floor = zues.law.fundFloorOn("2027-01-01")!!                                   // the law's row, never typed
+        fun version(from: String, fundMinor: Long) = send(
+            "/api/money/entrances/$entrance/tariff-versions",
+            """{"decisionId":"${paperDecision(entrance)}","validFrom":"$from","lines":[{"stream":"REPAIR_FUND","key":"BY_IDEAL_PARTS","totalMinor":$fundMinor}]}""",
+        )
+        version("2027-01", 1_000).andExpect(status().isBadRequest)                           // 40% of 10.00 is below the floor
+            .andExpect(jsonPath("$.floorMinor").value(floor.floorMinor)).andExpect(jsonPath("$.minimumWageMinor").value(floor.minimumWage.value.toLong()))
+        version("2027-01", 2_000).andExpect(status().isCreated)                              // 40% of 20.00 meets it
         val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, law_version, engine_version FROM money.tariff_version WHERE entrance_id = ?", entrance)
-        assertThat(row["basis"] as String).contains(FLOOR_NOT_CHECKED)
+        val checked = json.readTree(row["basis"] as String).get("fundFloor")
+        assertThat(checked.get("checked").asBoolean()).isTrue()
+        assertThat(checked.get("floorMinor").asLong()).isEqualTo(floor.floorMinor)
+        assertThat(checked.get("minimumWage").get("source").asText()).isEqualTo(floor.minimumWage.source)
         assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(row["basis"] as String))   // as stored (FEE-15, PM-LAW-007)
         assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
     }

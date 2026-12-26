@@ -2106,7 +2106,8 @@ def tariff_record(api, web, entrance):
         return [f"{path}: HTTP {status}, and the form offers {len(options)} decision(s) — the seeds pass at least one"]
     month = "2031-05"                                           # far past the seeds' versions
     fields = {"decision": options[0], "validFrom": month, "line-stream-0": "MANAGEMENT", "line-key-0": "PER_PERSON",
-              "line-kind-0": "rate", "line-amount-0": "6,50"}
+              "line-kind-0": "rate", "line-amount-0": "6,50",   # and a fund line above the floor in force (PM-FUND-002)
+              "line-stream-1": "REPAIR_FUND", "line-key-1": "BY_IDEAL_PARTS", "line-kind-1": "total", "line-amount-1": "600"}
     failures = []
     status, location, answered = submit_form(web, path, page, "Запиши тарифната версия", fields)
     said = visible_text(answered)

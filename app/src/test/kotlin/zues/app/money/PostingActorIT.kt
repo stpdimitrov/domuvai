@@ -69,6 +69,7 @@ class PostingActorIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
     @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port: the tariff a run bills cites a decision it answers as passed (PM-FEE-012)
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     @BeforeEach
     fun everyCitedDecisionPassed() { whenever(decisions.passed(any(), any())).thenReturn(true); decisions.carriesSplitKeys() }

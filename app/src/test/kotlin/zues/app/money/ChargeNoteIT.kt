@@ -54,6 +54,7 @@ class ChargeNoteIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var chargeLines: ChargeLineRepository
     @MockitoBean lateinit var decisions: GaDecisions
+    @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
     @BeforeEach
     fun everyDecisionPassed() {
