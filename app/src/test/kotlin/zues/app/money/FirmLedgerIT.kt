@@ -128,7 +128,7 @@ class FirmLedgerIT {
         issue(firm, a, 3_000).andExpect(status().isCreated)
         for (table in listOf("money.firm_invoice", "money.firm_posting")) {
             assertThatThrownBy { EntranceScope.within(EntranceScope.of(a)) { jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java) } }
-                .describedAs(table).hasMessageContaining("permission denied")
+                .describedAs(table).rootCause().hasMessageContaining("permission denied")
             val forced = jdbc.queryForObject("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = ?::regclass", Boolean::class.java, table)
             assertThat(forced).describedAs(table).isTrue()
         }
