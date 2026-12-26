@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api/client";
-import { assetOf, contractOf, inspectionOf } from "@/lib/assets";
+import { assetOf, contractOf, inspectionOf, profileOf } from "@/lib/assets";
 import { reach } from "@/lib/console";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 import type { FormState } from "@/app/(console)/ActForm";
@@ -29,6 +29,15 @@ export async function register(_: FormState, form: FormData): Promise<FormState>
   if ("refused" in body) return { input, refused: body.refused };
   return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/assets", { params: { path: { entranceId } }, body }),
     "впишете съоръжение", "вписването на съоръжението");
+}
+
+// Rule: PM-MNT-010, PM-SEC-001
+export async function recordProfile(_: FormState, form: FormData): Promise<FormState> {
+  const { input, entranceId } = read(form);
+  const body = profileOf(input);
+  if ("refused" in body) return { input, refused: body.refused };
+  return asked(input, () => api.POST("/api/maintenance/entrances/{entranceId}/assets/profile", { params: { path: { entranceId } }, body }),
+    "впишете профила на сградата", "вписването на профила");
 }
 
 // Rule: PM-MNT-007, PM-SEC-001

@@ -298,6 +298,7 @@ MAINTENANCE_WRITES = {MAINTENANCE + p: wanted for p, wanted in (
     ("/tender-settings", 400), ("/defect-reports/{reportId}/triage", 404), ("/defect-reports/{reportId}/work-order", 404),
     ("/defect-reports/{reportId}/resolution", 404), ("/defect-sla-settings", 400),
     ("/technical-passports", 400), ("/assets", 400), ("/assets/{assetId}/contracts", 404), ("/assets/{assetId}/inspections", 404),   # WEB-117
+    ("/assets/profile", 400),   # WEB-133: nothing stated — nothing stored
     ("/repair-plans", 400), ("/access-requests", 400), ("/access-requests/{requestId}/answer", 404), ("/access-requests/{requestId}/escalation", 404),
     ("/access-requests/{requestId}/mayor-request", 404), ("/access-requests/{requestId}/mayor-order", 404),   # WEB-121
     ("/shared-facilities", 400), ("/shared-facilities/{facilityId}/agreements", 404),   # WEB-123
@@ -3326,6 +3327,8 @@ def passport_assets_screen(web, entrance, signed_in):
             failures.append(f"{assets}: the form {marker!r} answers HTTP {status}, not recorded: {visible_text(body)[:200]}")
 
     shows(assets, "Няма вписани съоръжения.")
+    sent('name="playground"', {"playground": "yes", "greenArea": "no", "parking": "no"})   # WEB-133 (PM-MNT-010)
+    shows(assets, "Налични, но невписани в регистъра: детска площадка")
     what = f"e2e асансьор {uuid.uuid4().hex[:8]}"
     sent('name="type"', {"type": "LIFT", "description": what})
     shows(assets, what, "не съответства", "няма въведена проверка", "няма действащ договор за поддръжка с лицензирана фирма")
