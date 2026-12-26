@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            40 to listOf(
+            41 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -162,6 +162,7 @@ class PolicyTest {
                 "READ_BREACHES MB PM-SEC-008",
                 "READ_BREACHES CTL PM-GOV-008",
                 "RECORD_STAFF_ASSIGNMENT SYS_ADMIN PM-PMC-007",
+                "KEEP_FIRM_LEDGER SYS_ADMIN PM-PMC-009",
                 "READ_STAFF_ASSIGNMENTS BM PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS MB PM-PMC-007",
                 "READ_STAFF_ASSIGNMENTS CTL PM-GOV-008",
@@ -202,6 +203,7 @@ class PolicyTest {
                 Action.TIE_LOGIN to "Deployment", Action.RECORD_MANDATE to "OfEntrance", Action.RECORD_PAPER_DECISION to "OfEntrance", Action.READ_MANDATES to "OfEntrance",
                 Action.LIST_ENTRANCE to "OfEntrance", Action.REGISTER_PARTY to "Deployment", Action.REGISTER_ENTRANCE to "Deployment",
                 Action.RECORD_HOUSE_RULES to "OfEntrance", Action.READ_HOUSE_RULES to "OfEntrance", Action.RECORD_STAFF_ASSIGNMENT to "OfEntrance",
+                Action.KEEP_FIRM_LEDGER to "Deployment",
             ),
         )
         assertThat(Policy.MATRIX.filter { it.role == Role.SYS_ADMIN }.map { it.action }).containsExactlyInAnyOrderElementsOf(Policy.ADMINISTERED.keys)
@@ -577,6 +579,19 @@ class PolicyTest {
         for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
             assertThat(policy.decide(staff, action, resource, day)).describedAs("$action $resource").isEqualTo(Decision(false, action.governedBy, null, Policy.MATRIX_VERSION))
         assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF }).allMatch { it.delegatedOnly }
+    }
+
+    @Test
+    fun `PM-PMC-009 the firm's own ledger is kept by the administrator on the deployment - by no office of an entrance, a firm's staff included`() {
+        val admin = Asking(Login("https://id.example.test/realms/domuvai", "operator"), null)
+        val deployment = withAdministrators(admin)
+        assertThat(deployment.decide(admin, Action.KEEP_FIRM_LEDGER, Resource.Deployment, day)).isEqualTo(Decision(true, "PM-PMC-009", Role.SYS_ADMIN, Policy.MATRIX_VERSION))
+        assertThat(deployment.decide(admin, Action.KEEP_FIRM_LEDGER, Resource.OfEntrance(entrance), day).allowed).describedAs("never an entrance's").isFalse()
+        for (role in Role.entries) {
+            val holder = holder(role, setOf(flat1))
+            for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+                assertThat(deployment.decide(holder, Action.KEEP_FIRM_LEDGER, resource, day)).describedAs("$role $resource").isEqualTo(Decision(false, "PM-PMC-009", null, Policy.MATRIX_VERSION))
+        }
     }
 
     @Test

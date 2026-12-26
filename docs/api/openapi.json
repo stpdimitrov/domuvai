@@ -4697,6 +4697,65 @@
         ],
         "type": "object"
       },
+      "FirmInvoiceView": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billedTo": {
+            "enum": [
+              "CONDOMINIUM",
+              "ASSOCIATION"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "firmId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "billedTo",
+          "currency",
+          "description",
+          "entranceId",
+          "firmId",
+          "invoiceId",
+          "issuedOn",
+          "number",
+          "period"
+        ],
+        "type": "object"
+      },
       "FirmOnboarding": {
         "properties": {
           "items": {
@@ -5818,6 +5877,39 @@
           "kind",
           "reason",
           "valueDate"
+        ],
+        "type": "object"
+      },
+      "IssueFirmInvoiceRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billedTo": {
+            "enum": [
+              "CONDOMINIUM",
+              "ASSOCIATION"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "billedTo",
+          "description",
+          "entranceId",
+          "period"
         ],
         "type": "object"
       },
@@ -32354,6 +32446,176 @@
           "PM-DEBT-007",
           "PM-SEC-002",
           "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/money/firms/{firmId}/invoices": {
+      "get": {
+        "operationId": "get_money_firms_firmId_invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firmId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FirmInvoiceView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The firm's own invoice series, in the order of its numbers — read by the deployment's administrator; empty in a self-managed deployment, which has no firm",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-PMC-009",
+          "PM-PMC-014"
+        ]
+      },
+      "post": {
+        "operationId": "post_money_firms_firmId_invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firmId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueFirmInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmInvoiceView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Issue a management-fee invoice of the firm to an entrance it manages that day — the condominium or its association — numbered in the firm's own series, gapless from 1 and separate from every entrance's documents; one balanced journal in the firm's own ledger (debit FIRM_RECEIVABLE, credit FIRM_MANAGEMENT_FEE_REVENUE), nothing posted to any entrance's journal; the amount as entered, no VAT applied until an accountant confirms it; kept with its basis, never edited; an entrance the firm does not manage, or a self-managed deployment, is a 409 — by the deployment's administrator, the sign-in stored as who issued it",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-PMC-009",
+          "PM-PMC-014",
+          "PM-SEC-001"
         ]
       }
     },

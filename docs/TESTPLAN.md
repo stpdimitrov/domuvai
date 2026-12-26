@@ -71,7 +71,6 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-009` | MUST | Two ledgers, two document series. |
 | `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 
