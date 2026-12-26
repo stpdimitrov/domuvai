@@ -4686,10 +4686,14 @@ export interface components {
             act: string;
             /** Format: uuid */
             actId: string;
+            basis?: string;
+            basisHash?: string;
+            engineVersion?: string;
             /** Format: uuid */
             entranceId: string;
             /** Format: uuid */
             id: string;
+            lawVersion?: string;
             module: string;
             precondition: string;
             reason: string;

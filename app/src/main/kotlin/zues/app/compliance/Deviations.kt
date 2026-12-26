@@ -1,5 +1,6 @@
 package zues.app.compliance
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
@@ -24,17 +25,45 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.PreconditionOutcome
 import zues.kernel.toSofiaDate
+import zues.law.CATALOGUE_VERSION
+import zues.law.ENGINE_VERSION
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
 /**
+ * The closed list of statutory preconditions a documented deviation may name (Rule: PM-SYS-006): paperwork only — the
+ * owner's decision of 2026-12-26 (docs/OWNER-DECISIONS.md). Notice, quorum and majority are never on it: an act that
+ * misses one of those does not go through, deviation or not. Product data, not a legal number. A deviation names its
+ * precondition by [code].
+ */
+enum class PaperworkPrecondition(val code: String) {
+    /** a document filed or uploaded after the day it was due */
+    LATE_UPLOAD("late-upload"),
+    /** the photo evidence a record asks for is missing */
+    MISSING_PHOTO_EVIDENCE("missing-photo-evidence"),
+    ;
+
+    companion object {
+        fun of(code: String): PaperworkPrecondition? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** A deviation from a precondition off the [PaperworkPrecondition] list: refused, and the act with it (Rule: PM-SYS-006). */
+class DeviationRefused(val precondition: String) : IllegalArgumentException(
+    "a deviation excuses only a paperwork precondition (${PaperworkPrecondition.entries.joinToString { it.code }}), never notice, " +
+        "quorum or majority; \"$precondition\" is not one (PM-SYS-006)",
+)
+
+/**
  * Compliance's published event (Rule: PM-SYS-006): a statutory precondition was passed by a documented deviation, and
  * this act went through on it. The acting module publishes it in its own transaction, with the [deviation]
  * `checkPrecondition` returned, unchanged; compliance keeps it in its own (ADR-003, MODULE-TEMPLATE laws 2–3). Built
  * where the act is taken, so a malformed one refuses the act there instead of failing in compliance's listener.
- * [deviationId] is minted by the publisher: delivery is at least once, and compliance keeps each id once.
+ * [deviationId] is minted by the publisher: delivery is at least once, and compliance keeps each id once. Only a
+ * [PaperworkPrecondition] is accepted ([DeviationRefused] otherwise). It carries its [basis], [basisHash], [lawVersion]
+ * and [engineVersion] (ADR-001 amendment), fixed where it is built, so a redelivered event keeps the ones it was taken under.
  */
 data class DeviationTaken(
     val deviationId: UUID,
@@ -45,6 +74,11 @@ data class DeviationTaken(
     val act: String,
     val actId: UUID,
     val deviation: PreconditionOutcome.Deviation,
+    val basis: String = "deviation from ${deviation.precondition} for $module $act $actId, recorded by ${deviation.recordedBy} at " +
+        "${deviation.recordedAt}: ${deviation.reason} (PM-SYS-006, paperwork only)",
+    val basisHash: String = ComplianceSweep.sha256(basis),
+    val lawVersion: String = CATALOGUE_VERSION,
+    val engineVersion: String = ENGINE_VERSION,
 ) {
     /** the party who recorded the deviation: [PreconditionOutcome.Deviation.recordedBy] is their id */
     val recordedBy: UUID = runCatching { UUID.fromString(deviation.recordedBy) }.getOrNull()
@@ -55,6 +89,9 @@ data class DeviationTaken(
             require(value.isNotBlank() && value.length <= NAME_MAX) { "a deviation's $field is a line of at most $NAME_MAX characters (PM-SYS-006)" }
         }
         require(deviation.reason.length <= REASON_MAX) { "a deviation's reason is at most $REASON_MAX characters (PM-SYS-006)" }
+        if (PaperworkPrecondition.of(deviation.precondition) == null) throw DeviationRefused(deviation.precondition)
+        require(basisHash == ComplianceSweep.sha256(basis)) { "a deviation's basis hash is the hash of its basis (PM-SYS-006)" }
+        require(lawVersion.isNotBlank() && engineVersion.isNotBlank()) { "a deviation names the law and engine versions it was taken under (PM-SYS-006)" }
     }
 
     companion object {
@@ -75,6 +112,10 @@ data class DeviationView(
     val reason: String,
     val recordedBy: UUID,
     val recordedAt: Instant,
+    val basis: String?,
+    val basisHash: String?,
+    val lawVersion: String?,
+    val engineVersion: String?,
 )
 
 /** Reads only: a deviation is written once, through the aggregate template, and never saved over or deleted. */
@@ -108,7 +149,10 @@ class Deviations(
         transactions.executeWithoutResult {
             if (deviations.existsById(taken.deviationId)) return@executeWithoutResult
             val d = taken.deviation
-            aggregates.insert(DeviationView(taken.deviationId, taken.entranceId, taken.module, taken.act, taken.actId, d.precondition, d.reason, taken.recordedBy, d.recordedAt))
+            aggregates.insert(DeviationView(
+                taken.deviationId, taken.entranceId, taken.module, taken.act, taken.actId, d.precondition, d.reason, taken.recordedBy, d.recordedAt,
+                taken.basis, taken.basisHash, taken.lawVersion, taken.engineVersion,
+            ))
         }
     }
 
@@ -121,6 +165,19 @@ class Deviations(
         if (!decision.allowed) throw DeviationsForbidden(decision.ruleId)
         return deviations.findByEntranceIdOrderByRecordedAtAscIdAsc(entranceId)
     }
+}
+
+/**
+ * Compliance's published API for an act passed by a documented deviation (Rule: PM-SYS-006). The acting module calls it
+ * inside its own transaction, with the [deviation] `checkPrecondition` returned: a paperwork precondition is accepted and
+ * [DeviationTaken] published there, to commit or roll back with the act; any other is refused with [DeviationRefused],
+ * and the act with it.
+ */
+@Service
+class DeviationGate(private val events: ApplicationEventPublisher) {
+    // Rule: PM-SYS-006
+    fun take(entranceId: UUID, module: String, act: String, actId: UUID, deviation: PreconditionOutcome.Deviation): DeviationTaken =
+        DeviationTaken(UUID.randomUUID(), entranceId, module, act, actId, deviation).also(events::publishEvent)
 }
 
 @RestController

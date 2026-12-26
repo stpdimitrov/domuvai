@@ -95,7 +95,7 @@ class DeviationsIT {
         val at = Instant.now().truncatedTo(ChronoUnit.MICROS)
         val taken = DeviationTaken(
             UUID.randomUUID(), entrance, "assembly", "convene", UUID.randomUUID(),
-            PreconditionOutcome.Deviation("notice posted 7 days before", "the notice went up a day late", manager.toString(), at),
+            PreconditionOutcome.Deviation(PaperworkPrecondition.LATE_UPLOAD.code, "the minutes went up a day late", manager.toString(), at),
         )
         repeat(2) { transactions.executeWithoutResult { events.publishEvent(taken) } }   // delivered twice: kept once
         assertThat(kept(taken.deviationId)).isEqualTo(1)
@@ -105,8 +105,12 @@ class DeviationsIT {
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].act").value("convene"))
             .andExpect(jsonPath("$[0].actId").value(taken.actId.toString()))
-            .andExpect(jsonPath("$[0].precondition").value("notice posted 7 days before"))
-            .andExpect(jsonPath("$[0].reason").value("the notice went up a day late"))
+            .andExpect(jsonPath("$[0].precondition").value("late-upload"))
+            .andExpect(jsonPath("$[0].reason").value("the minutes went up a day late"))
+            .andExpect(jsonPath("$[0].basis").value(taken.basis))
+            .andExpect(jsonPath("$[0].basisHash").value(taken.basisHash))
+            .andExpect(jsonPath("$[0].lawVersion").value(taken.lawVersion))
+            .andExpect(jsonPath("$[0].engineVersion").value(taken.engineVersion))
             .andExpect(jsonPath("$[0].recordedBy").value(manager.toString()))
         mvc.perform(get("/api/compliance/entrances/$entrance/deviations").with(jwt().jwt { it.subject("login-owner").issuer(realm) }))
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SYS-006"))
@@ -114,7 +118,7 @@ class DeviationsIT {
         assertThat(jdbc.update("UPDATE compliance.precondition_deviation SET reason = 'друго' WHERE id = ?", taken.deviationId)).isZero()
         assertThat(jdbc.update("DELETE FROM compliance.precondition_deviation WHERE id = ?", taken.deviationId)).isZero()
         assertThat(jdbc.queryForObject("SELECT reason FROM compliance.precondition_deviation WHERE id = ?", String::class.java, taken.deviationId))
-            .isEqualTo("the notice went up a day late")
+            .isEqualTo("the minutes went up a day late")
         assertThatThrownBy { jdbc.execute("TRUNCATE compliance.precondition_deviation") }.hasMessageContaining("not emptied")
     }
 }
