@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import zues.law.numberOn
+import zues.charges.requireBusinessMultiple
 
 class IntakeDryRunTest {
 
@@ -193,5 +194,42 @@ class IntakeDryRunTest {
         val report = IntakeDryRun.of("e1", period, on, null, fund, withShop(6_000, 4_000))
         assertThat(report.violations).isEmpty()
         assertThat(report.reproduced).isTrue()
+    }
+
+    private fun withOwn(vararg rows: String) = FeeSheet.parse("designation,ideal_parts,occupants,fee_minor,business,кратност\n" + rows.joinToString("\n"))
+
+    @Test
+    fun `PM-FEE-010 each business unit pays its own multiple from the sheet, and a blank cell takes the request's`() {
+        val low = numberOn("BUSINESS_USE_MULTIPLIER_MIN", on).toInt()
+        val sheet = withOwn(
+            "ап. 1,40.0000,2,1000,не,1",                     // no business unit: its cell is not read
+            "магазин,30.0000,0,${1_000L * low},да,$low",
+            "кантора,30.0000,0,${1_000L * multiple},да,",
+        )
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), sheet, "GA-2026-7")
+        assertThat(report.violations).isEmpty()
+        assertThat(report.differences).isEmpty()
+        assertThat(report.reproduced).isTrue()
+
+        // every business unit with a figure of its own: the request needs none
+        val own = withOwn("магазин,100.0000,0,${1_000L * low},да,$low")
+        assertThat(IntakeDryRun.of("e1", period, on, null, perUnit(), own, "GA-2026-7").reproduced).isTrue()
+
+        val unset = IntakeDryRun.of("e1", period, on, null, perUnit(), sheet, "GA-2026-7")
+        assertThat(unset.violations.single()).contains("PM-FEE-010").contains("кантора").doesNotContain("магазин")
+    }
+
+    @Test
+    fun `PM-FEE-010 a unit's own multiple outside the range is a violation with the shared message, naming the unit`() {
+        val tooMany = numberOn("BUSINESS_USE_MULTIPLIER_MAX", on).toInt() + 1
+        val shared = runCatching { requireBusinessMultiple(tooMany, on) }.exceptionOrNull()!!.message
+        val report = IntakeDryRun.of("e1", period, on, multiple, perUnit(), withOwn("магазин,100.0000,0,1000,да,$tooMany"), "GA-2026-7")
+        assertThat(report.reproduced).isFalse()
+        assertThat(report.violations.single()).isEqualTo("магазин: $shared")
+        assertThatThrownBy { IntakeDryRun.of("e1", period, on, tooMany, perUnit(), sheet(1_000, 1_000)) }.hasMessage(shared)
+
+        val unread = withOwn("магазин,100.0000,0,1000,да,много")          // not a number: the row is not read, never guessed
+        assertThat(unread.rows).isEmpty()
+        assertThat(unread.violations.single()).contains("row 2")
     }
 }

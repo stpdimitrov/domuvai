@@ -4450,7 +4450,8 @@
                 "CHILDREN_UNDER_6",
                 "ANIMALS",
                 "ABSENT_DAYS",
-                "BUSINESS_USE"
+                "BUSINESS_USE",
+                "BUSINESS_MULTIPLE"
               ],
               "type": "string"
             },
@@ -6391,7 +6392,8 @@
               "CHILDREN_UNDER_6",
               "ANIMALS",
               "ABSENT_DAYS",
-              "BUSINESS_USE"
+              "BUSINESS_USE",
+              "BUSINESS_MULTIPLE"
             ],
             "type": "string"
           },
@@ -8639,7 +8641,8 @@
                 "CHILDREN_UNDER_6",
                 "ANIMALS",
                 "ABSENT_DAYS",
-                "BUSINESS_USE"
+                "BUSINESS_USE",
+                "BUSINESS_MULTIPLE"
               ],
               "type": "string"
             },
@@ -8657,7 +8660,8 @@
                 "CHILDREN_UNDER_6",
                 "ANIMALS",
                 "ABSENT_DAYS",
-                "BUSINESS_USE"
+                "BUSINESS_USE",
+                "BUSINESS_MULTIPLE"
               ],
               "type": "string"
             },

@@ -21,6 +21,7 @@ const FIELD: Record<Field, string> = {
   ANIMALS: "Домашни животни",
   ABSENT_DAYS: "Дни отсъствие",
   BUSINESS_USE: "Стопанска дейност",
+  BUSINESS_MULTIPLE: "Кратност за стопанска дейност",
 };
 type Offered = { passed: Passed[] } | { refused: string };
 const named = (f: Field) => `${FIELD[f] ?? f} (${f})`;

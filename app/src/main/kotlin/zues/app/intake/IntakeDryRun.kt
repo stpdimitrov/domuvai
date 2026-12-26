@@ -4,11 +4,11 @@ import zues.charges.PropertyUnit
 import zues.charges.Tariff
 import zues.charges.TariffLine
 import zues.charges.computeChargeRun
+import zues.charges.requireBusinessMultiple
 import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
-import zues.law.numberOn
 
 /** One tariff line the firm's fees were built on — the same shape the engine bills from. */
 data class TariffInput(
@@ -79,16 +79,8 @@ object IntakeDryRun {
             businessMultiplierDecisionId = businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
         // Rule: PM-FEE-010 — the multiple is part of that specification: outside the law's range at the legal date it
-        // is the caller's error too, whether or not a unit pays it. The numbers are the law's, read, never typed; a
-        // date with no range in force is left to the engine.
-        businessMultiplier?.let { given ->
-            val range = runCatching {
-                numberOn("BUSINESS_USE_MULTIPLIER_MIN", legalDate).toInt()..numberOn("BUSINESS_USE_MULTIPLIER_MAX", legalDate).toInt()
-            }.getOrNull()
-            require(range == null || given in range) {
-                "business multiplier $given is outside the statutory range ${range?.first}–${range?.last} (PM-FEE-010)"
-            }
-        }
+        // is the caller's error too, whether or not a unit pays it. The check is the one every edge asks.
+        businessMultiplier?.let { requireBusinessMultiple(it, legalDate) }
 
         val rows = sheet.rows
         val violations = sheet.violations.toMutableList()
@@ -96,13 +88,22 @@ object IntakeDryRun {
             return DryRunReport(0, 0, 0, emptyList(), (violations + "no rows to reproduce").distinct(), false)
         }
 
-        // Rule: PM-FEE-010 — the multiple is the assembly's: a sheet with a business unit needs the figure in the
-        // request, or it is not reproduced — never the law's minimum by default. `money` refuses such a run; here
-        // it is a finding about the sheet's tariff, so it is reported. The repair fund is never multiplied.
+        // Rule: PM-FEE-010 — a unit's own multiple, from its row, is the sheet's data: outside the range it is a finding
+        // that names the unit. A figure written for a unit that is no business unit is charged to no one and not read.
         val business = rows.filter { it.businessUse }
-        if (business.isNotEmpty() && businessMultiplier == null && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
+        val refused = business.mapNotNull { row ->
+            val own = row.businessMultiple ?: return@mapNotNull null
+            runCatching { requireBusinessMultiple(own, legalDate) }.exceptionOrNull()?.let { "${row.designation}: ${it.message}" }
+        }
+        if (refused.isNotEmpty()) return DryRunReport(rows.size, 0, 0, emptyList(), violations + refused, false)
+
+        // Rule: PM-FEE-010 — the multiple is the assembly's: a business unit needs its own figure in the sheet or the one in the
+        // request, or the sheet is not reproduced — never the law's minimum by default. `money` refuses such a run; here
+        // it is a finding about the sheet's tariff, so it is reported. The repair fund is never multiplied.
+        val unset = if (businessMultiplier == null) business.filter { it.businessMultiple == null } else emptyList()
+        if (unset.isNotEmpty() && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
             val missing = "the assembly sets the multiple for business use, and this request has none (PM-FEE-010) — " +
-                "marked as business use: ${business.joinToString { it.designation }}"
+                "marked as business use: ${unset.joinToString { it.designation }}"
             return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false)
         }
         // Rule: PM-FEE-010 — and the figure is the reasoned decision's (чл. 51 ал. 5): a sheet that charges it names that
@@ -127,7 +128,7 @@ object IntakeDryRun {
             // multiple. A sheet has no column for a separate street entrance, and a commit adopts the unit with
             // none (PM-ORG-009), so a charge run after the commit, given the same figure, charges the same (#91).
             val units = rows.mapIndexed { i, r ->
-                PropertyUnit(i.toString(), r.designation, IdealParts.of(r.idealParts), r.occupants, businessUse = r.businessUse)
+                PropertyUnit(i.toString(), r.designation, IdealParts.of(r.idealParts), r.occupants, businessUse = r.businessUse, businessMultiple = r.businessMultiple)
             }
             computeChargeRun(entranceId, units, tariff)
         } catch (e: RuntimeException) {
