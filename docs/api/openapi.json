@@ -9183,6 +9183,45 @@
         },
         "type": "object"
       },
+      "ProcessingModeRecord": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inForceFrom",
+          "mode",
+          "reason",
+          "recordedAt",
+          "role"
+        ],
+        "type": "object"
+      },
       "ProcessingModeRecorded": {
         "properties": {
           "id": {
@@ -9213,7 +9252,7 @@
         "properties": {
           "history": {
             "items": {
-              "$ref": "#/components/schemas/RecordedMode"
+              "$ref": "#/components/schemas/ProcessingModeRecord"
             },
             "type": "array"
           },
@@ -11114,53 +11153,6 @@
         "required": [
           "choice",
           "ownerPartyId"
-        ],
-        "type": "object"
-      },
-      "RecordedMode": {
-        "properties": {
-          "byIssuer": {
-            "type": "string"
-          },
-          "bySubject": {
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "inForceFrom": {
-            "format": "date",
-            "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "EXTERNAL_EU",
-              "LOCAL_ONLY",
-              "OFF"
-            ],
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "recordedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "byIssuer",
-          "bySubject",
-          "id",
-          "inForceFrom",
-          "mode",
-          "reason",
-          "recordedAt",
-          "role"
         ],
         "type": "object"
       },
@@ -14646,7 +14638,7 @@
             "description": "Bad Request"
           }
         },
-        "summary": "The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: who recorded it, in which role, from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise)",
+        "summary": "The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: the role it was recorded in (never the login), from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise)",
         "tags": [
           "agent"
         ],

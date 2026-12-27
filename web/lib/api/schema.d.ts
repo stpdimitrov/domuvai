@@ -46,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: who recorded it, in which role, from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise) */
+        /** The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: the role it was recorded in (never the login), from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise) */
         get: operations["get_agent_entrances_entranceId_processing_mode"];
         put?: never;
         /** Record where the entrance's personal data may meet a model — EXTERNAL_EU, LOCAL_ONLY or OFF — in force from today in Sofia, with a reason, by the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-013), as the sign-in says who is asking. EXTERNAL_EU needs a model provider's processing agreement in force today (409 naming PM-AI-013) and, in a professional deployment, the firm's agreement with the condominium on file (409 naming PM-SEC-006). Added only */
@@ -6604,6 +6604,18 @@ export interface components {
             /** Format: int64 */
             fundEstimateMinor?: number;
         };
+        ProcessingModeRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            inForceFrom: string;
+            /** @enum {string} */
+            mode: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+            reason: string;
+            /** Format: date-time */
+            recordedAt: string;
+            role: string;
+        };
         ProcessingModeRecorded: {
             /** Format: uuid */
             id: string;
@@ -6613,7 +6625,7 @@ export interface components {
             mode: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
         };
         ProcessingModeView: {
-            history: components["schemas"]["RecordedMode"][];
+            history: components["schemas"]["ProcessingModeRecord"][];
             /** @enum {string} */
             inForce: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
             /** Format: date */
@@ -7242,20 +7254,6 @@ export interface components {
             correction?: string;
             /** Format: uuid */
             ownerPartyId: string;
-        };
-        RecordedMode: {
-            byIssuer: string;
-            bySubject: string;
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            inForceFrom: string;
-            /** @enum {string} */
-            mode: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
-            reason: string;
-            /** Format: date-time */
-            recordedAt: string;
-            role: string;
         };
         RegisterAbsencesRequest: {
             absences: components["schemas"]["NewAbsenceRequest"][];
