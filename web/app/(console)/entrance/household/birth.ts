@@ -15,8 +15,8 @@ const text = (form: FormData, name: string) => (typeof form.get(name) === "strin
  */
 // Rule: PM-FEE-005, PM-BOOK-005, PM-SEC-001
 export async function born(_: FormState, form: FormData): Promise<FormState> {
-  const input = { entrance: text(form, "entrance"), unit: text(form, "unit"), member: text(form, "member"), bornIn: text(form, "bornIn") };
-  const [entranceId, unitId, memberId] = [input.entrance, input.unit, input.member];
+  const input = { entrance: text(form, "entrance"), unit: text(form, "unit"), resident: text(form, "resident"), bornIn: text(form, "bornIn") };
+  const [entranceId, unitId, memberId] = [input.entrance, input.unit, input.resident];
   if (!UUID.test(entranceId)) return { input, refused: "Входът не е посочен." };
   if (!UUID.test(unitId)) return { input, refused: "Изберете обект." };
   if (!UUID.test(memberId)) return { input, refused: "Номерът на живущия не е във вида, в който го дава системата при вписването." };

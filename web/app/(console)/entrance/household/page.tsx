@@ -49,7 +49,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               hint="Само месец и година. Дали детето се брои за таксите решава системата. Нов запис поправя предишния."
               fields={[
                 { name: "unit", label: "Обект", options: units.map((u) => ({ value: u.id, label: u.designation })) },
-                { name: "member", label: "Номер на живущия (дава се при вписването)" },
+                { name: "resident", label: "Номер на живущия (дава се при вписването)" },
                 { name: "bornIn", label: "Месец на раждане", type: "month" },
               ]} />
           </div>
