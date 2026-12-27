@@ -98,6 +98,9 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/health'):
    ("The entrance's legal health on today in Sofia: six checks — overdue statutory tasks, internal rules in force, mandates past term, the technical passport, the fund's adequacy, the year's assembly — each MET, NOT_MET or UNKNOWN with its reason and rule, and the one number 'N of 6 met', with the rule catalogue's version and its legal sign-off state; for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-008', 'PM-SYS-011', 'PM-GOV-016', 'PM-GOV-004', 'PM-MNT-005', 'PM-FUND-011', 'PM-GA-001', 'PM-GOV-008', 'PM-LAW-006']),
+ ('get', '/api/compliance/risk-board'):
+   ("A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF with the board delegated by the firm's checklist, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates whose last day is this calendar month or held past term, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the debt fallen due in EUR minor units, any fact that cannot be read marked unknown — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance",
+    ['PM-PMC-011', 'PM-PMC-007', 'PM-PMC-014', 'PM-FUND-002']),
  ('get', '/api/compliance/entrances/{entranceId}/penalty-risks'):
    ("The entrance's penalty risk register on today in Sofia: one row per statutory obligation the compliance sweep tracks — whether it is overdue, the ЗУЕС penalty provisions RULES §6 maps it to (or none, unmapped), and its exposure: NOT_OVERDUE, UNMAPPED, AWAITING_VALUE while the fine range is unsourced, or RANGE in EUR minor units from the law module — every row noting the ranges must be verified; for the manager, the board and the controller (403 to anyone else)",
     ['PM-SYS-009', 'PM-GOV-008']),

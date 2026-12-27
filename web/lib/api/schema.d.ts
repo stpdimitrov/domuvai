@@ -899,6 +899,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/risk-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF with the board delegated by the firm's checklist, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates whose last day is this calendar month or held past term, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the debt fallen due in EUR minor units, any fact that cannot be read marked unknown — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance */
+        get: operations["get_compliance_risk_board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evidence/entrances/{entranceId}/case-files": {
         parameters: {
             query?: never;
@@ -4963,6 +4980,16 @@ export interface components {
         EndStayRequest: {
             on: string;
         };
+        EndingMandate: {
+            /** Format: date */
+            lastDay: string;
+            /** Format: uuid */
+            mandateId: string;
+            /** @enum {string} */
+            role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
+            /** @enum {string} */
+            standing: "IN_TERM" | "ELECTION_DUE" | "EXPIRED_ACTING";
+        };
         EnergyProgramme: {
             applicant: components["schemas"]["ProgrammeApplicant"];
             /** Format: date */
@@ -5033,6 +5060,10 @@ export interface components {
             /** Format: uuid */
             entranceId: string;
         };
+        EntranceDueDebt: {
+            /** Format: int64 */
+            dueMinor: number;
+        };
         EntranceView: {
             /** Format: uuid */
             condominiumId: string;
@@ -5062,6 +5093,12 @@ export interface components {
             statedTerm?: string;
             status: string;
             subject: string;
+        };
+        ExpiringMandates: {
+            /** Format: int32 */
+            count: number;
+            mandates: components["schemas"]["EndingMandate"][];
+            month: string;
         };
         ExpulsionFilingView: {
             basisHash: string;
@@ -5279,6 +5316,13 @@ export interface components {
             /** Format: int32 */
             unitsCounted: number;
             years: components["schemas"]["AdequacyYear"][];
+        };
+        FundFloorStanding: {
+            engineVersion?: string;
+            lawVersion?: string;
+            note?: string;
+            /** @enum {string} */
+            state: "BELOW" | "NOT_CHECKED" | "MET";
         };
         FundView: {
             /** Format: int64 */
@@ -6110,6 +6154,14 @@ export interface components {
             titleRole: string;
             /** Format: uuid */
             unitId: string;
+        };
+        OverdueFilings: {
+            /** Format: int32 */
+            count: number;
+            engineVersions: string[];
+            lawVersions: string[];
+            /** Format: date */
+            oldestDueOn?: string;
         };
         OwnerOfRecord: {
             /** Format: uuid */
@@ -7318,6 +7370,25 @@ export interface components {
             /** Format: uuid */
             revertedBy?: string;
         };
+        RiskBoard: {
+            /** Format: int32 */
+            matrixVersion: number;
+            /** Format: date */
+            on: string;
+            rows: components["schemas"]["RiskRow"][];
+        };
+        RiskRow: {
+            arrears?: components["schemas"]["EntranceDueDebt"];
+            /** Format: uuid */
+            entranceId: string;
+            expiringMandates?: components["schemas"]["ExpiringMandates"];
+            fundFloor?: components["schemas"]["FundFloorStanding"];
+            label: string;
+            overdueFilings?: components["schemas"]["OverdueFilings"];
+            /** Format: int32 */
+            rank: number;
+            unknown: components["schemas"]["UnknownFact"][];
+        };
         SeedCommonParts: {
             structureType?: string;
         };
@@ -7860,6 +7931,11 @@ export interface components {
         };
         UnitsCreatedResponse: {
             unitIds: string[];
+        };
+        UnknownFact: {
+            /** @enum {string} */
+            fact: "OVERDUE_FILINGS" | "EXPIRING_MANDATES" | "FUND_FLOOR" | "ARREARS";
+            reason: string;
         };
         UntieLogin: {
             issuer?: string;
@@ -12085,6 +12161,48 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_risk_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskBoard"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
