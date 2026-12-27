@@ -129,11 +129,11 @@ class CapabilityRegistryTest {
         val refused = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(ungrounded).dispatch(request(Capability.DRAFT_NOTICE)) }
         assertThat(refused).isEqualTo(Dispatched.Refused(CapabilityClass.HUMAN_RELEASE, listOf("PM-AI-005"), "no grounding: that is not in this building's records"))
         assertThat(written).isEmpty()
-        // an answer as much as a draft: none ungrounded, and none citing a rule the catalogue in force does not have
+        // an answer as much as a draft: none ungrounded, and none citing a rule the catalogue in force (faked here) does not have
         val ungroundedAnswer = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), emptyList())))
         assertThat((dispatcher(ungroundedAnswer).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).rules).containsExactly("PM-AI-005")
-        val unknownRule = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), listOf("PM-GA-999"))))
-        assertThat((dispatcher(unknownRule).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).reason).contains("PM-GA-999")
+        val unknownRule = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), listOf("PM-SEC-004"))))
+        assertThat((dispatcher(unknownRule).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).reason).contains("PM-SEC-004")
         // a rule is cited by its id, and one grounding has one canonical form whatever the order cited
         assertThatThrownBy { Grounding(emptyList(), listOf("чл. 13")) }.isInstanceOf(IllegalArgumentException::class.java)
         val a = UUID.fromString("00000000-0000-0000-0000-00000000000a")
