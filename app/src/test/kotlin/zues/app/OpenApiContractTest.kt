@@ -84,6 +84,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var acting: Acting
     @MockitoBean lateinit var assemblyActs: AssemblyActs
     @MockitoBean lateinit var assemblyReads: zues.app.assembly.AssemblyReads
+    @MockitoBean lateinit var postedNotices: zues.app.assembly.PostedNotices
     @MockitoBean lateinit var voteActs: zues.app.assembly.VoteActs
     @MockitoBean lateinit var decisionActs: zues.app.assembly.DecisionActs
     @MockitoBean lateinit var protocolPostings: zues.app.assembly.ProtocolPostingService

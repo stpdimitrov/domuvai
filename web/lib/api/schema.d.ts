@@ -643,6 +643,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/posted-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the law has posted at the entrance for everyone who lives there, newest assembly first: each assembly's invitation in force as posted (the day it was posted, the date and hour, place and full agenda it stated — a voided notice is not listed), and each protocol posting entered, newest first — an assembly's, or a paper decision's as its latest correction stands, with the paper protocol's reference (its day, its place, and the decisions it announced, those taken by that day only: agenda order, text, status — PROVISIONAL while absentee ballots await their merge, else ADOPTED, REJECTED or ANNULLED on the merge's outcome once merged, with mergedAfterPosting where the merge came after the posting day — the day taken and the term stated). No register, proxy, vote, tally, name, party id or ideal part. For the entrance's owners, users, occupants, manager, board, controller and cashier, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001 */
+        get: operations["get_assembly_entrances_entranceId_posted_notices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/years/{year}": {
         parameters: {
             query?: never;
@@ -3825,6 +3842,18 @@ export interface components {
         AnimalsRegisteredResponse: {
             animalIds: string[];
         };
+        AnnouncedDecision: {
+            mergedAfterPosting: boolean;
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: date */
+            statedTerm?: string;
+            /** @enum {string} */
+            status: "PROVISIONAL" | "ADOPTED" | "REJECTED" | "ANNULLED";
+            /** Format: date */
+            takenOn: string;
+            text: string;
+        };
         AnnualAccountsView: {
             basisHash: string;
             /** Format: uuid */
@@ -6344,6 +6373,31 @@ export interface components {
         PostReport: {
             place: string;
             postedOn: string;
+        };
+        PostedInvitation: {
+            agenda: string;
+            /** Format: uuid */
+            assemblyId: string;
+            place: string;
+            /** Format: date-time */
+            postedAt: string;
+            /** Format: date-time */
+            scheduledAt: string;
+        };
+        PostedNoticesView: {
+            invitations: components["schemas"]["PostedInvitation"][];
+            protocols: components["schemas"]["PostedProtocol"][];
+        };
+        PostedProtocol: {
+            /** Format: uuid */
+            assemblyId?: string;
+            decisions: components["schemas"]["AnnouncedDecision"][];
+            /** Format: uuid */
+            paperDecisionId?: string;
+            place?: string;
+            /** Format: date */
+            postedOn: string;
+            protocolRef?: string;
         };
         PrescribedMeasure: {
             description?: string;
@@ -11199,6 +11253,39 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_posted_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostedNoticesView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

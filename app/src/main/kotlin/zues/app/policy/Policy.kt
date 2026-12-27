@@ -100,6 +100,9 @@ enum class Action(val governedBy: String) {
     /** an entrance's assemblies: their list, one with its agenda, its quorum meter, its register, its proxies, whether a year's was held — and the owners' petitions to convene one */
     READ_ASSEMBLY("PM-SEC-001"),
 
+    /** what the law has posted at the entrance for everyone who lives there: each assembly's invitation as posted, and the notice that its protocol was posted with the decisions it announced — no register, proxy, vote, name or ideal part */
+    READ_POSTED_NOTICES("PM-SEC-001"),
+
     /** recording how an owner present at a sitting voted on an item of the agenda, or correcting it — by whoever runs the assembly */
     RECORD_VOTE("PM-SEC-001"),
     /** recording where a sitting protocol\'s paper original is kept */
@@ -292,7 +295,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 47
+        const val MATRIX_VERSION = 48
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -313,7 +316,8 @@ class Policy(private val sources: List<RoleSource>) {
          * no owner as such. A member of a unit's household tied to a party — an occupant — reads that unit's charges and no
          * other's, and of them only those dated from the first day of their stay, with no total (money's window, from the
          * book's household entry: SEC-OCC2, PM-SEC-002) — not the unit's debts by owner nor its certificates, which name persons (READ_UNIT_OWNER_DEBTS, read
-         * as the charges are by everyone else) — and nothing else in the matrix: no book, fund, assembly or vote (the owner's decision of 2026-12-26 21:28,
+         * as the charges are by everyone else) — and the notices posted at the entrance, each assembly's invitation and the notice that its
+         * protocol was posted (READ_POSTED_NOTICES, SEC-OCC4) — and nothing else in the matrix: no book, fund, assembly or vote (the owner's decision of 2026-12-26 21:28,
          * PM-SEC-002). The cashier, a holder of use and a firm's staff are given neither: no rule says so,
          * pending counsel. A declaration for the book: an owner or a user files their own, for a unit they hold
          * (PM-BOOK-003); one handed in on paper is recorded in its declarant's name by the manager or the board, who enter
@@ -468,6 +472,14 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_ASSEMBLY, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_ASSEMBLY, Role.CTL, "PM-GOV-008"),
             Permit(Action.READ_ASSEMBLY, Role.CSH, "PM-SEC-001"),
+            // the notices posted at the entrance: everyone holding a role in it, an occupant too — they are posted for all who live there (SEC-OCC4)
+            Permit(Action.READ_POSTED_NOTICES, Role.OWN, "PM-SEC-002"),
+            Permit(Action.READ_POSTED_NOTICES, Role.USR, "PM-SEC-001"),
+            Permit(Action.READ_POSTED_NOTICES, Role.OCC, "PM-SEC-002"),
+            Permit(Action.READ_POSTED_NOTICES, Role.BM, "PM-SEC-001"),
+            Permit(Action.READ_POSTED_NOTICES, Role.MB, "PM-SEC-001"),
+            Permit(Action.READ_POSTED_NOTICES, Role.CTL, "PM-GOV-008"),
+            Permit(Action.READ_POSTED_NOTICES, Role.CSH, "PM-SEC-001"),
             Permit(Action.READ_CONCENTRATION, Role.BM, "PM-SEC-001"),
             Permit(Action.READ_CONCENTRATION, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_CONCENTRATION, Role.CTL, "PM-GOV-008"),
@@ -561,7 +573,7 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.RECORD_MUNICIPAL_ACCESS, Role.MB, "PM-SEC-001"),
             Permit(Action.EXPORT_ZMDT_STATEMENT, Role.MUN, "PM-REG-006"),
             // the assistant: the owners, users and offices of the entrance ask it, answered from their own reads alone (PM-AI-006);
-            // not an occupant, whose one line stays their unit's charges (SEC-OCC)
+            // not an occupant, whose lines stay their unit's charges and the notices posted at the entrance (SEC-OCC, SEC-OCC4)
             Permit(Action.ASK_AGENT, Role.OWN, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.USR, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.BM, "PM-AI-006"),

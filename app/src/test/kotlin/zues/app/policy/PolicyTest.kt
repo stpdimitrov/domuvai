@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            47 to listOf(
+            48 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -116,6 +116,13 @@ class PolicyTest {
                 "READ_ASSEMBLY MB PM-SEC-001",
                 "READ_ASSEMBLY CTL PM-GOV-008",
                 "READ_ASSEMBLY CSH PM-SEC-001",
+                "READ_POSTED_NOTICES OWN PM-SEC-002",
+                "READ_POSTED_NOTICES USR PM-SEC-001",
+                "READ_POSTED_NOTICES OCC PM-SEC-002",
+                "READ_POSTED_NOTICES BM PM-SEC-001",
+                "READ_POSTED_NOTICES MB PM-SEC-001",
+                "READ_POSTED_NOTICES CTL PM-GOV-008",
+                "READ_POSTED_NOTICES CSH PM-SEC-001",
                 "READ_CONCENTRATION BM PM-SEC-001",
                 "READ_CONCENTRATION MB PM-SEC-001",
                 "READ_CONCENTRATION CTL PM-GOV-008",
@@ -212,7 +219,7 @@ class PolicyTest {
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_UNIT_OWNER_DEBTS", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
-                "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
+                "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_POSTED_NOTICES", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
@@ -257,13 +264,16 @@ class PolicyTest {
     }
 
     @Test
-    fun `PM-SEC-002 an occupant reads their own unit's charges and nothing else — no other unit's, no book, fund, assembly or vote`() {
+    fun `PM-SEC-002 an occupant reads their own unit's charges and the posted notices and nothing else — no other unit's, no book, fund, assembly or vote`() {
         val occupant = holder(Role.OCC, setOf(flat1))
         assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
         assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat2), day).allowed).describedAs("another unit").isFalse()
         assertThat(policy.decide(occupant, Action.READ_UNIT_OWNER_DEBTS, Resource.OfUnit(entrance, flat1), day).allowed).describedAs("its debts by owner name persons").isFalse()
         assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(another, flat1), day).allowed).describedAs("another entrance").isFalse()
-        for (action in Action.entries - Action.READ_UNIT_CHARGES)
+        assertThat(policy.decide(occupant, Action.READ_POSTED_NOTICES, Resource.OfEntrance(entrance), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(occupant, Action.READ_POSTED_NOTICES, Resource.OfEntrance(another), day).allowed).describedAs("another entrance's notices").isFalse()
+        assertThat(policy.decide(occupant, Action.READ_ASSEMBLY, Resource.OfEntrance(entrance), day).allowed).describedAs("the full assembly read").isFalse()
+        for (action in Action.entries - Action.READ_UNIT_CHARGES - Action.READ_POSTED_NOTICES)
             for (resource in listOf(Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
                 assertThat(policy.decide(occupant, action, resource, day).allowed).describedAs("$action $resource").isFalse()
         // the stay over, the role is over
