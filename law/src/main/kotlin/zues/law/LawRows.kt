@@ -67,6 +67,29 @@ data class LawRowSignOff(
 private val DECIDED_AT = Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""")
 private val QUOTED = Regex("""["“„][^"“”„]+["”“]""")
 
+/**
+ * Rule: PM-LAW-006, PM-PMC-017 — the DELEGABLE rows the owner released on 2026-12-26 (LAW-DELEG, #1261), frozen as
+ * written: never derived from [DELEGABLE_ACTS], so an act added there later has no entry and the gate refuses it until
+ * its own sign-off is appended.
+ */
+private val RELEASED_DELEGABLE_KEYS: List<String> = listOf(
+    "READ_BOOK|2026-09-03", "READ_UNIT_BOOK_DATA|2026-09-03", "DISCLOSE_BOOK|2026-09-03", "ANONYMISE_BOOK|2026-09-03",
+    "RECORD_DECLARATION|2026-09-03", "ENTER_BOOK|2026-09-03", "REGISTER_PARTY|2026-09-03",
+    "CONVENE_ASSEMBLY|2026-09-03", "RECORD_PROXY|2026-09-03", "KEEP_REGISTER|2026-09-03", "OPEN_SITTING|2026-09-03",
+    "RECORD_VOTE|2026-09-03", "READ_ASSEMBLY|2026-09-03", "READ_VOTES|2026-09-03", "READ_CONCENTRATION|2026-09-03",
+    "READ_POSTED_NOTICES|2026-09-03", "RECORD_PROTOCOL_ARCHIVE|2026-09-03", "READ_BINDING_DECISIONS|2026-09-03",
+    "READ_PAPER_DECISION_READS|2026-09-03", "READ_HOUSE_RULES|2026-09-03", "READ_UNIT_CHARGES|2026-09-03",
+    "READ_UNIT_OWNER_DEBTS|2026-09-03", "READ_ENTRANCE_ARREARS|2026-09-03", "READ_FUND|2026-09-03",
+    "READ_FUND_PARTIES|2026-09-03", "RECORD_PAPER_HANDOVER|2026-09-03", "LIST_ENTRANCE|2026-09-03",
+    "READ_UNITS|2026-09-03", "READ_MANDATES|2026-09-03", "READ_STAFF_ASSIGNMENTS|2026-09-03",
+    "READ_DEVIATIONS|2026-09-03", "FILE_FOUNDING_EVIDENCE|2026-09-03", "RECORD_WORK_ORDER|2026-09-03",
+    "READ_WORK_ORDERS|2026-09-03", "READ_OBLIGATIONS|2026-09-03", "KEEP_OBLIGATIONS|2026-09-03",
+    "RECORD_SUBJECT_REQUEST|2026-09-03", "READ_SUBJECT_REQUESTS|2026-09-03", "RECORD_BREACH|2026-09-03",
+    "READ_BREACHES|2026-09-03", "RECORD_MUNICIPAL_ACCESS|2026-09-03", "SET_PROCESSING_MODE|2026-09-03",
+    "READ_PROCESSING_MODE|2026-09-03", "ASK_AGENT|2026-09-03", "ESCALATE_TO_MANAGER|2026-09-03",
+    "READ_ESCALATIONS|2026-09-03", "READ_RISK_BOARD|2026-09-03",
+)
+
 internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-006 — append-only, oldest first
     // PM-FUND-002 — the 2026 national minimum wage. Released on the owner's decision, not counsel's approval; verified stays false.
     LawRowSignOff(
@@ -81,7 +104,19 @@ internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-
         owner = "Stoyan",
         ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
     ),
-)
+) + RELEASED_DELEGABLE_KEYS.map { key ->
+    // PM-PMC-017 — each delegable act, released with the recommended answer to #957 (row 1.2), never counsel's approval.
+    // The articles are the citation column of the recommended answer's row 1.2.
+    LawRowSignOff(
+        "DELEGABLE", key,
+        null, null, null,
+        listOf(GazetteSource("ЗУЕС", "ДВ бр. 82/2023", "чл. 19 ал. 8; чл. 11 ал. 1 т. 11 б. „а“; чл. 23 ал. 3 и 4")),
+        "$NO_SIGN_OFF $DELEGATION_SOURCE. Issue #957 is answered by recommendation, not by counsel; PM-PMC-017 stays unverified.",
+        SignOff.RELEASED_WITHOUT_SIGN_OFF,
+        owner = "Stoyan",
+        ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
+    )
+}
 
 /** Rule: PM-LAW-006 — the sign-off state of a live row: approved, historical, or null when the gate refuses it. */
 fun lawRowSignOff(row: LawRow, historical: Set<String>, signOffs: List<LawRowSignOff> = LAW_ROW_SIGN_OFFS): SignOff? {

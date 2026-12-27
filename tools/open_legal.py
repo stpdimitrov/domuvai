@@ -18,7 +18,7 @@ ISSUE = "https://github.com/stpdimitrov/domuvai/issues/"
 # (question, rules, what the app does meanwhile, anchors, issues). `4.6` etc. are rows of the counsel answers.
 ROWS = [
     ("Does the chair keep a power after it is delegated to a firm? (1.3)", "PM-PMC-017",
-     "Takes nothing from the chair; no delegable act is held, so a firm's staff are refused",
+     "Takes nothing from the chair; staff act only on a checklist, from the recommended answer to 1.2 (released without sign-off)",
      [("Delegation.kt", "TODO(legal): PM-PMC-017"), ("DelegatedPowers.kt", "TODO(legal): PM-PMC-017")], [957]),
     ("From which day does default interest run: without an invitation? (4.6, ЗЗД чл. 84 ал. 1 not read)", "PM-DEBT-006",
      "Accrues from the day after the moved due day, no invitation",

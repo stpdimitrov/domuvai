@@ -21,6 +21,7 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.kernel.toSofiaDate
+import zues.law.NOT_DELEGABLE
 import zues.law.delegableActsOn
 import java.sql.Timestamp
 import java.time.Clock
@@ -95,7 +96,8 @@ class DelegatedPowersAdministration(
     // Rule: PM-PMC-017
     // Rule: PM-SEC-004
     // Rule: PM-PMC-014
-    // TODO(legal): PM-PMC-017 — the delegable acts are counsel's to name (#957); the law module holds none, so every power is refused here.
+    // TODO(legal): PM-PMC-017 — #957 answered by recommendation (row 1.2, released by the owner without legal sign-off): the law module's list is the
+    // recommended answer, not counsel's; an act it holds back is refused here, naming its ground.
     @Transactional
     fun record(by: Asking, entranceId: UUID, mandateId: UUID, request: RecordDelegatedPowers): MandateAnswer<DelegatedPowers> {
         val decision = policy.decide(by, Action.RECORD_MANDATE, Resource.OfEntrance(entranceId), today())
@@ -114,7 +116,10 @@ class DelegatedPowersAdministration(
         require(!from.isBefore(firm.validFrom)) { "a checklist is in force no earlier than the firm's mandate" }
         val allowed = delegable(from) intersect STAFF_POWERS
         val refused = powers.filter { it !in allowed }
-        if (refused.isNotEmpty()) throw PowerNotDelegable("not delegable to a firm on $from: ${refused.joinToString()} — the act stays with the chair (PM-PMC-017)")
+        if (refused.isNotEmpty()) {
+            val grounds = refused.mapNotNull { act -> NOT_DELEGABLE[act]?.let { "$act: $it" } }
+            throw PowerNotDelegable("not delegable to a firm on $from: ${refused.joinToString()} — the act stays with the chair (PM-PMC-017)" + grounds.joinToString("") { "; $it" })
+        }
         val recorded = DelegatedPowers(UUID.randomUUID(), mandateId, from, powers, ref)
         if (store.ofEntrance(entranceId).any { it.mandateId == mandateId && !it.inForceFrom.isBefore(from) }) {
             throw MandateOutOfOrder("the mandate has a checklist from $from or later: a change is a new checklist from a later day")

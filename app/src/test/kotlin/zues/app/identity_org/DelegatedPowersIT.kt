@@ -32,9 +32,10 @@ import java.util.UUID
 private const val POWERS_REALM_IT = "https://id.example.test/realms/domuvai"
 
 /**
- * The firm's delegated-powers checklist over HTTP on a real Postgres, with the law's own delegable list — empty until
- * counsel answers (PM-PMC-017): a power is refused onto a checklist, an empty checklist is kept as recorded, and a
- * firm's staff member, wired as the application wires the policy, is refused everything. Docker-gated.
+ * The firm's delegated-powers checklist over HTTP on a real Postgres, with the law's own delegable list — the
+ * recommended answer to #957, held from the catalogue's legal baseline (PM-PMC-017): an act held back, or not yet
+ * delegable, is refused onto a checklist; an act on the list is recorded, and a firm's staff member, wired as the
+ * application wires the policy, then holds it — and nothing else. Docker-gated.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = ["domuvai.auth.issuer-uri=$POWERS_REALM_IT", "domuvai.auth.audience=domuvai-api", "domuvai.auth.mode=", "domuvai.auth.admins=operator-powers", "domuvai.deployment.mode=PROFESSIONAL"])
@@ -66,8 +67,8 @@ class DelegatedPowersIT {
             .content("""{"inForceFrom":"$from","powers":[$powers],"decisionRef":"Решение № 4"}""").with(as_),
     )
 
-    @Test
-    fun `PM-PMC-017 a power not marked delegable is not put on a checklist — and a firm's staff member is refused every action`() {
+    /** An entrance a firm manages, with one officer assigned there from 2026-02-01: (entrance, mandate, officer). */
+    private fun firmEntrance(): Triple<UUID, UUID, UUID> {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Делегат 1')", it) }
         val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
         fun party(name: String) = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, entrance, name) }
@@ -83,17 +84,26 @@ class DelegatedPowersIT {
             post("/api/identity/entrances/$entrance/staff-assignments").contentType(MediaType.APPLICATION_JSON)
                 .content("""{"mandateId":"$mandate","personId":"$officer","validFrom":"2026-02-01","assignmentRef":"Заповед № 7"}""").with(admin()),
         ).andExpect(status().isOk)
+        return Triple(entrance, mandate, officer)
+    }
 
-        checklist(entrance, mandate, "2026-03-01", "\"READ_FUND\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))
-        checklist(entrance, mandate, "2026-03-01", "\"TIE_LOGIN\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))
-        checklist(entrance, mandate, "2026-03-01", "\"READ_FUND\"", jwt().jwt { it.subject("someone").issuer(POWERS_REALM_IT) }).andExpect(status().isForbidden)
+    @Test
+    fun `PM-PMC-017 a checklist naming an act held back is refused naming the rule — and a firm's staff member with none delegated is refused every action`() {
+        val (entrance, mandate, officer) = firmEntrance()
+
+        // keeping the accounts issues the чл. 410 packet — a claim against third parties: it stays with the chair
+        checklist(entrance, mandate, "2026-09-03", "\"READ_FUND\",\"KEEP_ACCOUNTS\"").andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.rule").value("PM-PMC-017")).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("KEEP_ACCOUNTS: a claim against third parties")))
+        checklist(entrance, mandate, "2026-03-01", "\"READ_FUND\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))   // before the law holds it
+        checklist(entrance, mandate, "2026-09-03", "\"TIE_LOGIN\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))   // the administrator's, never staff's
+        checklist(entrance, mandate, "2026-09-03", "\"READ_FUND\"", jwt().jwt { it.subject("someone").issuer(POWERS_REALM_IT) }).andExpect(status().isForbidden)
         checklist(entrance, mandate, "2026-03-01", "").andExpect(status().isOk).andExpect(jsonPath("$.powers").isEmpty)
         checklist(entrance, mandate, "2026-03-01", "").andExpect(status().isConflict)                 // a change is a new checklist from a later day
         mvc.perform(get("/api/identity/entrances/$entrance/mandates/delegated-powers").with(admin())).andExpect(status().isOk).andExpect(jsonPath("$[0].mandateId").value(mandate.toString()))
 
         val staff = Asking(null, officer)
-        assertThat(policy.rolesOf(staff, entrance, LocalDate.parse("2026-06-01"))).containsExactly(Held(Role.PMC_STAFF, entrance))
-        for (action in Action.entries) assertThat(policy.decide(staff, action, Resource.OfEntrance(entrance), LocalDate.parse("2026-06-01")).allowed).describedAs("$action").isFalse()
+        assertThat(policy.rolesOf(staff, entrance, LocalDate.parse("2026-10-01"))).containsExactly(Held(Role.PMC_STAFF, entrance))
+        for (action in Action.entries) assertThat(policy.decide(staff, action, Resource.OfEntrance(entrance), LocalDate.parse("2026-10-01")).allowed).describedAs("$action").isFalse()
 
         EntranceScope.within(EntranceScope.System("test: tampering")) {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_org.delegated_powers WHERE entrance_id = ?", Long::class.java, entrance)).isEqualTo(1)
@@ -101,5 +111,21 @@ class DelegatedPowersIT {
             assertThatThrownBy { jdbc.update("UPDATE identity_org.delegated_powers SET powers = ARRAY['READ_FUND'] WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
             assertThatThrownBy { jdbc.update("DELETE FROM identity_org.delegated_powers WHERE entrance_id = ?", entrance) }.isInstanceOf(DataAccessException::class.java)
         }
+    }
+
+    @Test
+    fun `PM-PMC-005 a checklist naming the risk board is recorded — and the staff member then reads the risk board, and only what it delegates`() {
+        val (entrance, mandate, officer) = firmEntrance()
+        checklist(entrance, mandate, "2026-09-03", "\"READ_RISK_BOARD\",\"READ_FUND\"").andExpect(status().isOk)
+            .andExpect(jsonPath("$.powers[0]").value("READ_RISK_BOARD")).andExpect(jsonPath("$.powers[1]").value("READ_FUND"))
+
+        val staff = Asking(null, officer)
+        val here = Resource.OfEntrance(entrance)
+        assertThat(policy.decide(staff, Action.READ_RISK_BOARD, here, LocalDate.parse("2026-10-01")).allowed).isTrue()
+        assertThat(policy.decide(staff, Action.READ_FUND, here, LocalDate.parse("2026-10-01")).allowed).isTrue()
+        assertThat(policy.decide(staff, Action.READ_RISK_BOARD, here, LocalDate.parse("2026-09-02")).allowed).describedAs("before the checklist").isFalse()
+        for (action in Action.entries - setOf(Action.READ_RISK_BOARD, Action.READ_FUND))
+            assertThat(policy.decide(staff, action, here, LocalDate.parse("2026-10-01")).allowed).describedAs("$action is not on the checklist").isFalse()
+        assertThat(policy.decide(staff, Action.READ_RISK_BOARD, Resource.OfEntrance(UUID.randomUUID()), LocalDate.parse("2026-10-01")).allowed).describedAs("another entrance").isFalse()
     }
 }
