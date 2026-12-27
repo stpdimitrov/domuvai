@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.EntranceScope
+import zues.app.agent.Capability
 import zues.app.assembly.NoticeReleased
 import java.sql.Timestamp
 import java.util.UUID
@@ -22,7 +23,7 @@ import java.util.UUID
  * ImportAdoption is, because that one opens its transaction before the body could name a scope.
  */
 @Component
-class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransactionManager) {
+class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransactionManager, private val demotion: CapabilityDemotion) {
     private val tx = TransactionTemplate(transactions)
     private val log = LoggerFactory.getLogger(ReleaseOutcome::class.java)
 
@@ -34,23 +35,25 @@ class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransac
         EntranceScope.within(EntranceScope.of(event.entranceId)) {
             tx.executeWithoutResult {
                 jdbc.sql("SET LOCAL ROLE ${CapabilityClassLog.AGENT_ROLE}").update()   // Rule: PM-AI-008 — the agent's own role
-                record(event)
+                record(event)?.let { capability -> demotion.check(event.entranceId, capability) }   // Rule: PM-AI-014
             }
         }
     }
 
-    private fun record(event: NoticeReleased) {
+    /** The drafting capability, once the release is recorded (or was, on a redelivery); null when the agent holds no such draft. */
+    private fun record(event: NoticeReleased): Capability? {
         val drafted = jdbc.sql(
-            """SELECT i.id, p.content_hash FROM agent.proposal p
+            """SELECT i.id, p.content_hash, i.capability FROM agent.proposal p
                JOIN agent.interaction i ON i.proposal_id = p.id AND i.entrance_id = p.entrance_id
                WHERE p.id = ? AND p.entrance_id = ?""",
         ).params(event.proposalId, event.entranceId)
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("content_hash") }.optional().orElse(null)
+            .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("content_hash"), Capability.valueOf(rs.getString("capability"))) }
+            .optional().orElse(null)
         if (drafted == null) {
             log.warn("release {} names proposal {}, which the agent does not hold in entrance {}: dropped", event.releaseId, event.proposalId, event.entranceId)
-            return
+            return null
         }
-        val (interaction, proposedHash) = drafted
+        val (interaction, proposedHash, capability) = drafted
         jdbc.sql(
             """INSERT INTO agent.interaction_release (id, interaction_id, entrance_id, release_ref, released_by_issuer,
                  released_by_subject, released_at, content_hash, corrected)
@@ -59,5 +62,6 @@ class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransac
             UUID.randomUUID(), interaction, event.entranceId, "assembly.notice_release:${event.releaseId}", event.releasedByIssuer,
             event.releasedBySubject, Timestamp.from(event.releasedAt), event.contentHash, event.contentHash != proposedHash,
         ).update()
+        return capability
     }
 }

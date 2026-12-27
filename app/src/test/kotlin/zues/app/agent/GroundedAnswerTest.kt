@@ -62,7 +62,7 @@ class GroundedAnswerTest {
     private val logged = mutableListOf<Interaction>()
     private val dispatcher = CapabilityDispatcher(
         listOf(GroundedAnswer(policy, statements, houseRules, clock, registryHolds)), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true },
-        { logged += it; UUID.randomUUID() }, OffModel, { it() },
+        { logged += it; UUID.randomUUID() }, OffModel, { it() }, DemotionTest.SET,
     )
 
     private var before: EntranceScope? = null
@@ -104,7 +104,7 @@ class GroundedAnswerTest {
             override val capability = Capability.ANSWER_GROUNDED_QUESTION
             override fun handle(request: CapabilityRequest, call: AgentCall) = Output.Answer("вижте $invented", Grounding(listOf(invented), emptyList()))
         }
-        val bare = CapabilityDispatcher(listOf(citing), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, OffModel, { it() })
+        val bare = CapabilityDispatcher(listOf(citing), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, OffModel, { it() }, DemotionTest.SET)
         val refused = bare.dispatch(CapabilityRequest(Capability.ANSWER_GROUNDED_QUESTION, entrance, RequestingSubject(issuer, "s"), "?")) as Dispatched.Refused
         assertThat(refused.answer to refused.rules).isEqualTo(NOT_IN_RECORDS to listOf("PM-AI-005"))
         assertThat(refused.reason).contains(invented.toString())

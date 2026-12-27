@@ -46,7 +46,7 @@ class CapabilityRegistryTest {
         CapabilityDispatcher(handlers.toList(), { _, capability, on ->
             assertThat(on).isEqualTo(LocalDate.of(2026, 12, 27))   // the legal day is Sofia's, not the UTC clock's
             recorded[capability]
-        }, clock, { request, proposal -> written += request to proposal; proposalId }, { it in CATALOGUE }, { logged += it; UUID.randomUUID() }, OffModel, { it() })
+        }, clock, { request, proposal -> written += request to proposal; proposalId }, { it in CATALOGUE }, { logged += it; UUID.randomUUID() }, OffModel, { it() }, DemotionTest.SET)
 
     /** The interactions the fake log was handed (PM-AI-007). */
     private val logged = mutableListOf<zues.app.agent.internal.Interaction>()

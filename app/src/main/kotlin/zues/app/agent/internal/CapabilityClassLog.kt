@@ -42,6 +42,21 @@ class CapabilityClassLog(private val jdbc: JdbcClient, transactions: PlatformTra
         return id
     }
 
+    /**
+     * The demotion's row (PM-AI-014): HUMAN_RELEASE from [inForceFrom], or null — nothing written, nothing raised — when
+     * a row of that entrance, capability and day already stands.
+     */
+    // Rule: PM-AI-014, PM-SEC-004 — one way, added, never changed
+    fun demote(entranceId: UUID, capability: Capability, inForceFrom: LocalDate, reason: String, byIssuer: String, bySubject: String): UUID? {
+        val id = UUID.randomUUID()
+        return asAgent {
+            jdbc.sql(
+                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at)
+                   VALUES (?, ?, ?, 'HUMAN_RELEASE', ?, ?, ?, ?, ?) ON CONFLICT (entrance_id, capability, in_force_from) DO NOTHING""",
+            ).params(id, entranceId, capability.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant())).update()
+        }.takeIf { it == 1 }?.let { id }
+    }
+
     // Rule: PM-AI-003 — the row in force on that day: the latest from on or before it
     override fun recorded(entranceId: UUID, capability: Capability, on: LocalDate): CapabilityClass? = asAgent {
         jdbc.sql(

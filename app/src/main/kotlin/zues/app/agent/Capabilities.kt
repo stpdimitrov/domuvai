@@ -175,3 +175,25 @@ data class StoredProposal(
 fun interface Proposals {
     fun find(proposalId: UUID): StoredProposal?
 }
+
+/**
+ * Raised when a capability is demoted in an entrance (PM-AI-014, ADR-016 §2.8), in the transaction that adds its
+ * agent.capability_class_log row [classLogId]: the owner's notice, through the outbox. [cls] is in force from
+ * [inForceFrom]; [corrected] of [released] releases since the window opened, for the model named, passed
+ * [correctionThreshold] over [window]. One way: nothing raises the reverse.
+ */
+data class CapabilityDemoted(
+    val classLogId: UUID,
+    val entranceId: UUID,
+    val capability: Capability,
+    val cls: CapabilityClass,
+    val inForceFrom: LocalDate,
+    val modelProvider: String,
+    val modelId: String,
+    val modelVersion: String,
+    val released: Int,
+    val corrected: Int,
+    val correctionThreshold: String,
+    val window: String,
+    val engineVersion: String,
+)

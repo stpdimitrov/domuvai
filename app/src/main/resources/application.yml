@@ -72,6 +72,13 @@ domuvai:
   # deletes one. Set only once counsel answers ADR-016 §7.2. TODO(legal): PM-AI-007
   agent:
     interaction-retention: ${DOMUVAI_AGENT_INTERACTION_RETENTION:}
+    # PM-AI-014 (ADR-016 §2.8): an AUTONOMOUS capability whose correction rate — releases of its drafts as edited, out of
+    # all its releases, for the model in use — is past `correction-threshold` (a share from 0 to 1) over the last
+    # `window` (an ISO duration, e.g. P30D) is demoted to HUMAN_RELEASE in that entrance, one way. Product numbers, not
+    # law, and no default: unset, nothing is demoted and no capability runs AUTONOMOUS (§7.1). Set both or neither.
+    demotion:
+      correction-threshold: ${DOMUVAI_AGENT_DEMOTION_CORRECTION_THRESHOLD:}
+      window: ${DOMUVAI_AGENT_DEMOTION_WINDOW:}
 
   # Documents uploaded over HTTP (EVD-01): the largest file accepted, in bytes, and the media types accepted — product
   # settings of the deployment, not law. The servlet's own multipart limits below follow the first.
