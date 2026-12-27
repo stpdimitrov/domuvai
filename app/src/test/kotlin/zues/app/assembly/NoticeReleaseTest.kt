@@ -79,6 +79,8 @@ class NoticeReleaseTest {
         val raised = argumentCaptor<NoticeReleased>().also { verify(events).publishEvent(it.capture()) }.firstValue
         assertThat(raised.proposalId).isEqualTo(draft.id)
         assertThat(raised.contentHash).isEqualTo(release.contentHash)
+        assertThat(raised.releasedByIssuer).isEqualTo(release.loginIssuer)
+        assertThat(raised.releasedBySubject).isEqualTo("login-$manager")   // PM-AI-007: who released, for the agent's evidence
     }
 
     @Test

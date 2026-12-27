@@ -83,10 +83,14 @@ interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {
     fun existsByProposalId(proposalId: UUID): Boolean
 }
 
-/** Raised with the release, in its transaction (the outbox): how the agent learns the outcome (ADR-016 §2.4 step 5). */
+/**
+ * Raised with the release, in its transaction (the outbox): how the agent learns the outcome (ADR-016 §2.4 step 5),
+ * the releasing person's sign-in with it, for the agent's evidence of the interaction (PM-AI-007).
+ */
 data class NoticeReleased(
     val releaseId: UUID, val entranceId: UUID, val assemblyId: UUID, val proposalId: UUID,
     val proposedHash: String, val contentHash: String, val releasedAt: Instant,
+    val releasedByIssuer: String, val releasedBySubject: String,
 )
 
 /** [content] is the person's edited text; none releases the draft as the agent wrote it. */
@@ -188,7 +192,8 @@ class NoticeReleases(
         )
         check(!releases.existsByProposalId(proposal.id)) { "this draft is already released" }
         aggregates.insert(release)
-        events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, release.proposedHash, release.contentHash, release.releasedAt))
+        events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, release.proposedHash, release.contentHash, release.releasedAt,
+            release.loginIssuer, release.loginSubject))
         return release
     }
 
