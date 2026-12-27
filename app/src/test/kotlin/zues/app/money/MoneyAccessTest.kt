@@ -69,12 +69,17 @@ class MoneyAccessTest {
     }
 
     @Test
-    fun `PM-SEC-002 no rule gives the cashier, a holder of use, an occupant or a firm's staff anything — and an office elsewhere gives nothing here`() {
+    fun `PM-SEC-002 no rule gives the cashier, a holder of use or a firm's staff anything, nor an occupant other persons' debts — and an office elsewhere gives nothing here`() {
         for (role in listOf(Role.CSH, Role.USR, Role.OCC, Role.PMC_STAFF)) {
             val who = person(Held(role, entrance, setOf(flat1)))
-            refusedBy("PM-SEC-002") { access.unitCharges(flat1, who) }
+            if (role != Role.OCC) refusedBy("PM-SEC-002") { access.unitCharges(flat1, who) }
             refusedBy("PM-SEC-002") { access.entranceArrears(entrance, who) }
         }
+        val occupant = person(Held(Role.OCC, entrance, setOf(flat1)))
+        assertThatCode { access.unitCharges(flat1, occupant) }.describedAs("the occupant's own unit").doesNotThrowAnyException()
+        refusedBy("PM-SEC-002") { access.unitCharges(flat2, occupant) }
+        refusedBy("PM-SEC-002") { access.unitOwnerDebts(flat1, occupant) }                // the owners its debts name are other persons
+        assertThatCode { access.unitOwnerDebts(flat1, person(Held(Role.OWN, entrance, setOf(flat1)))) }.doesNotThrowAnyException()
         val elsewhere = person(Held(Role.BM, UUID.randomUUID()))
         refusedBy("PM-SEC-002") { access.unitCharges(flat1, elsewhere) }
         refusedBy("PM-SEC-002") { access.unitCharges(flat1, Asking(Login("https://id.example.test", "nobody-in-the-book"), null)) }

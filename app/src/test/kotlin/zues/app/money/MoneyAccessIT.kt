@@ -136,6 +136,38 @@ class MoneyAccessIT {
     }
 
     @Test
+    fun `PM-SEC-002 an occupant reads their own unit's charges — not another unit's, not its debts by owner nor its certificates, which name persons`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 14", "А", "GA")).entranceId
+        val (flat1, flat2) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
+        ownership.assignTitle(entrance, flat1, AssignTitle(person("Иван Петров", "owner-of-1", entrance), "OWN", validFrom = "2020-01-01"))
+        val occupant = person("Мария Петрова", "occupant-of-1", entrance)
+        jdbc.update(
+            "INSERT INTO registry.household_member (id, entrance_id, unit_id, party_id, is_child_under_6, valid_from) VALUES (?, ?, ?, ?, false, ?)",
+            UUID.randomUUID(), entrance, flat1, occupant, today.minusYears(1),
+        )
+        mvc.perform(
+            post("/api/money/entrances/$entrance/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
+                json.writeValueAsString(tariffs.adopted(entrance, "2026-05", "2026-05-01", lines = listOf(AdoptedLine("MAINTENANCE", "BY_IDEAL_PARTS", totalMinor = 10_000)))),
+            ),
+        ).andExpect(status().isCreated)
+
+        // the unit's charges — posted before the stay began too: they are the unit's
+        mvc.perform(get("/api/money/units/$flat1/statement").by("occupant-of-1")).andExpect(status().isOk).andExpect(jsonPath("$.balanceMinor").value(6_000))
+        mvc.perform(get("/api/money/units/$flat1/arrears").param("asOf", "2026-05-20").by("occupant-of-1")).andExpect(status().isOk)
+        // what names persons, another unit, the entrance: refused
+        val refused = listOf(
+            get("/api/money/units/$flat1/arrears-by-owner"),
+            get("/api/money/entrances/$entrance/units/$flat1/obligation-certificates"),
+            get("/api/money/units/$flat2/statement"),
+            get("/api/money/entrances/$entrance/arrears").param("asOf", "2026-05-20"),
+        )
+        for (read in refused) mvc.perform(read.by("occupant-of-1")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+        // the owner still reads them
+        mvc.perform(get("/api/money/units/$flat1/arrears-by-owner").by("owner-of-1")).andExpect(status().isOk)
+        mvc.perform(get("/api/money/entrances/$entrance/units/$flat1/obligation-certificates").by("owner-of-1")).andExpect(status().isOk)
+    }
+
+    @Test
     fun `PM-SEC-002 a unit's open debts are read as its arrears — its owner and the offices, nobody else`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 4", "А", "GA")).entranceId
         val (flat1, flat2) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
