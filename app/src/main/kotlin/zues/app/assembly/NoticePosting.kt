@@ -4,6 +4,8 @@ import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.conversion.DbActionExecutionException
 import org.springframework.data.relational.core.mapping.Table
+import org.springframework.data.relational.core.query.Criteria
+import org.springframework.data.relational.core.query.Query
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -38,6 +40,9 @@ data class NoticePosting(
     /** The sign-in that recorded the act, as tied to the convenor at that moment (PM-SEC-001). */
     val loginIssuer: String? = null,
     val loginSubject: String? = null,
+    /** An agent-drafted notice names its proposal and the person's release of it; the database refuses one without (PM-AI-002). */
+    val proposalId: UUID? = null,
+    val noticeReleaseId: UUID? = null,
 )
 
 interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID> {
@@ -69,8 +74,11 @@ class NoticeService(
     // Rule: PM-GA-004
     // Rule: PM-GA-006
     // Rule: PM-GA-026
+    // Rule: PM-AI-002
     @Transactional
-    fun recordPosting(entranceId: UUID, assemblyId: UUID, by: Actor, postedAt: Instant, coSignatoryPartyId: UUID, photoHash: String): NoticePosting {
+    fun recordPosting(
+        entranceId: UUID, assemblyId: UUID, by: Actor, postedAt: Instant, coSignatoryPartyId: UUID, photoHash: String, releaseId: UUID? = null,
+    ): NoticePosting {
         val assembly = assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         check(assembly.status == AssemblyStatus.DRAFT.name) { "the notice of this assembly is already posted; it is ${assembly.status}" }
         val now = clock.instant()
@@ -86,6 +94,19 @@ class NoticeService(
         require(SHA256_HEX.matches(photoHash)) { "the photograph of the posted notice is given by its SHA-256, in lower-case hex (PM-GA-004)" }
         val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
         check(items.isNotEmpty()) { "a notice states the full agenda, and this assembly has none (PM-GA-006)" }
+        // Rule: PM-AI-002 — origin is not the caller's to declare: a release that states this assembly as it stands must be named,
+        // and the one named must state exactly what is posted — moved, or an item added or taken off since, it is another meeting
+        val released = aggregates.findAll(Query.query(Criteria.where("assemblyId").`is`(assemblyId)), NoticeRelease::class.java)
+            .filter { it.entranceId == entranceId }
+        val release = releaseId?.let { id ->
+            released.firstOrNull { it.id == id } ?: throw NoSuchElementException("no release $id of this assembly's notice")
+        }
+        if (release == null) released.firstOrNull { it.states(assembly, items) }?.let {
+            throw IllegalStateException("this notice was released from an agent draft (release ${it.id}): its posting names that release (PM-AI-002)")
+        }
+        check(release?.states(assembly, items) ?: true) {
+            "the release states another meeting: the date, hour, place or agenda changed since it was released (PM-AI-002, PM-GA-006)"
+        }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
         holidayBar(assembly.scheduledAt, assembly.urgent)?.let { throw IllegalArgumentException(it) }     // one scheduled before the bar was built
 
@@ -95,6 +116,7 @@ class NoticeService(
             statedScheduledAt = assembly.scheduledAt, statedPlace = assembly.place,
             statedAgenda = agendaText(items), recordedAt = now,   // the same rendering the protocol repeats (PM-GA-026)
             loginIssuer = by.loginIssuer, loginSubject = by.loginSubject,
+            proposalId = release?.proposalId, noticeReleaseId = release?.id,
         )
         try {
             aggregates.insert(act)

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domuvai.bg/events/NoticeReleased.schema.json",
+  "title": "NoticeReleased",
+  "description": "Produced by `assembly`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "assembly_id",
+    "content_hash",
+    "proposal_id",
+    "proposed_hash",
+    "release_id",
+    "released_at"
+  ],
+  "properties": {
+    "release_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "assembly_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "proposal_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "proposed_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "content_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "released_at": {
+      "$ref": "#/$defs/Instant"
+    }
+  },
+  "$defs": {
+    "Instant": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant"
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

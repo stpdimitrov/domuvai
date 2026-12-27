@@ -26,7 +26,8 @@ class AgentBoundaryTest {
         /** Other modules' published read interfaces the agent may call, by fully-qualified name. */
         val READ_INTERFACES: Set<String> = setOf(
             "zues.app.law.ImpactIndex", "zues.app.law.ImpactIndex\$Companion", "zues.app.law.RuleImpact",   // the rule ids of the catalogue in force (PM-AI-005)
-            "zues.app.UnitEntrance",   // which entrance the registry holds a unit in, under the asker's scope (PM-AI-006)
+            "zues.app.UnitEntrance",
+            "zues.app.assembly.NoticeDrafts", "zues.app.assembly.NoticeDraft",   // assembly's port for reading a draft notice: the agent answers it (ADR-016 §2.4)   // which entrance the registry holds a unit in, under the asker's scope (PM-AI-006)
             // who is asking and what they may do — the policy decides and writes nothing (PM-AI-006)
             "zues.app.policy.WhoIsAsking", "zues.app.policy.Asking", "zues.app.policy.Login", "zues.app.policy.Policy",
             "zues.app.policy.Action", "zues.app.policy.Resource", "zues.app.policy.Resource\$OfEntrance", "zues.app.policy.Decision", "zues.app.policy.Held",

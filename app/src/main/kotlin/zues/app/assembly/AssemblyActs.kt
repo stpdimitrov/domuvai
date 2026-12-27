@@ -104,7 +104,9 @@ class AssemblyActs(
 
     // Rule: PM-GA-007
     @Transactional
-    fun recordPosting(who: Asking, entranceId: UUID, assemblyId: UUID, postedAt: Instant, coSignatoryPartyId: UUID, photoHash: String): NoticePosting {
+    fun recordPosting(
+        who: Asking, entranceId: UUID, assemblyId: UUID, postedAt: Instant, coSignatoryPartyId: UUID, photoHash: String, releaseId: UUID? = null,
+    ): NoticePosting {
         val (signer, assembly) = runningIt(who, entranceId, assemblyId)
         // Whoever certifies that a notice went up held the office that day too: a successor does not sign for a posting
         // from before their time. TODO(legal): PM-GA-007 — the strictest reading, pending the owner's answer.
@@ -113,7 +115,7 @@ class AssemblyActs(
         ) {
             throw ActRefused("PM-GA-007")
         }
-        return notices.recordPosting(entranceId, assemblyId, signer, postedAt, coSignatoryPartyId, photoHash)
+        return notices.recordPosting(entranceId, assemblyId, signer, postedAt, coSignatoryPartyId, photoHash, releaseId)
     }
 
     /**
@@ -226,6 +228,19 @@ class AssemblyActs(
     /** Whoever may record the assembly's posting act — the one running it — for an act that goes with that posting (PM-GA-008). */
     // Rule: PM-GA-002
     internal fun runner(who: Asking, entranceId: UUID, assemblyId: UUID): Actor = running(who, entranceId, assemblyId)
+
+    /**
+     * Who may release an agent-drafted notice (ADR-016 §2.4 step 4): the one running the assembly in the office it was
+     * convened in, and that office — derived today, never stated. An assembly the owners convened has no office to
+     * name: its notice is not released from a draft (the strictest reading of PM-AI-002's "holding the corresponding role").
+     */
+    // Rule: PM-AI-002
+    // Rule: PM-GA-002
+    internal fun releaser(who: Asking, entranceId: UUID, assemblyId: UUID): Pair<Actor, Role> {
+        val (actor, assembly) = runningIt(who, entranceId, assemblyId)
+        if (assembly.convenedAs !in OFFICES) throw ActRefused("PM-AI-002")
+        return actor to Role.valueOf(assembly.convenedAs)
+    }
 
     private fun runningIt(who: Asking, entranceId: UUID, assemblyId: UUID): Pair<Actor, Assembly> {
         val allowed = acting.allowedAny(who, entranceId, Action.CONVENE_ASSEMBLY, Action.CONVENE_ON_PETITION)

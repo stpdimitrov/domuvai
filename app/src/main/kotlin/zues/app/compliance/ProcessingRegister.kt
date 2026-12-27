@@ -145,7 +145,7 @@ object Register {
             "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
             "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
             "assembly.paper_decision", "assembly.protocol_archive", "assembly.execution_court_act", "assembly.expulsion_step", "assembly.remission_mark", "assembly.session", "assembly.agenda_item",
-            "assembly.decision",
+            "assembly.decision", "assembly.notice_release",   // who released an agent-drafted notice (PM-AI-002)
         ),
         DataCategory.PAYMENTS to setOf(
             "money.charge_line", "money.posting", "money.payment", "money.arrear", "money.remission", "money.dunning_step",

@@ -185,7 +185,13 @@ RUNNING = {
     ['PM-GA-004', 'PM-GA-006', 'PM-SYS-002', 'PM-GA-012', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting'):
    ('Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting',
-    ['PM-GA-004', 'PM-GA-005', 'PM-GA-006', 'PM-GA-007', 'PM-SYS-013', 'PM-SEC-001']),
+    ['PM-GA-004', 'PM-GA-005', 'PM-GA-006', 'PM-GA-007', 'PM-SYS-013', 'PM-SEC-001', 'PM-AI-002']),
+ ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts/{proposalId}'):
+   ("The release screen of an agent-drafted notice: the draft, read through the agent's published proposals in the asker's scope, offered only once it states everything a notice must — the meeting's date and hour in Sofia, its place, every agenda item, who convenes it — in Bulgarian; a draft that lacks any is a 422 naming each lack. For whoever runs the assembly in the office it was convened in, while its notice is not posted; anybody else is a 403",
+    ['PM-AI-010', 'PM-AI-002', 'PM-SEC-001']),
+ ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-releases'):
+   ("Release an agent-drafted notice — as drafted, or edited: the release keeps who released it, when, the office held at that moment, the proposal and the hash it was drafted with, and the exact content approved with its hash. Validated as the release screen is (a 422 naming each lack); a draft of another kind is a 400, one already released a 409. The released notice is then posted by the posting act, which names the release; a posting of agent origin without one is refused by the database",
+    ['PM-AI-002', 'PM-AI-010', 'PM-SEC-001']),
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting'):
    ("Enter the day the assembly's protocol was posted (чл. 16 ал. 7), and the visible, publicly accessible place it was posted at — the notice that the minutes were drawn up; a new posting without its place is a 400 naming PM-GA-020. The time to seek annulment of its decisions runs from it, and the answer carries its last day (the law's number, in force on the posting's day). Once, on a day from the opened sitting's to today; by whoever runs the assembly, as the sign-in says who is asking; anybody else is a 403 Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the posting it first made, even though it is entered; the same key for another request is a 409. Posting it announces the decisions: each one adopted gets its execution task, in the same transaction — a replay opens none",
     ['PM-GA-020', 'PM-GA-023', 'PM-GA-025', 'PM-SEC-001', 'PM-SYS-014']),

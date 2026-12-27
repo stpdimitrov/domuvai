@@ -102,6 +102,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var attendance: AttendanceService
     @MockitoBean lateinit var notices: NoticeService
     @MockitoBean lateinit var noticeSends: zues.app.assembly.NoticeSends
+    @MockitoBean lateinit var noticeReleases: zues.app.assembly.NoticeReleases
     @MockitoBean lateinit var petitions: PetitionService
     @MockitoBean lateinit var proxies: ProxyService
     @MockitoBean lateinit var sittings: SittingService
