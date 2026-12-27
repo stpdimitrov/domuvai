@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bookRow, held, lines, postingOf, standing, unposted, type BookMonth, type Figures } from "./monthlyReport.ts";
+import { bookRow, exportHref, held, lines, postingOf, snapshotRows, standing, unposted, type BookMonth, type Figures, type Snapshot } from "./monthlyReport.ts";
+import { refused, unanswered, undone } from "./refusal.ts";
 
 const figures = (month: string): Figures => ({
   month, incomeMinor: 70500, expenseMinor: 12500,
@@ -40,4 +41,29 @@ test("PM-REG-010 the book shows each month's totals beside whether they match it
   assert.deepEqual(bookRow(issued), { income: "€705,00", expense: "€125,00", matches: "съвпада с отчета", standing: "Издаден, не е обявен" });
   assert.equal(bookRow(posted).matches, "не съвпада с отчета");   // the API says so: never recomputed to agree
   assert.equal(bookRow(none).matches, "—");                     // no report, nothing to match
+});
+
+const snapshot = (sequence: number, incomeMinor: number): Snapshot => ({
+  snapshotId: `s${sequence}`, month: "2026-09", sequence, figures: { ...figures("2026-09"), incomeMinor }, figuresHash: `f${sequence}`,
+  basisHash: "b", lawVersion: "l", engineVersion: "g", issuedOn: "2026-10-02", citedJournals: sequence ? ["j1"] : [], reason: sequence ? "късно плащане" : undefined,
+});
+
+test("PM-SYS-012 a correction never edits a snapshot: the original stays beside it, each with its own figures and hashes", () => {
+  const original = snapshot(0, 70500);
+  const before = JSON.stringify(original);
+  const rows = snapshotRows([original, snapshot(1, 80000)]);
+  assert.deepEqual(rows.map((r) => [r.title, r.income]), [["Издаден отчет", "€705,00"], ["Корекция № 1", "€800,00"]]);
+  assert.equal(rows[1].reason, "късно плащане");
+  assert.ok(rows[0].stamps.startsWith("числа f0 ") && rows[1].stamps.startsWith("числа f1 "));
+  assert.equal(JSON.stringify(original), before);
+});
+
+test("PM-SEC-002 the export goes through this server's own route, with no API address and no token in the link", () => {
+  assert.equal(exportHref("e-1", "2026-09"), "/entrance/reports/report/export?entrance=e-1&month=2026-09");
+  assert.ok(unanswered(refused({ error: { error: "not yours (PM-SEC-002)" }, response: { status: 403 } }), "експорта").includes("not yours (PM-SEC-002)"));
+});
+
+test("PM-SEC-001 a correction refused to anyone but who keeps the accounts is shown in the API's words", () => {
+  const said = "the accounts are kept by the manager or the board (PM-SEC-001)";
+  assert.ok(undone(refused({ error: { error: said }, response: { status: 403 } }), "коригирате отчета").includes(said));
 });

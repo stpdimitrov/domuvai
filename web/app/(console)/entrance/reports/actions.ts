@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { isPeriod, reach } from "@/lib/console";
 import { postingOf } from "@/lib/monthlyReport";
-import { undoneBy } from "@/lib/refusal";
+import { undoneBy, unknownOutcome } from "@/lib/refusal";
+import type { FormState } from "@/app/(console)/ActForm";
 
 /** What a form holds after a refusal: the form as typed, and the API's words. */
 export type ReportState = { refused?: string; input?: Record<string, string> };
@@ -43,4 +44,19 @@ export async function postReport(_: ReportState, form: FormData): Promise<Report
     api.POST("/api/money/entrances/{entranceId}/monthly-reports/{month}/posting", { params: { path: { entranceId, month } }, body }));
   if (answer?.data) redirect(`/entrance/reports?entrance=${entranceId}&to=${month}&done=${month}`);
   return { input, refused: answer ? undoneBy(answer, "запишете обявяването") : "Системата не отговори — не е ясно дали обявяването е записано. Изпратете формата отново: то се записва само веднъж." };
+}
+
+/**
+ * A correction of an issued report (WEB-145). Rule: PM-SYS-012 — a new snapshot the API takes with the reason given; it
+ * edits none. Whether anything changed, and whether the journal explains it, are the API's. Rule: PM-SEC-001 — the API's.
+ */
+// Rule: PM-SYS-012, PM-SEC-001
+export async function correctReport(_: FormState, form: FormData): Promise<FormState> {
+  const input = { reason: text(form, "reason") };
+  const [entranceId, month] = [text(form, "entrance"), text(form, "month")];
+  if (!UUID.test(entranceId) || !isPeriod(month)) return { input, refused: "Входът или месецът не е посочен." };
+  const answer = await reach(() =>
+    api.POST("/api/money/entrances/{entranceId}/monthly-reports/{month}/corrections", { params: { path: { entranceId, month } }, body: input }));
+  if (answer?.data) redirect(`/entrance/reports/report/snapshots?entrance=${entranceId}&month=${month}&done=1`);
+  return { input, refused: answer ? undoneBy(answer, "коригирате отчета") : unknownOutcome("записването на корекцията") };
 }

@@ -629,9 +629,24 @@ CALLS.update({("POST", path): lambda e, path=path: (path.replace("{entranceId}",
 KEPT_BY_THE_BOARD |= {("POST", path) for path in COMMON_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): 400 for path in COMMON_WRITES})
 
+# WEB-145 (PM-SYS-012, PM-GOV-007): a month's snapshots, export and correction, asked of a month nothing has (the API's 404:
+# nothing recorded; reports_screen reads an issued month's), and the controller's cashbox reports — the filing names nothing,
+# asked with the controller's own token (its one write, PM-GOV-008): the API's 400.
+REPORT = "/api/money/entrances/{entranceId}/monthly-reports/{month}"
+CALLS.update({("GET", REPORT + path): lambda e, path=path: (f"/api/money/entrances/{e}/monthly-reports/{NOT_ENDED}{path}", None) for path in ("/snapshots", "/export")})
+CALLS[("POST", REPORT + "/corrections")] = lambda e: (f"/api/money/entrances/{e}/monthly-reports/{NOT_ENDED}/corrections", {"reason": "e2e"})
+KEPT_BY_THE_BOARD |= {("POST", REPORT + "/corrections")}
+REFUSED_BY_DESIGN.update({("GET", REPORT + "/snapshots"): 404, ("GET", REPORT + "/export"): 404, ("POST", REPORT + "/corrections"): 404})
+CASHBOX = "/api/compliance/entrances/{entranceId}/cashbox-reports"
+CALLS[("GET", CASHBOX)] = lambda e: (f"/api/compliance/entrances/{e}/cashbox-reports", None)
+CALLS[("POST", CASHBOX)] = lambda e: (f"/api/compliance/entrances/{e}/cashbox-reports", {})
+REFUSED_BY_DESIGN[("POST", CASHBOX)] = 400
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-145 (PM-GOV-007): the seed files no cashbox report, and the calls above record none.
+    "/entrance/cashbox-reports?entrance={e}": ["Отчети на контрольора", "Няма подаден отчет за проверка на касата.", "Нов отчет", "Подай отчета"],
     # WEB-144 (PM-ORG-008): no common part is seeded, so the catalogue is empty and the rule's defaults are offered.
     "/entrance/common-parts?entrance={e}": ["Общи части", "Регистърът на общите части е празен.", "Попълни по подразбиране", "Нова обща част"],
     # WEB-20 — the entrance: its units, who is past the deadline to declare for the book with the registry's own due
@@ -3626,6 +3641,13 @@ def reports_screen(api, web, entrance):
                            eur(issued["figures"]["expenseMinor"]), ".".join(reversed(issued["issuedOn"].split("-")))) if w not in text]
     if missing:
         return [f"/entrance/reports/report: does not show {missing}, the API's as issued"]
+    # WEB-145 (PM-SYS-012): the issued snapshot is listed, and its export is this server's route answering the API's own.
+    snapshots = fetch(web, f"/entrance/reports/report/snapshots?entrance={entrance}&month={month}")[1]
+    link = next(iter(re.findall(r'<a\b[^>]*href="(/entrance/reports/report/export[^"]*)"', snapshots)), "")
+    got, raw = fetch(api, f"/api/money/entrances/{entrance}/monthly-reports/{month}/export")
+    status, sent = fetch(web, html.unescape(link)) if link else (0, "")
+    if "Издаден отчет" not in visible_text(snapshots) or got != 200 or status != 200 or json.loads(sent)["snapshotId"] != json.loads(raw)["snapshotId"]:
+        return [f"/entrance/reports/report/snapshots: no snapshot listed, or the export link {link!r} answers HTTP {status} where the API's export answers {got}"]
     if not issued.get("posting"):
         status, page = fetch(web, path)
         status, location, _ = submit_form(web, path, page, f'id="post-{month}"', {"place": "e2e: таблото във входа", "postedOn": issued["issuedOn"]})

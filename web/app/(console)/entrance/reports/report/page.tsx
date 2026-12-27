@@ -52,6 +52,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <div className="topbar no-print">
         <span className="title">Месечен отчет</span>
         <Link href={back} className="chip">← месечните отчети</Link>
+        <Link href={`/entrance/reports/report/snapshots?entrance=${entrance}&month=${month}`} className="chip">снимки, корекции и експорт →</Link>
       </div>
       {!r.matchesLedger && (
         <div className="as-refused no-print" role="alert" style={{ margin: "16px 24px 0" }}>
