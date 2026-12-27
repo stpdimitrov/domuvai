@@ -4,6 +4,7 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -18,11 +19,19 @@ import java.util.UUID
 /**
  * Records the income of the common parts and its uses (Rule: PM-FEE-020) — by whoever keeps the entrance's accounts:
  * the manager and the board (Rule: PM-SEC-001, KEEP_ACCOUNTS). The sign-in's party is stored as who recorded it; the
- * `Idempotency-Key` makes a retry safe.
+ * `Idempotency-Key` makes a retry safe. They are listed as the fund is read, by the offices and the entrance's owners
+ * (READ_FUND): a condominium-level report that names nobody by id.
  */
 @RestController
 @RequestMapping("/api/money/entrances/{entranceId}/common-income")
 class CommonIncomeController(private val service: CommonIncomeService, private val access: MoneyAccess, private val who: WhoAsks) {
+
+    // Rule: PM-FEE-020
+    @GetMapping
+    fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): CommonIncomeList {
+        access.fund(entranceId, who.of(signedIn))                                           // Rule: PM-SEC-001
+        return service.list(entranceId)
+    }
 
     // Rule: PM-FEE-020
     @PostMapping

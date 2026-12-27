@@ -25,7 +25,7 @@ import java.util.UUID
  * policy's, proved in [MoneyAccessTest] and end to end in `MoneyAccessIT`. The headcount check asks the book, through its
  * service, and answers the same way.
  */
-@WebMvcTest(FundController::class, FundAccountController::class, FundHandoverController::class, LedgerController::class, HeadcountCheckController::class)
+@WebMvcTest(FundController::class, FundAccountController::class, FundHandoverController::class, LedgerController::class, HeadcountCheckController::class, CommonIncomeController::class)
 class FundReadWebTest {
 
     @Autowired lateinit var mvc: MockMvc
@@ -36,6 +36,7 @@ class FundReadWebTest {
     @MockitoBean lateinit var signing: HandoverSignatureService
     @MockitoBean lateinit var paper: HandoverPaperActService
     @MockitoBean lateinit var ledger: LedgerReads
+    @MockitoBean lateinit var commonIncome: CommonIncomeService
     @MockitoBean lateinit var headcount: HeadcountCheckService
     @MockitoBean lateinit var access: MoneyAccess
     @MockitoBean lateinit var whoAsks: WhoAsks
@@ -48,6 +49,7 @@ class FundReadWebTest {
         "/api/money/entrances/$entrance/fund/handover-statements",
         "/api/money/entrances/$entrance/fund/handover-statements/${UUID.randomUUID()}",
         "/api/money/entrances/$entrance/operating-account",
+        "/api/money/entrances/$entrance/common-income",
     )
     private val headcountRead = "/api/money/entrances/$entrance/charge-runs/2026-05/headcount"
 
@@ -60,7 +62,7 @@ class FundReadWebTest {
             mvc.perform(get(path)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
         }
         verify(access, org.mockito.kotlin.times(fundReads.size)).fund(entrance, asking)
-        verifyNoInteractions(fund, accounts, handovers, ledger)
+        verifyNoInteractions(fund, accounts, handovers, ledger, commonIncome)
     }
 
     @Test

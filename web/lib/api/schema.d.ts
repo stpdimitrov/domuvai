@@ -2458,7 +2458,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The entrance's common parts' income and its uses, newest day first, each with its amount, day, account, source or GA decision and its basis, basis_hash, law_version and engine_version as stored; who recorded it is not listed; read as the fund is, by the manager, the board, the controller and the entrance's owners */
+        get: operations["get_money_entrances_entranceId_common_income"];
         put?: never;
         /** Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it */
         post: operations["post_money_entrances_entranceId_common_income"];
@@ -4620,6 +4621,30 @@ export interface components {
             /** Format: int32 */
             rowsCreated: number;
             status: string;
+        };
+        CommonIncomeEntry: {
+            account: string;
+            /** Format: int64 */
+            amountMinor: number;
+            basis: string;
+            basisHash: string;
+            contractRef?: string;
+            currency: string;
+            decisionId?: string;
+            engineVersion: string;
+            /** Format: uuid */
+            id: string;
+            kind?: string;
+            lawVersion: string;
+            purpose?: string;
+            /** @enum {string} */
+            type: "INCOME" | "USE";
+            valueDate: string;
+        };
+        CommonIncomeList: {
+            /** Format: uuid */
+            entranceId: string;
+            entries: components["schemas"]["CommonIncomeEntry"][];
         };
         CommonIncomeView: {
             /** Format: int64 */
@@ -19386,6 +19411,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoChargeRunAnswer"];
+                };
+            };
+        };
+    };
+    get_money_entrances_entranceId_common_income: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommonIncomeList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };
