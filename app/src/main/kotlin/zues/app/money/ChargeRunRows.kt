@@ -71,6 +71,10 @@ interface ChargeLineRepository : ListCrudRepository<ChargeLineRow, UUID> {
     fun findByChargeRunId(chargeRunId: UUID): List<ChargeLineRow>
     fun findByUnitId(unitId: UUID): List<ChargeLineRow>
 
+    /** The unit's charge lines of runs issued from [since] on — the day a run's charges are dated and posted (Rule: PM-SEC-002). */
+    @Query("SELECT l.* FROM charge_line l JOIN charge_run r ON r.id = l.charge_run_id WHERE l.unit_id = :unitId AND r.legal_date >= :since")
+    fun findByUnitIdIssuedFrom(unitId: UUID, since: LocalDate): List<ChargeLineRow>
+
     /** The GA decisions a stored run's lines cite (PM-FEE-012), each once; none for lines stored before they were kept. */
     @Query("SELECT DISTINCT decision_id FROM charge_line WHERE charge_run_id = :chargeRunId AND decision_id IS NOT NULL ORDER BY decision_id")
     fun decisionsOf(chargeRunId: UUID): List<String>

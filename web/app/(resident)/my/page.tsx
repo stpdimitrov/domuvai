@@ -20,7 +20,7 @@ export default async function ResidentHome() {
   const balances = await Promise.all(list.map(async (b) => {
     if (!b.statementHref) return null;
     const r = await api.GET("/api/money/units/{unitId}/statement", { params: { path: { unitId: b.unitId } } }).catch(() => null);
-    return r?.data ? owes(r.data.balanceMinor) : null;
+    return r?.data?.balanceMinor != null ? owes(r.data.balanceMinor) : null;   // no balance: the api shows this reader none (PM-SEC-002)
   }));
   return (
     <>

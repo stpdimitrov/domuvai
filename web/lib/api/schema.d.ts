@@ -7696,7 +7696,7 @@ export interface components {
         };
         UnitStatement: {
             /** Format: int64 */
-            balanceMinor: number;
+            balanceMinor?: number;
             bgnHistory: components["schemas"]["BgnOriginLine"][];
             lines: components["schemas"]["StatementLine"][];
             remissions: components["schemas"]["RemissionLine"][];

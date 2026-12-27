@@ -23,10 +23,23 @@ class HouseholdRoles(private val household: HouseholdMemberRepository) : RoleSou
     // Rule: PM-BOOK-002
     @Transactional(readOnly = true)
     override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> {
-        val party = who.party ?: return emptySet()
-        val units = household.findByEntranceId(entranceId)
-            .filter { it.partyId == party && it.entranceId == entranceId && it.validFrom <= asAt && (it.validTo == null || asAt < it.validTo) }
-            .mapTo(mutableSetOf()) { it.unitId }
+        val units = living(who, entranceId, asAt).mapTo(mutableSetOf()) { it.unitId }
         return if (units.isEmpty()) emptySet() else setOf(Held(Role.OCC, entranceId, units))
+    }
+
+    /**
+     * The first day of this person's current stay in this unit, as the book records it: the household entry in force on
+     * [asAt] — the latest begun, should the book hold two at once. Null when the book has them living there not. What the
+     * unit was charged before that day is a previous household's (Rule: PM-SEC-002), so money shows an occupant nothing older.
+     */
+    // Rule: PM-SEC-002
+    @Transactional(readOnly = true)
+    fun stayBegan(who: Asking, entranceId: UUID, unitId: UUID, asAt: LocalDate): LocalDate? =
+        living(who, entranceId, asAt).filter { it.unitId == unitId }.maxOfOrNull { it.validFrom }
+
+    private fun living(who: Asking, entranceId: UUID, asAt: LocalDate): List<HouseholdMember> {
+        val party = who.party ?: return emptyList()
+        return household.findByEntranceId(entranceId)
+            .filter { it.partyId == party && it.entranceId == entranceId && it.validFrom <= asAt && (it.validTo == null || asAt < it.validTo) }
     }
 }

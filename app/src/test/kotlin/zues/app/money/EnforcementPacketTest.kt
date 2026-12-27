@@ -135,7 +135,7 @@ class EnforcementPacketTest {
     fun `PM-DEBT-003 the manager and the board issue it, the controller reads it, an owner does neither`() {
         val held = mutableMapOf<UUID, Set<Held>>()
         val policy = Policy(listOf(RoleSource { who, e, _ -> held[who.party].orEmpty().filter { it.entranceId == e }.toSet() }))
-        val access = MoneyAccess(policy, units, clock)
+        val access = MoneyAccess(policy, units, clock, mock())
         fun person(role: Role) = Asking(Login("https://id.example.test", "$role"), UUID.randomUUID()).also { held[it.party!!] = setOf(Held(role, entranceId, setOf(unitId))) }
 
         for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")

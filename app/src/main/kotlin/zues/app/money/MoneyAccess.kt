@@ -8,9 +8,11 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import zues.app.policy.Action
 import zues.app.policy.Asking
+import zues.app.policy.Decision
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.policy.Role
+import zues.app.registry.HouseholdRoles
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import java.time.Clock
@@ -39,18 +41,30 @@ class MoneyAccess(
     private val policy: Policy,
     private val units: Units,
     private val clock: Clock,
+    private val household: HouseholdRoles,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
 
     /**
-     * Rule: PM-SEC-002 — one unit's charges: its statement, its arrears, its open debts. The entrance is the one the
-     * registry holds the unit in, so a unit with nothing posted yet is decided on as any other (#491).
+     * Rule: PM-SEC-002 — one unit's charges: its statement. The entrance is the one the registry holds the unit in, so a
+     * unit with nothing posted yet is decided on as any other (#491). Returns the first day the reader may see the
+     * unit's charges from — null for all of them; for an occupant, the first day of their stay ([since]).
      */
-    fun unitCharges(unitId: UUID, who: Asking) {
-        if (unasked(who)) return
+    fun unitCharges(unitId: UUID, who: Asking): LocalDate? {
+        if (unasked(who)) return null
         val entranceId = units.entranceOf(unitId) ?: throw MoneyReadForbidden(Action.READ_UNIT_CHARGES.governedBy)
-        require(Action.READ_UNIT_CHARGES, Resource.OfUnit(entranceId, unitId), who)
+        return since(Resource.OfUnit(entranceId, unitId), who)
+    }
+
+    /**
+     * Rule: PM-SEC-002 — one unit's arrears, its open debts and the interest on them: totals over every receivable the
+     * unit carries, a previous household's debts among them. Read as its charges are, except by a reader shown them from a
+     * day only — an occupant: a total over the stay's lines alone would not be the unit's arrears, so it is refused
+     * (the stricter of the two readings the slice SEC-OCC2 names).
+     */
+    fun unitArrears(unitId: UUID, who: Asking) {
+        if (unitCharges(unitId, who) != null) throw MoneyReadForbidden(Action.READ_UNIT_CHARGES.governedBy)
     }
 
     /**
@@ -68,10 +82,25 @@ class MoneyAccess(
      * is not there is decided on the entrance alone, so an owner is refused as for any other unit's payment — and
      * learns nothing of whether it exists.
      */
-    fun payment(entranceId: UUID, payment: PaymentRow?, who: Asking) {
-        if (unasked(who)) return
+    fun payment(entranceId: UUID, payment: PaymentRow?, who: Asking): LocalDate? {
+        if (unasked(who)) return null
         val resource = if (payment != null && payment.entranceId == entranceId) Resource.OfUnit(entranceId, payment.unitId) else Resource.OfEntrance(entranceId)
+        if (resource is Resource.OfUnit) return since(resource, who)
         require(Action.READ_UNIT_CHARGES, resource, who)
+        return null
+    }
+
+    /**
+     * Rule: PM-SEC-002 — from which day a reader allowed a unit's charges sees them. Everyone the matrix lets read them
+     * sees all of them, but an occupant: what the unit was charged before their stay began is a previous household's, and
+     * can show its make-up. An occupant who also reads the unit's debts by owner — an owner, an office — holds a role that
+     * reads the unit whole (READ_UNIT_OWNER_DEBTS is READ_UNIT_CHARGES's lines but the occupant's), and is shown all.
+     */
+    private fun since(resource: Resource.OfUnit, who: Asking): LocalDate? {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = require(Action.READ_UNIT_CHARGES, resource, who)
+        if (decision.role != Role.OCC || policy.decide(who, Action.READ_UNIT_OWNER_DEBTS, resource, today).allowed) return null
+        return household.stayBegan(who, resource.entranceId, resource.unitId, today) ?: throw MoneyReadForbidden(decision.ruleId)
     }
 
     /** Rule: PM-SEC-002 — an entrance's arrears or its journal: other persons' debts; and its issued periods, read beside them. */
@@ -213,9 +242,10 @@ class MoneyAccess(
 
     private fun unasked(who: Asking) = open && who.login == null && who.party == null
 
-    private fun require(action: Action, resource: Resource, who: Asking) {
+    private fun require(action: Action, resource: Resource, who: Asking): Decision {
         val decision = policy.decide(who, action, resource, LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed) throw MoneyReadForbidden(decision.ruleId)
+        return decision
     }
 }
 
