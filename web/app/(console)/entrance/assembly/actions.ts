@@ -112,7 +112,7 @@ export type NoticeState = { refused?: string; values?: Record<string, string> };
 // Rule: PM-SYS-013
 export async function postNotice(_: NoticeState, form: FormData): Promise<NoticeState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const values = Object.fromEntries(["entrance", "assembly", "postedAt", "coSignatoryPartyId"].map((n) => [n, text(n)]));
+  const values = Object.fromEntries(["entrance", "assembly", "postedAt", "coSignatoryPartyId", "releaseId"].map((n) => [n, text(n)]));
   if (!UUID.test(values.entrance) || !UUID.test(values.assembly)) return { refused: "Събранието не е посочено.", values };
   if (!UUID.test(values.coSignatoryPartyId)) return { refused: "Посочете идентификатора на собственика, който подписва протокола с вас.", values };
   const postedAt = sofiaInstant(values.postedAt);
@@ -126,7 +126,7 @@ export async function postNotice(_: NoticeState, form: FormData): Promise<Notice
   const answer = await reach(() =>
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly } },
-      body: { postedAt, coSignatoryPartyId: values.coSignatoryPartyId, photoHash },
+      body: { postedAt, coSignatoryPartyId: values.coSignatoryPartyId, photoHash, ...(UUID.test(values.releaseId) && { releaseId: values.releaseId }) },   // Rule: PM-AI-002
     }),
   );
   if (!answer?.data) {

@@ -14,6 +14,7 @@ const FIRM: { label: string; href: string; due?: string }[] = [
 
 const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Статутен календар", href: "/entrance" },
+  { label: "Обявени съобщения", href: "/entrance/posted-notices" },
   { label: "Обекти и идеални части", href: "/entrance/units" },
   { label: "Общи части", href: "/entrance/common-parts" },
   { label: "Книга на етажната собственост", href: "/entrance/book" },
