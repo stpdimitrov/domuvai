@@ -3,6 +3,8 @@ package zues.app.agent
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import zues.app.EntranceScope
 import zues.app.policy.Policy
@@ -26,6 +28,11 @@ class CapabilityRegistryTest {
         var calls = 0
         override fun handle(request: CapabilityRequest): Output { calls++; return output }
     }
+
+    /** Every call runs in the asking person's one entrance (PM-AI-006), unless a test names another scope. */
+    private var before: EntranceScope? = null
+    @BeforeEach fun scoped() { before = EntranceScope.enter(EntranceScope.of(entrance)) }
+    @AfterEach fun unscoped() = EntranceScope.restore(before)
 
     private val grounded = Grounding(listOf(UUID.randomUUID()), listOf("PM-GA-004"))
     private fun draft(text: String) = Output.Proposal(text, "assembly.minutes", grounded)
@@ -131,8 +138,9 @@ class CapabilityRegistryTest {
     }
 
     @Test
-    fun `PM-AI-006 a proposal is written only in the asking person's one entrance - never a system scope, a firm's or another entrance's`() {
+    fun `PM-AI-006 the agent runs and writes a proposal only in the asking person's one entrance - never a system scope, a firm's or another entrance's`() {
         val notice = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", grounded))
+        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %"))
         val scopes = listOf(
             EntranceScope.None,
             EntranceScope.System("test: no draft under the system's authority"),
@@ -143,8 +151,10 @@ class CapabilityRegistryTest {
             val refused = EntranceScope.within(scope) { dispatcher(notice).dispatch(request(Capability.DRAFT_NOTICE)) }
             assertThat(refused).describedAs(scope.toString()).isInstanceOf(Dispatched.Refused::class.java)
             assertThat((refused as Dispatched.Refused).rules).containsExactly("PM-AI-006")
+            assertThat(EntranceScope.within(scope) { dispatcher(tally).dispatch(request(Capability.DISPLAY_TALLY)) }).isInstanceOf(Dispatched.Refused::class.java)
         }
         assertThat(written).isEmpty()
+        assertThat(notice.calls + tally.calls).describedAs("refused before the handler ran: nothing read as anyone else").isZero()
         EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(notice).dispatch(request(Capability.DRAFT_NOTICE)) }
         assertThat(written.single().first.onBehalfOf).isEqualTo(asking)   // the asking person's subject, carried to the row
     }
