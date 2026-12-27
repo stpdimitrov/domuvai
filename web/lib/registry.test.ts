@@ -145,5 +145,5 @@ test("PM-SEC-001 the empty-list words (#363) are one component, said no more tha
   const old = walk(consoleDir).filter((f) => /\.tsx?$/.test(f) && readFileSync(f, "utf8").includes("Няма регистриран вход"));
   assert.deepEqual(old, [], "the old words are gone from every screen");
   const used = walk(consoleDir).filter((f) => /page\.tsx$/.test(f) && readFileSync(f, "utf8").includes('kind === "none" && <NoEntrance />'));
-  assert.equal(used.length, 42);   // WEB-108: the assembly's minutes, the book's disclosures; WEB-114: the ЗМДТ statement, containers, the arrears notice; WEB-115: the handover pack, the assembly's documents; WEB-116: work orders, defects; WEB-140: staff and powers; WEB-141: the firm's contract; WEB-147: posted notices
+  assert.equal(used.length, 43);   // WEB-108: the assembly's minutes, the book's disclosures; WEB-114: the ЗМДТ statement, containers, the arrears notice; WEB-115: the handover pack, the assembly's documents; WEB-116: work orders, defects; WEB-140: staff and powers; WEB-141: the firm's contract; WEB-147: posted notices; WEB-155: the go-live check
 });

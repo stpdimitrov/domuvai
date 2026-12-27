@@ -42,7 +42,8 @@ const options = (words: Record<string, string>) => Object.entries(words).map(([c
  * missing required field, and which bills reproduce to the cent and which do not, is the API's.
  */
 // Rule: PM-SEC-001, PM-FEE-014, PM-FEE-010
-export default function IntakeForm({ entrance, offered }: { entrance: string; offered: Offered }) {
+export default function IntakeForm({ entrance, offered, golive = false }: { entrance: string; offered: Offered; golive?: boolean }) {
+  // golive: the same steps end in a recorded reproduction (ADR-012 §7), never in an import
   const [state, act, pending] = useActionState<ProfileState, FormData>(intake, {});
   const { sheet, proposal, confirmed } = state;
   const columns = state.columns ?? (proposal ? [...Object.keys(proposal.mapping), ...proposal.unmappedColumns] : []);
@@ -144,9 +145,18 @@ export default function IntakeForm({ entrance, offered }: { entrance: string; of
           {state.refused && state.run && <div className="as-refused" role="alert">{state.refused}</div>}
           <div className="wide">
             <button type="submit" name="step" value="dry-run" className="chip active" disabled={pending}>{pending ? "Изчислява се…" : "Пробно изчисление"}</button>
-            {!state.recorded && <button type="submit" name="step" value="record" className="chip" disabled={pending}>Запиши внасянето</button>}
-            {state.recorded && <button type="submit" name="step" value="commit" className="chip" disabled={pending}>Приеми внасянето</button>}
-            <span className="as-hint">Пробното изчисление не записва нищо. Записът пази присъдата на системата и съдържанието на таблицата; в регистъра не влиза нищо, докато внасянето не бъде прието. Приемането изпраща същата таблица и тарифа — системата проверява, че са записаните.</span>
+            {golive ? (
+              <>
+                <button type="submit" name="step" value="reproduce" className="chip" disabled={pending}>Запиши възпроизвеждането</button>
+                <span className="as-hint">Пробното изчисление не записва нищо. Записът пази присъдата на системата, възпроизведена или не, и не се изтрива; в регистъра не влиза нищо.</span>
+              </>
+            ) : (
+              <>
+                {!state.recorded && <button type="submit" name="step" value="record" className="chip" disabled={pending}>Запиши внасянето</button>}
+                {state.recorded && <button type="submit" name="step" value="commit" className="chip" disabled={pending}>Приеми внасянето</button>}
+                <span className="as-hint">Пробното изчисление не записва нищо. Записът пази присъдата на системата и съдържанието на таблицата; в регистъра не влиза нищо, докато внасянето не бъде прието. Приемането изпраща същата таблица и тарифа — системата проверява, че са записаните.</span>
+              </>
+            )}
           </div>
         </form>
       )}
@@ -175,6 +185,7 @@ export default function IntakeForm({ entrance, offered }: { entrance: string; of
 
       {state.report && (
         <div className="as-form" style={{ marginTop: 16 }}>
+          {state.reproduction && <div className="wide acct-title" role="status">Възпроизвеждането е записано: {state.reproduction}</div>}
           {state.recorded && <div className="wide acct-title">{state.recordedNow ? "Внасянето е записано" : "Записано по-рано"}: <a href={page(state.recorded)}>{state.recorded}</a></div>}
           <div className="wide acct-title">
             {state.report.reproduced ? "Таблицата е възпроизведена до стотинка." : "Таблицата не е възпроизведена."}

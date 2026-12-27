@@ -32,7 +32,11 @@ export default async function IntakePage({ searchParams }: { searchParams: Promi
       <div style={{ padding: "16px 24px" }}>
         <div style={{ background: "#FFFFFF", border: "1px solid #DEDDD9", padding: "16px 18px", font: "400 13px/1.6 'IBM Plex Sans'" }}>
           {view.kind === "ok" ? (
-            <IntakeForm entrance={view.entrance.id} offered={offered} />
+            <>
+              {/* Rule: PM-FEE-014 — ADR-012 §7: the go-live check */}
+              <p><Link href={`/entrance/intake/golive?entrance=${encodeURIComponent(view.entrance.id)}`}>Проверка преди реално начисляване →</Link></p>
+              <IntakeForm entrance={view.entrance.id} offered={offered} />
+            </>
           ) : (
             <>
               {view.kind === "down" && <>Бекендът не отговаря на <code>{API_URL}</code>. Стартирайте го (<code>app/</code>) и опреснете страницата.</>}

@@ -1,8 +1,10 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { api, type Schemas } from "@/lib/api/client";
 import { multipleFields } from "@/lib/basis";
 import { reach } from "@/lib/console";
+import { refusedRecording } from "@/lib/golive";
 import { minorOf } from "@/lib/money";
 import { undoneBy, unknownOutcome } from "@/lib/refusal";
 
@@ -27,6 +29,7 @@ export type ProfileState = {
   recorded?: string;                             // the import's id, as the API recorded it
   recordedNow?: boolean;                         // this answer is the record's, not a later dry-run's
   committed?: Schemas["CommitResult"];           // the commit's answer: COMMITTING, the rows, what a person must record
+  reproduction?: string;                         // the go-live record's id, as the API appended it (ADR-012 §7)
 };
 
 
@@ -34,7 +37,7 @@ export type ProfileState = {
 /** One action for the page's two forms, so the upload's answer is the state the mapping form is drawn from. */
 export async function intake(previous: ProfileState, form: FormData): Promise<ProfileState> {
   const step = form.get("step");
-  if (step === "dry-run" || step === "record" || step === "commit") return runSheet(previous, form, step);
+  if (step === "dry-run" || step === "record" || step === "commit" || step === "reproduce") return runSheet(previous, form, step);
   return step === "confirm" ? confirmMapping(previous, form) : profileSheet(previous, form);
 }
 
@@ -101,7 +104,7 @@ function carriedBy(form: FormData) {
  * either is the API's (the manager or the board, G-1); a refusal is shown in its words, the form kept.
  */
 // Rule: PM-SEC-001, PM-FEE-014, PM-FEE-012, PM-FEE-010
-async function runSheet(_: ProfileState, form: FormData, step: "dry-run" | "record" | "commit"): Promise<ProfileState> {
+async function runSheet(_: ProfileState, form: FormData, step: "dry-run" | "record" | "commit" | "reproduce"): Promise<ProfileState> {
   const got = carriedBy(form);
   if ("refused" in got) return got;
   const { entrance, csv, sheet, columns, confirmed } = got;
@@ -131,6 +134,13 @@ async function runSheet(_: ProfileState, form: FormData, step: "dry-run" | "reco
     const answer = await reach(() => api.POST("/api/intake/entrances/{entranceId}/fee-sheet/dry-run", { params: { path: { entranceId: entrance } }, body }));
     if (!answer?.data) return { ...kept, refused: answer ? undoneBy(answer, "изчислите пробно") : "Системата не отговори — нищо не е записано. Опитайте отново." };
     return { ...kept, report: answer.data };
+  }
+  // the go-live record (ADR-012 §7): the same request as the dry-run, appended whether it reproduced or not
+  if (step === "reproduce") {
+    const answer = await reach(() => api.POST("/api/intake/entrances/{entranceId}/fee-sheet/reproductions", { params: { path: { entranceId: entrance } }, body }));
+    if (!answer?.data) return refusedRecording(kept, answer);
+    revalidatePath("/entrance/intake/golive");                                 // the records and the gate are read again
+    return { ...kept, report: answer.data.report, reproduction: answer.data.id };
   }
   if (step === "commit") return commitSheet(kept, body);   // the commit's answer stands in place of the earlier verdict: the API ran it again
   const answer = await reach(() => api.POST("/api/intake/entrances/{entranceId}/imports", { params: { path: { entranceId: entrance } }, body }));
