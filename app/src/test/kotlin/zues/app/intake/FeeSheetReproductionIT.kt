@@ -57,21 +57,34 @@ class FeeSheetReproductionIT {
             post("/api/registry/entrances").contentType(MediaType.APPLICATION_JSON)
                 .content("""{"address":"ул. Раковски 1","label":"А","managementForm":"GA"}"""),
         ).andExpect(status().isCreated).andReturn().response.contentAsString
-        return UUID.fromString(json.readTree(response).get("entranceId").asText())
+        val entranceId = UUID.fromString(json.readTree(response).get("entranceId").asText())
+        mvc.perform(
+            post("/api/registry/entrances/$entranceId/units").contentType(MediaType.APPLICATION_JSON).content(
+                """{"units":[{"designation":"ап. 1","unitType":"FLAT","idealParts":"60.0000","separateEntrance":false},
+                             {"designation":"ап. 2","unitType":"FLAT","idealParts":"40.0000","separateEntrance":false}]}""",
+            ),
+        ).andExpect(status().isCreated)
+        return entranceId
     }
 
     private fun csv(feeA: Long, feeB: Long) = "designation,ideal_parts,occupants,fee_minor\nап. 1,60.0000,2,$feeA\nап. 2,40.0000,1,$feeB"
 
-    private fun body(feeA: Long, feeB: Long) = json.writeValueAsString(
+    private fun body(sheet: String, totalMinor: Long = 10_000) = json.writeValueAsString(
         FeeSheetDryRunRequest(
             period = "2026-05", legalDate = "2026-05-01",
-            lines = listOf(TariffInput("MAINTENANCE", "BY_IDEAL_PARTS", "GA-2026-1", totalMinor = 10_000)),
-            csv = csv(feeA, feeB),
+            lines = listOf(TariffInput("MAINTENANCE", "BY_IDEAL_PARTS", "GA-2026-1", totalMinor = totalMinor)),
+            csv = sheet,
         ),
     )
 
-    private fun reproduce(entranceId: UUID, feeA: Long, feeB: Long) =
-        mvc.perform(post("/api/intake/entrances/$entranceId/fee-sheet/reproductions").contentType(MediaType.APPLICATION_JSON).content(body(feeA, feeB)))
+    private fun body(feeA: Long, feeB: Long) = body(csv(feeA, feeB))
+
+    private fun send(entranceId: UUID, body: String) =
+        mvc.perform(post("/api/intake/entrances/$entranceId/fee-sheet/reproductions").contentType(MediaType.APPLICATION_JSON).content(body))
+
+    private fun reproduce(entranceId: UUID, feeA: Long, feeB: Long) = send(entranceId, body(feeA, feeB))
+
+    private fun open(e: UUID) = EntranceScope.within(EntranceScope.of(e)) { gate.reproducedFor(e) }
 
     private fun <T> system(work: () -> T): T = EntranceScope.within(EntranceScope.System("test: the reproductions as stored"), work)
 
@@ -95,7 +108,7 @@ class FeeSheetReproductionIT {
         assertThat(row["engine_version"]).isEqualTo(ENGINE_VERSION)
         val basis = system { jdbc.queryForObject("SELECT basis::text FROM intake.fee_sheet_reproduction WHERE id = ?", String::class.java, id) }!!
         assertThat(json.readTree(basis).get("sheetSha256").asText()).isEqualTo(row["sheet_sha256"])
-        assertThat(row["basis_hash"]).isEqualTo(ReproductionBasis.sha256(ReproductionBasis.of(entranceId, json.readValue(body(6000, 4000), FeeSheetDryRunRequest::class.java), row["sheet_sha256"] as String)))
+        assertThat(row["basis_hash"]).isEqualTo(ReproductionBasis.sha256(ReproductionBasis.of(entranceId, json.readValue(body(6000, 4000), FeeSheetDryRunRequest::class.java), row["sheet_sha256"] as String, listOf("ап. 2", "ап. 1"))))
     }
 
     @Test
@@ -120,8 +133,6 @@ class FeeSheetReproductionIT {
     fun `PM-FEE-014 the go-live gate opens only after a reproduced record`() {
         val entranceId = createEntrance()
         val other = createEntrance()
-        fun open(e: UUID) = EntranceScope.within(EntranceScope.of(e)) { gate.reproducedFor(e) }
-
         assertThat(open(entranceId)).isFalse()
         reproduce(entranceId, 6000, 4001).andExpect(status().isCreated)
         assertThat(open(entranceId)).`as`("a failed reproduction is evidence, not a pass").isFalse()
@@ -134,6 +145,47 @@ class FeeSheetReproductionIT {
             .andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].report.reproduced").value(true))                  // newest first
             .andExpect(jsonPath("$[1].report.reproduced").value(false))
+    }
+
+    @Test
+    fun `PM-FEE-014 a sheet missing a unit does not open the gate`() {
+        val entranceId = createEntrance()
+        // one unit alone, at the whole of the ideal parts: cent-exact, and half the entrance
+        send(entranceId, body("designation,ideal_parts,occupants,fee_minor\nап. 1,100.0000,2,10000")).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.report.reproduced").value(true))
+            .andExpect(jsonPath("$.covered").value(false))
+            .andExpect(jsonPath("$.coverage.missingUnits[0]").value("ап. 2"))
+        assertThat(open(entranceId)).isFalse()
+        mvc.perform(get("/api/intake/entrances/$entranceId/fee-sheet/reproductions"))
+            .andExpect(jsonPath("$[0].covered").value(false))
+            .andExpect(jsonPath("$[0].coverage.missingUnits[0]").value("ап. 2"))
+    }
+
+    @Test
+    fun `PM-FEE-014 a sheet naming an unknown unit does not open the gate`() {
+        val entranceId = createEntrance()
+        send(entranceId, body(csv(6000, 4000).replace("ап. 2", "ап. 9"))).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.report.reproduced").value(true))
+            .andExpect(jsonPath("$.covered").value(false))
+            .andExpect(jsonPath("$.coverage.unknownUnits[0]").value("ап. 9"))
+        assertThat(open(entranceId)).isFalse()
+    }
+
+    @Test
+    fun `PM-FEE-014 a zero-total sheet does not open the gate`() {
+        val entranceId = createEntrance()
+        send(entranceId, body(csv(0, 0), totalMinor = 0)).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.report.reproduced").value(true))
+            .andExpect(jsonPath("$.covered").value(false))
+            .andExpect(jsonPath("$.coverage.zeroTotal").value(true))
+        assertThat(open(entranceId)).isFalse()
+    }
+
+    @Test
+    fun `PM-FEE-014 a full sheet that reproduces opens the gate`() {
+        val entranceId = createEntrance()
+        reproduce(entranceId, 6000, 4000).andExpect(status().isCreated).andExpect(jsonPath("$.covered").value(true))
+        assertThat(open(entranceId)).isTrue()
     }
 
     @Test
