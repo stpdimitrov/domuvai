@@ -3,7 +3,7 @@
 **Rules covered** — PM-AI-014
 **Tests added** — `PM-AI-014 a demotion notifies the entrance's holder once` · `PM-AI-014 a replayed event raises no second notice` · `PM-AI-014 a demotion notice is not an overdue legal obligation` · `PM-AI-014 another entrance cannot read the notice` (`DemotionNoticeIT`, run on local Postgres)
 **Decisions** — none
-**Open** — no web screen reads the notices; no email or SMS delivery
+**Open** — "owner" in PM-AI-014 is read as the entrance's holder (manager, board, or delegated firm staff), as recommended; Stoyan may widen it. Demotions consumed by the removed log-only listener get no notice; there is no production environment yet, so no backfill is needed. The web screen follows as the next web slice. No email or SMS delivery.
 **Read first next time** — `app/src/main/kotlin/zues/app/compliance/DemotionNotices.kt`
 **Successor** — see the PR
 **Cost** — subagent session · Sonnet

@@ -139,7 +139,9 @@ class DemotionNoticeIT {
         // added, never changed: refused to the deployment's own work too
         EntranceScope.within(EntranceScope.System("test: append-only")) {
             listOf("compliance.demotion_notice", "compliance.demotion_notice_seen").forEach { table ->
-                assertThatThrownBy { jdbc.update("DELETE FROM $table") }.hasStackTraceContaining("never changed nor removed")
+                listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table", "TRUNCATE $table CASCADE").forEach { sql ->
+                    assertThatThrownBy { jdbc.update(sql) }.describedAs(sql).hasStackTraceContaining("never changed nor removed")
+                }
             }
         }
     }
