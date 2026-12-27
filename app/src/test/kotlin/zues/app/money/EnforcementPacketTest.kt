@@ -153,7 +153,7 @@ class EnforcementPacketTest {
         val access = MoneyAccess(policy, units, clock, mock())
         fun person(vararg roles: Held) = Asking(Login("https://id.example.test", "p"), UUID.randomUUID()).also { held[it.party!!] = roles.toSet() }
 
-        // the manager and the board, as before the split; every other role, and a staff member delegated every power, is refused
+        // the manager and the board, as before the split; every other role is refused — what a firm's checklist can give staff is DelegatedPowersTest's
         for (role in Role.entries) {
             val asking = person(Held(role, entranceId, setOf(unitId), Action.entries.mapTo(mutableSetOf()) { it.name }.takeIf { role == Role.PMC_STAFF }.orEmpty() - "ISSUE_ENFORCEMENT_PACKET"))
             if (role == Role.BM || role == Role.MB) assertThat(access.claimant(entranceId, asking)).isEqualTo("PM-SEC-001")

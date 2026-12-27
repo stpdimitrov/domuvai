@@ -2496,7 +2496,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it */
+        /** Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it; ART_410 is closed to a firm's staff */
         post: operations["post_money_entrances_entranceId_dunning_steps"];
         delete?: never;
         options?: never;

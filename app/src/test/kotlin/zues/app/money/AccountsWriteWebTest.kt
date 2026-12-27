@@ -128,11 +128,16 @@ class AccountsWriteWebTest {
     fun `PM-PMC-017 who may keep the accounts but not claim is refused the чл 410 packet and its dunning step — nothing written`() {
         whenever(whoAsks.of(null)).thenReturn(asking)
         doThrow(MoneyWriteForbidden("PM-PMC-017")).whenever(access).claimant(eq(entrance), eq(asking))   // keeper passes: the books are theirs
+        whenever(access.keeper(entrance, asking)).thenReturn(party)
         val claims = mapOf(
             "/api/money/entrances/$entrance/units/${UUID.randomUUID()}/enforcement-packets" to """{"decisionId":"GA-1"}""",
             "/api/money/entrances/$entrance/dunning-steps" to """{"unitId":"${UUID.randomUUID()}","step":"ART_410","stepDate":"2026-05-20","documentId":"${UUID.randomUUID()}"}""",
         )
         for ((path, body) in claims) mvc.perform(write(path, body)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-PMC-017"))
         verifyNoInteractions(packets, dunning)
+
+        // every other dunning step is bookkeeping: the same caller records it
+        mvc.perform(write("/api/money/entrances/$entrance/dunning-steps", """{"unitId":"${UUID.randomUUID()}","step":"REMINDER","stepDate":"2026-05-20","documentId":"${UUID.randomUUID()}"}"""))
+        verify(dunning).record(eq(entrance), eq("k-1"), any(), eq(party))
     }
 }
