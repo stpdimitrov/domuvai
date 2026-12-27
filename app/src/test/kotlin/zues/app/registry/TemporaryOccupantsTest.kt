@@ -43,7 +43,7 @@ class TemporaryOccupantsTest {
 
     private val roles = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> roles[who.party]?.let { setOf(Held(it, entrance, setOf(unit.id))) }.orEmpty() }))
-    private val book = BookEntries(mock(), mock(), mock(), TemporaryOccupantEntries(units, occupants, aggregates, clock), mock(), policy, clock)
+    private val book = BookEntries(mock(), mock(), mock(), TemporaryOccupantEntries(units, occupants, clock), mock(), policy, clock)
     private fun person(role: Role?) = Asking(Login("https://id.example.test/realms/domuvai", UUID.randomUUID().toString()), UUID.randomUUID()).also { if (role != null) roles[it.party!!] = role }
     private val manager = person(Role.BM)
 
@@ -53,7 +53,7 @@ class TemporaryOccupantsTest {
     fun stub() {
         whenever(units.findById(unit.id)).thenReturn(Optional.of(unit))
         whenever(units.findById(elsewhere.id)).thenReturn(Optional.of(elsewhere))
-        whenever(aggregates.insert(any<Any>())).thenAnswer { (it.arguments[0] as TemporaryOccupant).also(stored::add) }
+        whenever(occupants.insert(any())).thenAnswer { (it.arguments[0] as TemporaryOccupant).also(stored::add) }
         whenever(occupants.findByUnitId(unit.id)).thenAnswer { stored.toList() }
     }
 

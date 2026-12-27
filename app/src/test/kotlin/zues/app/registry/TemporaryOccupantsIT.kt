@@ -95,7 +95,8 @@ class TemporaryOccupantsIT {
         // an entry is never edited, deleted or emptied — by any caller of the database the application connects as
         assertThat(jdbc.update("UPDATE registry.temporary_occupant SET display_name = 'друго' WHERE id = ?", first)).isZero()
         assertThat(jdbc.update("DELETE FROM registry.temporary_occupant WHERE id = ?", first)).isZero()
-        assertThat(jdbc.queryForObject("SELECT display_name FROM registry.temporary_occupant WHERE id = ?", String::class.java, first)).isEqualTo("Георги Стойнов")
+        // Rule: PM-SEC-010 — the raw row holds the name sealed only
+        assertThat(jdbc.queryForObject("SELECT display_name IS NULL AND display_name_sealed IS NOT NULL FROM registry.temporary_occupant WHERE id = ?", Boolean::class.java, first)).isTrue()
         assertThat(count()).isEqualTo(2)
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.temporary_occupant") }.hasMessageContaining("not emptied")
     }

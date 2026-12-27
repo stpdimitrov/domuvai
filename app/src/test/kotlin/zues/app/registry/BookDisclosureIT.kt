@@ -97,8 +97,9 @@ class BookDisclosureIT {
             .andExpect(jsonPath("$.extract.units[0].designation").value("ап. 2"))
         val id = jdbc.queryForObject("SELECT id FROM registry.book_disclosure WHERE entrance_id = ?", UUID::class.java, entrance)!!
         assertThat(jdbc.queryForList("SELECT unit_id FROM registry.book_disclosure_unit WHERE book_disclosure = ?", UUID::class.java, id)).containsExactly(flat2)
-        assertThat(jdbc.queryForObject("SELECT officer_name || ' / ' || officer_position FROM registry.book_disclosure WHERE id = ?", String::class.java, id))
-            .isEqualTo("инсп. Георги Георгиев / разузнавач")
+        // Rule: PM-SEC-010 — the raw row holds the officer's name sealed only
+        assertThat(jdbc.queryForObject("SELECT officer_name IS NULL AND officer_name_sealed IS NOT NULL FROM registry.book_disclosure WHERE id = ?", Boolean::class.java, id)).isTrue()
+        assertThat(jdbc.queryForObject("SELECT officer_position FROM registry.book_disclosure WHERE id = ?", String::class.java, id)).isEqualTo("разузнавач")
         assertThat(jdbc.queryForList("SELECT outcome FROM registry.book_access WHERE entrance_id = ? AND kind = 'DISCLOSURE' ORDER BY at", String::class.java, entrance))
             .containsExactly("REFUSED", "SERVED")
 

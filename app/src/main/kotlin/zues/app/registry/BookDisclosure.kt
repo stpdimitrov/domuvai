@@ -1,17 +1,18 @@
 package zues.app.registry
 
-import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.MappedCollection
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.Repository
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -38,13 +39,11 @@ data class DisclosureRequest(
 class DisclosureIncomplete(message: String) : RuntimeException(message)
 
 /** One unit a disclosure lists; the units are the disclosure's own, written with it and never apart. */
-@Table("book_disclosure_unit")
 data class BookDisclosureUnit(val unitId: UUID)
 
 /** A disclosure of the book to the Ministry of Interior (Rule: PM-SEC-003). Insert-only (Rule: PM-SEC-004). */
-@Table("book_disclosure")
 data class BookDisclosureRow(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val requestingBody: String,
     val officerName: String,
@@ -53,7 +52,7 @@ data class BookDisclosureRow(
     val requestReference: String,
     val requestDate: LocalDate,
     val allUnits: Boolean,
-    @MappedCollection(idColumn = "book_disclosure") val units: Set<BookDisclosureUnit>,   // not-a-column: its own table, book_disclosure_unit
+    val units: Set<BookDisclosureUnit>,   // its own table, book_disclosure_unit
     val disclosedOn: LocalDate,
     val at: Instant,
     val actor: UUID,
@@ -61,9 +60,84 @@ data class BookDisclosureRow(
     val loginSubject: String?,
 )
 
-/** Reads only: a disclosure is written once, through the aggregate template, and never saved over or deleted. */
-interface BookDisclosureRepository : Repository<BookDisclosureRow, UUID> {
+/** The officer's name is personal data (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). No look-up reads it by value. */
+internal val DISCLOSURE_OFFICER_NAME = PersonalField("registry.book_disclosure.officer_name")
+
+/** A disclosure is written once, the officer's name sealed, and read with it opened; never saved over or deleted. */
+interface BookDisclosureRepository {
+    fun insert(row: BookDisclosureRow): BookDisclosureRow
     fun findByEntranceIdOrderByAtAscIdAsc(entranceId: UUID): List<BookDisclosureRow>
+}
+
+@Component
+class JdbcBookDisclosures(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : BookDisclosureRepository {
+    // Rule: PM-SEC-003
+    // Rule: PM-SEC-010 — the officer's name sealed under the disclosure's entrance's key
+    @Transactional
+    override fun insert(row: BookDisclosureRow): BookDisclosureRow {
+        jdbc.update(
+            """INSERT INTO registry.book_disclosure (id, entrance_id, requesting_body, officer_name_sealed, officer_position, legal_basis,
+                   request_reference, request_date, all_units, disclosed_on, at, actor, login_issuer, login_subject)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.requestingBody, cipher.seal(row.entranceId, DISCLOSURE_OFFICER_NAME, row.officerName),
+            row.officerPosition, row.legalBasis, row.requestReference, row.requestDate, row.allUnits, row.disclosedOn,
+            Timestamp.from(row.at), row.actor, row.loginIssuer, row.loginSubject,
+        )
+        row.units.forEach { jdbc.update("INSERT INTO registry.book_disclosure_unit (book_disclosure, unit_id) VALUES (?, ?)", row.id, it.unitId) }
+        return row
+    }
+
+    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+    override fun findByEntranceIdOrderByAtAscIdAsc(entranceId: UUID): List<BookDisclosureRow> {
+        val units = jdbc.query(
+            """SELECT u.book_disclosure, u.unit_id FROM registry.book_disclosure_unit u
+                 JOIN registry.book_disclosure d ON d.id = u.book_disclosure WHERE d.entrance_id = ?""",
+            { rs, _ -> rs.getObject(1, UUID::class.java) to BookDisclosureUnit(rs.getObject(2, UUID::class.java)) }, entranceId,
+        ).groupBy({ it.first }, { it.second })
+        return jdbc.query(
+            """SELECT id, entrance_id, requesting_body, officer_name, officer_name_sealed, officer_position, legal_basis,
+                      request_reference, request_date, all_units, disclosed_on, at, actor, login_issuer, login_subject
+                 FROM registry.book_disclosure WHERE entrance_id = ? ORDER BY at, id""",
+            { rs, _ ->
+                val id = rs.getObject(1, UUID::class.java)
+                val of = rs.getObject(2, UUID::class.java)
+                BookDisclosureRow(
+                    id, of, rs.getString(3),
+                    rs.getBytes(5)?.let { cipher.open(of, DISCLOSURE_OFFICER_NAME, it) } ?: rs.getString(4),
+                    rs.getString(6), rs.getString(7), rs.getString(8), rs.getObject(9, LocalDate::class.java), rs.getBoolean(10),
+                    units[id].orEmpty().toSet(), rs.getObject(11, LocalDate::class.java), rs.getTimestamp(12).toInstant(),
+                    rs.getObject(13, UUID::class.java), rs.getString(14), rs.getString(15),
+                )
+            },
+            entranceId,
+        )
+    }
+}
+
+/**
+ * The officers' names written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the
+ * one-off `DOMUVAI_SEAL_EXISTING=1` command — the one change the table's trigger lets through, once.
+ */
+@Component
+class DisclosureOfficersToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.book_disclosure (officer_name)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val officerName: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        "SELECT id, entrance_id, officer_name FROM registry.book_disclosure WHERE officer_name IS NOT NULL ORDER BY at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.book_disclosure SET officer_name = NULL, officer_name_sealed = ? WHERE id = ? AND officer_name_sealed IS NULL",
+            sealedAndOpened(cipher, row.entranceId, DISCLOSURE_OFFICER_NAME, row.officerName), row.id,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the disclosure ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
+    }
 }
 
 /** A disclosure as read back: the units it listed, none where it covered them all. */
@@ -131,7 +205,6 @@ class BookDisclosures(
     private val book: BookService,
     private val units: PropertyUnitRepository,
     private val disclosures: BookDisclosureRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val policy: Policy,
     private val clock: Clock,
 ) {
@@ -153,7 +226,7 @@ class BookDisclosures(
                 request.legalBasis!!.trim(), request.requestReference!!.trim(), request.requestDate!!, request.allUnits!!,
                 request.unitIds.orEmpty().mapTo(mutableSetOf()) { BookDisclosureUnit(it) }, today, now, who.party!!, who.login?.issuer, who.login?.subject,
             )
-            aggregates.insert(row)
+            disclosures.insert(row)
             val whole = book.forEntrance(entranceId, today)
             val covered = row.units.mapTo(mutableSetOf()) { it.unitId }
             val kept = if (row.allUnits) whole.units else whole.units.filter { it.unitId in covered }
