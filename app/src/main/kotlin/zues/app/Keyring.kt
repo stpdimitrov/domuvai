@@ -18,6 +18,8 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /** Gives a new entrance its key in the flow that creates it; the registry calls it, so the root depends on no module. */
@@ -30,8 +32,18 @@ fun interface RegisteredEntrances {
     fun ids(): List<UUID>
 }
 
-/** One version of an entrance's DEK as the keyring keeps it: wrapped under the KEK named, never in the clear. */
-class KeyringRow(val entranceId: UUID, val version: Int, val kmsKeyId: String, val wrappedDek: ByteArray)
+/**
+ * One version of an entrance's DEK as the keyring keeps it: wrapped under the KEK named, never in the clear. It is
+ * wrapped with its entrance and version as the context, so a row copied to another entrance or version does not unwrap.
+ */
+class KeyringRow(val entranceId: UUID, val version: Int, val kmsKeyId: String, val wrappedDek: ByteArray) {
+    val context: ByteArray get() = context(entranceId, version)
+
+    companion object {
+        // Rule: PM-SEC-010
+        fun context(entranceId: UUID, version: Int): ByteArray = "domuvai:entrance:$entranceId:v$version".toByteArray()
+    }
+}
 
 /**
  * The per-entrance keyring (PM-SEC-010, ADR-017 §2.3): `app.entrance_key`, added to and never changed — a rotation adds
@@ -44,9 +56,19 @@ class Keyring(
     private val kms: Kms,
     private val clock: Clock,
     @Value("\${domuvai.keyring.dek-cache}") private val cacheFor: Duration,
-) : EntranceKeys {
+) : EntranceKeys, AutoCloseable {
     private val random = SecureRandom()
-    private val cache = ConcurrentHashMap<UUID, Pair<ByteArray, Instant>>()
+
+    /** An unwrapped DEK and the instant it is dropped. Read, filled and zeroed only inside the map's per-key lock. */
+    private class Cached(val dek: ByteArray, val until: Instant)
+    private val cache = ConcurrentHashMap<UUID, Cached>()
+
+    /** Drops every expired DEK even when nobody asks again: an idle key is gone within twice its lifetime. */
+    private val sweeper = Executors.newSingleThreadScheduledExecutor { Thread(it, "keyring-dek-sweep").apply { isDaemon = true } }.also {
+        require(!cacheFor.isNegative && !cacheFor.isZero) { "domuvai.keyring.dek-cache is $cacheFor: a DEK's lifetime in memory is positive" }
+        val every = maxOf(cacheFor.toMillis(), 1000)
+        it.scheduleWithFixedDelay(::sweep, every, every, TimeUnit.MILLISECONDS)
+    }
 
     // Rule: PM-SEC-010
     /** Gives [entranceId] its KEK and its first wrapped DEK, unless it has them: a second call creates no second key. */
@@ -54,7 +76,7 @@ class Keyring(
         latest(entranceId)?.let { return }
         val keyId = kms.createKey(entranceId)
         val dek = ByteArray(DEK_BYTES).also(random::nextBytes)
-        val wrapped = try { kms.wrap(keyId, dek) } finally { dek.fill(0) }
+        val wrapped = try { kms.wrap(keyId, dek, KeyringRow.context(entranceId, 1)) } finally { dek.fill(0) }
         val added = jdbc.update(
             "INSERT INTO app.entrance_key (entrance_id, key_version, kms_key_id, wrapped_dek, algorithm, created_at, engine_version) " +
                 "VALUES (?, 1, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
@@ -67,29 +89,53 @@ class Keyring(
     // Rule: PM-SEC-010
     /** The one-off operator command: every entrance of [entrances] without a key gets one. Idempotent. */
     fun provisionAll(entrances: List<UUID>): List<UUID> {
-        val held = latest().keys
+        val held = all().keys
         return entrances.filterNot { it in held }.onEach(::provision)
     }
 
     // Rule: PM-SEC-010
-    /** The entrance's DEK in force — never made here: an entrance without one is an error, not a lazy creation (§2.4). */
+    /**
+     * The entrance's DEK in force — never made here: an entrance without one is an error, not a lazy creation (§2.4).
+     * The caller gets a copy of its own, made under the same lock that fills and zeroes the cached one.
+     */
     fun dek(entranceId: UUID): ByteArray {
-        val now = clock.instant()
-        cache[entranceId]?.let { (dek, until) -> if (now < until) return dek.copyOf() else cache.remove(entranceId)?.first?.fill(0) }
-        val row = latest(entranceId) ?: throw NoSuchElementException("entrance $entranceId has no key in the keyring (PM-SEC-010)")
-        val dek = kms.unwrap(row.kmsKeyId, row.wrappedDek)
-        cache[entranceId] = dek to now.plus(cacheFor)
-        return dek.copyOf()
+        sweep()
+        var copy: ByteArray? = null
+        cache.compute(entranceId) { _, held ->
+            val now = clock.instant()
+            val live = if (held != null && now < held.until) held else {
+                held?.dek?.fill(0)
+                val row = latest(entranceId) ?: throw NoSuchElementException("entrance $entranceId has no key in the keyring (PM-SEC-010)")
+                Cached(kms.unwrap(row.kmsKeyId, row.wrappedDek, row.context), now.plus(cacheFor))
+            }
+            copy = live.dek.copyOf()
+            live
+        }
+        return copy!!
     }
 
-    /** Each entrance's newest version. */
-    fun latest(): Map<UUID, KeyringRow> = rows("").associateBy { it.entranceId }
+    // Rule: PM-SEC-010
+    /** Zeroes and drops every DEK past its lifetime, each under its own key's lock. */
+    fun sweep() {
+        val now = clock.instant()
+        cache.keys.forEach { id -> cache.computeIfPresent(id) { _, held -> if (now < held.until) held else { held.dek.fill(0); null } } }
+    }
+
+    /** How many DEKs are held in memory now. */
+    fun cached(): Int = cache.size
+
+    override fun close() {
+        sweeper.shutdownNow()
+        cache.keys.forEach { id -> cache.computeIfPresent(id) { _, held -> held.dek.fill(0); null } }
+    }
+
+    /** Every version of every entrance's key, newest first. */
+    fun all(): Map<UUID, List<KeyringRow>> = rows("").groupBy { it.entranceId }
 
     private fun latest(entranceId: UUID): KeyringRow? = rows("WHERE entrance_id = ?", entranceId).firstOrNull()
 
     private fun rows(where: String, vararg args: Any): List<KeyringRow> = jdbc.query(
-        "SELECT DISTINCT ON (entrance_id) entrance_id, key_version, kms_key_id, wrapped_dek FROM app.entrance_key $where " +
-            "ORDER BY entrance_id, key_version DESC",
+        "SELECT entrance_id, key_version, kms_key_id, wrapped_dek FROM app.entrance_key $where ORDER BY entrance_id, key_version DESC",
         { rs, _ -> KeyringRow(rs.getObject(1, UUID::class.java), rs.getInt(2), rs.getString(3), rs.getBytes(4)) }, *args,
     )
 
@@ -112,8 +158,8 @@ class KeyCheck(private val kms: Kms) {
         val what = "the KMS answers and a canary round-trips under ${kms.canaryKeyId}"
         val canary = ByteArray(Keyring.DEK_BYTES).also(SecureRandom()::nextBytes)
         return try {
-            val wrapped = kms.wrap(kms.canaryKeyId, canary)
-            val back = kms.unwrap(kms.canaryKeyId, wrapped)
+            val wrapped = kms.wrap(kms.canaryKeyId, canary, CANARY)
+            val back = kms.unwrap(kms.canaryKeyId, wrapped, CANARY)
             when {
                 holds(wrapped, canary) -> TransitCheck.Assertion(3, what, false, "the wrapped canary holds the canary in the clear")
                 !MessageDigest.isEqual(back, canary) -> TransitCheck.Assertion(3, what, false, "the canary unwrapped is not the canary wrapped")
@@ -125,23 +171,24 @@ class KeyCheck(private val kms: Kms) {
     }
 
     // Rule: PM-SEC-010
-    fun keys(entrances: List<UUID>, rows: Map<UUID, KeyringRow>): TransitCheck.Assertion {
+    /** Every entrance has a key, and every version still kept unwraps — each under its own entrance and version. */
+    fun keys(entrances: List<UUID>, rows: Map<UUID, List<KeyringRow>>): TransitCheck.Assertion {
         val what = "every entrance has a KEK in the KMS and a wrapped DEK in the keyring"
-        val missing = entrances.filter { it !in rows }
-        val unwrapping = entrances.mapNotNull { rows[it] }.filterNot { row ->
-            runCatching { kms.unwrap(row.kmsKeyId, row.wrappedDek).let { dek -> (dek.size == Keyring.DEK_BYTES).also { dek.fill(0) } } }.getOrDefault(false)
+        val missing = entrances.filter { rows[it].isNullOrEmpty() }
+        val unwrapping = entrances.flatMap { rows[it].orEmpty() }.filterNot { row ->
+            runCatching { kms.unwrap(row.kmsKeyId, row.wrappedDek, row.context).let { dek -> (dek.size == Keyring.DEK_BYTES).also { dek.fill(0) } } }.getOrDefault(false)
         }
         if (missing.isEmpty() && unwrapping.isEmpty()) {
-            return TransitCheck.Assertion(4, what, true, "${entrances.size} entrance(s), KEKs ${entrances.map { rows.getValue(it).kmsKeyId }}")
+            return TransitCheck.Assertion(4, what, true, "${entrances.size} entrance(s), KEKs ${entrances.flatMap { e -> rows.getValue(e).map { it.kmsKeyId } }}")
         }
         return TransitCheck.Assertion(4, what, false, listOfNotNull(
             missing.takeIf { it.isNotEmpty() }?.let { "no keyring row for entrance(s) $it" },
-            unwrapping.takeIf { it.isNotEmpty() }?.let { r -> "the wrapped DEK does not unwrap for entrance(s) ${r.map { "${it.entranceId} (KEK ${it.kmsKeyId})" }}" },
+            unwrapping.takeIf { it.isNotEmpty() }?.let { r -> "the wrapped DEK does not unwrap for entrance(s) ${r.map { "${it.entranceId} v${it.version} (KEK ${it.kmsKeyId})" }}" },
         ).joinToString("; "))
     }
 
     // Rule: PM-SEC-010
-    fun enforce(entrances: () -> List<UUID>, rows: () -> Map<UUID, KeyringRow>): List<TransitCheck.Assertion> {
+    fun enforce(entrances: () -> List<UUID>, rows: () -> Map<UUID, List<KeyringRow>>): List<TransitCheck.Assertion> {
         val all = listOf(canary(), keys(entrances(), rows()))
         all.forEach { if (it.passed) log.info("encryption at rest (${TransitCheck.ADR} §2.4): {}", it) else log.error("encryption at rest (${TransitCheck.ADR} §2.4): {}", it) }
         val failed = all.filterNot { it.passed }
@@ -154,6 +201,7 @@ class KeyCheck(private val kms: Kms) {
 
     private companion object {
         val log = LoggerFactory.getLogger(KeyCheck::class.java)
+        val CANARY = "domuvai:canary".toByteArray()
     }
 }
 
@@ -180,17 +228,21 @@ class KeyStartCheck(
         require(it.isEmpty() || it == "1") { "DOMUVAI_KEYRING_PROVISION_EXISTING is '$provision': the only value it takes is 1" }
     } == "1"
 
+    /** How the one-off command stops the process; a test watches it instead. */
+    internal var exit: (Int) -> Unit = { exitProcess(it) }
+
     // Rule: PM-SEC-010
     override fun afterSingletonsInstantiated() = EntranceScope.within(EntranceScope.System("start-up check of the per-entrance keys")) {
         if (provisioning) log.warn("keyring: the one-off command gave entrance(s) {} their keys", keyring.provisionAll(entrances.ids()))
-        KeyCheck(kms).enforce(entrances::ids, keyring::latest)
+        KeyCheck(kms).enforce(entrances::ids, keyring::all)
         Unit
     }
 
+    // Rule: PM-SEC-010
     override fun run(args: ApplicationArguments) {
         if (!provisioning) return
         log.warn("keyring: the one-off provisioning command is done; the process stops")
-        exitProcess(SpringApplication.exit(context))
+        exit(SpringApplication.exit(context))
     }
 
     private companion object {

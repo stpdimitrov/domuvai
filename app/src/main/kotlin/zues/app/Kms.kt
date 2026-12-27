@@ -34,41 +34,51 @@ interface Kms {
     /** Makes a new KEK for [entranceId] inside the KMS and returns its id. */
     fun createKey(entranceId: UUID): String
 
-    fun wrap(keyId: String, dek: ByteArray): ByteArray
+    /**
+     * Wraps [dek] under the KEK [keyId], bound to [context] (an AEAD's associated data, a KMS's encryption context): it
+     * unwraps only with the same context — the keyring's is the entrance and the key's version.
+     */
+    fun wrap(keyId: String, dek: ByteArray, context: ByteArray): ByteArray
 
-    fun unwrap(keyId: String, wrapped: ByteArray): ByteArray
+    fun unwrap(keyId: String, wrapped: ByteArray, context: ByteArray): ByteArray
 }
 
 /**
  * A KMS on this machine: AES-256-GCM KEKs, through the JDK alone, kept in a key file of their own (never in Postgres),
- * readable by its owner alone. A wrapped DEK is the nonce, then the ciphertext and its tag: the tag refuses a DEK wrapped
- * under another KEK, or changed. Not for personal data in production.
+ * readable by its owner alone. A wrapped DEK is the nonce, then the ciphertext and its tag, with the context as associated
+ * data: the tag refuses a DEK wrapped under another KEK or another context, or changed. Not for personal data in production.
  */
 class LocalDevKms(private val file: Path, private val random: SecureRandom = SecureRandom()) : Kms {
     override val name = "LOCAL KMS (key file $file)"
     override val canaryKeyId = CANARY
 
+    // Rule: PM-SEC-010
     init {
         change { keys -> if (CANARY !in keys) keys[CANARY] = ByteArray(32).also(random::nextBytes) }
     }
 
+    // Rule: PM-SEC-010
     override fun createKey(entranceId: UUID): String =
         "local:entrance:$entranceId:${UUID.randomUUID()}".also { id -> change { it[id] = ByteArray(32).also(random::nextBytes) } }
 
-    override fun wrap(keyId: String, dek: ByteArray): ByteArray {
+    // Rule: PM-SEC-010
+    override fun wrap(keyId: String, dek: ByteArray, context: ByteArray): ByteArray {
         val nonce = ByteArray(NONCE).also(random::nextBytes)
-        return nonce + cipher(Cipher.ENCRYPT_MODE, keyId, nonce).doFinal(dek)
+        return nonce + cipher(Cipher.ENCRYPT_MODE, keyId, nonce, context).doFinal(dek)
     }
 
-    override fun unwrap(keyId: String, wrapped: ByteArray): ByteArray {
+    // Rule: PM-SEC-010
+    override fun unwrap(keyId: String, wrapped: ByteArray, context: ByteArray): ByteArray {
         require(wrapped.size > NONCE + TAG) { "a wrapped key under $keyId is too short to be one" }
-        return cipher(Cipher.DECRYPT_MODE, keyId, wrapped.copyOf(NONCE)).doFinal(wrapped, NONCE, wrapped.size - NONCE)
+        return cipher(Cipher.DECRYPT_MODE, keyId, wrapped.copyOf(NONCE), context).doFinal(wrapped, NONCE, wrapped.size - NONCE)
     }
 
-    private fun cipher(mode: Int, keyId: String, nonce: ByteArray): Cipher {
+    // Rule: PM-SEC-010
+    private fun cipher(mode: Int, keyId: String, nonce: ByteArray, context: ByteArray): Cipher {
         val kek = read()[keyId] ?: throw NoSuchElementException("the local KMS holds no key $keyId")
         return Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(mode, SecretKeySpec(kek, "AES"), GCMParameterSpec(TAG * 8, nonce))
+            updateAAD(context)
         }
     }
 
@@ -88,13 +98,14 @@ class LocalDevKms(private val file: Path, private val random: SecureRandom = Sec
                 lock.lock().use {
                     val keys = read().also(edit)
                     val next = Files.createTempFile(file.toAbsolutePath().parent, ".${file.fileName}", ".new")
-                    runCatching { Files.setPosixFilePermissions(next, PosixFilePermissions.fromString("rw-------")) }
+                    Files.setPosixFilePermissions(next, PosixFilePermissions.fromString("rw-------"))   // or no key file at all
                     Files.write(next, keys.map { (id, key) -> "$id ${Base64.getEncoder().encodeToString(key)}" })
                     Files.move(next, file, ATOMIC_MOVE)
                 }
             }
-        } catch (e: IOException) {
-            throw KmsUnavailable("the local KMS cannot write its key file $file (${e.javaClass.simpleName})", e)
+        } catch (e: Exception) {
+            if (e is KmsUnavailable) throw e
+            throw KmsUnavailable("the local KMS cannot write its key file $file, readable by its owner alone (${e.javaClass.simpleName})", e)
         }
     }
 
@@ -136,8 +147,13 @@ class KmsSetting(local: String, private val file: String, private val issuer: St
                 "never a deployment that signs real people in (PM-SEC-010, ${TransitCheck.ADR} §2.4, §7 Q4)"
         }
         require(file.isNotBlank()) { "$SWITCH is set and $FILE names no key file for the local KMS" }
+        val path = Path.of(file.trim())
+        require(path.isAbsolute) { "$FILE is '$file': the local KMS's key file is named by an absolute path" }
+        // Rule: PM-SEC-010 — no KEK beside the code that a commit could carry off
+        val repo = generateSequence(path.toAbsolutePath().normalize().parent) { it.parent }.firstOrNull { Files.exists(it.resolve(".git")) }
+        require(repo == null) { "$FILE is '$file', inside the repository or worktree $repo: the local KMS's keys live outside it" }
         log.warn("LOCAL KMS, NOT FOR PERSONAL DATA IN PRODUCTION: {}=1, the KEKs in {} (PM-SEC-010, {} §2.4)", SWITCH, file, TransitCheck.ADR)
-        return LocalDevKms(Path.of(file.trim()))
+        return LocalDevKms(path)
     }
 
     companion object {

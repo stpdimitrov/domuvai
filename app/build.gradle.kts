@@ -63,8 +63,8 @@ tasks.withType<Test> {
     // Tests run with sign-in switched off in so many words (ADR-011); the ones about sign-in configure an issuer of their own.
     systemProperty("domuvai.auth.mode", "off")
     // Every context starts on the local KMS (PM-SEC-010, ADR-017 §2.4), its KEKs made at test time in a key file of this
-    // run's own, outside the repo and deleted before each run.
-    val kms = File(temporaryDir, "local-kms")
+    // checkout's own, outside the repo (the local KMS refuses one inside it) and deleted before each run.
+    val kms = File(System.getProperty("java.io.tmpdir"), "domuvai-test-kms-${Integer.toHexString(rootDir.path.hashCode())}")
     doFirst { kms.deleteRecursively() }
     systemProperty("domuvai.kms.local", "1")
     systemProperty("domuvai.kms.local-file", File(kms, "keys").path)
