@@ -1,6 +1,5 @@
 package zues.app.money
 
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.identity_org.MandateStanding
@@ -46,7 +45,6 @@ class FundAccountConflict(message: String) : RuntimeException(message)
  */
 @Service
 class FundAccountService(
-    private val aggregates: JdbcAggregateTemplate,
     private val accounts: FundAccountRepository,
     private val standing: MandateStanding,
     private val clock: Clock,
@@ -74,7 +72,7 @@ class FundAccountService(
         if (accounts.existsByEntranceIdAndPurpose(entranceId, purpose.name)) {
             throw FundAccountConflict("entrance $entranceId already has a ${purpose.name} account")
         }
-        val row = aggregates.insert(
+        val row = accounts.insert(
             FundAccountRow(
                 id = UUID.randomUUID(),
                 entranceId = entranceId,

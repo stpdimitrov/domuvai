@@ -256,4 +256,21 @@ class ProcessingRegisterTest {
             .contains("registry.party.id_value_sealed is sealed or indexed, and the register marks no registry.party.id_value",
                 "registry.party.id_value_index is sealed or indexed, and the register marks no registry.party.id_value")
     }
+
+    @Test
+    fun `PM-SEC-005 the fund account holder's name is in the register and sealed`() {
+        val field = "money.fund_account.holder_name"
+        assertThat(Register.PERSONAL_FIELDS).contains(field)
+        assertThat(Register.TABLES.getValue(DataCategory.PAYMENTS)).contains("money.fund_account")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds the account's writes, and fires on a plaintext write or another field's constant
+        val writes = sources.filterValues { Regex("""(?i)insert\s+into\s+money\.fund_account\s*\([^)]*holder_name_sealed""").containsMatchIn(it) }
+        assertThat(writes).isNotEmpty()
+        val plain = sources.mapValues { (_, text) -> text.replace("purpose, holder_name_sealed,", "purpose, holder_name,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*HOLDER_NAME\s*,"""), "seal$1($2, PARTY_NAME,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes ${field}_sealed, not through the field cipher") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS - field, columnsIn(sql), sources))
+            .contains("${field}_sealed is sealed or indexed, and the register marks no $field")
+    }
 }
