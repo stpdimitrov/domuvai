@@ -8,7 +8,7 @@ import { comingLine, termLine } from "./terms.ts";
 import type { components } from "./api/schema.d.ts";
 
 const KIND: Record<string, string> = { FIRST_FILING: "първоначално вписване", CHANGE_NOTICE: "уведомление за промяна" };
-const STATUS: Record<string, string> = { DUE: "предстои", OVERDUE: "просрочена", FILED: "подадена" };
+const STATUS: Record<string, string> = { DUE: "предстои", OVERDUE: "просрочена", FILED_ACK_PENDING: "подадена, очаква се потвърждение", FILED: "подадена" };
 const date = (iso: string) => iso.split("-").reverse().join(".");
 
 /** What the filing page says over the tasks. Each task's days and terms are the API's, on its own row (WEB-126). */
@@ -26,7 +26,7 @@ export function filingRow(t: Task, entrance: string) {
   return {
     key: t.taskId,
     what: `${KIND[t.kind] ?? t.kind} · след избора на ${date(t.electedOn)}`,
-    due: `срок ${date(t.dueOn)} · ${STATUS[t.status] ?? t.status}`,
+    due: `срок ${date(t.dueOn)} · ${STATUS[t.status] ?? t.status}` + (t.lodgedOn && t.status === "OVERDUE" ? ` · подадена на ${date(t.lodgedOn)}, потвърждението предстои` : ""),
     overdue: t.status === "OVERDUE",
     terms: [
       `последен ден за подаване ${date(t.lastDay)}`,

@@ -4732,6 +4732,10 @@
             "format": "date",
             "type": "string"
           },
+          "lodgedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "packetComplete": {
             "type": "boolean"
           },
@@ -4742,6 +4746,7 @@
             "enum": [
               "DUE",
               "OVERDUE",
+              "FILED_ACK_PENDING",
               "FILED"
             ],
             "type": "string"

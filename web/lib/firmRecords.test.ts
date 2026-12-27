@@ -56,6 +56,14 @@ test("PM-REG-001 each filing task shows its hard due date as stored and links to
   assert.equal(filingRow({ taskId: M, kind: "CHANGE_NOTICE", electedOn: "2026-11-02", dueOn: "2026-12-02", lastDay: "2026-12-02", status: "FILED", ruleId: "PM-REG-001" }, E).packet, "");
 });
 
+test("PM-SYS-006 a filing lodged with its acknowledgement to follow is said so, and past its due day it is still overdue", () => {
+  const task = { taskId: M, kind: "FIRST_FILING" as const, electedOn: "2026-11-02", dueOn: "2026-12-02", lastDay: "2026-12-02", packetComplete: false, ruleId: "PM-REG-001", lodgedOn: "2026-11-30" };
+  assert.equal(filingRow({ ...task, status: "FILED_ACK_PENDING" }, E).due, "срок 02.12.2026 · подадена, очаква се потвърждение");
+  const late = filingRow({ ...task, status: "OVERDUE" }, E);
+  assert.equal(late.due, "срок 02.12.2026 · просрочена · подадена на 30.11.2026, потвърждението предстои");
+  assert.equal(late.overdue, true);
+});
+
 test("PM-PMC-006 the API's new-manager reminder is shown beside the over-cap warning, each in its words", () => {
   const shown = contractShown({ on: "2026-12-19", mandateId: M, validFrom: "2025-01-01", validTo: "2030-01-01", maxTermMonths: 7,
     warnings: [{ rule: "PM-PMC-006", message: "counts only to 2027-01-01" }, { rule: "PM-PMC-006", message: "a new manager is to be elected" }] });

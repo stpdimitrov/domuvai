@@ -5133,10 +5133,12 @@ export interface components {
             kind: "FIRST_FILING" | "CHANGE_NOTICE";
             /** Format: date */
             lastDay: string;
+            /** Format: date */
+            lodgedOn?: string;
             packetComplete?: boolean;
             ruleId: string;
             /** @enum {string} */
-            status: "DUE" | "OVERDUE" | "FILED";
+            status: "DUE" | "OVERDUE" | "FILED_ACK_PENDING" | "FILED";
             /** Format: uuid */
             taskId: string;
             term?: components["schemas"]["StatedTerm"];
