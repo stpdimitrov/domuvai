@@ -170,10 +170,13 @@ class ContactEntriesToSeal(private val jdbc: JdbcTemplate, private val cipher: F
         "SELECT id, entrance_id, phone, email FROM registry.party_contact_entry WHERE phone IS NOT NULL OR email IS NOT NULL ORDER BY entered_at, id FOR UPDATE",
         { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getString(4)) },
     ).sumOf { row ->
-        jdbc.update(
+        val updated = jdbc.update(
             "UPDATE registry.party_contact_entry SET phone = NULL, email = NULL, phone_sealed = ?, email_sealed = ? WHERE id = ? AND phone_sealed IS NULL AND email_sealed IS NULL",
             row.phone?.let { sealed(row.entranceId, CONTACT_PHONE, it) }, row.email?.let { sealed(row.entranceId, CONTACT_EMAIL, it) }, row.id,
         )
+        // a row the table's trigger let nothing through for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the contact entry ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
     }
 
     /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */

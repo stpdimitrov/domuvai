@@ -120,5 +120,23 @@ class ContactSealingIT {
         sql("UPDATE registry.party_contact_entry SET email_sealed = phone_sealed WHERE party_id = ?", party) {}
         assertThat(raw(party).map { it.phoneSealed?.toList() to it.emailSealed?.toList() })
             .isEqualTo(once.take(2).map { it.phoneSealed?.toList() to it.emailSealed?.toList() })
+
+        // … and on a row still in plaintext, only the sealing itself goes through: not one that also moves the row,
+        // seals a value the row does not hold, or leaves the plaintext beside its seal
+        val (third, ofThird) = party()
+        sql("INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone, entered_at) VALUES (?, ?, ?, '+359 2 222 222', now())", UUID.randomUUID(), third, ofThird) {}
+        val seal = byteArrayOf(1, 0, 0, 0, 1) + ByteArray(40)
+        listOf(
+            "UPDATE registry.party_contact_entry SET phone = NULL, phone_sealed = ?, entered_at = entered_at + interval '1 day' WHERE party_id = ?",
+            "UPDATE registry.party_contact_entry SET phone = NULL, phone_sealed = ?, email_sealed = '\\x01'::bytea WHERE party_id = ?",
+            "UPDATE registry.party_contact_entry SET phone = NULL, email_sealed = ? WHERE party_id = ?",
+            "UPDATE registry.party_contact_entry SET phone = '+359 2 333 333', email_sealed = ? WHERE party_id = ?",
+            "UPDATE registry.party_contact_entry SET phone_sealed = ? WHERE party_id = ?",
+            "UPDATE registry.party_contact_entry SET phone = NULL WHERE ?::bytea IS NOT NULL AND party_id = ?",   // a value dropped, not sealed
+        ).forEach { tamper -> runCatching { sql(tamper, seal, ofThird) {} } }
+        val untouched = raw(ofThird).single()
+        assertThat(listOf(untouched.phone, untouched.email, untouched.phoneSealed, untouched.emailSealed)).containsExactly("+359 2 222 222", null, null, null)
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(1)
+        assertThat(raw(ofThird).map { opened(third, it) }).containsExactly("+359 2 222 222" to null)
     }
 }

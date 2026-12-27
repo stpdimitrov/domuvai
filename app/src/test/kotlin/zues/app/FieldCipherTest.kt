@@ -80,6 +80,9 @@ class FieldCipherTest {
         assertThat(rotated.seal(a, phone, "x")[4].toInt()).isEqualTo(2)   // the header names version 2
         // the version is bound in: a header rewritten to name another version does not open
         assertThrows<SealedValueRefused> { rotated.open(a, phone, sealed.copyOf().also { it[4] = 2 }) }
+        // … and one naming a version the entrance does not hold is refused the same way, naming no value
+        val absent = assertThrows<SealedValueRefused> { rotated.open(a, phone, sealed.copyOf().also { it[4] = 9 }) }
+        assertThat(absent.message).contains("key version 9").doesNotContain("000 000")
     } }
 
     @Test

@@ -122,8 +122,10 @@ class ProcessingRegisterTest {
 
     /**
      * Where the register's personal fields, the migrations' columns and the code's writes disagree (PM-SEC-005,
-     * PM-SEC-010; ADR-017 §2.4): a marked field not stored as `<column>_sealed bytea`, a `_sealed` or `_index` column the
-     * register does not mark, or a write of a marked table that is not through the field cipher. Empty when they agree.
+     * PM-SEC-010; ADR-017 §2.4): a marked field not stored as `<column>_sealed bytea`; a `_sealed` or `_index` column, or
+     * a `PersonalField` the cipher is handed, that the register does not mark; a marked table no write of which is found;
+     * or a write of one that is not through the field cipher — a plaintext column given a value, or a `_sealed` column
+     * whose value is not sealed under its own field's constant. Empty when they agree.
      */
     internal fun sealingBreaks(fields: Set<String>, columns: Map<String, Map<String, String>>, code: Map<String, String>): List<String> {
         val breaks = mutableListOf<String>()
@@ -138,26 +140,43 @@ class ProcessingRegisterTest {
                 if (type != "bytea") breaks += "$table.$c is $type, not bytea"
             }
         }
+        // the cipher is used on no field the register does not list
+        code.forEach { (file, text) ->
+            Regex("""PersonalField\(\s*"([^"]*)"""").findAll(text).map { it.groupValues[1] }.filterNot { it in fields }
+                .forEach { breaks += "$file hands the field cipher $it, which the register does not mark" }
+        }
         fields.groupBy { it.substringBeforeLast('.') }.forEach { (table, marked) ->
             val plain = marked.map { it.substringAfterLast('.') }
+            val t = Regex.escape(table)
+            var writes = 0
             code.forEach { (file, text) ->
-                Regex("""(?is)insert\s+into\s+${Regex.escape(table)}\s*\(([^)]*)\)""").findAll(text).forEach { insert ->
-                    val written = insert.groupValues[1].split(',').map { it.trim().lowercase() }
-                    plain.filter { it in written }.forEach { breaks += "$file writes $table.$it in plaintext" }
-                    plain.filter { "${it}_sealed" in written }.forEach { c ->
-                        if ("PersonalField(\"$table.$c\"" !in text || "cipher.seal(" !in text) breaks += "$file writes $table.${c}_sealed, not through the field cipher"
-                    }
+                /** Sealed per value: under the constant that names this very field, passed as a seal's field. */
+                fun sealedHere(c: String): Boolean = Regex("""(\w+)\s*=\s*PersonalField\(\s*"${Regex.escape("$table.$c")}"""").findAll(text)
+                    .any { const -> Regex("""\bseal\w*\([^()]*?,\s*${const.groupValues[1]}\s*,""").containsMatchIn(text) }
+                val sets = mutableListOf<Pair<String, String>>()
+                Regex("""(?is)insert\s+into\s+$t\s*\(([^)]*)\)(.*?)(?:""\"|;|$)""").findAll(text).forEach { insert ->
+                    writes++
+                    insert.groupValues[1].split(',').forEach { sets += it.trim().lowercase() to "?" }
+                    Regex("""(?is)on\s+conflict.*?do\s+update\s+set\s+(.*)""").find(insert.groupValues[2])?.let { sets += assignments(it.groupValues[1]) }
                 }
-                Regex("""(?is)update\s+${Regex.escape(table)}\s+set\s+(.*?)\s+where""").findAll(text).forEach { update ->
-                    update.groupValues[1].split(',').map { it.trim().lowercase() }.forEach { set ->
-                        val c = set.substringBefore('=').trim()
-                        if (c in plain && set.substringAfter('=').trim() != "null") breaks += "$file sets $table.$c to a value in plaintext"
-                    }
+                Regex("""(?is)update\s+$t\s+set\s+(.*?)(?:\s+where\b|""\"|"|;|$)""").findAll(text).forEach { update ->
+                    writes++
+                    sets += assignments(update.groupValues[1])
+                }
+                sets.forEach { (c, value) ->
+                    if (c in plain && value != "null") breaks += "$file writes $table.$c in plaintext"
+                    if (c.endsWith("_sealed") && c.removeSuffix("_sealed") in plain && value != "null" && !sealedHere(c.removeSuffix("_sealed")))
+                        breaks += "$file writes $table.$c, not through the field cipher"
                 }
             }
+            if (writes == 0) breaks += "no write of $table is found: the gate would check nothing"
         }
         return breaks
     }
+
+    /** `a = x, b = NULL` as column to value, lower-cased; a value cut at a bracket's comma is good enough for a column name. */
+    private fun assignments(set: String): List<Pair<String, String>> =
+        set.split(',').filter { '=' in it }.map { it.substringBefore('=').trim().lowercase() to it.substringAfter('=').trim().lowercase() }
 
     @Test
     fun `PM-SEC-005 every field the register marks personal is sealed, and every sealed field is in the register`() {
@@ -173,13 +192,18 @@ class ProcessingRegisterTest {
     @Test
     fun `PM-SEC-005 the sealing gate fires on a field not sealed, a sealed column not registered, and a write in plaintext`() {
         val columns = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea, note_sealed bytea, mail_sealed text);")
-        val sealedWrite = "val F = PersonalField(\"a.t.phone\") ... cipher.seal(e, F, v) ... INSERT INTO a.t (id, phone_sealed) VALUES (?, ?)"
-        assertThat(sealingBreaks(setOf("a.t.phone"), columnsIn("CREATE TABLE a.t (id uuid, phone_sealed bytea);"), mapOf("ok.kt" to sealedWrite))).isEmpty()
+        val ok = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea);")
+        val field = "val F = PersonalField(\"a.t.phone\")\n"
+        val sealedWrite = field + "INSERT INTO a.t (id, phone_sealed) VALUES (?, ?)\", id, cipher.seal(e, F, v))"
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to sealedWrite))).isEmpty()
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to field + "UPDATE a.t SET phone = NULL, phone_sealed = ? WHERE id = ?\", sealed(e, F, v)"))).isEmpty()
         assertThat(sealingBreaks(setOf("a.t.phone", "a.t.mail", "a.t.name"), columns, mapOf(
             "plain.kt" to "INSERT INTO a.t (id, phone) VALUES (?, ?)",
-            "bypass.kt" to "INSERT INTO a.t (id, phone_sealed) VALUES (?, ?)",
+            "bypass.kt" to "val F = PersonalField(\"a.t.phone\")\ncipher.seal(e, F, v)\nINSERT INTO a.t (id, phone_sealed) VALUES (?, ?)\", id, other.toByteArray())".replace("cipher.seal(e, F, v)", "cipher.seal(e, G, v)"),
             "set.kt" to "UPDATE a.t SET phone = ? WHERE id = ?",
             "empty.kt" to "UPDATE a.t SET phone = NULL, phone_sealed = ? WHERE id = ?",
+            "upsert.kt" to "INSERT INTO a.t (id) VALUES (?) ON CONFLICT (id) DO UPDATE SET phone = EXCLUDED.id",
+            "other.kt" to "val X = PersonalField(\"a.t.notes\")\ncipher.seal(e, X, v)",
         ))).containsExactlyInAnyOrder(
             "a.t.mail is not stored as mail_sealed bytea",
             "a.t.name is not stored as name_sealed bytea",
@@ -187,7 +211,12 @@ class ProcessingRegisterTest {
             "a.t.mail_sealed is text, not bytea",
             "plain.kt writes a.t.phone in plaintext",
             "bypass.kt writes a.t.phone_sealed, not through the field cipher",
-            "set.kt sets a.t.phone to a value in plaintext",
+            "empty.kt writes a.t.phone_sealed, not through the field cipher",
+            "set.kt writes a.t.phone in plaintext",
+            "upsert.kt writes a.t.phone in plaintext",
+            "other.kt hands the field cipher a.t.notes, which the register does not mark",
         )
+        // a marked table nothing writes leaves the gate nothing to check: that is a break, not a pass
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("none.kt" to "SELECT phone_sealed FROM a.t"))).containsExactly("no write of a.t is found: the gate would check nothing")
     }
 }

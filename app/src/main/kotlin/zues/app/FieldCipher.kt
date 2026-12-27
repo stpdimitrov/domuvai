@@ -75,7 +75,9 @@ class EnvelopeFieldCipher(private val keyring: Keyring) : FieldCipher {
         inScope(entranceId)
         if (sealed.size < HEADER + TAG || sealed[0] != FORMAT) throw SealedValueRefused(entranceId, field, "not a sealed value of this format")
         val version = ByteBuffer.wrap(sealed, 1, 4).int
-        val key = keyring.dek(entranceId, version)
+        val key = try { keyring.dek(entranceId, version) } catch (e: NoSuchElementException) {
+            throw SealedValueRefused(entranceId, field, "it names key version $version, which the entrance does not hold")
+        }
         return try {
             String(gcm(Cipher.DECRYPT_MODE, key, sealed.copyOfRange(5, HEADER), bound(entranceId, field, version)).doFinal(sealed, HEADER, sealed.size - HEADER), Charsets.UTF_8)
         } catch (e: GeneralSecurityException) {
