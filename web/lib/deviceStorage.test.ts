@@ -1,7 +1,8 @@
 /**
  * Rule: PM-SEC-012 — "Personal data from the owners' book MUST NOT persist on a device beyond the session. Only the
- * viewer's own data MAY be cached for offline use." The console keeps nothing on the device but the vote queue: a
- * source scan fails the build if any other file touches the browser's lasting stores, and the queue's record holds the
+ * viewer's own data MAY be cached for offline use." The web keeps nothing on the device but the vote queue and, for
+ * the browser session only, the flag that the assistant's disclosure was shown (WEB-138): a source scan fails the
+ * build if any other file touches the browser's stores, and the queue's record holds the
  * viewer's own pending vote — ids, a choice and a key — never a name, a unit or an amount of the book.
  */
 import assert from "node:assert/strict";
@@ -21,12 +22,16 @@ const sources = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 // The browser's stores that outlive a page: Web Storage, IndexedDB, the Cache API, a service worker's, a script-set cookie.
 const LASTING = /\b(localStorage|sessionStorage|indexedDB|caches|serviceWorker|openDatabase)\b|document\.cookie\s*=/;
 const QUEUE = "app/(console)/entrance/assembly/VoteForm.tsx";
+const FLAG = "app/(resident)/my/assistant/Assistant.tsx";
 
 test("PM-SEC-012 no file but the vote queue keeps anything on the device", () => {
   const all = [...sources(join(WEB, "app")), ...sources(join(WEB, "lib")), "middleware.ts"];
   assert.ok(all.includes(QUEUE) && all.includes("lib/book.ts"), "the scan reaches the console's pages and its helpers");
   const keeping = all.filter((f) => LASTING.test(code(readFileSync(join(WEB, f), "utf8"))));
-  assert.deepEqual(keeping, [QUEUE], "only the vote form hands the device's store to the queue");
+  assert.deepEqual(keeping, [QUEUE, FLAG], "only the vote form and the assistant's disclosure flag");
+  const flag = code(readFileSync(join(WEB, FLAG), "utf8"));
+  assert.deepEqual(flag.match(/\b(localStorage|sessionStorage|indexedDB|caches)\b/g), ["sessionStorage"]);
+  assert.match(flag, /firstContact\(sessionStorage\)/, "handed to the flag alone, which writes a constant");
   const form = code(readFileSync(join(WEB, QUEUE), "utf8"));
   assert.deepEqual([...new Set(form.match(/\b(localStorage|sessionStorage|indexedDB|caches)\b/g))], ["localStorage"]);
   assert.doesNotMatch(form, /localStorage\.(setItem|getItem)/, "the form writes nothing itself: the queue does, and only votes");

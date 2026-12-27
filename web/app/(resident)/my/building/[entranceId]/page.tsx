@@ -40,6 +40,7 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
       <p><a href="/my">← Начало</a></p>
       <h1>Моят вход</h1>
       <p><a href={`/my/building/${encodeURIComponent(entranceId)}/defects`}>Сигнали за дефекти: подайте и следете</a></p>
+      <p><a href={`/my/assistant?entrance=${encodeURIComponent(entranceId)}`}>Попитайте асистента на входа</a></p>
 
       <section className="period">
         <h2>Общи събрания</h2>
