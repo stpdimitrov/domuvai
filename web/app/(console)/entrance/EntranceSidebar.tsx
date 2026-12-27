@@ -56,6 +56,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Енергийни програми", href: "/entrance/energy" },
   { label: "Въпроси към домоуправителя", href: "/entrance/escalations" },
   { label: "Режим на асистента", href: "/entrance/assistant-mode" },
+  { label: "Лични данни", href: "/entrance/personal-data" },
 ];
 
 function Item({ label, href, due, active }: { label: string; href: string; due?: string; active: boolean }) {

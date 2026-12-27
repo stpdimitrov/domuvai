@@ -609,6 +609,17 @@ CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANC
 CALLS.update({("POST", path): maintenance_call(path, {"decisionId": "e2e-none", "urgency": "ROUTINE", "workClass": "USEFUL"}
                                                if "{" in path.replace("{entranceId}", "") else {}) for path in MAINTENANCE_WRITES})
 
+# WEB-143 (PM-SEC-007, PM-SEC-008): the personal-data screen, asked with the board's token. Neither POST names anything (the
+# API's 400) and the answer and report are on ids nothing has (its 404) — nothing recorded (REFUSED_BY_DESIGN).
+PRIVACY = "/api/policy/entrances/{entranceId}"
+PRIVACY_WRITES = {PRIVACY + "/breaches": 400, PRIVACY + "/breaches/{incidentId}/report": 404,
+                  PRIVACY + "/subject-requests": 400, PRIVACY + "/subject-requests/{requestId}/answer": 404}
+CALLS.update({("GET", PRIVACY + path): lambda e, path=path: (f"/api/policy/entrances/{e}{path}", None) for path in ("/breaches", "/subject-requests")})
+CALLS.update({("POST", path): lambda e, path=path: (path.replace("{entranceId}", str(e)).replace("{incidentId}", NO_ONE).replace("{requestId}", NO_ONE), {})
+              for path in PRIVACY_WRITES})
+KEPT_BY_THE_BOARD |= {("POST", path) for path in PRIVACY_WRITES}
+REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in PRIVACY_WRITES.items()})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
