@@ -34,6 +34,7 @@ class CapabilityRegistryTest {
     @BeforeEach fun scoped() { before = EntranceScope.enter(EntranceScope.of(entrance)) }
     @AfterEach fun unscoped() = EntranceScope.restore(before)
 
+    private val CATALOGUE = setOf("PM-GA-004", "PM-GA-013")
     private val grounded = Grounding(listOf(UUID.randomUUID()), listOf("PM-GA-004"))
     private fun draft(text: String) = Output.Proposal(text, "assembly.minutes", grounded)
 
@@ -45,7 +46,7 @@ class CapabilityRegistryTest {
         CapabilityDispatcher(handlers.toList(), { _, capability, on ->
             assertThat(on).isEqualTo(LocalDate.of(2026, 12, 27))   // the legal day is Sofia's, not the UTC clock's
             recorded[capability]
-        }, clock, { request, proposal -> written += request to proposal; proposalId })
+        }, clock, { request, proposal -> written += request to proposal; proposalId }, { it in CATALOGUE })
 
     private fun prohibited(rule: String) = Capability.entries.filter { it.cls == CapabilityClass.PROHIBITED && rule in it.rules }
 
@@ -76,8 +77,8 @@ class CapabilityRegistryTest {
 
     @Test
     fun `PM-AI-003 the runtime refuses a call outside the class in force, and a recorded class only ever makes it stricter`() {
-        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %"))
-        assertThat(dispatcher(tally).dispatch(request(Capability.DISPLAY_TALLY))).isEqualTo(Dispatched.Done(CapabilityClass.AUTONOMOUS, Output.Answer("за: 61,2 %")))
+        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded))
+        assertThat(dispatcher(tally).dispatch(request(Capability.DISPLAY_TALLY))).isEqualTo(Dispatched.Done(CapabilityClass.AUTONOMOUS, Output.Answer("за: 61,2 %", grounded)))
 
         // demoted for this entrance: the same answer is now refused
         val demoted = dispatcher(tally, recorded = mapOf(Capability.DISPLAY_TALLY to CapabilityClass.HUMAN_RELEASE))
@@ -86,7 +87,7 @@ class CapabilityRegistryTest {
             .isInstanceOf(Dispatched.Refused::class.java)
 
         // a looser row (were one ever written) does not loosen it
-        val notice = Fixed(Capability.DRAFT_NOTICE, Output.Answer("поканата е публикувана"))
+        val notice = Fixed(Capability.DRAFT_NOTICE, Output.Answer("поканата е публикувана", grounded))
         val loosened = dispatcher(notice, recorded = mapOf(Capability.DRAFT_NOTICE to CapabilityClass.AUTONOMOUS))
         assertThat(loosened.classInForce(entrance, Capability.DRAFT_NOTICE)).isEqualTo(CapabilityClass.HUMAN_RELEASE)
         assertThat(loosened.dispatch(request(Capability.DRAFT_NOTICE))).isInstanceOf(Dispatched.Refused::class.java)
@@ -95,7 +96,7 @@ class CapabilityRegistryTest {
         assertThat(dispatcher().dispatch(request(Capability.ANSWER_GROUNDED_QUESTION))).isEqualTo(
             Dispatched.Refused(CapabilityClass.AUTONOMOUS, Capability.ANSWER_GROUNDED_QUESTION.rules, "not built"),
         )
-        assertThatThrownBy { dispatcher(tally, Fixed(Capability.DISPLAY_TALLY, Output.Answer("x"))) }.hasMessageContaining("one handler")
+        assertThatThrownBy { dispatcher(tally, Fixed(Capability.DISPLAY_TALLY, Output.Answer("x", grounded))) }.hasMessageContaining("one handler")
     }
 
     @Test
@@ -109,7 +110,7 @@ class CapabilityRegistryTest {
     @Test
     fun `PM-AI-002 an act with legal effect is never the agent's - release is prohibited, and a HUMAN_RELEASE capability yields only a proposal`() {
         refusedAlways("PM-AI-002")
-        val asAct = Fixed(Capability.DRAFT_MINUTES, Output.Answer("протоколът е публикуван"))
+        val asAct = Fixed(Capability.DRAFT_MINUTES, Output.Answer("протоколът е публикуван", grounded))
         val refused = dispatcher(asAct).dispatch(request(Capability.DRAFT_MINUTES))
         assertThat(refused).isInstanceOf(Dispatched.Refused::class.java)
         assertThat((refused as Dispatched.Refused).rules).contains("PM-AI-002")
@@ -128,6 +129,11 @@ class CapabilityRegistryTest {
         val refused = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(ungrounded).dispatch(request(Capability.DRAFT_NOTICE)) }
         assertThat(refused).isEqualTo(Dispatched.Refused(CapabilityClass.HUMAN_RELEASE, listOf("PM-AI-005"), "no grounding: that is not in this building's records"))
         assertThat(written).isEmpty()
+        // an answer as much as a draft: none ungrounded, and none citing a rule the catalogue in force does not have
+        val ungroundedAnswer = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), emptyList())))
+        assertThat((dispatcher(ungroundedAnswer).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).rules).containsExactly("PM-AI-005")
+        val unknownRule = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), listOf("PM-GA-999"))))
+        assertThat((dispatcher(unknownRule).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).reason).contains("PM-GA-999")
         // a rule is cited by its id, and one grounding has one canonical form whatever the order cited
         assertThatThrownBy { Grounding(emptyList(), listOf("чл. 13")) }.isInstanceOf(IllegalArgumentException::class.java)
         val a = UUID.fromString("00000000-0000-0000-0000-00000000000a")
@@ -140,7 +146,7 @@ class CapabilityRegistryTest {
     @Test
     fun `PM-AI-006 the agent runs and writes a proposal only in the asking person's one entrance - never a system scope, a firm's or another entrance's`() {
         val notice = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", grounded))
-        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %"))
+        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded))
         val scopes = listOf(
             EntranceScope.None,
             EntranceScope.System("test: no draft under the system's authority"),
@@ -163,7 +169,7 @@ class CapabilityRegistryTest {
     fun `PM-AI-008 the agent posts no entry and moves no money - it may only propose a draft posting`() {
         refusedAlways("PM-AI-008")
         assertThat(Capability.DRAFT_POSTING.cls).isEqualTo(CapabilityClass.HUMAN_RELEASE)
-        val posting = Fixed(Capability.DRAFT_POSTING, Output.Answer("осчетоводено"))
+        val posting = Fixed(Capability.DRAFT_POSTING, Output.Answer("осчетоводено", grounded))
         assertThat(dispatcher(posting).dispatch(request(Capability.DRAFT_POSTING))).isInstanceOf(Dispatched.Refused::class.java)
     }
 
@@ -183,7 +189,7 @@ class CapabilityRegistryTest {
     fun `PM-LAW-009 the agent drafts a rule amendment but never approves it`() {
         refusedAlways("PM-LAW-009")
         assertThat(Capability.DRAFT_RULE_AMENDMENT.cls).isEqualTo(CapabilityClass.HUMAN_RELEASE)
-        val approving = Fixed(Capability.DRAFT_RULE_AMENDMENT, Output.Answer("правилото е одобрено"))
+        val approving = Fixed(Capability.DRAFT_RULE_AMENDMENT, Output.Answer("правилото е одобрено", grounded))
         assertThat(dispatcher(approving).dispatch(request(Capability.DRAFT_RULE_AMENDMENT))).isInstanceOf(Dispatched.Refused::class.java)
     }
 }

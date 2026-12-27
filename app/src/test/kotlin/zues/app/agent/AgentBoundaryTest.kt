@@ -9,6 +9,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import zues.app.EntranceScope
 import zues.app.agent.internal.ProposalWriter
 import zues.app.money.PaymentService
 
@@ -22,8 +23,21 @@ import zues.app.money.PaymentService
 class AgentBoundaryTest {
 
     companion object {
-        /** Other modules' published read interfaces the agent may call, by fully-qualified name. None yet. */
-        val READ_INTERFACES: Set<String> = emptySet()
+        /** Other modules' published read interfaces the agent may call, by fully-qualified name. */
+        val READ_INTERFACES: Set<String> = setOf(
+            "zues.app.law.ImpactIndex", "zues.app.law.ImpactIndex\$Companion", "zues.app.law.RuleImpact",   // the rule ids of the catalogue in force (PM-AI-005)
+        )
+
+        /** What the agent may not do with the database scope: enter one, leave one, or make one — it only reads the asking person's. */
+        private val SCOPE_MAKING = setOf("within", "enter", "restore", "of", "<init>", "copy")
+
+        fun makesNoScope(): ArchRule = noClasses().that().resideInAPackage("zues.app.agent..")
+            .should().callCodeUnitWhere(
+                com.tngtech.archunit.base.DescribedPredicate.describe("a call that enters, leaves or makes an EntranceScope") { call ->
+                    (call.target.owner.name == SCOPE || call.target.owner.name.startsWith("$SCOPE\$")) && call.target.name in SCOPE_MAKING
+                },
+            )
+            .because("PM-AI-006: the agent runs in the asking person's scope and can never widen it, to SYSTEM or a firm's")
 
         private val PLATFORM = arrayOf("java..", "javax..", "kotlin..", "org.jetbrains..", "org.springframework..", "zues.kernel..", "zues.law..", "zues.app.agent..")
 
@@ -60,6 +74,20 @@ class AgentBoundaryTest {
         onlyTheDispatcher.check(agent)
         assertThatThrownBy { onlyTheDispatcher.check(ClassFileImporter().importClasses(WritesAround::class.java)) }.hasMessageContaining("write")
     }
+
+    // Rule: PM-AI-006 — the agent reads the scope it was given and never makes another
+    @Test
+    fun `PM-AI-006 no agent class enters, leaves or makes a database scope - not SYSTEM, not a firm's`() {
+        makesNoScope().check(agent)
+        assertThatThrownBy { makesNoScope().check(ClassFileImporter().importClasses(WidensScope::class.java)) }.hasMessageContaining("within")
+        assertThatThrownBy { makesNoScope().check(ClassFileImporter().importClasses(MakesAScope::class.java)) }.hasMessageContaining("<init>")
+    }
+
+    /** A handler-shaped class that reads as the system — what the rule above exists to stop. */
+    class WidensScope { fun read() = EntranceScope.within(EntranceScope.System("the agent, reading everything")) { 1 } }
+
+    /** One that makes a firm's scope of two entrances. */
+    class MakesAScope { fun make(): EntranceScope = EntranceScope.Entrances(setOf(java.util.UUID.randomUUID(), java.util.UUID.randomUUID())) }
 
     /** A class that writes a proposal past the dispatcher — what the rule above exists to stop. */
     class WritesAround(private val writer: ProposalWriter) {

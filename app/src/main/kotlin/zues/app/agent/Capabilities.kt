@@ -77,10 +77,12 @@ data class Grounding(val sourceIds: List<UUID>, val ruleIds: List<String>) {
 /** What a handler produced: an answer to the person asking, or a proposal a human must release. */
 sealed interface Output {
     val text: String
-    data class Answer(override val text: String) : Output
+    /** What it cites (PM-AI-005) — an answer as much as a draft. */
+    val grounding: Grounding
+    data class Answer(override val text: String, override val grounding: Grounding) : Output
 
     /** A draft of [targetKind] (e.g. `assembly.notice`) whose owning module offers its release (ADR-016 §2.4). */
-    data class Proposal(override val text: String, val targetKind: String, val grounding: Grounding) : Output {
+    data class Proposal(override val text: String, val targetKind: String, override val grounding: Grounding) : Output {
         init {
             require(text.isNotBlank()) { "a proposal has content" }
             require(TARGET_KIND.matches(targetKind)) { "a target kind is <module>.<kind>: $targetKind" }

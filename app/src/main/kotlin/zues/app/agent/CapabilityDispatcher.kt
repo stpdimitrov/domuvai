@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import zues.app.EntranceScope
 import zues.app.agent.internal.ProposalWriter
+import zues.app.agent.internal.RuleCatalogue
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
@@ -23,11 +24,12 @@ class CapabilityDispatcher(
     private val classes: CapabilityClassesInForce,
     private val clock: Clock,
     private val proposals: ProposalWriter,
+    private val catalogue: RuleCatalogue,
 ) {
 
     @Autowired
-    constructor(handlers: ObjectProvider<CapabilityHandler>, classes: CapabilityClassesInForce, clock: Clock, proposals: ProposalWriter) :
-        this(handlers.orderedStream().toList(), classes, clock, proposals)
+    constructor(handlers: ObjectProvider<CapabilityHandler>, classes: CapabilityClassesInForce, clock: Clock, proposals: ProposalWriter, catalogue: RuleCatalogue) :
+        this(handlers.orderedStream().toList(), classes, clock, proposals, catalogue)
 
     private val handlers: Map<Capability, CapabilityHandler>
 
@@ -58,18 +60,22 @@ class CapabilityDispatcher(
         if (cls == CapabilityClass.PROHIBITED) return Dispatched.Refused(cls, rules, "prohibited: the agent never does this")
         val handler = handlers[request.capability] ?: return Dispatched.Refused(cls, rules, "not built")
         // Rule: PM-AI-006 — it runs as the asking person, in a scope of that one entrance: never a system's, never a firm's,
-        // so neither its reads nor a proposal it writes are anyone else's
-        if (EntranceScope.current() != EntranceScope.of(request.entranceId)) {
+        // so neither its reads nor a proposal it writes are anyone else's. The scope is read here, never made (AgentBoundaryTest).
+        val scope = EntranceScope.current()
+        if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) {
             return Dispatched.Refused(cls, listOf("PM-AI-006"), "the agent runs only in the asking person's one entrance")
         }
         val output = handler.handle(request)
+        // Rule: PM-AI-005 — no grounding, no output — an answer or a draft: "that is not in this building's records", never a
+        // reconstruction; and a rule is cited only if the catalogue in force has it
+        if (output.grounding.isEmpty()) return Dispatched.Refused(cls, listOf("PM-AI-005"), "no grounding: that is not in this building's records")
+        val unknown = output.grounding.ruleIds.filterNot(catalogue::has)
+        if (unknown.isNotEmpty()) return Dispatched.Refused(cls, listOf("PM-AI-005"), "cites rules the catalogue in force does not have: $unknown")
         // Rule: PM-AI-002 — under HUMAN_RELEASE the output is a proposal a named human releases, never the act itself
         if (cls == CapabilityClass.HUMAN_RELEASE && output !is Output.Proposal) {
             return Dispatched.Refused(cls, listOf("PM-AI-002") + rules, "human release: only a proposal, never an answer that is an act")
         }
         if (output !is Output.Proposal) return Dispatched.Done(cls, output)
-        // Rule: PM-AI-005 — no grounding, no draft: "that is not in this building's records", never a reconstruction
-        if (output.grounding.isEmpty()) return Dispatched.Refused(cls, listOf("PM-AI-005"), "no grounding: that is not in this building's records")
         return Dispatched.Done(cls, output, proposals.write(request, output))
     }
 }
