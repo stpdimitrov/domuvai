@@ -900,10 +900,17 @@ class ComplianceSweep(
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 @ConditionalOnProperty(name = ["domuvai.worker.sweep"], havingValue = "on")
-class NightlySweep(private val sweep: ComplianceSweep) {
+class NightlySweep(private val sweep: ComplianceSweep, private val outbox: OutboxRetention) {
     // Rule: PM-SYS-011
     @Scheduled(cron = "0 15 0 * * *", zone = "Europe/Sofia")
     fun nightly() {
         EntranceScope.within(EntranceScope.System("nightly compliance sweep")) { sweep.run() }   // every entrance's books (ADR-002 §2)
+    }
+
+    /** Delivered events past their retention leave the outbox — nothing, while no period is configured ([OutboxRetention]). */
+    // Rule: PM-SEC-005
+    @Scheduled(cron = "0 45 0 * * *", zone = "Europe/Sofia")
+    fun purgeOutbox() {
+        EntranceScope.within(EntranceScope.System("outbox retention")) { outbox.purge() }   // one table for every entrance
     }
 }

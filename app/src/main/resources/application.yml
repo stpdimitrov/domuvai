@@ -68,6 +68,12 @@ domuvai:
   money:
     handover-block-from: ${DOMUVAI_HANDOVER_BLOCK_FROM:2026-12-27}
 
+  # How long a completed publication stays in the outbox, registry.event_publication (PM-SEC-005), an ISO period: no
+  # default — unset, none is purged, and the start says so. Purged in the worker's night (domuvai.worker.sweep=on); an
+  # incomplete publication is never purged. TODO(legal): PM-SEC-005
+  compliance:
+    outbox-retention: ${DOMUVAI_OUTBOX_RETENTION:}
+
   # How long agent.interaction is kept (PM-AI-007), an ISO period: no default — unset, every row is kept, and nothing
   # deletes one. Set only once counsel answers ADR-016 §7.2. TODO(legal): PM-AI-007
   agent:
