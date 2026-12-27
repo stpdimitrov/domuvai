@@ -10,6 +10,7 @@ import zues.app.agent.internal.Atomically
 import zues.app.agent.internal.DemotionSettings
 import zues.app.agent.internal.Guarded
 import zues.app.agent.internal.Interaction
+import zues.app.agent.internal.Minimiser
 import zues.app.agent.internal.InteractionWriter
 import zues.app.agent.internal.OutputGuard
 import zues.app.agent.internal.ProposalWriter
@@ -40,16 +41,17 @@ class CapabilityDispatcher(
     private val atomically: Atomically,
     private val demotion: DemotionSettings,
     private val guard: OutputGuard = OutputGuard(),
+    private val modes: ProcessingModesInForce = ProcessingModesInForce { _, _ -> ProcessingMode.OFF },
 ) {
 
     @Autowired
     constructor(
         handlers: ObjectProvider<CapabilityHandler>, classes: CapabilityClassesInForce, clock: Clock, proposals: ProposalWriter,
         catalogue: RuleCatalogue, interactions: InteractionWriter, port: ObjectProvider<ModelPort>, transactions: PlatformTransactionManager,
-        demotion: DemotionSettings,
+        demotion: DemotionSettings, modes: ProcessingModesInForce,
     ) : this(
         handlers.orderedStream().toList(), classes, clock, proposals, catalogue, interactions, port.getIfAvailable { OffModel },
-        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } }, demotion,
+        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } }, demotion, modes = modes,
     )
 
     private val handlers: Map<Capability, CapabilityHandler>
@@ -76,8 +78,11 @@ class CapabilityDispatcher(
         return if (cls == CapabilityClass.AUTONOMOUS && !demotion.isSet) CapabilityClass.HUMAN_RELEASE else cls
     }
 
-    /** One dispatch's evidence as it happens: what the handler retrieved, sent and was sent back, what it produced, the guard's finding. */
-    private class Trace(private val port: ModelPort) : AgentCall {
+    /**
+     * One dispatch's evidence as it happens: what the handler retrieved, sent and was sent back, what it produced, the
+     * guard's finding. The model is reached only as the entrance's [mode] admits, and only with the prompt minimised.
+     */
+    private class Trace(private val port: ModelPort, private val mode: ProcessingMode) : AgentCall {
         var retrieved: List<UUID> = emptyList()
         var prompt: String? = null
         var reply: String? = null
@@ -90,17 +95,44 @@ class CapabilityDispatcher(
         val withheld = mutableListOf<String>()
         override fun withheld(ruleId: String, what: String) { withheld += "withheld by $ruleId: $what" }
 
+        private val named = mutableListOf<String>()
+        override fun personal(values: Collection<String>) { check(prompt == null) { "named before the call" }; named += values }
+
+        private var minimiser: Minimiser? = null
+        /** A call the mode refused: the adapter's locality is not the one the entrance's mode admits. */
+        var refused: String? = null
+        var called = false
+
+        // Rule: PM-AI-013 — OFF calls no port; any other mode only an adapter of the locality it admits; a mismatch calls
+        // none and is kept. What a port is sent is minimised; its reply is re-filled here, before the handler reads it.
         override fun complete(prompt: String): String? {
             check(this.prompt == null) { "one model call per interaction" }
-            this.prompt = prompt
-            return port.complete(prompt).also { reply = it }
+            val m = Minimiser(named).also { minimiser = it }
+            this.prompt = m.minimise(prompt)
+            val admitted = mode.admits() ?: return null
+            if (port === OffModel) return null   // no adapter at all: nothing to refuse, nothing is sent
+            if (port.locality != admitted) {
+                refused = "processing mode $mode admits only a ${admitted.name.lowercase()} model, not ${port.identity.provider} (${port.locality ?: "unmarked"})"
+                return null
+            }
+            called = true
+            return port.complete(this.prompt!!).also { reply = it }?.let(m::refill)
         }
 
-        fun kept(request: CapabilityRequest, cls: CapabilityClass, identity: ModelIdentity, reason: String?, released: String?, proposalId: UUID?) =
-            Interaction(
-                request, cls, prompt, reply, retrieved, identity, output.takeIf { verdict != Verdict.NOT_RUN }, verdict,
-                (listOfNotNull(reason) + withheld).joinToString("; ").ifEmpty { null }, released, proposalId,
+        // Rule: PM-AI-013 — the log keeps no personal value the minimiser knows: the question, output and answer as tokens
+        fun kept(request: CapabilityRequest, cls: CapabilityClass, identity: ModelIdentity, reason: String?, released: String?, proposalId: UUID?): Interaction {
+            val m = minimiser ?: Minimiser(named)
+            val shown = output.takeIf { verdict != Verdict.NOT_RUN }?.let {
+                when (it) { is Output.Answer -> it.copy(text = m.minimise(it.text)); is Output.Proposal -> it.copy(text = m.minimise(it.text)) }
+            }
+            val question = request.input.takeIf { it.isNotBlank() }?.let(m::minimise)
+            val masked = released?.let(m::minimise)
+            return Interaction(
+                request, cls, prompt, reply?.let(m::minimise), retrieved, if (prompt != null && !called) OffModel.identity else identity,
+                shown, verdict, (listOfNotNull(reason, refused) + withheld).joinToString("; ").ifEmpty { null }, masked, proposalId,
+                question = question, tokenMapHash = m.mapHash(),
             )
+        }
     }
 
     // Rule: PM-AI-007 — every dispatch is evidence, whatever came of it: kept in the transaction that stores its proposal,
@@ -111,7 +143,7 @@ class CapabilityDispatcher(
     // Rule: PM-AI-007, PM-AI-011
     fun kept(request: CapabilityRequest): Kept {
         val cls = classInForce(request.entranceId, request.capability)
-        val trace = Trace(port)
+        val trace = Trace(port, modes.inForce(request.entranceId, LocalDate.parse(toSofiaDate(clock.instant()))))
         val scope = EntranceScope.current()
         if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) {
             // refused before any handler ran (PM-AI-006): a row with no content, which the policy admits in any scope
@@ -148,7 +180,10 @@ class CapabilityDispatcher(
         // Rule: PM-AI-005 — nothing to say (the model off included): "that is not in this building's records"
         val output = try { handler.handle(request, trace) } catch (e: ReadRefused) {
             return Dispatched.Refused(cls, listOf("PM-AI-006", e.ruleId).distinct(), "refused the asking person by ${e.ruleId}: ${e.what}")
-        } ?: return Dispatched.Refused(cls, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS)
+        }
+        // Rule: PM-AI-013 — a call the entrance's mode refused ends the dispatch, whatever the handler made without it
+        if (trace.refused != null) return Dispatched.Refused(cls, listOf("PM-AI-013"), "refused by the processing mode", NOT_IN_RECORDS)
+        output ?: return Dispatched.Refused(cls, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS)
         trace.output = output
         // Rule: PM-AI-004, PM-AI-009 — a numeral no slot, record figure or citation accounts for blocks it, a date the model
         // typed included: the person gets the not-in-records answer. Slots are filled for today in Sofia (PM-SYS-002).

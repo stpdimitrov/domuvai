@@ -38,6 +38,10 @@ data class Interaction(
     val reason: String?,
     val released: String?,
     val proposalId: UUID?,
+    /** What the person asked, as the log keeps it — minimised (PM-AI-013). */
+    val question: String? = request.input.takeIf { it.isNotBlank() },
+    /** The hash of the interaction's token map; the map itself is kept nowhere (PM-AI-013). */
+    val tokenMapHash: String? = null,
 )
 
 /** One transaction around a dispatch and its evidence; joined by the proposal's write. */
@@ -80,21 +84,21 @@ class InteractionLog(
         val id = UUID.randomUUID()
         val basis = (interaction.output?.grounding ?: Grounding(emptyList(), emptyList())).canonical()
         val r = interaction.request
-        val question = r.input.takeIf { it.isNotBlank() }   // what the person asked, kept whether or not a model saw it
+        val question = interaction.question   // what the person asked, kept whether or not a model saw it
         tx.executeWithoutResult {
             jdbc.sql("SET LOCAL ROLE ${CapabilityClassLog.AGENT_ROLE}").update()   // Rule: PM-AI-008 — the agent's own role
             jdbc.sql(
                 """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, prompt,
                      prompt_hash, reply, reply_hash, retrieved, basis, basis_hash, model_provider, model_id, model_version, law_version, engine_version, output,
-                     output_hash, verdict, reason, released, proposal_id, created_at, question, question_hash)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?::json, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     output_hash, verdict, reason, released, proposal_id, created_at, question, question_hash, token_map_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?::json, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             ).params(
                 id, r.entranceId, r.onBehalfOf.issuer, r.onBehalfOf.subject, r.capability.name, interaction.cls.name, interaction.prompt,
                 interaction.prompt?.let(::sha256Hex), interaction.reply, interaction.reply?.let(::sha256Hex),
                 interaction.retrieved.joinToString(",", "[", "]") { "\"$it\"" }, basis, sha256Hex(basis), interaction.model.provider, interaction.model.modelId,
                 interaction.model.version, CATALOGUE_VERSION, ENGINE_VERSION, interaction.output?.text, interaction.output?.text?.let(::sha256Hex),
                 interaction.verdict.name, interaction.reason, interaction.released, interaction.proposalId, Timestamp.from(clock.instant()),
-                question, question?.let(::sha256Hex),
+                question, question?.let(::sha256Hex), interaction.tokenMapHash,
             ).update()
             // back to the scope's role: the dispatch's transaction may go on (ProposalStore does the same)
             jdbc.sql("SELECT set_config('role', ?, true)").param(EntranceScope.current().role).query(String::class.java).single()

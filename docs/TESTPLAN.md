@@ -6,9 +6,9 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **227** (97%) |
-| Remaining | **6** |
-| Proposed slices at ~10 rules each | **5** |
+| Proved by a test named after the rule | **228** (98%) |
+| Remaining | **5** |
+| Proposed slices at ~10 rules each | **4** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
 
@@ -35,21 +35,15 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-3 rule(s) remaining across 3 slice(s).
+2 rule(s) remaining across 2 slice(s).
 
-### S-G4-01 · `agent` · AI · 1 rule(s)
-
-| Rule | | Test must prove |
-|---|---|---|
-| `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
-
-### S-G4-02 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
+### S-G4-01 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-03 · `identity-org` · PMC · 1 rule(s)
+### S-G4-02 · `identity-org` · PMC · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|

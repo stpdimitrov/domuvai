@@ -37,6 +37,7 @@ class AgentBoundaryTest {
             "zues.app.money.UnitStatements", "zues.app.money.UnitStatement", "zues.app.money.StatementLine", "zues.app.money.MoneyReadForbidden",
             // the internal rules in force, read as the asker may read them (PM-GOV-017)
             "zues.app.identity_org.HouseRulesInForce", "zues.app.identity_org.HouseRulesVersion",
+            "zues.app.identity_org.ProcessingAgreements",   // whether the entrance's processing agreement is on file (PM-AI-013, PM-SEC-006)
             "zues.app.identity_org.MandateAnswer", "zues.app.identity_org.MandateAnswer\$Done", "zues.app.identity_org.MandateAnswer\$Refused",
         )
 

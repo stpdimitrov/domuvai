@@ -11,6 +11,8 @@ data class ModelIdentity(val provider: String, val modelId: String, val version:
  */
 interface ModelPort {
     val identity: ModelIdentity
+    /** Where the adapter runs (PM-AI-013): none marked is admitted by no processing mode. */
+    val locality: Locality? get() = null
     fun complete(prompt: String): String?
 }
 
@@ -28,6 +30,8 @@ interface AgentCall {
     fun retrieved(sourceIds: Collection<UUID>)
     /** A read the owning module refused the asking person by [ruleId] — not cited, but kept as evidence (PM-AI-006). */
     fun withheld(ruleId: String, what: String)
+    /** Personal values the handler read — names, addresses — that the model is sent only as tokens (PM-AI-013). */
+    fun personal(values: Collection<String>) {}
     fun complete(prompt: String): String?
 }
 

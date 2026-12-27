@@ -39,11 +39,13 @@ class AgentGuardTest {
 
     private fun model(reply: String?) = object : ModelPort {
         override val identity = ModelIdentity("test", "fake", "1")
+        override val locality = Locality.LOCAL
         override fun complete(prompt: String) = reply
     }
 
     private fun dispatcher(handler: CapabilityHandler, port: ModelPort = OffModel) =
-        CapabilityDispatcher(listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() }, DemotionTest.SET)
+        CapabilityDispatcher(listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() }, DemotionTest.SET,
+            modes = { _, _ -> ProcessingMode.LOCAL_ONLY })
 
     private fun ask(capability: Capability, handler: CapabilityHandler, port: ModelPort = OffModel) =
         dispatcher(handler, port).dispatch(CapabilityRequest(capability, entrance, asking, "кворум"))
