@@ -54,7 +54,8 @@ data class RemoveAgendaItemRequest(val reason: String)
 data class RescheduleRequest(val scheduledAt: Instant, val place: String)
 
 /** The posting act as certified: when, the photograph's SHA-256, and the owner who signed beside the convenor — who is the one signed in. */
-data class RecordPostingRequest(val postedAt: Instant, val coSignatoryPartyId: UUID, val photoHash: String)
+/** [releaseId]: the release of the agent-drafted notice posted (PM-AI-002) — none for a notice a person wrote. */
+data class RecordPostingRequest(val postedAt: Instant, val coSignatoryPartyId: UUID, val photoHash: String, val releaseId: UUID? = null)
 
 data class NoticePostingView(
     val id: UUID,
@@ -174,7 +175,7 @@ class AssemblyController(
     fun recordPosting(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: RecordPostingRequest, signedIn: JwtAuthenticationToken?,
     ): NoticePostingView =
-        view(acts.recordPosting(who.of(signedIn), entranceId, assemblyId, request.postedAt, request.coSignatoryPartyId, request.photoHash))
+        view(acts.recordPosting(who.of(signedIn), entranceId, assemblyId, request.postedAt, request.coSignatoryPartyId, request.photoHash, request.releaseId))
 
     /** An entrance's assemblies, the one meeting latest first: enough to find one and open it — for anyone holding a role in it. */
     // Rule: PM-GA-002

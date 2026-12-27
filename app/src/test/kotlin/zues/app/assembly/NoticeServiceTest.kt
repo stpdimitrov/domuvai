@@ -299,4 +299,24 @@ class NoticeServiceTest {
         assertThat(stored!!.status).isEqualTo("NOTICED")
         assertThat(stored!!.convenedBy).isEqualTo(convenor)                           // who convened does not change
     }
+
+    @Test
+    fun `PM-AI-002 a released agent draft is posted as the ordinary notice - the act carries its release, and a stale or foreign release is refused`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        val text = "Управителят свиква общо събрание на 20.10.2026 от 19:00 ч., фоайето на вх. А. Дневен ред: 1. Отчет на управителя"
+        val release = NoticeRelease(UUID.randomUUID(), entranceId, assembly.id, UUID.randomUUID(), sha256Of(text), text, sha256Of(text), convenor,
+            by.loginIssuer, by.loginSubject, "BM", now, "{}", "ab".repeat(32), "1.9", "engine-test")
+        val stale = release.copy(id = UUID.randomUUID(), content = text.replace("19:00", "18:00"))
+        val foreign = release.copy(id = UUID.randomUUID(), assemblyId = UUID.randomUUID())
+        listOf(release, stale, foreign).forEach { r -> whenever(aggregates.findById(r.id, NoticeRelease::class.java)).thenReturn(r) }
+
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, foreign.id) }.isInstanceOf(NoSuchElementException::class.java)
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, stale.id) }
+            .isInstanceOfSatisfying(NoticeDraftIncomplete::class.java) { assertThat(it.missing).containsExactly("часът на събранието (19:00)") }
+        assertThat(stored!!.status).isEqualTo("DRAFT")
+        val act = notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, release.id)
+        assertThat(act.noticeReleaseId).isEqualTo(release.id)
+        assertThat(act.proposalId).isEqualTo(release.proposalId)
+        assertThat(stored!!.status).isEqualTo("NOTICED")
+    }
 }

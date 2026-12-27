@@ -438,7 +438,7 @@ class AssemblyWebTest {
     @Test
     fun `PM-GA-004 PM-VOTE-004 what the service refuses keeps its status - too late a 409, pending counsel a 422, a bad request a 400 - and a read is served`() {
         val assembly = stored(draft(manager, "BM"))
-        whenever(notices.recordPosting(any(), any(), any(), any(), any(), any())).thenThrow(NoticeTooLate("PM-GA-004"))
+        whenever(notices.recordPosting(any(), any(), any(), any(), any(), any(), anyOrNull())).thenThrow(NoticeTooLate("PM-GA-004"))
         mvc.perform(
             post("$base/${assembly.id}/notice-posting").by("login-manager")
                 .content("""{"postedAt":"$at","coSignatoryPartyId":"${UUID.randomUUID()}","photoHash":"${"ab".repeat(32)}"}"""),

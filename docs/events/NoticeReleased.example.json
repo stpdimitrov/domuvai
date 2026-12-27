@@ -1,0 +1,19 @@
+{
+  "event_id": "caa631d3-82ba-539b-a69b-af2c4caf792f",
+  "type": "NoticeReleased",
+  "version": 1,
+  "entrance_id": "9f1a2b3c-0000-4000-8000-000000000001",
+  "occurred_at": "2026-09-13T08:00:00Z",
+  "causation_id": null,
+  "correlation_id": "9f1a2b3c-0000-4000-8000-0000000000ff",
+  "law_version": "1.9",
+  "producer": "assembly",
+  "payload": {
+    "release_id": "de69b1a2-8ba7-53f0-9862-feb7241ae455",
+    "assembly_id": "de69b1a2-8ba7-53f0-9862-feb7241ae455",
+    "proposal_id": "de69b1a2-8ba7-53f0-9862-feb7241ae455",
+    "proposed_hash": "example",
+    "content_hash": "example",
+    "released_at": "2026-09-13T08:00:00Z"
+  }
+}

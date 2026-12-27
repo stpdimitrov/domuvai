@@ -247,6 +247,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts/{proposalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The release screen of an agent-drafted notice: the draft, read through the agent's published proposals in the asker's scope, offered only once it states everything a notice must — the meeting's date and hour in Sofia, its place, every agenda item, who convenes it — in Bulgarian; a draft that lacks any is a 422 naming each lack. For whoever runs the assembly in the office it was convened in, while its notice is not posted; anybody else is a 403 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_notice_drafts_proposalId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting": {
         parameters: {
             query?: never;
@@ -258,6 +275,23 @@ export interface paths {
         put?: never;
         /** Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release an agent-drafted notice — as drafted, or edited: the release keeps who released it, when, the office held at that moment, the proposal and the hash it was drafted with, and the exact content approved with its hash. Validated as the release screen is (a 422 naming each lack); a draft of another kind is a 400, one already released a 409. The released notice is then posted by the posting act, which names the release; a posting of agent origin without one is refused by the database */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_notice_releases"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5910,6 +5944,12 @@ export interface components {
             electronicSends: components["schemas"]["NoticeSendView"][];
             posting: components["schemas"]["NoticePostingView"];
         };
+        NoticeDraftView: {
+            content: string;
+            contentHash: string;
+            /** Format: uuid */
+            proposalId: string;
+        };
         NoticePostingView: {
             /** Format: uuid */
             coSignatoryPartyId: string;
@@ -5924,6 +5964,19 @@ export interface components {
             statedPlace: string;
             /** Format: date-time */
             statedScheduledAt: string;
+        };
+        NoticeReleaseView: {
+            contentHash: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            proposalId: string;
+            proposedHash: string;
+            /** Format: date-time */
+            releasedAt: string;
+            /** Format: uuid */
+            releasedBy: string;
+            roleHeld: string;
         };
         NoticeSendView: {
             channel: string;
@@ -6864,6 +6917,8 @@ export interface components {
             photoHash: string;
             /** Format: date-time */
             postedAt: string;
+            /** Format: uuid */
+            releaseId?: string;
         };
         RecordProgrammeStage: {
             documentIds?: string[];
@@ -7058,6 +7113,11 @@ export interface components {
             /** Format: int32 */
             reminderDays?: number;
             term?: components["schemas"]["StatedTerm"];
+        };
+        ReleaseNoticeRequest: {
+            content?: string;
+            /** Format: uuid */
+            proposalId: string;
         };
         RemissionLine: {
             /** Format: int64 */
@@ -9281,6 +9341,85 @@ export interface operations {
             };
         };
     };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_notice_drafts_proposalId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeDraftView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     post_assembly_entrances_entranceId_assemblies_assemblyId_notice_posting: {
         parameters: {
             query?: never;
@@ -9358,6 +9497,88 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_notice_releases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeReleaseView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };
