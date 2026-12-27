@@ -1,5 +1,7 @@
 package zues.app.registry
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
@@ -45,6 +47,18 @@ class EisCodeHeld : RuntimeException("PM-REG-004: this ЕИСЕС code is alread
 /** A party's contacts as entered are personal data the register marks (PM-SEC-005): each is stored sealed (PM-SEC-010). */
 internal val CONTACT_PHONE = PersonalField("registry.party_contact_entry.phone")
 internal val CONTACT_EMAIL = PersonalField("registry.party_contact_entry.email", email = true)
+
+/** A party's current contact document — its phone and e-mail as they now stand — is personal data too (PM-SEC-005, PM-SEC-010). */
+internal val PARTY_CONTACT = PersonalField("registry.party.contact")
+
+private val DOCUMENTS = ObjectMapper()
+
+/**
+ * The party's current contact document as JSON text, opened through the field cipher under [entranceId], the party's own
+ * entrance (PM-SEC-010): the sealed value when there is one, else the plaintext of a row not yet sealed, else none (`{}`).
+ */
+internal fun currentContact(cipher: FieldCipher, entranceId: UUID, plain: String?, sealed: ByteArray?): String =
+    sealed?.let { cipher.open(entranceId, PARTY_CONTACT, it) } ?: plain ?: "{}"
 
 /** The longest identifier or contact kept — a bound on a short text, no legal number. */
 const val FILING_TEXT_MAX = 200
@@ -125,8 +139,10 @@ class FilingParticularsEntries(
         val phone = filingText(entry.phone, "the phone")
         val email = filingText(entry.email, "the e-mail")
         // one answer whether the party is missing or of another entrance: a manager here learns nothing of other entrances (ADR-005)
-        jdbc.queryForList("SELECT id FROM registry.party WHERE id = ? AND entrance_id = ? FOR UPDATE", UUID::class.java, partyId, entranceId)
-            .singleOrNull() ?: throw NoSuchElementException("no party $partyId in entrance $entranceId")
+        val current = jdbc.query(
+            "SELECT contact::text, contact_sealed FROM registry.party WHERE id = ? AND entrance_id = ? FOR UPDATE",
+            { rs, _ -> currentContact(cipher, entranceId, rs.getString(1), rs.getBytes(2)) }, partyId, entranceId,
+        ).singleOrNull() ?: throw NoSuchElementException("no party $partyId in entrance $entranceId")
         // Rule: PM-SEC-010 — the entry keeps the contacts sealed under the entrance's key, never in plaintext
         jdbc.update(
             """INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone_sealed, email_sealed, entered_by, entered_at)
@@ -134,12 +150,16 @@ class FilingParticularsEntries(
             UUID.randomUUID(), entranceId, partyId, phone?.let { cipher.seal(entranceId, CONTACT_PHONE, it) },
             email?.let { cipher.seal(entranceId, CONTACT_EMAIL, it) }, who.party, now(),
         )
-        // the newest entry is the current one; any other key the document holds is kept as it was
+        // the newest entry is the current one; any other key the document holds is kept as it was. Rule: PM-SEC-010 — the
+        // document is stored sealed under the entrance's key, and its plaintext column left empty
+        val document = (DOCUMENTS.readTree(current) as? ObjectNode ?: DOCUMENTS.createObjectNode()).apply {
+            remove(listOf("phone", "email"))
+            phone?.let { put("phone", it) }
+            email?.let { put("email", it) }
+        }
         jdbc.update(
-            """UPDATE registry.party
-                  SET contact = (contact - 'phone' - 'email') || jsonb_strip_nulls(jsonb_build_object('phone', ?::text, 'email', ?::text))
-                WHERE id = ?""",
-            phone, email, partyId,
+            "UPDATE registry.party SET contact = NULL, contact_sealed = ? WHERE id = ?",
+            cipher.seal(entranceId, PARTY_CONTACT, DOCUMENTS.writeValueAsString(document)), partyId,
         )
         return EnterContacts(phone, email)
     }
@@ -179,9 +199,49 @@ class ContactEntriesToSeal(private val jdbc: JdbcTemplate, private val cipher: F
         updated
     }
 
-    /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
-    private fun sealed(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
-        check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
+    private fun sealed(entranceId: UUID, field: PersonalField, plaintext: String) = sealedAndOpened(cipher, entranceId, field, plaintext)
+}
+
+/** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+private fun sealedAndOpened(cipher: FieldCipher, entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+    check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
+}
+
+/**
+ * The parties' current contact documents written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed
+ * in place by the same one-off command: each under the key of the party's own entrance — a party belongs to exactly one
+ * (BOOK-02e) — opened again to prove it, and its plaintext emptied. An empty document holds nothing and is left as it
+ * is. A party with no entrance yet has no key to be sealed under: it is named in the log, by id only, and left for the
+ * operator. A second run finds no row to seal.
+ */
+@Component
+class PartyContactToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.party (contact)"
+
+    private class Plain(val id: UUID, val entranceId: UUID?, val document: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.query(
+            "SELECT id, entrance_id, contact::text FROM registry.party WHERE contact IS NOT NULL AND contact <> '{}'::jsonb ORDER BY id FOR UPDATE",
+            { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+        )
+        val (keyed, unkeyed) = plain.partition { it.entranceId != null }
+        if (unkeyed.isNotEmpty()) log.warn("cipher: {} party contact(s) left in plaintext, no entrance to seal under: {} (PM-SEC-010)", unkeyed.size, unkeyed.map { it.id })
+        return keyed.sumOf { row ->
+            val updated = jdbc.update(
+                "UPDATE registry.party SET contact = NULL, contact_sealed = ? WHERE id = ? AND entrance_id = ? AND contact_sealed IS NULL",
+                sealedAndOpened(cipher, row.entranceId!!, PARTY_CONTACT, row.document), row.id, row.entranceId,
+            )
+            // a row nothing was changed for stops the command, and the transaction rolls every row back
+            check(updated == 1) { "the contact of party ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+            updated
+        }
+    }
+
+    private companion object {
+        val log = org.slf4j.LoggerFactory.getLogger(PartyContactToSeal::class.java)
     }
 }
 

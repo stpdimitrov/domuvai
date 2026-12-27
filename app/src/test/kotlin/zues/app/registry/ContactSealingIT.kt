@@ -10,6 +10,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceKeys
 import zues.app.EntranceScope
 import zues.app.FieldCipher
+import zues.app.SealedValueRefused
 import zues.app.SharedPostgres
 import zues.app.policy.Asking
 import java.sql.DriverManager
@@ -41,6 +42,8 @@ class ContactSealingIT {
     @Autowired lateinit var sealing: ContactEntriesToSeal
     @Autowired lateinit var cipher: FieldCipher
     @Autowired lateinit var keys: EntranceKeys
+    @Autowired lateinit var parties: PartyContactToSeal
+    @Autowired lateinit var filing: FilingParticulars
 
     /** One raw row of the table, as the login reads it: each column as stored. */
     private class Raw(val phone: String?, val email: String?, val phoneSealed: ByteArray?, val emailSealed: ByteArray?)
@@ -138,5 +141,64 @@ class ContactSealingIT {
         assertThat(listOf(untouched.phone, untouched.email, untouched.phoneSealed, untouched.emailSealed)).containsExactly("+359 2 222 222", null, null, null)
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(1)
         assertThat(raw(ofThird).map { opened(third, it) }).containsExactly("+359 2 222 222" to null)
+    }
+
+    /** The party's own row as stored: its plaintext document and its sealed one. */
+    private fun current(party: UUID): Pair<String?, ByteArray?> =
+        sql("SELECT contact::text, contact_sealed FROM registry.party WHERE id = ?", party) { it.getString(1) to it.getBytes(2) }.single()
+
+    private fun <T> scoped(entrance: UUID, work: () -> T): T = EntranceScope.within(EntranceScope.of(entrance), work)
+
+    @Test
+    fun `PM-SEC-010 a party's new contact is stored sealed, never in plaintext`() {
+        val (entrance, party) = party()
+        // a document from before the cipher, with a key the entry does not touch
+        sql("UPDATE registry.party SET contact = '{\"phone\": \"+359 2 000 000\", \"note\": \"вход Б\"}'::jsonb WHERE id = ?", party) {}
+        scoped(entrance) { entries.contacts(entrance, party, EnterContacts(null, "anna@example.bg"), Asking(null, null)) }
+        val (plain, sealed) = current(party)
+        assertThat(plain).isNull()
+        assertThat(String(sealed!!, Charsets.ISO_8859_1)).doesNotContain("anna", "note", "000")
+        // the newest entry stands, the other key is kept, and the filing reads it as before
+        assertThat(scoped(entrance) { cipher.open(entrance, PARTY_CONTACT, sealed) }).isEqualTo("""{"note":"вход Б","email":"anna@example.bg"}""")
+        assertThat(scoped(entrance) { filing.contacts(entrance, party) }).isEqualTo(FilingContacts(null, "anna@example.bg"))
+        // a party registered now starts with no document at all; a plaintext one beside a sealed one is refused
+        val (_, fresh) = party()
+        assertThat(current(fresh)).isEqualTo(null to null)
+        val both = runCatching { sql("UPDATE registry.party SET contact = '{}'::jsonb WHERE id = ?", party) {} }.exceptionOrNull()
+        assertThat(both).hasMessageContaining("party_contact_one_way")
+    }
+
+    @Test
+    fun `PM-SEC-010 a party's contact opens only under its own entrance`() {
+        val (entrance, party) = party()
+        val (other, ofOther) = party()
+        scoped(entrance) { entries.contacts(entrance, party, EnterContacts("+359 88 123 4567", null), Asking(null, null)) }
+        val sealed = current(party).second!!
+        // another entrance's work does not reach this entrance's key …
+        assertThat(runCatching { scoped(other) { cipher.open(entrance, PARTY_CONTACT, sealed) } }.exceptionOrNull()).hasMessageContaining("outside this work's scope")
+        // … and the value copied into another entrance's party fails its tag under that entrance's key
+        sql("UPDATE registry.party SET contact = NULL, contact_sealed = ? WHERE id = ?", sealed, ofOther) {}
+        assertThat(runCatching { scoped(other) { filing.contacts(other, ofOther) } }.exceptionOrNull()).isInstanceOf(SealedValueRefused::class.java)
+        assertThat(scoped(entrance) { filing.contacts(entrance, party) }).isEqualTo(FilingContacts("+359 88 123 4567", null))
+    }
+
+    @Test
+    fun `PM-SEC-010 sealing existing parties twice changes nothing`() {
+        val (entrance, party) = party()
+        val (other, ofOther) = party()
+        val (_, empty) = party()
+        sql("UPDATE registry.party SET contact = '{\"phone\": \"+359 2 000 000\", \"email\": \"Anna@Example.bg\"}'::jsonb WHERE id = ?", party) {}
+        sql("UPDATE registry.party SET contact = '{\"phone\": \"+359 2 111 111\"}'::jsonb WHERE id = ?", ofOther) {}
+        sql("UPDATE registry.party SET contact = '{}'::jsonb WHERE id = ?", empty) {}
+        val system = EntranceScope.System("ContactSealingIT: the one-off sealing of parties")
+        assertThat(EntranceScope.within(system) { parties.sealExisting() }).isEqualTo(2)
+        assertThat(current(party).first).isNull()
+        assertThat(current(ofOther).first).isNull()
+        assertThat(current(empty)).isEqualTo("{}" to null)   // an empty document holds nothing to seal
+        assertThat(scoped(entrance) { filing.contacts(entrance, party) }).isEqualTo(FilingContacts("+359 2 000 000", "Anna@Example.bg"))
+        assertThat(scoped(other) { filing.contacts(other, ofOther) }).isEqualTo(FilingContacts("+359 2 111 111", null))   // each under its own entrance's key
+        val once = listOf(party, ofOther, empty).map { current(it).second?.toList() }
+        assertThat(EntranceScope.within(system) { parties.sealExisting() }).isZero()
+        assertThat(listOf(party, ofOther, empty).map { current(it).second?.toList() }).isEqualTo(once)
     }
 }

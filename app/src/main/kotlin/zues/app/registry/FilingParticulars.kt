@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
 import java.time.Instant
 import java.util.UUID
 
@@ -55,14 +56,14 @@ data class ContactEntered(val partyId: UUID, val enteredAt: Instant)
 interface FilingRows {
     fun condominium(entranceId: UUID): FilingCondominium?
 
-    /** The party's `contact` document as stored, or null when no such party is registered in the entrance. */
+    /** The party's `contact` document, opened (PM-SEC-010); `{}` when none is stored; null when no such party is registered in the entrance. */
     fun contact(entranceId: UUID, partyId: UUID): String?
 
     fun contactsEntered(entranceId: UUID): List<ContactEntered>
 }
 
 @Component
-class JdbcFilingRows(private val jdbc: JdbcTemplate) : FilingRows {
+class JdbcFilingRows(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : FilingRows {
     // Rule: PM-REG-003
     // Rule: PM-REG-004 — the code is the entrance's own, never its building's
     override fun condominium(entranceId: UUID): FilingCondominium? =
@@ -82,10 +83,11 @@ class JdbcFilingRows(private val jdbc: JdbcTemplate) : FilingRows {
         ).singleOrNull()
 
     // Rule: PM-REG-003
+    // Rule: PM-SEC-010 — the document is opened through the field cipher, under the party's own entrance
     override fun contact(entranceId: UUID, partyId: UUID): String? =
-        jdbc.queryForList(
-            "SELECT contact::text FROM registry.party WHERE id = ? AND entrance_id = ?",
-            String::class.java, partyId, entranceId,
+        jdbc.query(
+            "SELECT contact::text, contact_sealed FROM registry.party WHERE id = ? AND entrance_id = ?",
+            { rs, _ -> currentContact(cipher, entranceId, rs.getString(1), rs.getBytes(2)) }, partyId, entranceId,
         ).singleOrNull()
 
     // Rule: PM-REG-002
