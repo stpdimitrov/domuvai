@@ -219,4 +219,20 @@ class ProcessingRegisterTest {
         // a marked table nothing writes leaves the gate nothing to check: that is a break, not a pass
         assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("none.kt" to "SELECT phone_sealed FROM a.t"))).containsExactly("no write of a.t is found: the gate would check nothing")
     }
+
+    @Test
+    fun `PM-SEC-005 the party contact is in the register and sealed`() {
+        val field = "registry.party.contact"
+        assertThat(Register.PERSONAL_FIELDS).contains(field)
+        assertThat(Register.TABLES.getValue(DataCategory.BOOK_ENTRIES)).contains("registry.party")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds the party's writes, and fires when one of them gives the plaintext a value or
+        // seals the document under another field's constant
+        val writes = sources.filterValues { Regex("""(?i)update\s+registry\.party\s+set\s+contact = NULL, contact_sealed = \?""").containsMatchIn(it) }
+        assertThat(writes).isNotEmpty()
+        val plain = sources.mapValues { (_, text) -> text.replace("SET contact = NULL, contact_sealed = ?", "SET contact = ?::jsonb, contact_sealed = ?") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty().allMatch { it.endsWith("writes registry.party.contact in plaintext") }
+        val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*PARTY_CONTACT\s*,"""), "seal$1($2, CONTACT_PHONE,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes registry.party.contact_sealed, not through the field cipher") }
+    }
 }

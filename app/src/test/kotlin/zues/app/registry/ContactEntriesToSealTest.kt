@@ -1,8 +1,13 @@
 package zues.app.registry
 
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyVararg
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -33,5 +38,45 @@ class ContactEntriesToSealTest {
         }
         assertThatThrownBy { ContactEntriesToSeal(jdbc, cipher).sealExisting() }
             .isInstanceOf(IllegalStateException::class.java).hasMessageContaining(id.toString()).hasMessageNotContaining("000 000")
+    }
+
+    @Test
+    fun `PM-SEC-010 a party the table lets no change through stops the sealing command`() {
+        val id = UUID.randomUUID()
+        val entrance = UUID.randomUUID()
+        val row = mock<ResultSet> {
+            on { getObject(1, UUID::class.java) } doReturn id
+            on { getObject(2, UUID::class.java) } doReturn entrance
+            on { getString(3) } doReturn """{"phone": "+359 2 000 000"}"""
+        }
+        val jdbc = mock<JdbcTemplate>()
+        whenever(jdbc.query(any<String>(), any<RowMapper<Any>>())).thenAnswer { listOf(it.getArgument<RowMapper<Any>>(1).mapRow(row, 0)) }
+        val cipher = mock<FieldCipher> {
+            on { seal(any(), any(), any()) } doReturn byteArrayOf(1, 2, 3)
+            on { open(any(), any(), any()) } doReturn """{"phone": "+359 2 000 000"}"""
+        }
+        assertThatThrownBy { PartyContactToSeal(jdbc, cipher).sealExisting() }
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining(id.toString()).hasMessageNotContaining("000 000")
+    }
+
+    @Test
+    fun `PM-SEC-010 a legacy party with no entrance is left in plaintext, sealed under no key`() {
+        val row = mock<ResultSet> {
+            on { getObject(1, UUID::class.java) } doReturn UUID.randomUUID()
+            on { getString(3) } doReturn """{"phone": "+359 2 000 000"}"""
+        }
+        val jdbc = mock<JdbcTemplate>()
+        whenever(jdbc.query(any<String>(), any<RowMapper<Any>>())).thenAnswer { listOf(it.getArgument<RowMapper<Any>>(1).mapRow(row, 0)) }
+        val cipher = mock<FieldCipher>()
+        assertThat(PartyContactToSeal(jdbc, cipher).sealExisting()).isZero()
+        verify(jdbc, never()).update(any<String>(), anyVararg<Any>())
+        verifyNoInteractions(cipher)
+    }
+
+    @Test
+    fun `PM-SEC-010 the Party entity maps no contact, so no repository save writes it past the sealing gate`() {
+        // the gate reads SQL text; a mapped property would be written by Spring Data with no SQL in the sources
+        assertThat(Party::class.java.declaredFields.map { it.name.lowercase() }).noneMatch { it.startsWith("contact") }
+        assertThat(Party::class.java.getAnnotation(org.springframework.data.relational.core.mapping.Table::class.java).value).isEqualTo("party")
     }
 }
