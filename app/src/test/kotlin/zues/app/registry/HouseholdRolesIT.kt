@@ -101,15 +101,17 @@ class HouseholdRolesIT {
     }
 
     @Test
-    fun `PM-SEC-002 an occupant's stay began on the first day of the household entry in force — none once they left, none in another unit`() {
+    fun `PM-SEC-002 an occupant's stay began on the first day of the continuous household entries in force — none once they left, none in another unit`() {
         val block = entrance()
         val (flat1, flat2) = units(block)
         val maria = party("Мария Георгиева", block)
         member(block, flat1, maria, "2025-01-01", "2026-01-01")                               // an earlier stay, ended
-        member(block, flat1, maria, "2026-06-15")
+        member(block, flat1, maria, "2026-06-15", "2026-09-01")
+        member(block, flat1, maria, "2026-09-01")                                              // adjacent: the same stay, recorded again
         val occupant = Asking(null, maria)
 
         assertThat(households.stayBegan(occupant, block, flat1, day("2026-07-01"))).isEqualTo(day("2026-06-15"))
+        assertThat(households.stayBegan(occupant, block, flat1, day("2026-10-15"))).describedAs("one stay in two rows").isEqualTo(day("2026-06-15"))
         assertThat(households.stayBegan(occupant, block, flat1, day("2025-07-01"))).isEqualTo(day("2025-01-01"))
         assertThat(households.stayBegan(occupant, block, flat1, day("2026-03-01"))).describedAs("between the stays").isNull()
         assertThat(households.stayBegan(occupant, block, flat2, day("2026-07-01"))).describedAs("another unit").isNull()

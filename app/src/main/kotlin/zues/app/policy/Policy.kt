@@ -308,7 +308,8 @@ class Policy(private val sources: List<RoleSource>) {
          * certify a unit's obligations (PM-DEBT-007), and the controller, who reads everything (PM-GOV-008). An entrance's
          * arrears — other persons' debts: the manager and the board, who pursue them (PM-DEBT-003), and the controller —
          * no owner as such. A member of a unit's household tied to a party — an occupant — reads that unit's charges and no
-         * other's — not the unit's debts by owner nor its certificates, which name persons (READ_UNIT_OWNER_DEBTS, read
+         * other's, and of them only those dated from the first day of their stay, with no total (money's window, from the
+         * book's household entry: SEC-OCC2, PM-SEC-002) — not the unit's debts by owner nor its certificates, which name persons (READ_UNIT_OWNER_DEBTS, read
          * as the charges are by everyone else) — and nothing else in the matrix: no book, fund, assembly or vote (the owner's decision of 2026-12-26 21:28,
          * PM-SEC-002). The cashier, a holder of use and a firm's staff are given neither: no rule says so,
          * pending counsel. A declaration for the book: an owner or a user files their own, for a unit they hold

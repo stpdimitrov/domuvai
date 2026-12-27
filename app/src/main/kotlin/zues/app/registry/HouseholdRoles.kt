@@ -28,18 +28,28 @@ class HouseholdRoles(private val household: HouseholdMemberRepository) : RoleSou
     }
 
     /**
-     * The first day of this person's current stay in this unit, as the book records it: the household entry in force on
-     * [asAt] — the latest begun, should the book hold two at once. Null when the book has them living there not. What the
-     * unit was charged before that day is a previous household's (Rule: PM-SEC-002), so money shows an occupant nothing older.
+     * The first day of this person's current stay in this unit, as the book records it: the earliest day of the household
+     * entries in force on [asAt], carried back over every earlier entry of theirs for the unit that reaches it — adjacent
+     * (ending the day the next begins) or overlapping — so one stay recorded as several rows begins where the first does.
+     * Null when the book has them living there not. What the unit was charged before that day is a previous household's
+     * (Rule: PM-SEC-002), so money shows an occupant nothing older.
      */
     // Rule: PM-SEC-002
     @Transactional(readOnly = true)
-    fun stayBegan(who: Asking, entranceId: UUID, unitId: UUID, asAt: LocalDate): LocalDate? =
-        living(who, entranceId, asAt).filter { it.unitId == unitId }.maxOfOrNull { it.validFrom }
-
-    private fun living(who: Asking, entranceId: UUID, asAt: LocalDate): List<HouseholdMember> {
-        val party = who.party ?: return emptyList()
-        return household.findByEntranceId(entranceId)
-            .filter { it.partyId == party && it.entranceId == entranceId && it.validFrom <= asAt && (it.validTo == null || asAt < it.validTo) }
+    fun stayBegan(who: Asking, entranceId: UUID, unitId: UUID, asAt: LocalDate): LocalDate? {
+        val rows = entries(who, entranceId).filter { it.unitId == unitId }
+        var began = rows.filter { it.livesOn(asAt) }.minOfOrNull { it.validFrom } ?: return null
+        while (true) {
+            began = rows.filter { it.validFrom < began && (it.validTo == null || it.validTo >= began) }.minOfOrNull { it.validFrom } ?: return began
+        }
     }
+
+    private fun living(who: Asking, entranceId: UUID, asAt: LocalDate): List<HouseholdMember> = entries(who, entranceId).filter { it.livesOn(asAt) }
+
+    private fun entries(who: Asking, entranceId: UUID): List<HouseholdMember> {
+        val party = who.party ?: return emptyList()
+        return household.findByEntranceId(entranceId).filter { it.partyId == party && it.entranceId == entranceId }
+    }
+
+    private fun HouseholdMember.livesOn(day: LocalDate) = validFrom <= day && (validTo == null || day < validTo)
 }
