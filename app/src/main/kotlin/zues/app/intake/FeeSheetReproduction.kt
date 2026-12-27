@@ -92,7 +92,7 @@ class FeeSheetReproductions(private val jdbc: JdbcClient, private val json: Obje
 
 /**
  * Intake's published answer to the go-live question (ADR-012 §7): has a real fee sheet of this entrance reproduced to
- * the cent through the dry-run? `money` will ask it before a real charge run; nothing enforces it yet. Read under the
+ * the cent through the dry-run? `money` asks it before a professional deployment's real charge run. Read under the
  * caller's entrance scope: a scope that does not name the entrance sees no record, so the answer is `false` — closed.
  */
 @Service

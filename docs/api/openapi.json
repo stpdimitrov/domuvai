@@ -31579,7 +31579,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Issue a charge run — stored with its basis, meter readings included, never altered afterwards",
+        "summary": "Issue a charge run — stored with its basis, meter readings included, never altered afterwards. A period already billed is a 409; so is, in a professional deployment, an entrance no fee sheet of which has reproduced to the cent through the dry-run (ADR-012 §7) — previews are never gated",
         "tags": [
           "money"
         ],

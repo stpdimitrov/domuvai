@@ -143,6 +143,20 @@ call("POST", f"/api/money/entrances/{entrance}/tariff-versions", {"decisionId": 
     {"stream": "REPAIR_FUND", "key": "BY_IDEAL_PARTS", "totalMinor": 60_000},
 ]})
 
+# The firm's fee sheet for September, reproduced to the cent through the dry-run and recorded (ADR-012 §7): a professional
+# deployment stores no charge run before it (PM-FEE-014). The sheet's fees are the tariff above, worked by hand.
+THEIR_FEES_MINOR = [13_200, 11_850, 10_500, 12_300, 12_000, 10_650]
+sheet = "\n".join(["designation,ideal_parts,occupants,fee_minor"] +
+                  [f"{d},{parts},{adults},{fee}" for (d, parts, adults, _), fee in zip(UNITS, THEIR_FEES_MINOR)])
+reproduction = call("POST", f"/api/intake/entrances/{entrance}/fee-sheet/reproductions", {
+    "period": "2026-09", "legalDate": "2026-09-01", "csv": sheet, "lines": [
+        {"stream": "MANAGEMENT", "key": "PER_PERSON", "decisionId": tariff, "rateMinor": 600},
+        {"stream": "MAINTENANCE", "key": "PER_PERSON", "decisionId": tariff, "rateMinor": 450},
+        {"stream": "REPAIR_FUND", "key": "BY_IDEAL_PARTS", "decisionId": tariff, "totalMinor": 60_000},
+    ]})
+if not reproduction["report"]["reproduced"]:
+    sys.exit(f"seed: the fee sheet did not reproduce: {reproduction['report']}")
+
 # September's charges, billed on that version — the same basis the charges screen previews
 call("POST", f"/api/money/entrances/{entrance}/charge-runs", {"period": "2026-09", "legalDate": "2026-09-01"})
 
