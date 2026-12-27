@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -55,6 +56,9 @@ class MoneyAccessTest {
 
     @Test
     fun `PM-SEC-002 an occupant reads the unit's charges from their stay's first day and no total — an occupant who owns or keeps it reads all`() {
+        // who reads the unit's debts by owner reads its charges whole: the same lines, the occupant's left out
+        fun lines(action: Action) = Policy.MATRIX.filter { it.action == action }.map { it.copy(action = Action.READ_UNIT_CHARGES) }
+        assertThat(lines(Action.READ_UNIT_OWNER_DEBTS)).isEqualTo(lines(Action.READ_UNIT_CHARGES).filter { it.role != Role.OCC })
         val movedIn = LocalDate.parse("2026-06-15")
         whenever(household.stayBegan(any(), any(), any(), any())).thenReturn(movedIn)
         val occupant = person(Held(Role.OCC, entrance, setOf(flat1)))
