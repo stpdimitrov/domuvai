@@ -9,6 +9,8 @@ import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.evidence.Documents
 import zues.app.evidence.StoredDocument
+import org.springframework.context.ApplicationEventPublisher
+import zues.kernel.PreconditionNotMet
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -23,11 +25,15 @@ class MunicipalFilingTest {
     private val stored = mutableListOf<StatutoryTask>()
     private val metRows = mutableListOf<StatutoryTaskMet>()
     private val acks = mutableListOf<FilingAcknowledgement>()
+    private val lodgedRows = mutableListOf<FilingLodged>()
+    private val published = mutableListOf<DeviationTaken>()
     private val storedDocs = mutableSetOf<UUID>()
 
     private val tasks = mock<StatutoryTaskRepository>()
     private val met = mock<StatutoryTaskMetRepository>()
     private val acknowledgements = mock<FilingAcknowledgementRepository>()
+    private val lodgings = mock<FilingLodgedRepository>()
+    private val gate = DeviationGate(ApplicationEventPublisher { published += it as DeviationTaken })
     private val documents = mock<Documents>()
     private val aggregates = mock<JdbcAggregateTemplate>()
 
@@ -36,17 +42,19 @@ class MunicipalFilingTest {
         whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] && it.ruleId == a.arguments[1] } }
         whenever(met.findAllById(any())).thenAnswer { a -> val ids = (a.arguments[0] as Iterable<*>).toSet(); metRows.filter { it.taskId in ids } }
         whenever(acknowledgements.findByTaskIdIn(any())).thenAnswer { a -> val ids = (a.arguments[0] as Collection<*>).toSet(); acks.filter { it.taskId in ids } }
+        whenever(lodgings.findByTaskIdIn(any())).thenAnswer { a -> val ids = (a.arguments[0] as Collection<*>).toSet(); lodgedRows.filter { it.taskId in ids } }
         whenever(documents.find(any(), any())).thenAnswer { a -> if (a.arguments[1] in storedDocs) mock<StoredDocument>() else null }
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
                 is FilingAcknowledgement -> acks += row
                 is StatutoryTaskMet -> metRows += row
+                is FilingLodged -> lodgedRows += row
             }
             a.arguments[0]
         }
     }
 
-    private val filings = MunicipalFilings(tasks, met, acknowledgements, documents, aggregates, Clock.fixed(Instant.parse("2026-04-20T08:00:00Z"), ZoneOffset.UTC))
+    private val filings = MunicipalFilings(tasks, met, acknowledgements, lodgings, documents, aggregates, gate, Clock.fixed(Instant.parse("2026-04-20T08:00:00Z"), ZoneOffset.UTC))
 
     private fun filingTask(rule: String = "PM-REG-001"): StatutoryTask {
         val t = ComplianceSweep.filingTask(entrance, LocalDate.parse("2026-03-15"), if (rule == "PM-REG-001") 0 else 1, LocalDate.parse("2026-03-16"), Instant.EPOCH)!!
@@ -100,5 +108,57 @@ class MunicipalFilingTest {
         val other = task.copy(id = UUID.randomUUID(), ruleId = "PM-GA-001").also { stored += it }
         assertThatThrownBy { filings.acknowledge(entrance, other.id, AcknowledgeFiling("ref", null, LocalDate.parse("2026-04-10")), chair) }.isInstanceOf(FilingRefused::class.java)
         assertThat(acks).isEmpty()
+    }
+
+    @Test
+    fun `PM-REG-008 a filing lodged without its acknowledgement and without a deviation is refused`() {
+        val task = filingTask()
+        listOf(LodgeFiling(LocalDate.parse("2026-04-10")), LodgeFiling(LocalDate.parse("2026-04-10"), "late-upload", "  ")).forEach { bare ->
+            assertThatThrownBy { filings.lodge(entrance, task.id, bare, chair) }.isInstanceOf(PreconditionNotMet::class.java).hasMessageContaining("PM-SYS-006")
+        }
+        assertThat(lodgedRows).isEmpty()
+        assertThat(published).isEmpty()
+        assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.OVERDUE)
+    }
+
+    @Test
+    fun `PM-SYS-006 a filing lodged under a late-upload deviation is FILED_ACK_PENDING until its acknowledgement files it`() {
+        val task = filingTask()
+        val lodged = filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-10"), " late-upload ", "the stamped copy is still at the municipality"), chair)
+        val taken = published.single()
+        assertThat(taken.deviation.precondition).isEqualTo(PaperworkPrecondition.LATE_UPLOAD.code)
+        assertThat(taken.deviation.reason).isEqualTo("the stamped copy is still at the municipality")
+        assertThat(taken.recordedBy).isEqualTo(chair)
+        assertThat(taken.module to taken.act).isEqualTo("compliance" to "file-acknowledgement-to-follow")
+        assertThat(taken.actId).isEqualTo(lodged.id)
+        assertThat(lodged.deviationId).isEqualTo(taken.deviationId)
+        assertThat(lodged.basisHash).isEqualTo(ComplianceSweep.sha256(lodged.basis))
+        assertThat(status(task, "2026-04-09").status).isEqualTo(FilingStatus.DUE)
+        assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.FILED_ACK_PENDING)
+        assertThat(status(task, "2026-04-20").acknowledgement).isNull()
+        // Not FILED: no task is met, so the sweep's overdue reading and the penalty register still see it open past its due day.
+        assertThat(metRows).isEmpty()
+        assertThat(stateOn(task, null, LocalDate.parse("2026-04-20")).state).isEqualTo(TaskState.OVERDUE)
+        assertThatThrownBy { filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-11"), "late-upload", "again"), chair) }
+            .isInstanceOf(FilingRefused::class.java).hasMessageContaining("already lodged")
+
+        filings.acknowledge(entrance, task.id, AcknowledgeFiling("СО-94-00-123", null, LocalDate.parse("2026-04-15")), chair)
+        assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.FILED)
+        assertThat(published).containsExactly(taken)                                             // the deviation stays on record
+        assertThat(lodgedRows).containsExactly(lodged)
+    }
+
+    @Test
+    fun `PM-SYS-006 a deviation from any precondition but late-upload is refused and nothing is written`() {
+        val task = filingTask()
+        assertThatThrownBy { filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-10"), "quorum", "half the owners came"), chair) }
+            .isInstanceOf(DeviationRefused::class.java)
+        assertThatThrownBy { filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-10"), "missing-photo-evidence", "no photo"), chair) }
+            .isInstanceOf(PreconditionNotMet::class.java)
+        assertThatThrownBy { filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-21"), "late-upload", "lodged tomorrow"), chair) }
+            .isInstanceOf(FilingRefused::class.java)
+        assertThat(lodgedRows).isEmpty()
+        assertThat(published).isEmpty()
+        assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.OVERDUE)
     }
 }

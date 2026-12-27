@@ -5107,7 +5107,7 @@ export interface components {
             packetComplete?: boolean;
             ruleId: string;
             /** @enum {string} */
-            status: "DUE" | "OVERDUE" | "FILED";
+            status: "DUE" | "OVERDUE" | "FILED_ACK_PENDING" | "FILED";
             /** Format: uuid */
             taskId: string;
             term?: components["schemas"]["StatedTerm"];

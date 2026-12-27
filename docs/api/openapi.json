@@ -4703,6 +4703,7 @@
             "enum": [
               "DUE",
               "OVERDUE",
+              "FILED_ACK_PENDING",
               "FILED"
             ],
             "type": "string"
