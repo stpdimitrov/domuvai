@@ -53,3 +53,20 @@ export function foundingStepOf(input: Input): Schemas["RecordFoundingStep"] {
 // Rule: PM-GOV-013, PM-SYS-003
 export const generatedLine = (stored: boolean) =>
   stored ? "Документът на споразумението е съставен на български език и е съхранен." : "Този документ вече е съхранен; нищо ново не е записано.";
+
+/**
+ * The filing's recorded steps and the next one with its due day, as the API answers them (WEB-153). The day is never
+ * computed here; where the API names none, none is shown.
+ */
+// Rule: PM-GOV-012
+export function foundingShown(f: Schemas["FoundingFilingsOnDay"]) {
+  return {
+    steps: f.steps.map((s) => ({
+      id: s.id, document: s.documentId, by: s.recordedBy,
+      line: `${STEP[s.step]} на ${dayOf(s.happenedOn)}`,
+    })),
+    next: f.nextStep
+      ? `Следваща стъпка: ${STEP[f.nextStep]} · ${f.nextDueOn ? `срок ${dayOf(f.nextDueOn)}` : "системата не посочва срок"}${f.nextDueBasis ? ` · основание: ${f.nextDueBasis}` : ""}`
+      : "Системата не посочва следваща стъпка.",
+  };
+}

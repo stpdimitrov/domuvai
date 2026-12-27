@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foundingStepOf, generatedLine, obligationRecordOf, obligationRow } from "./obligations.ts";
+import { foundingShown, foundingStepOf, generatedLine, obligationRecordOf, obligationRow } from "./obligations.ts";
 import { refused, undoneBy } from "./refusal.ts";
 
 const task = { entranceId: "e", taskId: "t", ruleId: "PM-MNT-006", subject: "2026", dueOn: "2026-03-31", state: "OVERDUE" as const, owner: "MB" as const };
@@ -38,4 +38,13 @@ test("PM-GOV-013 the document is said to be stored only as the API answers, its 
 
 test("PM-SYS-003 the agreement's document is said to be in Bulgarian", () => {
   assert.ok(generatedLine(true).includes("на български език"));
+});
+
+test("PM-GOV-012 the steps and the next due date are shown as the API returns them", () => {
+  const step = { id: "s", entranceId: "e", step: "REGISTER_FILED" as const, happenedOn: "2026-12-01", documentId: "d", recordedBy: "u", recordedAt: "2026-12-01T10:00:00Z", basis: "b", basisHash: "h", lawVersion: "1", engineVersion: "1" };
+  const shown = foundingShown({ steps: [step], nextStep: "BULSTAT_APPLIED", nextDueOn: "2031-01-05", nextDueBasis: "PM-GOV-012" });
+  assert.deepEqual(shown.steps, [{ id: "s", document: "d", by: "u", line: "подадено заявление за вписване в общинския регистър на 01.12.2026" }]);
+  assert.equal(shown.next, "Следваща стъпка: подадено заявление за БУЛСТАТ · срок 05.01.2031 · основание: PM-GOV-012");
+  assert.equal(foundingShown({ steps: [], nextStep: "CERTIFICATE_RECEIVED" }).next, "Следваща стъпка: получено удостоверение · системата не посочва срок");
+  assert.equal(foundingShown({ steps: [] }).next, "Системата не посочва следваща стъпка.");
 });

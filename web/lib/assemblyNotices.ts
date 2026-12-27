@@ -5,6 +5,7 @@
  * Pure, so it is tested on Node's own runner.
  */
 import type { components } from "./api/schema.d.ts";
+import { sofiaTime } from "./sofia.ts";
 
 type Release = components["schemas"]["ReleaseNoticeRequest"];
 type Removal = components["schemas"]["RemoveAgendaItemRequest"];
@@ -38,3 +39,15 @@ export const ANNOUNCED: Record<Protocol["decisions"][number]["status"], string> 
 /** Rule: PM-GA-020 — what a posted protocol is: an assembly's, or a paper decision's under its number. */
 // Rule: PM-GA-020
 export const protocolTitle = (p: Protocol): string => (p.paperDecisionId ? `Протокол на неприсъствено решение ${p.protocolRef ?? ""}`.trim() : "Протокол от общо събрание");
+
+/** One draft as the list gives it: its validation, and its release where there is one. Nothing is judged or filled in here. */
+// Rule: PM-AI-002
+export function draftRow(d: components["schemas"]["ListedNoticeDraft"]) {
+  const r = d.release;
+  return {
+    id: d.proposalId,
+    proposed: `предложена на ${sofiaTime(d.proposedAt)}`,
+    validation: d.passedValidation ? "минава проверката" : `не минава проверката: ${d.missing.join("; ")}`,
+    release: r ? { by: r.releasedBy, role: r.roleHeld, at: sofiaTime(r.releasedAt), hash: r.contentHash, proposedHash: r.proposedHash } : null,
+  };
+}

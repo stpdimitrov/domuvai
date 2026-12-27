@@ -12,7 +12,7 @@ import NoEntrance from "@/app/(console)/NoEntrance";
 import { ASSOCIATION_FORMS, associationRead } from "@/lib/association";
 import { CLOSED_COMPLEX, contractLine } from "@/lib/managementContract";
 import { AssociationForm, BulstatForm, ContractForm, InsuranceForm } from "./AssociationForms";
-import { generatedLine, STEP } from "@/lib/obligations";
+import { foundingShown, generatedLine, STEP } from "@/lib/obligations";
 import { ActForm } from "@/app/(console)/ActForm";
 import { documentsOf } from "../documents";
 import { fileStep, generateAgreement } from "./associationActions";
@@ -41,6 +41,7 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * The deployment's mode (WEB-101, Rule: PM-PMC-014): a self-managed one has no company, so the firm's office, its
  * delegation field and the register-entry form are not offered, and the register is not read; every statutory form stays.
  * WEB-148: the agreement's document (Rule: PM-GOV-013, PM-SYS-003) and the filing's steps with evidence (Rule: PM-GOV-012).
+ * WEB-153: the recorded steps and the next one's due day, as the API reads them (Rule: PM-GOV-012).
  * WEB-106: the association's BULSTAT and whether it can apply for a grant, as stored, and the form that records it (Rule:
  * PM-REG-005); in a professional deployment, the firm's contract — its term, the cap and any warning as the API gives them,
  * and no automatic renewal (Rule: PM-PMC-006) — the register entry's renewal (WEB-124, Rule: PM-PMC-002) — and the manager's liability insurance, its standing as the API judges it,
@@ -66,6 +67,10 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
     ? associationRead(await reach(() => api.GET("/api/identity/entrances/{entranceId}/association", { params: { path: { entranceId: view.entrance.id } } })))
     : null;
   const evidence = association && view.kind === "ok" ? await documentsOf(view.entrance.id) : null;
+  const founding = association && view.kind === "ok"
+    ? await reach(() => api.GET("/api/compliance/entrances/{entranceId}/founding-filings", { params: { path: { entranceId: view.entrance.id } } }))
+    : null;
+  const filings = founding?.data ? foundingShown(founding.data) : null;
   const contracts = view.kind === "ok" && form === CLOSED_COMPLEX
     ? await reach(() => api.GET("/api/registry/entrances/{entranceId}/management-contracts", { params: { path: { entranceId: view.entrance.id } } }))
     : null;
@@ -134,6 +139,16 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
               <ActForm act={generateAgreement} hidden={{ entrance: view.entrance.id }} title="Документ на споразумението" button="Състави документа"
                 hint="Документът се съставя от системата на български език от вписаното споразумение (чл. 28 ЗУЕС)." />
               {evidence?.refused && <div className="as-refused" role="alert">{evidence.refused}</div>}
+              <div className="acct-title">Вписани стъпки</div>
+              {!founding && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+              {founding && !founding.data && <div className="as-refused" role="alert">{unansweredBy(founding, "стъпките по вписването")}</div>}
+              {filings && (
+                <div data-founding>
+                  {filings.steps.length === 0 && <div>Няма вписана стъпка.</div>}
+                  <ul>{filings.steps.map((s) => <li key={s.id}>{s.line} · документ <code>{s.document}</code> · вписал <code>{s.by}</code></li>)}</ul>
+                  <div>{filings.next}</div>
+                </div>
+              )}
               <ActForm act={fileStep} hidden={{ entrance: view.entrance.id }} title="Вписване на сдружението след учредяването" button="Запиши стъпката"
                 hint="Всяка стъпка се записва веднъж, по ред, с документ за доказателство (чл. 29 ЗУЕС). Сроковете са в календара на задълженията."
                 fields={[
