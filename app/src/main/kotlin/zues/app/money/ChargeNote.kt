@@ -7,6 +7,9 @@ import org.springframework.data.repository.ListCrudRepository
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.identity_org.Deployment
+import zues.app.identity_org.DeploymentMode
+import zues.app.intake.GoLiveGate
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
@@ -76,6 +79,8 @@ class CreditNoteExceedsCharge(message: String) : RuntimeException(message)
  * - a **debit note** debits the unit's receivable with a new debt dated on the note — never back-dated onto the bill,
  *   so no arrear is aged from a day nothing was billed — and credits the line's income stream.
  * A note is dated on or after its charge and never after today; it takes the unit's lock, as a payment does.
+ * In a PROFESSIONAL deployment a debit note is refused until the entrance's fee sheet has reproduced (ADR-012 §7), as a
+ * charge run is; a credit note is never gated.
  */
 @Service
 class ChargeNoteService(
@@ -86,6 +91,8 @@ class ChargeNoteService(
     private val aggregates: JdbcAggregateTemplate,
     private val jdbc: JdbcTemplate,
     private val clock: Clock,
+    private val goLive: GoLiveGate,
+    private val deployment: Deployment,
 ) {
     // Rule: PM-FEE-015
     @Transactional
@@ -101,6 +108,11 @@ class ChargeNoteService(
                 prior.valueDate.toString() != request.valueDate || prior.reason != request.reason
             ) throw IdempotencyKeyReused("Idempotency-Key $idempotencyKey was used for a different note")
             return view(prior, line)
+        }
+
+        // Rule: PM-FEE-014 — ADR-012 §7: a debit note bills for real, so it waits as a charge run does; a credit note never does
+        if (request.kind == NoteKind.DEBIT && deployment.mode == DeploymentMode.PROFESSIONAL && !goLive.reproducedFor(entranceId)) {
+            throw NotReproducedYet()
         }
 
         require(request.amountMinor > 0) { "a note must be a positive amount" }

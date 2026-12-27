@@ -48,6 +48,12 @@ class ChargeNoteController(private val notes: ChargeNoteService, private val acc
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to (e.message ?: "not found"))
 
+    /** A debit note on a professional deployment's entrance whose fee sheet has not reproduced (ADR-012 §7). */
+    // Rule: PM-FEE-014
+    @ExceptionHandler(NotReproducedYet::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotReproduced(e: NotReproducedYet): Map<String, String> = mapOf("error" to e.message!!)
+
     /** A credit note past what stands of the charge, a note on a run not yet issued, or an Idempotency-Key already used for a different note → 409. */
     @ExceptionHandler(CreditNoteExceedsCharge::class, IdempotencyKeyReused::class, DuplicateKeyException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
