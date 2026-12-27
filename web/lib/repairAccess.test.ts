@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accessOf, answerOf, escalationOf, mayorOrderOf, mayorRequestOf, planOf } from "./repairAccess.ts";
+import { accessOf, answerOf, escalationOf, mayorOrderOf, mayorRequestOf, openWorkLine, planOf, summaryItemLine } from "./repairAccess.ts";
 
 test("PM-MNT-015 a plan is sent with its decision, years and works, money in minor units", () => {
   const input = { decision: "d1", adoptedOn: "2026-01-05", fromYear: "2026", toYear: "2028", items: "2027; ремонт; необходим; 1200,50; покрив; южен скат" };
@@ -31,4 +31,9 @@ test("PM-MNT-004 the mayor is asked with the refusal record, its signers and the
   assert.ok("refused" in mayorRequestOf({ ...typed, document: "" }));
   assert.deepEqual(mayorOrderOf({ orderedOn: "2026-12-20", document: "d" }), { orderedOn: "2026-12-20", documentId: "d" });
   assert.ok("refused" in mayorOrderOf({ orderedOn: "2026-12-20" }));
+});
+
+test("PM-ORG-012 the summary's plan items and open works are said as the API gives them", () => {
+  assert.equal(openWorkLine({ description: "Покрив", workClass: "URGENT", status: "RAISED", raisedOn: "2026-02-03" }), "Покрив — неотложен, заявена, вдигната на 03.02.2026");
+  assert.equal(summaryItemLine({ commonPart: "фасада", works: "REPAIR", worksClass: "NECESSARY", plannedYear: 2027, estimateMinor: 120050 }), "2027 г.: фасада — ремонт, необходим, €1.200,50");
 });

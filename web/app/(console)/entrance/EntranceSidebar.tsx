@@ -18,6 +18,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Обявени съобщения", href: "/entrance/posted-notices" },
   { label: "Обекти и идеални части", href: "/entrance/units" },
   { label: "Общи части", href: "/entrance/common-parts" },
+  { label: "Приходи от общи части", href: "/entrance/common-income" },
   { label: "Книга на етажната собственост", href: "/entrance/book" },
   { label: "Живущи в обектите", href: "/entrance/household" },
   { label: "Животни и отсъствия", href: "/entrance/animals" },

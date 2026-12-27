@@ -688,9 +688,29 @@ KEPT_BY_THE_BOARD |= {("POST", OBLIGATIONS + "/{taskId}/records"), ("POST", FOUN
 MAINTENANCE_READS += [OBLIGATIONS, OBLIGATIONS + "/{taskId}/records", FOUNDING, AGREEMENT]
 REFUSED_BY_DESIGN.update({("POST", OBLIGATIONS + "/{taskId}/records"): 404, ("POST", FOUNDING): 400, ("POST", AGREEMENT): 404})
 
+# WEB-149 (PM-SEC-001, PM-FEE-020, PM-ORG-012): the municipality's access, the common parts' income and the plan summary. The
+# writes are asked with the board's token and stored nowhere: an access naming no party (400), an end of an access nothing
+# has (404), an income citing no source and a use citing no passed decision (400). The summary is read by the controller, a user.
+MUNICIPAL = "/api/identity/entrances/{entranceId}/municipal-access"
+INCOME = "/api/money/entrances/{entranceId}/common-income"
+SUMMARY = MAINTENANCE + "/plan-summary"
+CALLS[("POST", MUNICIPAL)] = lambda e: (f"/api/identity/entrances/{e}/municipal-access", {})
+CALLS[("POST", MUNICIPAL + "/{accessId}/end")] = lambda e: (f"/api/identity/entrances/{e}/municipal-access/{NO_ONE}/end", {"lastDay": "2026-10-01"})
+CALLS[("POST", INCOME)] = lambda e: (f"/api/money/entrances/{e}/common-income",
+    {"kind": "LETTING", "amountMinor": 100, "valueDate": "2026-09-01", "receivedInto": "OPERATING"}, {"Idempotency-Key": str(uuid.uuid4())})
+CALLS[("POST", INCOME + "/uses")] = lambda e: (f"/api/money/entrances/{e}/common-income/uses",
+    {"amountMinor": 100, "valueDate": "2026-09-01", "paidFrom": "OPERATING", "decisionId": "e2e-none", "purpose": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())})
+CALLS[("GET", SUMMARY)] = lambda e: (f"/api/maintenance/entrances/{e}/plan-summary", None)
+MAINTENANCE_READS += [SUMMARY]
+KEPT_BY_THE_BOARD |= {("POST", MUNICIPAL), ("POST", MUNICIPAL + "/{accessId}/end"), ("POST", INCOME), ("POST", INCOME + "/uses")}
+REFUSED_BY_DESIGN.update({("POST", MUNICIPAL): 400, ("POST", MUNICIPAL + "/{accessId}/end"): 404, ("POST", INCOME): 400, ("POST", INCOME + "/uses"): 400})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-149 (PM-FEE-020): the two forms; no figure of the seed depends on either. The municipality's forms and the plan
+    # summary are on pages mandates_screen and repair_plan_screen read.
+    "/entrance/common-income?entrance={e}": ["Приходи от общи части", "Запиши прихода", "Запиши разхода"],
     # WEB-148 (PM-MNT-006): the calendar's days follow the clock, so no figure of the seed is named; the form is offered.
     "/entrance/obligations?entrance={e}": ["Календар на задълженията", "Запиши към задължението"],
     # WEB-147 (PM-GA-004, PM-GA-020): what is posted at the entrance; no figure of the seed depends on it.
@@ -2786,7 +2806,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     listed = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates")[1]) if CARRIED.get(api) else []
     status, page = fetch(web, path)
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
-    for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("refusal", "Впиши отказа"), ("tying", "Свържи входа"), ("untying", "Развържи входа")):
+    for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("refusal", "Впиши отказа"), ("tying", "Свържи входа"), ("untying", "Развържи входа"), ("municipal access", "Впиши достъпа"), ("ending municipal access", "Приключи достъпа")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
     # WEB-85 (PM-GOV-009) — the ground is a choice of the statute's two, none chosen to begin with
     grounds = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)) for tag in re.findall(r'<input\b(?=[^>]*name="reason")[^>]*>', page)]
@@ -3372,7 +3392,7 @@ def repair_plan_screen(web, entrance, signed_in):
         print("—   /entrance/repair-plan  NOT checked: no sign-in")
         return []
     status, page = fetch(web, path)
-    failures = [f"{path}: does not show {w!r}" for w in ("Няма приет план за ремонти.", "Приета нова редакция на плана") if w not in visible_text(page)]
+    failures = [f"{path}: does not show {w!r}" for w in ("Няма приет план за ремонти.", "Приета нова редакция на плана", "Справка за собствениците и ползвателите", "Неприключени работи") if w not in visible_text(page)]
     a_status, _, body = submit_form(web, path, page, 'name="items"', {"decision": "", "other": "e2e-none", "adoptedOn": "2026-01-05", "fromYear": "2027",
                                                                      "toYear": "2028", "items": "2027; ремонт; необходим; 100; e2e покрив"})
     if status != 200 or a_status != 200 or "Системата не прие това" not in visible_text(body):

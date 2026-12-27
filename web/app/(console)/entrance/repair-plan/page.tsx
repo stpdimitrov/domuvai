@@ -3,7 +3,7 @@ import { api } from "@/lib/api/client";
 import { entranceAt, eur, reach } from "@/lib/console";
 import { dayOf } from "@/lib/registers";
 import { unansweredBy } from "@/lib/refusal";
-import { WORKS, WORKS_CLASS } from "@/lib/repairAccess";
+import { openWorkLine, summaryItemLine, WORKS, WORKS_CLASS } from "@/lib/repairAccess";
 import { ActForm } from "@/app/(console)/ActForm";
 import { passedDecisions } from "../charges/decisions";
 import EntranceShell, { CARD, NOTE } from "../EntranceShell";
@@ -17,12 +17,14 @@ export default async function RepairPlanPage({ searchParams }: { searchParams: P
   const asked = await searchParams;
   const view = await entranceAt(asked.entrance);
   const entranceId = view.kind === "ok" ? view.entrance.id : "";
-  const [read, decisions] = view.kind === "ok"
+  const [read, decisions, summaryRead] = view.kind === "ok"
     ? await Promise.all([
         reach(() => api.GET("/api/maintenance/entrances/{entranceId}/repair-plans", { params: { path: { entranceId } } })),
         passedDecisions(entranceId),
+        reach(() => api.GET("/api/maintenance/entrances/{entranceId}/plan-summary", { params: { path: { entranceId } } })),
       ])
-    : [null, null];
+    : [null, null, null];
+  const summary = summaryRead?.data;
   const plan = read?.data;
   const current = plan?.versions.find((v) => v.version === plan.inForce);
   const offers = decisions && "passed" in decisions ? decisions.passed.map((d) => ({ value: d.id, label: d.label })) : [];
@@ -48,6 +50,21 @@ export default async function RepairPlanPage({ searchParams }: { searchParams: P
       )}
       {plan && plan.versions.length > 0 && (
         <ul style={NOTE}>{plan.versions.map((v) => <li key={v.planId}>Редакция {v.version} — приета на {dayOf(v.adoptedOn)}, {v.fromYear}–{v.toYear} г.</li>)}</ul>
+      )}
+      {/* Rule: PM-ORG-012 — what the owners and users are shown, read on its own: a refusal of one read leaves the other */}
+      {view.kind === "ok" && !summary && <div className="as-refused" role="alert" style={CARD}>{unansweredBy(summaryRead, "справката за собствениците")}</div>}
+      {summary && (
+        <section className="co-card as-facts" style={CARD} data-summary>
+          <div className="acct-title">Справка за собствениците и ползвателите към {dayOf(summary.on)}</div>
+          {summary.plan ? (
+            <>
+              <div>Редакция {summary.plan.version}, {summary.plan.fromYear}–{summary.plan.toYear} г., приета на {dayOf(summary.plan.adoptedOn)}</div>
+              <ul>{summary.plan.items.map((i, n) => <li key={n}>{summaryItemLine(i)}</li>)}</ul>
+            </>
+          ) : <div>Няма приет план за ремонти към деня.</div>}
+          <div className="acct-title">Неприключени работи</div>
+          {summary.openWorks.length === 0 ? <div>Няма неприключени работи.</div> : <ul>{summary.openWorks.map((w, n) => <li key={n}>{openWorkLine(w)}</li>)}</ul>}
+        </section>
       )}
       {decisions && "refused" in decisions && <div className="as-refused" role="alert" style={CARD}>{decisions.refused}</div>}
       {view.kind === "ok" && (
