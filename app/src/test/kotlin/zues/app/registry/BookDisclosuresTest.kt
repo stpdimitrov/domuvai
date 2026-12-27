@@ -48,7 +48,7 @@ class BookDisclosuresTest {
     private val holdings = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> holdings[who.party]?.let { setOf(Held(it, entrance, setOf(flat1))) }.orEmpty() }))
     private val access = BookAccessService(book, entrances, mock(), mock(), aggregates, policy, clock)
-    private val service = BookDisclosures(access, book, units, repository, aggregates, policy, clock)
+    private val service = BookDisclosures(access, book, units, repository, policy, clock)
 
     private fun person(role: Role?) = Asking(Login("https://id.example.test/realms/domuvai", UUID.randomUUID().toString()), UUID.randomUUID()).also { if (role != null) holdings[it.party!!] = role }
     private val manager = person(Role.BM)
@@ -77,6 +77,7 @@ class BookDisclosuresTest {
         )
         whenever(book.forEntrance(entranceId, today)).thenReturn(theBook)
         whenever(aggregates.insert(any<Any>())).thenAnswer { it.arguments[0].also { row -> written += row } }
+        whenever(repository.insert(any())).thenAnswer { (it.arguments[0] as BookDisclosureRow).also { row -> written += row } }
     }
 
     @Test
@@ -98,9 +99,9 @@ class BookDisclosuresTest {
         assertThat(entry.kind).isEqualTo(BookAccessKind.DISCLOSURE.name)
         assertThat(entry.outcome).isEqualTo(BookAccessOutcome.SERVED.name)
         assertThat(entry.ruleId).isEqualTo("PM-SEC-003")
-        inOrder(aggregates, book) {
+        inOrder(aggregates, repository, book) {
             verify(aggregates).insert(any<BookAccessRow>())
-            verify(aggregates).insert(any<BookDisclosureRow>())
+            verify(repository).insert(any())
             verify(book).forEntrance(entranceId, today)
         }
     }
