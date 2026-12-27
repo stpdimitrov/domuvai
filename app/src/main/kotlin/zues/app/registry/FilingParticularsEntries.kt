@@ -5,6 +5,7 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -14,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -37,6 +41,10 @@ data class EnterContacts(val phone: String? = null, val email: String? = null)
  * entrance holds it is not said — a manager here learns nothing of other entrances (ADR-005).
  */
 class EisCodeHeld : RuntimeException("PM-REG-004: this ЕИСЕС code is already held by another entrance")
+
+/** A party's contacts as entered are personal data the register marks (PM-SEC-005): each is stored sealed (PM-SEC-010). */
+internal val CONTACT_PHONE = PersonalField("registry.party_contact_entry.phone")
+internal val CONTACT_EMAIL = PersonalField("registry.party_contact_entry.email", email = true)
 
 /** The longest identifier or contact kept — a bound on a short text, no legal number. */
 const val FILING_TEXT_MAX = 200
@@ -62,6 +70,7 @@ class FilingParticularsEntries(
     private val jdbc: JdbcTemplate,
     private val policy: Policy,
     private val clock: Clock,
+    private val cipher: FieldCipher,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
@@ -118,10 +127,12 @@ class FilingParticularsEntries(
         // one answer whether the party is missing or of another entrance: a manager here learns nothing of other entrances (ADR-005)
         jdbc.queryForList("SELECT id FROM registry.party WHERE id = ? AND entrance_id = ? FOR UPDATE", UUID::class.java, partyId, entranceId)
             .singleOrNull() ?: throw NoSuchElementException("no party $partyId in entrance $entranceId")
+        // Rule: PM-SEC-010 — the entry keeps the contacts sealed under the entrance's key, never in plaintext
         jdbc.update(
-            """INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone, email, entered_by, entered_at)
+            """INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone_sealed, email_sealed, entered_by, entered_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            UUID.randomUUID(), entranceId, partyId, phone, email, who.party, now(),
+            UUID.randomUUID(), entranceId, partyId, phone?.let { cipher.seal(entranceId, CONTACT_PHONE, it) },
+            email?.let { cipher.seal(entranceId, CONTACT_EMAIL, it) }, who.party, now(),
         )
         // the newest entry is the current one; any other key the document holds is kept as it was
         jdbc.update(
@@ -139,6 +150,38 @@ class FilingParticularsEntries(
         if (open && who.login == null && who.party == null) return
         val decision = policy.decide(who, Action.ENTER_BOOK, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed) throw BookReadForbidden(decision.ruleId)
+    }
+}
+
+/**
+ * The contact entries written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the
+ * one-off command: each value is sealed under its own row's entrance, opened again to prove it, and its plaintext
+ * emptied — the one change the table's trigger lets through, once. A second run finds no row in plaintext.
+ */
+@Component
+class ContactEntriesToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.party_contact_entry (phone, email)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val phone: String?, val email: String?)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        "SELECT id, entrance_id, phone, email FROM registry.party_contact_entry WHERE phone IS NOT NULL OR email IS NOT NULL ORDER BY entered_at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getString(4)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.party_contact_entry SET phone = NULL, email = NULL, phone_sealed = ?, email_sealed = ? WHERE id = ? AND phone_sealed IS NULL AND email_sealed IS NULL",
+            row.phone?.let { sealed(row.entranceId, CONTACT_PHONE, it) }, row.email?.let { sealed(row.entranceId, CONTACT_EMAIL, it) }, row.id,
+        )
+        // a row the table's trigger let nothing through for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the contact entry ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
+    }
+
+    /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+    private fun sealed(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+        check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
     }
 }
 

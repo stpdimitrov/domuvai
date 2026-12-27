@@ -22,6 +22,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
+/** A DEK and its version, handed to one caller: its own copy, zeroed by it once used. */
+class Dek(val version: Int, val key: ByteArray)
+
 /** Gives a new entrance its key in the flow that creates it; the registry calls it, so the root depends on no module. */
 fun interface EntranceKeys {
     fun provision(entranceId: UUID)
@@ -59,8 +62,8 @@ class Keyring(
 ) : EntranceKeys, AutoCloseable {
     private val random = SecureRandom()
 
-    /** An unwrapped DEK and the instant it is dropped. Read, filled and zeroed only inside the map's per-key lock. */
-    private class Cached(val dek: ByteArray, val until: Instant)
+    /** An unwrapped DEK, its version and the instant it is dropped. Read, filled and zeroed only inside the map's per-key lock. */
+    private class Cached(val version: Int, val dek: ByteArray, val until: Instant)
     private val cache = ConcurrentHashMap<UUID, Cached>()
 
     /** Drops every expired DEK even when nobody asks again: an idle key is gone within twice its lifetime. */
@@ -98,20 +101,38 @@ class Keyring(
      * The entrance's DEK in force — never made here: an entrance without one is an error, not a lazy creation (§2.4).
      * The caller gets a copy of its own, made under the same lock that fills and zeroes the cached one.
      */
-    fun dek(entranceId: UUID): ByteArray {
+    fun dek(entranceId: UUID): ByteArray = current(entranceId).key
+
+    // Rule: PM-SEC-010
+    /** The DEK in force and its version, as [dek] gives it: a copy of the caller's own, which the caller zeroes. */
+    fun current(entranceId: UUID): Dek {
         sweep()
-        var copy: ByteArray? = null
+        var copy: Dek? = null
         cache.compute(entranceId) { _, held ->
             val now = clock.instant()
             val live = if (held != null && now < held.until) held else {
                 held?.dek?.fill(0)
                 val row = latest(entranceId) ?: throw NoSuchElementException("entrance $entranceId has no key in the keyring (PM-SEC-010)")
-                Cached(kms.unwrap(row.kmsKeyId, row.wrappedDek, row.context), now.plus(cacheFor))
+                Cached(row.version, kms.unwrap(row.kmsKeyId, row.wrappedDek, row.context), now.plus(cacheFor))
             }
-            copy = live.dek.copyOf()
+            copy = Dek(live.version, live.dek.copyOf())
             live
         }
         return copy!!
+    }
+
+    // Rule: PM-SEC-010
+    /**
+     * The DEK of one version — the one a sealed value names. The version in force comes from the cache; an older one is
+     * unwrapped for this call alone and never cached. A copy of the caller's own either way.
+     */
+    fun dek(entranceId: UUID, version: Int): ByteArray {
+        val inForce = current(entranceId)
+        if (inForce.version == version) return inForce.key
+        inForce.key.fill(0)
+        val row = rows("WHERE entrance_id = ? AND key_version = ?", entranceId, version).singleOrNull()
+            ?: throw NoSuchElementException("entrance $entranceId has no key version $version in the keyring (PM-SEC-010)")
+        return kms.unwrap(row.kmsKeyId, row.wrappedDek, row.context)
     }
 
     // Rule: PM-SEC-010
