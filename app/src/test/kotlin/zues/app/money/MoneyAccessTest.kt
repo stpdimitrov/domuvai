@@ -78,6 +78,8 @@ class MoneyAccessTest {
         val occupant = person(Held(Role.OCC, entrance, setOf(flat1)))
         assertThatCode { access.unitCharges(flat1, occupant) }.describedAs("the occupant's own unit").doesNotThrowAnyException()
         refusedBy("PM-SEC-002") { access.unitCharges(flat2, occupant) }
+        refusedBy("PM-SEC-002") { access.unitOwnerDebts(flat1, occupant) }                // the owners its debts name are other persons
+        assertThatCode { access.unitOwnerDebts(flat1, person(Held(Role.OWN, entrance, setOf(flat1)))) }.doesNotThrowAnyException()
         val elsewhere = person(Held(Role.BM, UUID.randomUUID()))
         refusedBy("PM-SEC-002") { access.unitCharges(flat1, elsewhere) }
         refusedBy("PM-SEC-002") { access.unitCharges(flat1, Asking(Login("https://id.example.test", "nobody-in-the-book"), null)) }

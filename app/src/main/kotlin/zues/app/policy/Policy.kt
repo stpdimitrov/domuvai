@@ -64,6 +64,9 @@ enum class Action(val governedBy: String) {
     /** one unit's charges: its statement, its arrears, how a payment for it was allocated */
     READ_UNIT_CHARGES("PM-SEC-002"),
 
+    /** one unit's debts as they name persons: its arrears split by its current and former owners, its obligation certificates and who issued them — other persons' data, so not an occupant's */
+    READ_UNIT_OWNER_DEBTS("PM-SEC-002"),
+
     /** every unit of an entrance and what each was charged, paid and owes — its arrears, its journal: other persons' debts */
     READ_ENTRANCE_ARREARS("PM-SEC-002"),
 
@@ -305,7 +308,8 @@ class Policy(private val sources: List<RoleSource>) {
          * certify a unit's obligations (PM-DEBT-007), and the controller, who reads everything (PM-GOV-008). An entrance's
          * arrears — other persons' debts: the manager and the board, who pursue them (PM-DEBT-003), and the controller —
          * no owner as such. A member of a unit's household tied to a party — an occupant — reads that unit's charges and no
-         * other's, and nothing else in the matrix: no book, fund, assembly or vote (the owner's decision of 2026-12-26 21:28,
+         * other's — not the unit's debts by owner nor its certificates, which name persons (READ_UNIT_OWNER_DEBTS, read
+         * as the charges are by everyone else) — and nothing else in the matrix: no book, fund, assembly or vote (the owner's decision of 2026-12-26 21:28,
          * PM-SEC-002). The cashier, a holder of use and a firm's staff are given neither: no rule says so,
          * pending counsel. A declaration for the book: an owner or a user files their own, for a unit they hold
          * (PM-BOOK-003); one handed in on paper is recorded in its declarant's name by the manager or the board, who enter
@@ -418,6 +422,10 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_UNIT_CHARGES, Role.BM, "PM-DEBT-007"),
             Permit(Action.READ_UNIT_CHARGES, Role.MB, "PM-DEBT-007"),
             Permit(Action.READ_UNIT_CHARGES, Role.CTL, "PM-GOV-008"),
+            Permit(Action.READ_UNIT_OWNER_DEBTS, Role.OWN, "PM-SEC-002", ownUnitOnly = true),
+            Permit(Action.READ_UNIT_OWNER_DEBTS, Role.BM, "PM-DEBT-007"),
+            Permit(Action.READ_UNIT_OWNER_DEBTS, Role.MB, "PM-DEBT-007"),
+            Permit(Action.READ_UNIT_OWNER_DEBTS, Role.CTL, "PM-GOV-008"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.BM, "PM-DEBT-003"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.MB, "PM-DEBT-003"),
             Permit(Action.READ_ENTRANCE_ARREARS, Role.CTL, "PM-GOV-008"),

@@ -54,6 +54,16 @@ class MoneyAccess(
     }
 
     /**
+     * Rule: PM-SEC-002 — one unit's debts as they name persons: its arrears split by its current and former owners. Read
+     * as its charges are, except by an occupant, to whom they are other persons' data.
+     */
+    fun unitOwnerDebts(unitId: UUID, who: Asking) {
+        if (unasked(who)) return
+        val entranceId = units.entranceOf(unitId) ?: throw MoneyReadForbidden(Action.READ_UNIT_OWNER_DEBTS.governedBy)
+        require(Action.READ_UNIT_OWNER_DEBTS, Resource.OfUnit(entranceId, unitId), who)
+    }
+
+    /**
      * Rule: PM-SEC-002 — a payment's allocation: its unit's charges, decided on the payment's own record. A payment that
      * is not there is decided on the entrance alone, so an owner is refused as for any other unit's payment — and
      * learns nothing of whether it exists.
@@ -166,13 +176,13 @@ class MoneyAccess(
     }
 
     /**
-     * Rule: PM-DEBT-007, PM-SEC-002 — a unit's certificates are read as its charges are: its owner or occupant, the manager, the board
+     * Rule: PM-DEBT-007, PM-SEC-002 — a unit's certificates name persons, so they are read as its debts by owner are: its owner, the manager, the board
      * and the controller. Returns the rule that allowed the read, for its log; `OPEN` with sign-in switched off.
      */
     fun certificateReader(unitId: UUID, who: Asking): String {
         if (unasked(who)) return SIGN_IN_OFF
-        val entranceId = units.entranceOf(unitId) ?: throw MoneyReadForbidden(Action.READ_UNIT_CHARGES.governedBy)
-        val decision = policy.decide(who, Action.READ_UNIT_CHARGES, Resource.OfUnit(entranceId, unitId), LocalDate.parse(toSofiaDate(clock.instant())))
+        val entranceId = units.entranceOf(unitId) ?: throw MoneyReadForbidden(Action.READ_UNIT_OWNER_DEBTS.governedBy)
+        val decision = policy.decide(who, Action.READ_UNIT_OWNER_DEBTS, Resource.OfUnit(entranceId, unitId), LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed) throw MoneyReadForbidden(decision.ruleId)
         return decision.ruleId
     }
