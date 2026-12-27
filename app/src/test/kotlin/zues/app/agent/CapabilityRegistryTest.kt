@@ -26,7 +26,7 @@ class CapabilityRegistryTest {
 
     private class Fixed(override val capability: Capability, private val output: Output) : CapabilityHandler {
         var calls = 0
-        override fun handle(request: CapabilityRequest, call: AgentCall): Output { calls++; return output }
+        override fun handle(request: CapabilityRequest, call: AgentCall): Output { calls++; call.retrieved(output.grounding.sourceIds); return output }
     }
 
     /** Every call runs in the asking person's one entrance (PM-AI-006), unless a test names another scope. */

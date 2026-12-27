@@ -127,9 +127,11 @@ class CapabilityDispatcher(
         if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) {
             return Dispatched.Refused(cls, listOf("PM-AI-006"), "the agent runs only in the asking person's one entrance")
         }
+        // Rule: PM-AI-006 — a read the owning module refuses this person is refused here too, and kept as evidence;
         // Rule: PM-AI-005 — nothing to say (the model off included): "that is not in this building's records"
-        val output = handler.handle(request, trace)
-            ?: return Dispatched.Refused(cls, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS)
+        val output = try { handler.handle(request, trace) } catch (e: ReadRefused) {
+            return Dispatched.Refused(cls, listOf("PM-AI-006", e.ruleId).distinct(), "refused the asking person by ${e.ruleId}: ${e.what}")
+        } ?: return Dispatched.Refused(cls, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS)
         trace.output = output
         // Rule: PM-AI-004, PM-AI-009 — a numeral no slot, record figure or citation accounts for blocks it, a date the model
         // typed included: the person gets the not-in-records answer. Slots are filled for today in Sofia (PM-SYS-002).
@@ -144,6 +146,11 @@ class CapabilityDispatcher(
         // reconstruction; and a rule is cited only if the catalogue in force has it
         if (released.grounding.isEmpty()) {
             return Dispatched.Refused(cls, listOf("PM-AI-005"), "no grounding: that is not in this building's records", NOT_IN_RECORDS)
+        }
+        // a record is cited only if a read returned it to this person in this dispatch — never one the handler names unread
+        val unread = released.grounding.sourceIds.filterNot(trace.retrieved::contains)
+        if (unread.isNotEmpty()) {
+            return Dispatched.Refused(cls, listOf("PM-AI-005"), "cites records no read returned to the asking person: $unread", NOT_IN_RECORDS)
         }
         val unknown = released.grounding.ruleIds.filterNot(catalogue::has)
         if (unknown.isNotEmpty()) return Dispatched.Refused(cls, listOf("PM-AI-005"), "cites rules the catalogue in force does not have: $unknown")

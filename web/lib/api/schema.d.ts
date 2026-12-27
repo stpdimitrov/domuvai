@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/agent/entrances/{entranceId}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit the asker may not read is a 403 naming the read's rule, kept as evidence. The model is off: a grounded answer is a fixed template listing the records it cites (sourceIds); nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction */
+        post: operations["post_agent_entrances_entranceId_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies": {
         parameters: {
             query?: never;
@@ -3794,6 +3811,12 @@ export interface components {
             templateRef?: string;
             text: string;
         };
+        AgentAnswer: {
+            answer: string;
+            grounded: boolean;
+            ruleIds: string[];
+            sourceIds: string[];
+        };
         AllocatedPart: {
             /** Format: int64 */
             amountMinor: number;
@@ -3864,6 +3887,11 @@ export interface components {
             rule: string;
             units: string[];
             unitsPermitted: boolean;
+        };
+        AskRequest: {
+            question?: string;
+            /** Format: uuid */
+            unitId?: string;
         };
         AssemblyDocuments: {
             attendanceSheet: string;
@@ -7885,6 +7913,54 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    post_agent_entrances_entranceId_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     get_assembly_entrances_entranceId_assemblies: {
         parameters: {
             query?: never;

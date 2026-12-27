@@ -51,9 +51,9 @@ class AgentInteractionIT {
     class Handlers {
         @Bean
         fun asker() = object : CapabilityHandler {
-            override val capability = Capability.ANSWER_GROUNDED_QUESTION
+            override val capability = Capability.EXPLAIN_COMPUTED_FIGURE
             override fun handle(request: CapabilityRequest, call: AgentCall): Output? =
-                call.complete("въпрос: ${request.input}")?.let { Output.Answer(it, Grounding(listOf(SOURCE), emptyList())) }
+                call.complete("въпрос: ${request.input}")?.let { call.retrieved(listOf(SOURCE)); Output.Answer(it, Grounding(listOf(SOURCE), emptyList())) }
         }
 
         @Bean
@@ -80,12 +80,12 @@ class AgentInteractionIT {
     @Test
     fun `PM-AI-007 every dispatch writes one interaction row with its prompt, model, versions and verdict`() {
         val a = entrance()
-        ask(a, Capability.ANSWER_GROUNDED_QUESTION)
+        ask(a, Capability.EXPLAIN_COMPUTED_FIGURE)
         ask(a, Capability.DRAFT_NOTICE)
         ask(a, Capability.VOTE_DECIDE_OR_HOLD_PROXY)
         val rows = rows(a).associateBy { it["capability"] }
-        assertThat(rows.keys).containsExactlyInAnyOrder("ANSWER_GROUNDED_QUESTION", "DRAFT_NOTICE", "VOTE_DECIDE_OR_HOLD_PROXY")
-        val off = rows.getValue("ANSWER_GROUNDED_QUESTION")
+        assertThat(rows.keys).containsExactlyInAnyOrder("EXPLAIN_COMPUTED_FIGURE", "DRAFT_NOTICE", "VOTE_DECIDE_OR_HOLD_PROXY")
+        val off = rows.getValue("EXPLAIN_COMPUTED_FIGURE")
         assertThat(off["prompt"]).isEqualTo("въпрос: кворум")
         assertThat(off["prompt_hash"]).isEqualTo(sha256Hex("въпрос: кворум"))
         assertThat(listOf(off["model_provider"], off["verdict"], off["released"])).containsExactly("off", "NOT_RUN", NOT_IN_RECORDS)
@@ -94,7 +94,7 @@ class AgentInteractionIT {
         // a dispatch out of its one entrance is kept too, as a row with no content (PM-AI-006)
         val b = entrance()
         EntranceScope.within(EntranceScope.Entrances(setOf(a, b))) {
-            dispatcher.dispatch(CapabilityRequest(Capability.ANSWER_GROUNDED_QUESTION, a, asking, "кворум"))
+            dispatcher.dispatch(CapabilityRequest(Capability.EXPLAIN_COMPUTED_FIGURE, a, asking, "кворум"))
         }
         assertThat(rows(a).filter { it["reason"] == "the agent runs only in the asking person's one entrance" }.map { it["prompt"] to it["output"] })
             .containsExactly(null to null)

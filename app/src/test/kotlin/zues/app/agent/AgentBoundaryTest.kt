@@ -26,6 +26,14 @@ class AgentBoundaryTest {
         /** Other modules' published read interfaces the agent may call, by fully-qualified name. */
         val READ_INTERFACES: Set<String> = setOf(
             "zues.app.law.ImpactIndex", "zues.app.law.ImpactIndex\$Companion", "zues.app.law.RuleImpact",   // the rule ids of the catalogue in force (PM-AI-005)
+            // who is asking and what they may do — the policy decides and writes nothing (PM-AI-006)
+            "zues.app.policy.WhoIsAsking", "zues.app.policy.Asking", "zues.app.policy.Login", "zues.app.policy.Policy",
+            "zues.app.policy.Action", "zues.app.policy.Resource", "zues.app.policy.Resource\$OfEntrance", "zues.app.policy.Decision", "zues.app.policy.Held",
+            // a unit's statement, read as the asker may read it (PM-SEC-002)
+            "zues.app.money.UnitStatements", "zues.app.money.UnitStatement", "zues.app.money.StatementLine", "zues.app.money.MoneyReadForbidden",
+            // the internal rules in force, read as the asker may read them (PM-GOV-017)
+            "zues.app.identity_org.HouseRulesInForce", "zues.app.identity_org.HouseRulesVersion",
+            "zues.app.identity_org.MandateAnswer", "zues.app.identity_org.MandateAnswer\$Done", "zues.app.identity_org.MandateAnswer\$Refused",
         )
 
         /** What the agent may not do with the database scope: enter one, leave one, or make one — it only reads the asking person's. */
