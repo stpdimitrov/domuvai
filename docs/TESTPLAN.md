@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **219** (94%) |
-| Remaining | **14** |
+| Proved by a test named after the rule | **221** (95%) |
+| Remaining | **12** |
 | Proposed slices at ~10 rules each | **5** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -35,16 +35,14 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-11 rule(s) remaining across 3 slice(s).
+9 rule(s) remaining across 3 slice(s).
 
-### S-G4-01 · `agent` · AI · 8 rule(s) · ⚠ 1 unconfirmed
+### S-G4-01 · `agent` · AI · 6 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-AI-011` | MUST ⚠ | Disclosure on first contact per session; a visible escalation control at all times. |
 | `PM-AI-004` | MUST NOT | An answer containing an unsourced legal number is blocked before it reaches the user. |
-| `PM-AI-005` | MUST | With no grounding, the answer is "that is not in this building's records" — never a plausible reconstruction. |
-| `PM-AI-006` | MUST | A resident asking about a neighbour's household gets a refusal and an audit entry, even though the agent could read it for the manager. |
 | `PM-AI-007` | MUST | Any AI-authored document reaching a resident is reconstructible years later. |
 | `PM-AI-010` | MUST | A draft protocol missing attendance percentages never reaches the release screen. |
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |

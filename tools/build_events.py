@@ -66,7 +66,7 @@ C = {
  "PaymentInitiated":          ("rail", {"intent_id":U,"unit_id":U,"amount":M,"destination_iban_last4":"str","initiated_at":IN}),
  "BankEventReceived":         ("rail", {"bank_event_id":U,"amount":M,"value_date":LD,"reference":"str"}),
  "BankEventMatched":          ("rail", {"bank_event_id":U,"intent_id":U+"?","unit_id":U,"amount":M,"confidence":"str"}),
- "ProposalCreated":           ("agent", {"proposal_id":U,"capability":"str","classification":"str","grounding_source_ids":"["+U+"]","model_version":"str","catalogue_version":"str"}),
+ "ProposalCreated":           ("agent", {"proposal_id":U,"capability":"str","target_kind":"str","content_hash":"str","basis_hash":"str","engine_version":"str"}),
  "ImportCommitted":           ("intake", {"import_id":U,"source_document_id":U,"rows_created":"int","rows_changed":"int","committed_by":U}),
  "ImportReverted":            ("intake", {"import_id":U,"reverted_by":U,"reverted_at":IN,"reason":"str"}),
 }

@@ -1,5 +1,6 @@
 package zues.app.agent
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -57,11 +58,35 @@ data class RequestingSubject(val issuer: String, val subject: String) {
 /** One call of a capability: for whom and in which entrance. The day is the dispatcher's: today in Sofia. */
 data class CapabilityRequest(val capability: Capability, val entranceId: UUID, val onBehalfOf: RequestingSubject, val input: String)
 
+/**
+ * What an output cites (PM-AI-005): the entrance's own records by id, and rule ids of the catalogue in force. Empty is
+ * allowed to be said, so the dispatcher can refuse it: no grounding, no proposal — never a plausible reconstruction.
+ */
+data class Grounding(val sourceIds: List<UUID>, val ruleIds: List<String>) {
+    init { require(ruleIds.all { RULE_ID.matches(it) }) { "a rule is cited by its id: $ruleIds" } }
+
+    fun isEmpty(): Boolean = sourceIds.isEmpty() && ruleIds.isEmpty()
+
+    /** The basis as stored: sorted, without repeats, so one grounding has one hash. Ids and rule ids need no escaping. */
+    fun canonical(): String =
+        """{"rules":[${ruleIds.distinct().sorted().joinToString(",") { "\"$it\"" }}],"sources":[${sourceIds.distinct().sorted().joinToString(",") { "\"$it\"" }}]}"""
+
+    private companion object { val RULE_ID = Regex("^PM-[A-Z]+-\\d{3}$") }
+}
+
 /** What a handler produced: an answer to the person asking, or a proposal a human must release. */
 sealed interface Output {
     val text: String
     data class Answer(override val text: String) : Output
-    data class Proposal(override val text: String) : Output
+
+    /** A draft of [targetKind] (e.g. `assembly.notice`) whose owning module offers its release (ADR-016 §2.4). */
+    data class Proposal(override val text: String, val targetKind: String, val grounding: Grounding) : Output {
+        init {
+            require(text.isNotBlank()) { "a proposal has content" }
+            require(TARGET_KIND.matches(targetKind)) { "a target kind is <module>.<kind>: $targetKind" }
+        }
+        private companion object { val TARGET_KIND = Regex("^[a-z][a-z_]*\\.[a-z][a-z_]*$") }
+    }
 }
 
 /** A capability's implementation. None exists for a PROHIBITED entry: the dispatcher will not start beside one. */
@@ -77,6 +102,42 @@ fun interface CapabilityClassesInForce {
 
 /** What the dispatcher returned: the output, or a refusal naming the class and the rule. */
 sealed interface Dispatched {
-    data class Done(val cls: CapabilityClass, val output: Output) : Dispatched
+    /** [proposalId] names the stored proposal when the output is one (agent.proposal), and is null for an answer. */
+    data class Done(val cls: CapabilityClass, val output: Output, val proposalId: UUID? = null) : Dispatched
     data class Refused(val cls: CapabilityClass, val rules: List<String>, val reason: String) : Dispatched
+}
+
+/**
+ * Raised once a proposal is stored, in the same transaction: the outbox (the event publication registry) delivers it to
+ * the owning module of [targetKind]. The entrance and the catalogue version ride in the envelope (docs/events).
+ */
+data class ProposalCreated(
+    val proposalId: UUID,
+    val entranceId: UUID,
+    val capability: Capability,
+    val targetKind: String,
+    val contentHash: String,
+    val basisHash: String,
+    val engineVersion: String,
+)
+
+/** A stored proposal as the owning modules read it (ADR-016 §2.4 step 2). [content] is the exact text; [contentHash] its SHA-256. */
+data class StoredProposal(
+    val id: UUID,
+    val entranceId: UUID,
+    val capability: Capability,
+    val targetKind: String,
+    val content: String,
+    val contentHash: String,
+    val grounding: Grounding,
+    val requestedBy: RequestingSubject,
+    val createdAt: Instant,
+    val basisHash: String,
+    val lawVersion: String,
+    val engineVersion: String,
+)
+
+/** The agent's published read: a proposal by id, within the asking scope — row-level security hides another entrance's. */
+fun interface Proposals {
+    fun find(proposalId: UUID): StoredProposal?
 }

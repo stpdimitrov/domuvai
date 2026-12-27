@@ -6,12 +6,12 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "basis_hash",
     "capability",
-    "catalogue_version",
-    "classification",
-    "grounding_source_ids",
-    "model_version",
-    "proposal_id"
+    "content_hash",
+    "engine_version",
+    "proposal_id",
+    "target_kind"
   ],
   "properties": {
     "proposal_id": {
@@ -21,22 +21,19 @@
       "type": "string",
       "minLength": 1
     },
-    "classification": {
+    "target_kind": {
       "type": "string",
       "minLength": 1
     },
-    "grounding_source_ids": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Uuid"
-      },
-      "minItems": 0
-    },
-    "model_version": {
+    "content_hash": {
       "type": "string",
       "minLength": 1
     },
-    "catalogue_version": {
+    "basis_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "engine_version": {
       "type": "string",
       "minLength": 1
     }

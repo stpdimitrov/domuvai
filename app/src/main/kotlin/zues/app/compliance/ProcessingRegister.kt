@@ -159,6 +159,7 @@ object Register {
         DataCategory.DOCUMENTS to setOf(
             "evidence.document", "evidence.blob", "evidence.handover_pack",
             "evidence.constative_protocol", "evidence.constative_protocol_signature",   // name who drew a protocol and who must sign and signed it (PM-DOC-003)
+            "agent.proposal",   // a draft the assistant wrote for a human to release, and the login of the person who asked (PM-AI-002, PM-AI-006)
         ),
         DataCategory.ACCESS_AUDIT to setOf(
             "registry.book_access", "registry.book_disclosure", "registry.book_disclosure_unit", "assembly.vote_read", "assembly.minutes_read",

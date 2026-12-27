@@ -4,6 +4,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import zues.app.EntranceScope
 import zues.app.policy.Policy
 import zues.app.policy.Role
 import java.io.File
@@ -26,18 +27,25 @@ class CapabilityRegistryTest {
         override fun handle(request: CapabilityRequest): Output { calls++; return output }
     }
 
+    private val grounded = Grounding(listOf(UUID.randomUUID()), listOf("PM-GA-004"))
+    private fun draft(text: String) = Output.Proposal(text, "assembly.minutes", grounded)
+
+    /** The proposals the fake writer was handed: the dispatcher's one write. */
+    private val written = mutableListOf<Pair<CapabilityRequest, Output.Proposal>>()
+    private val proposalId = UUID.randomUUID()
+
     private fun dispatcher(vararg handlers: CapabilityHandler, recorded: Map<Capability, CapabilityClass> = emptyMap()) =
         CapabilityDispatcher(handlers.toList(), { _, capability, on ->
             assertThat(on).isEqualTo(LocalDate.of(2026, 12, 27))   // the legal day is Sofia's, not the UTC clock's
             recorded[capability]
-        }, clock)
+        }, clock, { request, proposal -> written += request to proposal; proposalId })
 
     private fun prohibited(rule: String) = Capability.entries.filter { it.cls == CapabilityClass.PROHIBITED && rule in it.rules }
 
     private fun refusedAlways(rule: String) {
         val named = prohibited(rule)
         assertThat(named).describedAs("a PROHIBITED entry names $rule").isNotEmpty()
-        val everyOtherHandler = Capability.entries.filter { it.cls != CapabilityClass.PROHIBITED }.map { Fixed(it, Output.Proposal("чернова")) }
+        val everyOtherHandler = Capability.entries.filter { it.cls != CapabilityClass.PROHIBITED }.map { Fixed(it, draft("чернова")) }
         named.forEach { capability ->
             val dispatched = dispatcher(*everyOtherHandler.toTypedArray()).dispatch(request(capability))
             assertThat(dispatched).isInstanceOf(Dispatched.Refused::class.java)
@@ -45,7 +53,7 @@ class CapabilityRegistryTest {
         }
         // and no handler for it can be put beside the dispatcher
         named.forEach { capability ->
-            assertThatThrownBy { dispatcher(Fixed(capability, Output.Proposal("x"))) }.hasMessageContaining("no handler")
+            assertThatThrownBy { dispatcher(Fixed(capability, draft("x"))) }.hasMessageContaining("no handler")
         }
     }
 
@@ -99,10 +107,46 @@ class CapabilityRegistryTest {
         assertThat(refused).isInstanceOf(Dispatched.Refused::class.java)
         assertThat((refused as Dispatched.Refused).rules).contains("PM-AI-002")
 
-        val asDraft = Fixed(Capability.DRAFT_MINUTES, Output.Proposal("проект на протокол"))
-        assertThat(dispatcher(asDraft).dispatch(request(Capability.DRAFT_MINUTES))).isEqualTo(
-            Dispatched.Done(CapabilityClass.HUMAN_RELEASE, Output.Proposal("проект на протокол")),
+        assertThat(written).describedAs("a refusal writes nothing").isEmpty()
+
+        val asDraft = Fixed(Capability.DRAFT_MINUTES, draft("проект на протокол"))
+        val done = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(asDraft).dispatch(request(Capability.DRAFT_MINUTES)) }
+        assertThat(done).isEqualTo(Dispatched.Done(CapabilityClass.HUMAN_RELEASE, draft("проект на протокол"), proposalId))
+        assertThat(written.single().second.text).isEqualTo("проект на протокол")   // the exact content goes to the store
+    }
+
+    @Test
+    fun `PM-AI-005 a proposal with no grounding is refused and never written`() {
+        val ungrounded = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", Grounding(emptyList(), emptyList())))
+        val refused = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(ungrounded).dispatch(request(Capability.DRAFT_NOTICE)) }
+        assertThat(refused).isEqualTo(Dispatched.Refused(CapabilityClass.HUMAN_RELEASE, listOf("PM-AI-005"), "no grounding: that is not in this building's records"))
+        assertThat(written).isEmpty()
+        // a rule is cited by its id, and one grounding has one canonical form whatever the order cited
+        assertThatThrownBy { Grounding(emptyList(), listOf("чл. 13")) }.isInstanceOf(IllegalArgumentException::class.java)
+        val a = UUID.fromString("00000000-0000-0000-0000-00000000000a")
+        val b = UUID.fromString("00000000-0000-0000-0000-00000000000b")
+        assertThat(Grounding(listOf(b, a, b), listOf("PM-GA-013", "PM-GA-004")).canonical())
+            .isEqualTo(Grounding(listOf(a, b), listOf("PM-GA-004", "PM-GA-013")).canonical())
+            .isEqualTo("""{"rules":["PM-GA-004","PM-GA-013"],"sources":["$a","$b"]}""")
+    }
+
+    @Test
+    fun `PM-AI-006 a proposal is written only in the asking person's one entrance - never a system scope, a firm's or another entrance's`() {
+        val notice = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", grounded))
+        val scopes = listOf(
+            EntranceScope.None,
+            EntranceScope.System("test: no draft under the system's authority"),
+            EntranceScope.Entrances(setOf(entrance, UUID.randomUUID())),   // a firm's portfolio
+            EntranceScope.of(UUID.randomUUID()),                            // another entrance
         )
+        scopes.forEach { scope ->
+            val refused = EntranceScope.within(scope) { dispatcher(notice).dispatch(request(Capability.DRAFT_NOTICE)) }
+            assertThat(refused).describedAs(scope.toString()).isInstanceOf(Dispatched.Refused::class.java)
+            assertThat((refused as Dispatched.Refused).rules).containsExactly("PM-AI-006")
+        }
+        assertThat(written).isEmpty()
+        EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(notice).dispatch(request(Capability.DRAFT_NOTICE)) }
+        assertThat(written.single().first.onBehalfOf).isEqualTo(asking)   // the asking person's subject, carried to the row
     }
 
     @Test
