@@ -5,6 +5,7 @@ import ValidationReport from "../ValidationReport";
 import { docLabel, VIOLATION } from "@/lib/compliance";
 import { entranceAt, reach } from "@/lib/console";
 import { protocolView } from "@/lib/constativeProtocol";
+import { myProtocolHref } from "@/lib/myProtocol";
 import { unansweredBy } from "@/lib/refusal";
 import { dayOf } from "@/lib/registers";
 import { ActForm } from "@/app/(console)/ActForm";
@@ -61,6 +62,7 @@ export default async function ConstativeProtocolsPage({ searchParams }: { search
           <ul>{p.signatures.map((s) => <li key={s.party}>{s.capacity} · <code>{s.party}</code> · {s.signedAt} · хеш <code>{s.signedHash}</code></li>)}</ul>
           {typeof text?.data === "string" ? <pre style={{ whiteSpace: "pre-wrap" }}>{text.data}</pre>
             : <div className="as-refused" role="alert">{unansweredBy(text, "текста на протокола")}</div>}
+          <div><span className="k">Връзка за подписващите</span><Link href={myProtocolHref(entranceId, documentId) ?? ""}>страницата за подпис</Link></div>
           {p.offersSigning && (
             <ActForm act={sign} hidden={{ entrance: entranceId, document: documentId }} button="Подпиши"
               hint="Подписвате от свое име, веднъж; подписът не се изтрива." />
