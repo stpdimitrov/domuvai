@@ -21218,6 +21218,19 @@
               }
             },
             "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
         "summary": "The entrance's notices that an assistant capability was demoted, oldest first: the capability, the class before and after, the day, the releases corrected over the window and the threshold passed, the basis with its hash and versions, and when the asker marked it seen — for whoever may read the entrance's escalations: the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011). Not a legal obligation: no due date, on no calendar. No email or SMS is sent",
@@ -21263,6 +21276,19 @@
               }
             },
             "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
         "summary": "Mark one demotion notice seen, by whoever may read it (403 otherwise; 404 for a notice not of this entrance): a 201 the first time, a 200 after, when the first mark stands. A row is added beside the notice, which is never edited",

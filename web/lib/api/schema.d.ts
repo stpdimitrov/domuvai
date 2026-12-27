@@ -12677,6 +12677,17 @@ export interface operations {
                     "application/json": components["schemas"]["DemotionNotice"][];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_compliance_entrances_entranceId_notices_noticeId_seen: {
@@ -12698,6 +12709,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemotionNotice"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

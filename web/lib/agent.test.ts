@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { escalationRows, modeOf, modeState } from "./agent.ts";
-import { undone, refused } from "./refusal.ts";
+import { escalationRows, modeOf, modeState, noticeRows } from "./agent.ts";
+import { undone, refused, unansweredBy } from "./refusal.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const entrance = "../app/(console)/entrance";
@@ -10,6 +10,8 @@ const sidebar = read(`${entrance}/EntranceSidebar.tsx`);
 const escalations = read(`${entrance}/escalations/page.tsx`);
 const modePage = read(`${entrance}/assistant-mode/page.tsx`);
 const modeActions = read(`${entrance}/assistant-mode/actions.ts`);
+const notices = read(`${entrance}/escalations/Notices.tsx`);
+const noticeActions = read(`${entrance}/escalations/actions.ts`);
 
 test("PM-AI-011 the manager sees the residents' escalations", () => {
   const rows = escalationRows([
@@ -44,4 +46,32 @@ test("PM-AI-013 the mode in force and its history are shown, and a refusal is sh
   assert.match(modeActions, /undoneBy\(answer,/);
   assert.match(modePage, /mode\.history\.map\(/);
   assert.match(sidebar, /href: "\/entrance\/assistant-mode"/);
+});
+
+test("PM-AI-014 the holder sees a demotion notice and marks it seen", () => {
+  const notice = {
+    id: "n1", capability: "DRAFT_NOTICE", previousClass: "AUTONOMOUS", newClass: "HUMAN_RELEASE", demotedOn: "2026-12-20",
+    modelProvider: "p", modelId: "m", modelVersion: "1", released: 20, corrected: 7, correctionThreshold: "0.25", window: "P30D",
+    basis: "b", basisHash: "h", lawVersion: "l", engineVersion: "e", createdAt: "2026-12-20T09:00:00Z",
+  };
+  const [row, marked] = noticeRows([notice, { ...notice, id: "n2", seenAt: "2026-12-27T08:05:00Z" }]);
+  assert.deepEqual(row, {
+    id: "n1", capability: "Проект на покана", change: "от „самостоятелно“ на „след одобрение от човек“", on: "20.12.2026",
+    rates: "7 поправени от 20 одобрени; праг: 0.25; период: P30D", model: "p/m/1", seen: undefined,
+  });
+  assert.equal(marked.seen, "27.12.2026 10:05");
+  assert.match(notices, /api\.GET\("\/api\/compliance\/entrances\/\{entranceId\}\/notices"/);
+  assert.match(notices, /rows\.map\(/);
+  assert.doesNotMatch(notices, /\.filter\(/);
+  assert.match(notices, /n\.seen\s*\?[\s\S]*act=\{markSeen\}/);
+  assert.match(noticeActions, /api\.POST\("\/api\/compliance\/entrances\/\{entranceId\}\/notices\/\{noticeId\}\/seen"/);
+  assert.match(read(`${entrance}/escalations/page.tsx`), /<Notices entranceId=\{entranceId\}/);
+});
+
+test("PM-AI-014 a refused read shows the API's words", () => {
+  const words = "an entrance's demotion notices are its manager's or board's";
+  const said = unansweredBy({ error: { error: words, rule: "PM-AI-011" }, response: { status: 403 } }, "известията за понижение");
+  assert.ok(said.includes(words) && said.includes("PM-AI-011"));
+  assert.match(notices, /unansweredBy\(read,/);
+  assert.match(noticeActions, /undoneBy\(answer,/);
 });
