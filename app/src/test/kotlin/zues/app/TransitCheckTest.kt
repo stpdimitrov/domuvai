@@ -1,0 +1,135 @@
+package zues.app
+
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.slf4j.LoggerFactory
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import java.sql.Connection
+import java.sql.ResultSet
+import java.sql.Statement
+import javax.sql.DataSource
+
+/**
+ * The start-up check of encryption in transit (PM-SEC-010, ADR-017 §2.4, assertions 1–2), each guard broken on purpose:
+ * a real, small application context with the check and a DataSource whose database answers `pg_stat_ssl` as told.
+ * TransitCheckIT asks a real TLS Postgres the same question.
+ */
+class TransitCheckTest {
+
+    private val verified = "jdbc:postgresql://localhost:5432/domuvai?currentSchema=registry&sslmode=verify-full&sslrootcert=/etc/domuvai/db-ca.crt"
+    private val log = ListAppender<ILoggingEvent>()
+    private val logger = LoggerFactory.getLogger(TransitCheck::class.java) as Logger
+
+    @BeforeEach fun listen() { log.start(); logger.addAppender(log) }
+    @AfterEach fun stop() { logger.detachAppender(log) }
+
+    /** A database that says whether the connection is TLS. */
+    private fun database(tls: Boolean): DataSource {
+        val rows = mock<ResultSet> { on { next() } doReturn true; on { getBoolean(1) } doReturn tls }
+        val statement = mock<Statement> { on { executeQuery(org.mockito.kotlin.any()) } doReturn rows }
+        val connection = mock<Connection> { on { createStatement() } doReturn statement }
+        return mock { on { getConnection() } doReturn connection }
+    }
+
+    private fun start(url: String = verified, tls: Boolean = true, vararg settings: String) = ApplicationContextRunner()
+        .withBean(DataSource::class.java, { database(tls) })
+        .withUserConfiguration(TransitStartCheck::class.java)
+        .withPropertyValues("spring.datasource.url=$url", *settings)
+
+    private fun lines(level: Level) = log.list.filter { it.level == level }.map { it.formattedMessage }
+
+    @Test
+    fun `PM-SEC-010 the api refuses to start on a JDBC URL without verify-full`() {
+        for ((url, says) in listOf(
+            verified.replace("verify-full", "prefer") to "sslmode is prefer, not verify-full",
+            verified.replace("verify-full", "verify-ca") to "sslmode is verify-ca, not verify-full",
+            verified.replace("&sslmode=verify-full", "") to "sslmode is not given",
+            verified.replace("&sslrootcert=/etc/domuvai/db-ca.crt", "") to "no sslrootcert names the server's root certificate",
+            "$verified&sslfactory=org.postgresql.ssl.NonValidatingFactory" to "sslfactory replaces the driver's own certificate or host check",
+            "$verified&sslmode=disable" to "sslmode is verify-full, disable, not verify-full",
+            "jdbc:h2:mem:x" to "is not a PostgreSQL JDBC URL",
+        )) {
+            start(url).run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().isInstanceOf(TransitNotEncrypted::class.java)
+                    .hasMessageContaining("assertion 1 FAIL").hasMessageContaining(says).hasMessageContaining("ADR-017 §2.4")
+                    .hasMessageContaining("not asked")   // the password is not sent over a connection that does not check the server
+            }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 the api refuses to start when the live connection is not TLS`() {
+        start(tls = false).run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).rootCause().isInstanceOf(TransitNotEncrypted::class.java)
+                .hasMessageContaining("assertion 1 FAIL — the live database connection reports TLS: pg_stat_ssl.ssl is false").hasMessageContaining("ADR-017")
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 the api refuses to start on an http issuer or public URL`() {
+        for ((setting, name) in listOf(
+            "domuvai.auth.issuer-uri=http://id.example.com/realms/domuvai" to "DOMUVAI_AUTH_ISSUER",
+            "domuvai.auth.issuer-uri=http://localhost:8180/realms/domuvai" to "DOMUVAI_AUTH_ISSUER",   // this machine too: only the switch lets it by
+            "domuvai.web-url=http://domuvai.example.com" to "DOMUVAI_WEB_URL",
+            "domuvai.public-url=http://api.domuvai.example.com" to "DOMUVAI_PUBLIC_URL",
+            "domuvai.law-watch.sources[0].id=dv" to "law watch source dv",
+        )) {
+            val outbound = if (name.startsWith("law")) arrayOf("domuvai.law-watch.sources[0].url=http://dv.parliament.bg/") else emptyArray()
+            start(verified, true, setting, *outbound).run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().isInstanceOf(TransitNotEncrypted::class.java)
+                    .hasMessageContaining("assertion 2 FAIL — $name is https").hasMessageContaining("ADR-017 §2.4")
+            }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 the escape switch is refused with a real issuer`() {
+        start(verified, true, "domuvai.transit.insecure-local=1", "domuvai.auth.issuer-uri=https://id.example.com/realms/domuvai").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).rootCause().hasMessageContaining("DOMUVAI_INSECURE_LOCAL_TRANSIT is set and the issuer https://id.example.com/realms/domuvai is a real one")
+                .hasMessageContaining("ADR-017 §2.4, §7 Q4")
+        }
+        start(verified, true, "domuvai.transit.insecure-local=yes").run { context ->
+            assertThat(context.startupFailure).rootCause().hasMessageContaining("the only value it takes is 1")
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 the escape switch is logged on start`() {
+        // a machine of one's own: Postgres without TLS, the issuer on this machine
+        start("jdbc:postgresql://localhost:5432/domuvai", false, "domuvai.transit.insecure-local=1", "domuvai.auth.issuer-uri=http://localhost:8180/realms/domuvai").run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(lines(Level.WARN)).anyMatch { "ENCRYPTION IN TRANSIT IS NOT ENFORCED: DOMUVAI_INSECURE_LOCAL_TRANSIT=1" in it }
+            // each assertion is still asked, and its failure logged: the live connection too
+            assertThat(lines(Level.ERROR)).anyMatch { "sslmode is not given" in it }.anyMatch { "pg_stat_ssl.ssl is false" in it }
+                .anyMatch { "DOMUVAI_AUTH_ISSUER is https: 'http://localhost:8180/realms/domuvai'" in it }
+        }
+        log.list.clear()
+        start(verified, true, "domuvai.transit.insecure-local=1").run { context ->   // all in order, the switch is still said aloud
+            assertThat(context).hasNotFailed()
+            assertThat(lines(Level.WARN)).anyMatch { "DOMUVAI_INSECURE_LOCAL_TRANSIT=1" in it }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 a verify-full TLS connection passes`() {
+        start(verified, true, "domuvai.auth.issuer-uri=https://id.example.com/realms/domuvai", "domuvai.web-url=https://domuvai.example.com").run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(lines(Level.INFO)).anyMatch { "assertion 1 PASS — the JDBC URL verifies the database server: sslmode=verify-full, root certificate /etc/domuvai/db-ca.crt" in it }
+                .anyMatch { "assertion 1 PASS — the live database connection reports TLS" in it }
+                .anyMatch { "assertion 2 PASS — DOMUVAI_AUTH_ISSUER is https" in it }.anyMatch { "assertion 2 PASS — DOMUVAI_WEB_URL is https" in it }
+            assertThat(lines(Level.WARN) + lines(Level.ERROR)).isEmpty()
+        }
+    }
+}
