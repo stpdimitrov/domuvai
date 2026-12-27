@@ -33,10 +33,13 @@ class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransac
     @TransactionalEventListener
     fun on(event: NoticeReleased) {
         EntranceScope.within(EntranceScope.of(event.entranceId)) {
-            tx.executeWithoutResult {
+            val capability = tx.execute {
                 jdbc.sql("SET LOCAL ROLE ${CapabilityClassLog.AGENT_ROLE}").update()   // Rule: PM-AI-008 — the agent's own role
-                record(event)?.let { capability -> demotion.check(event.entranceId, capability) }   // Rule: PM-AI-014
+                record(event)
             }
+            // Rule: PM-AI-014 — once the release record has committed, in a transaction of its own: a failed check never
+            // takes the release evidence (PM-AI-002) with it; it is idempotent, and a redelivery runs it again
+            capability?.let { demotion.check(event.entranceId, it) }
         }
     }
 

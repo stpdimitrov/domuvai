@@ -92,8 +92,8 @@ data class CapabilityMetrics(
 /**
  * The one-way demotion (PM-AI-014, ADR-016 §2.8): an AUTONOMOUS capability whose correction rate, for the model in use
  * now, passed the threshold within the window is recorded HUMAN_RELEASE in agent.capability_class_log from today in
- * Sofia, and [CapabilityDemoted] is raised in the same transaction — the outbox — for the owner. Promotion back is a
- * code change. Run after each recorded release; a capability already not AUTONOMOUS is left alone, so a second run
+ * Sofia, and [CapabilityDemoted] is raised in the same transaction — the outbox. No consumer yet turns it into a notice
+ * the owner sees (#1236). Promotion back is a code change: AUTONOMOUS is never recorded. Run after each recorded release; a capability already not AUTONOMOUS is left alone, so a second run
  * writes nothing.
  */
 @Component
@@ -124,7 +124,9 @@ class CapabilityDemotion(
 
     /** Demotes [capability] in [entranceId] if it regressed; returns the class-log row it wrote, or null when none. */
     // Rule: PM-AI-014, PM-SEC-004 — one way: a HUMAN_RELEASE row added, never a row changed; unset settings demote nothing
-    fun check(entranceId: UUID, capability: Capability): UUID? {
+    fun check(entranceId: UUID, capability: Capability): UUID? = tx.execute { checkInTransaction(entranceId, capability) }
+
+    private fun checkInTransaction(entranceId: UUID, capability: Capability): UUID? {
         val threshold = settings.correctionThreshold ?: return null
         val window = settings.window ?: return null
         val now = clock.instant()
@@ -136,7 +138,7 @@ class CapabilityDemotion(
         if (!metrics.past(threshold)) return null
         val reason = "PM-AI-014: corrected ${metrics.corrected} of ${metrics.released} releases since ${metrics.since} " +
             "(model ${metrics.model.provider}/${metrics.model.modelId}/${metrics.model.version}), past $threshold"
-        return tx.execute {
+        return run {
             val row = classes.demote(entranceId, capability, today, reason, DEMOTED_BY_ISSUER, DEMOTED_BY_SUBJECT)
             if (row == null) {
                 // a row for today already stands — a concurrent demotion's, or one recorded by hand: the next release re-checks
@@ -172,13 +174,13 @@ class CapabilityDemotion(
 
 /**
  * Consumes [CapabilityDemoted] from the outbox, as registry's notifications do: the listener is what makes the event
- * durable until delivered. The owner-facing channel is not built yet; the event is the notice.
+ * durable until delivered. It only logs: the owner-facing notice is not built yet (#1236), so the owner is not notified.
  */
 @Component
 class DemotionNotifications {
     private val log = LoggerFactory.getLogger(DemotionNotifications::class.java)
 
-    // Rule: PM-AI-014 — the owner is notified
+    // Rule: PM-AI-014
     @ApplicationModuleListener
     fun on(event: CapabilityDemoted) {
         log.warn(

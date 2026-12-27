@@ -7,6 +7,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import zues.app.agent.Capability
 import zues.app.agent.CapabilityClass
 import zues.app.agent.CapabilityClassesInForce
+import zues.law.ENGINE_VERSION
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.LocalDate
@@ -32,12 +33,14 @@ class CapabilityClassLog(private val jdbc: JdbcClient, transactions: PlatformTra
     // Rule: PM-AI-003, PM-SEC-004 — only at or past the registry's class; added, never changed
     fun record(entranceId: UUID, capability: Capability, cls: CapabilityClass, inForceFrom: LocalDate, reason: String, byIssuer: String, bySubject: String): UUID {
         if (!cls.atLeastAsStrictAs(capability.cls)) throw LooserThanRegistry("$capability is ${capability.cls} in the registry; an entrance may only make it stricter, not $cls")
+        // Rule: PM-AI-014 — AUTONOMOUS is the registry's class, never a recorded one: no row takes a demoted capability back
+        if (cls == CapabilityClass.AUTONOMOUS) throw LooserThanRegistry("AUTONOMOUS is never recorded for an entrance: a demotion is one way, and promotion is a code change")
         val id = UUID.randomUUID()
         asAgent {
             jdbc.sql(
-                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ).params(id, entranceId, capability.name, cls.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant())).update()
+                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, engine_version)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ).params(id, entranceId, capability.name, cls.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), ENGINE_VERSION).update()
         }
         return id
     }
@@ -51,9 +54,9 @@ class CapabilityClassLog(private val jdbc: JdbcClient, transactions: PlatformTra
         val id = UUID.randomUUID()
         return asAgent {
             jdbc.sql(
-                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at)
-                   VALUES (?, ?, ?, 'HUMAN_RELEASE', ?, ?, ?, ?, ?) ON CONFLICT (entrance_id, capability, in_force_from) DO NOTHING""",
-            ).params(id, entranceId, capability.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant())).update()
+                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, engine_version)
+                   VALUES (?, ?, ?, 'HUMAN_RELEASE', ?, ?, ?, ?, ?, ?) ON CONFLICT (entrance_id, capability, in_force_from) DO NOTHING""",
+            ).params(id, entranceId, capability.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), ENGINE_VERSION).update()
         }.takeIf { it == 1 }?.let { id }
     }
 

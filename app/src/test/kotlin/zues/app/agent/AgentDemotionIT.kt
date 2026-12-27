@@ -86,6 +86,7 @@ class AgentDemotionIT {
     @Autowired lateinit var transactions: PlatformTransactionManager
     @Autowired lateinit var model: SwitchedModel
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var log: zues.app.agent.internal.CapabilityClassLog
 
     @BeforeEach fun firstModel() { model.version = "v1" }
 
@@ -96,9 +97,9 @@ class AgentDemotionIT {
         (dispatcher.dispatch(CapabilityRequest(Capability.DISPLAY_TALLY, entrance, asking, "")) as Dispatched.Done).proposalId!!
     }
 
-    private fun released(entrance: UUID, proposal: UUID, edited: Boolean) = NoticeReleased(
+    private fun released(entrance: UUID, proposal: UUID, edited: Boolean, at: java.time.Instant = clock.instant()) = NoticeReleased(
         UUID.randomUUID(), entrance, UUID.randomUUID(), proposal, sha256Hex(DRAFT), sha256Hex(if (edited) "$DRAFT Поправена." else DRAFT),
-        clock.instant(), "https://id.example.test/realms/domuvai", "the-releaser",
+        at, "https://id.example.test/realms/domuvai", "the-releaser",
     )
 
     private fun <T> asSystem(work: () -> T): T = EntranceScope.within(EntranceScope.System("test: read the whole record"), work)
@@ -128,7 +129,7 @@ class AgentDemotionIT {
     private fun classOf(entrance: UUID) = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher.classInForce(entrance, Capability.DISPLAY_TALLY) }
 
     @Test
-    fun `PM-AI-014 a capability past the correction threshold is demoted and the owner notified`() {
+    fun `PM-AI-014 a capability past the correction threshold is demoted and CapabilityDemoted is raised through the outbox`() {
         val a = entrance()
         val b = entrance()
         assertThat(classOf(a)).isEqualTo(CapabilityClass.AUTONOMOUS)
@@ -182,5 +183,43 @@ class AgentDemotionIT {
         assertThat(EntranceScope.within(EntranceScope.of(a)) { demotion.check(a, Capability.DISPLAY_TALLY) }).isNull()
         assertThat(demotions(a)).hasSize(1)
         assertThat(notices(a)).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-AI-014 a correction released before the window opened is not counted`() {
+        val a = entrance()
+        deliver(released(a, draft(a), edited = true, at = clock.instant().minus(Duration.ofDays(31))))
+        assertThat(demotions(a)).isEmpty()
+        assertThat(classOf(a)).isEqualTo(CapabilityClass.AUTONOMOUS)
+        val metrics = EntranceScope.within(EntranceScope.of(a)) {
+            demotion.metrics(a, Capability.DISPLAY_TALLY, model.identity, clock.instant().minus(Duration.ofDays(30)))
+        }
+        assertThat(metrics.correction).isEqualTo(Rate.Measured(0, 0))
+    }
+
+    @Test
+    fun `PM-AI-014 a demotion is one way - no later row records AUTONOMOUS again`() {
+        val a = entrance()
+        release(a, edited = true)
+        val today = java.time.LocalDate.parse(zues.kernel.toSofiaDate(clock.instant()))
+        EntranceScope.within(EntranceScope.of(a)) {
+            org.assertj.core.api.Assertions.assertThatThrownBy {
+                log.record(a, Capability.DISPLAY_TALLY, CapabilityClass.AUTONOMOUS, today.plusDays(1), "обратно", asking.issuer, asking.subject)
+            }.isInstanceOf(zues.app.agent.internal.LooserThanRegistry::class.java)
+            // nor past the code, straight into the table as the agent's role
+            org.assertj.core.api.Assertions.assertThatThrownBy {
+                TransactionTemplate(transactions).execute {
+                    jdbc.execute("SET LOCAL ROLE ${zues.app.agent.internal.CapabilityClassLog.AGENT_ROLE}")
+                    jdbc.update(
+                        """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at)
+                           VALUES (?, ?, 'DISPLAY_TALLY', 'AUTONOMOUS', ?, 'обратно', 'i', 's', now())""",
+                        UUID.randomUUID(), a, today.plusDays(1),
+                    )
+                }
+            }.hasStackTraceContaining("capability_class_log_never_autonomous")
+        }
+        assertThat(asSystem { jdbc.queryForObject("SELECT engine_version FROM agent.capability_class_log WHERE entrance_id = ?", String::class.java, a) })
+            .isEqualTo(zues.law.ENGINE_VERSION)
+        assertThat(EntranceScope.within(EntranceScope.of(a)) { dispatcher.classInForce(a, Capability.DISPLAY_TALLY) }).isEqualTo(CapabilityClass.HUMAN_RELEASE)
     }
 }
