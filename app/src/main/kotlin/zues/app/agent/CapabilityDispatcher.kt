@@ -81,6 +81,10 @@ class CapabilityDispatcher(
 
         override fun retrieved(sourceIds: Collection<UUID>) { retrieved = (retrieved + sourceIds).distinct().sorted() }
 
+        /** The reads the owning modules refused this person on the way, kept beside whatever reason the dispatch ends with. */
+        val withheld = mutableListOf<String>()
+        override fun withheld(ruleId: String, what: String) { withheld += "withheld by $ruleId: $what" }
+
         override fun complete(prompt: String): String? {
             check(this.prompt == null) { "one model call per interaction" }
             this.prompt = prompt
@@ -88,7 +92,10 @@ class CapabilityDispatcher(
         }
 
         fun kept(request: CapabilityRequest, cls: CapabilityClass, identity: ModelIdentity, reason: String?, released: String?, proposalId: UUID?) =
-            Interaction(request, cls, prompt, reply, retrieved, identity, output.takeIf { verdict != Verdict.NOT_RUN }, verdict, reason, released, proposalId)
+            Interaction(
+                request, cls, prompt, reply, retrieved, identity, output.takeIf { verdict != Verdict.NOT_RUN }, verdict,
+                (listOfNotNull(reason) + withheld).joinToString("; ").ifEmpty { null }, released, proposalId,
+            )
     }
 
     // Rule: PM-AI-007 — every dispatch is evidence, whatever came of it: kept in the transaction that stores its proposal,

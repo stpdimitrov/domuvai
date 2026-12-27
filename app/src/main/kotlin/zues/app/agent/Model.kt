@@ -26,6 +26,8 @@ object OffModel : ModelPort {
  */
 interface AgentCall {
     fun retrieved(sourceIds: Collection<UUID>)
+    /** A read the owning module refused the asking person by [ruleId] — not cited, but kept as evidence (PM-AI-006). */
+    fun withheld(ruleId: String, what: String)
     fun complete(prompt: String): String?
 }
 

@@ -15,7 +15,10 @@ import java.util.UUID
 /** A question to the entrance's assistant, and the unit it is about if it names one — read only as the asker may read it. */
 data class AskRequest(val question: String? = null, val unitId: UUID? = null)
 
-/** What the person is told, and what it rests on (PM-AI-005). [grounded] is false for the not-in-records sentence. */
+/**
+ * What the person is told, and what it rests on (PM-AI-005). [grounded] means only that records were read and are cited —
+ * with the model off the question is not interpreted, and the answer says so; false is the not-in-records sentence.
+ */
 data class AgentAnswer(val answer: String, val grounded: Boolean, val sourceIds: List<UUID>, val ruleIds: List<String>)
 
 /**

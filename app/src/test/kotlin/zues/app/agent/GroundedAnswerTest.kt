@@ -49,14 +49,19 @@ class GroundedAnswerTest {
         statementsRead += unit
         UnitStatement(unit, 6_000, if (unit == flat1) listOf(statementLine()) else emptyList())
     }
-    private val houseRules = HouseRulesInForce { _, _, _ -> MandateAnswer.Done(rules) }
+    /** The internal rules as identity_org decides them: by the policy's READ_HOUSE_RULES line. */
+    private val houseRules = HouseRulesInForce { who, at, on ->
+        if (policy.decide(who, Action.READ_HOUSE_RULES, Resource.OfEntrance(at), on).allowed) MandateAnswer.Done(rules) else MandateAnswer.Refused("PM-SEC-001")
+    }
+    private val elsewhere = UUID.randomUUID()
+    private val registryHolds = zues.app.UnitEntrance { unit -> if (unit == elsewhere) null else entrance }   // another entrance's unit is hidden here
 
     private fun statementLine() = StatementLine("2026-11", "MAINTENANCE", "BY_IDEAL_PARTS", BigDecimal("60.0000"), 6_000, "60 % от 100,00 €",
         chargeLineId = line, correctedMinor = 6_000, notes = emptyList())
 
     private val logged = mutableListOf<Interaction>()
     private val dispatcher = CapabilityDispatcher(
-        listOf(GroundedAnswer(policy, statements, houseRules, clock)), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true },
+        listOf(GroundedAnswer(policy, statements, houseRules, clock, registryHolds)), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true },
         { logged += it; UUID.randomUUID() }, OffModel, { it() },
     )
 
@@ -87,6 +92,7 @@ class GroundedAnswerTest {
         val done = ask(owner) as Dispatched.Done
         assertThat(done.output.grounding.sourceIds).containsExactlyInAnyOrder(flat1, line, version)
         assertThat(done.output.text).contains("$line, период 2026-11", "$version, в сила от 2026-03-15").doesNotContain("€", "%")
+        assertThat(done.output.text).endsWith("Това са записите, които мога да покажа; не тълкувам въпроса.")   // the model off reads no question
         assertThat(statementsRead).containsExactly(flat1)   // their own unit only, never the neighbour's
         assertThat(logged.single().retrieved).containsExactlyInAnyOrder(flat1, line, version)
     }
@@ -128,5 +134,27 @@ class GroundedAnswerTest {
         assertThat(refused.rules).containsExactly("PM-AI-006")
         assertThat(logged.single().reason).startsWith("refused the asking person by PM-AI-006")
         assertThat(statementsRead).isEmpty()
+    }
+
+    @Test
+    fun `PM-AI-006 a unit of another entrance is refused before anything is read, and kept`() {
+        val owner = person(Role.OWN, flat1)
+        val refused = ask(owner, about = elsewhere) as Dispatched.Refused
+        assertThat(refused.rules).containsExactly("PM-AI-006")
+        assertThat(logged.single().reason).contains("unit $elsewhere is not in entrance $entrance")
+        assertThat(statementsRead).isEmpty()
+    }
+
+    @Test
+    fun `PM-AI-006 a read refused on the way is said in the answer and kept in the interaction - never dropped`() {
+        rules = HouseRulesVersion(UUID.randomUUID(), 1, "Правилник", "x", "протокол", LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-15"), Instant.EPOCH)
+        val user = person(Role.USR, flat1)   // a holder of use reads the internal rules, not the unit's charges
+        val done = ask(user) as Dispatched.Done
+        assertThat(done.output.text).contains("— извлечение за ваш обект: нямате достъп до него", "в сила от 2026-03-15")
+        assertThat(logged.single().reason).contains("withheld by PM-SEC-002: the charges of unit $flat1")
+        logged.clear()
+        val cashier = person(Role.CSH)   // asks, but reads neither: nothing to cite, and the refusal is kept
+        assertThat((ask(cashier) as Dispatched.Refused).answer).isEqualTo(NOT_IN_RECORDS)
+        assertThat(logged.single().reason).contains("withheld by PM-SEC-001: the internal rules of entrance $entrance")
     }
 }

@@ -119,22 +119,28 @@ class AgentAskIT {
         // their own unit: answered from its statement, citing its charge line and the unit
         ask(entrance, "owner-1", mapOf("question" to "Колко дължа?"))
             .andExpect(status().isOk).andExpect(jsonPath("$.grounded").value(true)).andExpect(jsonPath("$.sourceIds[?(@ == '$flat1')]").exists())
+            .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.endsWith("не тълкувам въпроса.")))
         // the neighbour's unit: refused by money's own rule, though the agent could read it for the manager (PM-AI-006)
         ask(entrance, "owner-1", mapOf("question" to "Колко дължи съседът?", "unitId" to flat2))
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
         ask(entrance, "manager", mapOf("question" to "Колко дължи ап. 2?", "unitId" to flat2))
             .andExpect(status().isOk).andExpect(jsonPath("$.sourceIds[?(@ == '$flat2')]").exists())
+        // a unit of another entrance: refused before anything is read, though the asker owns it there
+        val other = registry.registerEntrance(RegisterEntrance("ул. Шипка 5", "А", "GA")).entranceId
+        val (theirs) = registry.registerUnits(other, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))
+        ask(entrance, "manager", mapOf("question" to "А там?", "unitId" to theirs)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-006"))
         // a login of no role in the entrance: the assistant's own line refuses it
         ask(entrance, "a-login-tied-to-nobody", mapOf("question" to "?")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-006"))
 
         // every call is evidence, as the sign-in's subject — the body's "subject" is nobody's word (PM-AI-007, PM-AI-006)
         val rows = interactions(entrance)
-        assertThat(rows.map { it["requested_by_subject"] }).containsExactly("owner-1", "owner-1", "owner-1", "manager", "a-login-tied-to-nobody")
+        assertThat(rows.map { it["requested_by_subject"] }).containsExactly("owner-1", "owner-1", "owner-1", "manager", "manager", "a-login-tied-to-nobody")
         assertThat(rows.map { it["requested_by_issuer"] }.toSet()).containsExactly(realm)
         assertThat(rows[2]["reason"] as String).contains("PM-SEC-002", flat2.toString())
         assertThat(rows[2]["question"]).isEqualTo("Колко дължи съседът?")   // what was asked is kept, though no model saw it
         assertThat(rows.map { it["prompt"] }.toSet()).containsOnly(null)
         assertThat(rows.map { it["model_provider"] }.toSet()).containsExactly("off")
-        assertThat(rows.map { it["verdict"] }).containsExactly("NOT_RUN", "PASSED", "NOT_RUN", "PASSED", "NOT_RUN")
+        assertThat(rows.map { it["verdict"] }).containsExactly("NOT_RUN", "PASSED", "NOT_RUN", "PASSED", "NOT_RUN", "NOT_RUN")
+        assertThat(rows[4]["reason"] as String).contains("unit $theirs is not in entrance $entrance")
     }
 }
