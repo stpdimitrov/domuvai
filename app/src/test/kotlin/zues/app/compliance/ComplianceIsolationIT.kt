@@ -88,6 +88,7 @@ class ComplianceIsolationIT {
         val task = filings.of(entrance, today).single().task.id
         mvc.perform(get("/api/compliance/entrances/$entrance/filings/$task/packet").with(jwt().jwt { it.subject(login).issuer(realm) }))
             .andExpect(status().isOk)                                                // filing_contact_read, written in the request's scope
+        filings.lodge(entrance, task, LodgeFiling(today, PaperworkPrecondition.LATE_UPLOAD.code, "acknowledgement to follow"), manager)   // filing_lodged
         filings.acknowledge(entrance, task, AcknowledgeFiling("АО-1", null, today), manager)   // filing_acknowledgement, statutory_task_met
         val taken = DeviationTaken(
             UUID.randomUUID(), entrance, "assembly", "convene", UUID.randomUUID(),
@@ -139,7 +140,7 @@ class ComplianceIsolationIT {
         assertThat(tables).containsExactlyInAnyOrder(
             "compliance.task", "compliance.registry_filing", "compliance.precondition_deviation", "compliance.statutory_task",
             "compliance.filing_acknowledgement", "compliance.filing_contact_read", "compliance.cashbox_report",
-            "compliance.founding_filing", "compliance.obligation_record",
+            "compliance.founding_filing", "compliance.obligation_record", "compliance.filing_lodged",
         )
         assertThat(bare).describedAs("no entrance_id, and not reached through a parent: the night's record only").containsExactly("sweep_run")
 
