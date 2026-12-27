@@ -6,7 +6,7 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 
 | Question | Rules | What the app does meanwhile | Code | Issue |
 |---|---|---|---|---|
-| Does the chair keep a power after it is delegated to a firm? (1.3) | PM-PMC-017 | Takes nothing from the chair; staff act only on a checklist, from the recommended answer to 1.2 (released without sign-off) | `Delegation.kt:23`, `Delegation.kt:56`, `DelegatedPowers.kt:99` | [#957](https://github.com/stpdimitrov/domuvai/issues/957) |
+| Does the chair keep a power after it is delegated to a firm? (1.3) | PM-PMC-017 | Takes nothing from the chair; staff act only on a checklist, from the recommended answer to 1.2 (released without sign-off) | `Delegation.kt:24`, `Delegation.kt:58`, `DelegatedPowers.kt:99` | [#957](https://github.com/stpdimitrov/domuvai/issues/957) |
 | From which day does default interest run: without an invitation? (4.6, ЗЗД чл. 84 ал. 1 not read) | PM-DEBT-006 | Accrues from the day after the moved due day, no invitation | `DefaultInterest.kt:110` | — |
 | Statutory default interest rate and day basis before 1.01.2026 | PM-DEBT-006 | No rate held: a day before 2026 is refused as awaiting value | `Constants.kt:698` | — |
 | May the assembly set another penalty? (4.6) | PM-DEBT-006 | No other penalty is offered; only statutory interest is computed | `DefaultInterest.kt:59` | — |

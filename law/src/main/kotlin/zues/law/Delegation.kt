@@ -14,7 +14,8 @@ private const val BASELINE: LegalDate = "2026-09-03"
 
 /**
  * The source every delegable act is held on. Issue #957 asked counsel; no answer came, and the owner released the
- * recommended answer (counsel/recommended-answers.md, row 1.2) without legal sign-off.
+ * recommended answer (counsel/recommended-answers.md, row 1.2) without legal sign-off. The articles are that row's
+ * citation column.
  */
 internal const val DELEGATION_SOURCE =
     "the owner's release of the recommended answer, without legal sign-off (#957, row 1.2): every power of the board " +
@@ -23,8 +24,8 @@ internal const val DELEGATION_SOURCE =
 // TODO(legal): PM-PMC-017 — #957 is answered by recommendation, not by counsel: the owner released the recommended
 // answer (row 1.2) without legal sign-off, so the rule stays unverified. Counsel to confirm the list and the exclusions.
 /**
- * The acts delegable to a firm's staff: every act of the board a firm's staff line mirrors, and the firm's risk board.
- * Two groups are held back — see [NOT_DELEGABLE].
+ * The acts delegable to a firm's staff: every act of the board a firm's staff line mirrors, and the firm's risk board —
+ * save the acts held back in [NOT_DELEGABLE]. The other groups the answer excludes have no staff line at all.
  */
 internal val DELEGABLE_ACTS: List<DelegableAct> = listOf(
     // the Book of the Condominium and the persons it names
@@ -38,7 +39,7 @@ internal val DELEGABLE_ACTS: List<DelegableAct> = listOf(
     // the entrance, its mandates and its staff
     "LIST_ENTRANCE", "READ_UNITS", "READ_MANDATES", "READ_STAFF_ASSIGNMENTS", "READ_DEVIATIONS", "FILE_FOUNDING_EVIDENCE",
     // maintenance and compliance
-    "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL",
+    "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "READ_OBLIGATIONS", "KEEP_OBLIGATIONS",
     // personal data
     "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "RECORD_MUNICIPAL_ACCESS",
     "SET_PROCESSING_MODE", "READ_PROCESSING_MODE",
@@ -51,12 +52,15 @@ internal val DELEGABLE_ACTS: List<DelegableAct> = listOf(
 /**
  * The acts of the board a firm's staff line mirrors that are held back from delegation, each with its ground (Rule:
  * PM-PMC-017: "undelegatable acts are marked and routed to the chair"). They stay with the chair. The assembly's own
- * decisions (чл. 11) and the control board's checks (чл. 24) are no act of the board, so no staff line mirrors them.
+ * decisions (чл. 11), the control board's checks (чл. 24) and acts on building rights or change of use have no staff
+ * line, so nothing here names them.
  */
 // TODO(legal): PM-PMC-017 — the recommended answer (row 1.2), released without legal sign-off; counsel to confirm.
 val NOT_DELEGABLE: Map<String, String> = mapOf(
     "KEEP_ACCOUNTS" to "a claim against third parties needs the assembly's own authorisation (чл. 23 ал. 3 и 4 ЗУЕС): keeping " +
-        "the accounts issues the чл. 410 ГПК packet and the dunning step to it, so it stays with the chair",
+        "the accounts issues the чл. 410 ГПК packet and the dunning step to it, so it stays with the chair (split tracked in #1263)",
+    "SIGN_CONSTATIVE_PROTOCOL" to "a personal signature, not a delegable power: the protocol is signed by the board's named members, " +
+        "or by the manager and owners or users (чл. 57 ЗУЕС), and a staff member signs in none of those capacities",
 )
 
 /**

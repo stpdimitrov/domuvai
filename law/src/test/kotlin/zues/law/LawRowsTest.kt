@@ -136,4 +136,12 @@ class LawRowsTest {
         assertEquals("GENERAL|MORE_THAN 50 of REPRESENTED|2009-01-01|verified=true", general.key)
         assertTrue(lawRows(emptyList(), emptyList(), emptyList(), listOf(DelegableAct("ACT", "2027-01-01", "чл. 1")), emptyList()).single().table == "DELEGABLE")
     }
+
+    @Test
+    fun `PM-LAW-006 an act added to the delegable list without its own sign-off entry is refused`() {
+        val added = DELEGABLE_ACTS + DelegableAct("A_NEW_ACT", "2026-09-03", DELEGATION_SOURCE)
+        val refusals = lawRowRefusals(lawRows(delegable = added), historical)
+        assertEquals(1, refusals.size, "was $refusals")
+        assertTrue(refusals.single().contains("DELEGABLE A_NEW_ACT|2026-09-03") && refusals.single().contains("is new since"))
+    }
 }
