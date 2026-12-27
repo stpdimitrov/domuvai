@@ -28,6 +28,7 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "План на фонда", href: "/entrance/fund/adequacy" },
   { label: "Бюджет и годишен отчет", href: "/entrance/budget" },
   { label: "Месечни отчети", href: "/entrance/reports" },
+  { label: "Отчети на контрольора", href: "/entrance/cashbox-reports" },
   { label: "Плащания", href: "/entrance/payments" },
   { label: "Сметка на обект", href: "/entrance/statement" },
   { label: "Общи събрания", href: "/entrance/assembly" },

@@ -10,6 +10,7 @@ import { eur } from "./money.ts";
 export type BookMonth = components["schemas"]["BookMonth"];
 export type Figures = components["schemas"]["MonthlyFigures"];
 export type PostingBody = components["schemas"]["PostReport"];
+export type Snapshot = components["schemas"]["ReportSnapshotView"];
 
 /** Where a month stands: no report issued, issued but not posted, or posted at a public place. */
 export type Standing = "MISSING" | "ISSUED" | "POSTED";
@@ -67,3 +68,25 @@ export function postingOf(input: { place?: string; postedOn?: string }): Posting
   if (!/^\d{4}-\d{2}-\d{2}$/.test(postedOn)) return { refused: "Посочете деня, в който отчетът е обявен." };
   return { place, postedOn };
 }
+
+/**
+ * Rule: PM-SYS-012 — every snapshot of a month, in the API's order (the original first), each with the figures frozen in
+ * it and the hashes and versions the API stamped it with. None is left out and none is merged into another.
+ */
+// Rule: PM-SYS-012
+export const snapshotRows = (list: Snapshot[]) =>
+  list.map((s) => ({
+    id: s.snapshotId,
+    title: s.sequence === 0 ? "Издаден отчет" : `Корекция № ${s.sequence}`,
+    issuedOn: s.issuedOn,
+    income: eur(s.figures.incomeMinor),
+    expense: eur(s.figures.expenseMinor),
+    reason: s.reason,
+    cited: s.citedJournals.length,
+    stamps: `числа ${s.figuresHash} · основание ${s.basisHash} · закон ${s.lawVersion} · изчислител ${s.engineVersion}`,
+  }));
+
+/** Rule: PM-SEC-002 — the export is asked of this server's own route, never of the API from the browser. */
+// Rule: PM-SEC-002
+export const exportHref = (entranceId: string, month: string): string =>
+  `/entrance/reports/report/export?entrance=${encodeURIComponent(entranceId)}&month=${encodeURIComponent(month)}`;
