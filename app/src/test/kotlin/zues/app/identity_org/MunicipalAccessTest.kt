@@ -26,4 +26,15 @@ class MunicipalAccessTest {
         assertThat(ended.inForceOn(LocalDate.parse("2027-02-14"))).isTrue()
         assertThat(ended.inForceOn(LocalDate.parse("2027-02-15"))).isFalse()
     }
+
+    @Test
+    fun `PM-SEC-001 a listed access is upcoming, active or ended on the day asked`() {
+        val day = LocalDate.parse("2027-02-14")
+        assertThat(access("2027-02-15").statusOn(day)).isEqualTo(MunicipalAccessStatus.UPCOMING)
+        assertThat(access("2027-02-14").statusOn(day)).isEqualTo(MunicipalAccessStatus.ACTIVE)
+        assertThat(access("2027-01-10", last = "2027-02-13").statusOn(day)).isEqualTo(MunicipalAccessStatus.ENDED)
+        assertThat(access("2027-01-10", ended = "2027-02-13").statusOn(day)).isEqualTo(MunicipalAccessStatus.ENDED)
+        // ended before it ever started: over, not upcoming
+        assertThat(access("2027-03-01", ended = "2027-02-28").statusOn(day)).isEqualTo(MunicipalAccessStatus.ENDED)
+    }
 }

@@ -7343,6 +7343,58 @@
         ],
         "type": "object"
       },
+      "MunicipalAccessGrant": {
+        "properties": {
+          "accessId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "endedLastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "grantedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grantedByIssuer": {
+            "type": "string"
+          },
+          "grantedBySubject": {
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "partyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "UPCOMING",
+              "ENDED"
+            ],
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessId",
+          "grantedAt",
+          "grantedByIssuer",
+          "grantedBySubject",
+          "partyId",
+          "status",
+          "validFrom"
+        ],
+        "type": "object"
+      },
       "MunicipalAccessRecorded": {
         "properties": {
           "accessId": {
@@ -24616,6 +24668,94 @@
       }
     },
     "/api/identity/entrances/{entranceId}/municipal-access": {
+      "get": {
+        "operationId": "get_identity_entrances_entranceId_municipal_access",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MunicipalAccessGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Every municipal access of this entrance, ended ones among them, the latest recorded first — its id, the party given access, the first and last day, the end where one was recorded, the login that recorded it and when, and its status today in Sofia (ACTIVE, UPCOMING or ENDED). No name is looked up. Only the entrance's manager or board, as for recording one (403 naming PM-SEC-001 otherwise)",
+        "tags": [
+          "identity"
+        ],
+        "x-rules": [
+          "PM-SEC-001"
+        ]
+      },
       "post": {
         "operationId": "post_identity_entrances_entranceId_municipal_access",
         "parameters": [

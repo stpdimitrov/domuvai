@@ -1459,7 +1459,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Every municipal access of this entrance, ended ones among them, the latest recorded first — its id, the party given access, the first and last day, the end where one was recorded, the login that recorded it and when, and its status today in Sofia (ACTIVE, UPCOMING or ENDED). No name is looked up. Only the entrance's manager or board, as for recording one (403 naming PM-SEC-001 otherwise) */
+        get: operations["get_identity_entrances_entranceId_municipal_access"];
         put?: never;
         /** Record that a party — the municipality — may read this entrance's export from a first day through an optional last day — only the entrance's manager or board (403 naming PM-SEC-001 otherwise). Kept as recorded, with the login that recorded it. While it is in force the party holds MUN in this entrance only, which reads the adopted ЗМДТ statement of users and nothing else */
         post: operations["post_identity_entrances_entranceId_municipal_access"];
@@ -6041,6 +6042,24 @@ export interface components {
             accessId: string;
             /** Format: date */
             lastDay: string;
+        };
+        MunicipalAccessGrant: {
+            /** Format: uuid */
+            accessId: string;
+            /** Format: date */
+            endedLastDay?: string;
+            /** Format: date-time */
+            grantedAt: string;
+            grantedByIssuer: string;
+            grantedBySubject: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: uuid */
+            partyId: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "UPCOMING" | "ENDED";
+            /** Format: date */
+            validFrom: string;
         };
         MunicipalAccessRecorded: {
             /** Format: uuid */
@@ -14926,6 +14945,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceTier"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_identity_entrances_entranceId_municipal_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipalAccessGrant"][];
                 };
             };
             /** @description Bad Request */
