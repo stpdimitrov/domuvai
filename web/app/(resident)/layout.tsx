@@ -4,10 +4,10 @@ import "./resident.css";
 /**
  * Rule: PM-SYS-015 — the resident surface's frame: a phone layout of its own, not the console's (STAGE1 §6.9), held to
  * the payload budget in `web/budget.json` by `npm run budget`. Body text 17 px, tap targets 48 px, a bottom tab bar
- * of at most four items (UIPROMPTS Prompt 1). No client script: a link is a link. The bar lists only screens that
- * exist — today the home.
+ * of at most four items (UIPROMPTS Prompt 1). No client script here: a link is a link. The bar lists only screens
+ * that exist — the home and the assistant.
  */
-const TABS = [{ href: "/my", label: "Начало" }];
+const TABS = [{ href: "/my", label: "Начало" }, { href: "/my/assistant", label: "Асистент" }];
 
 export default function ResidentLayout({ children }: { children: ReactNode }) {
   return (

@@ -190,6 +190,8 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/agent/entrances/{entranceId}/processing-mode"): 400,   # WEB-137: no mode named — refused before anything is recorded
+                     ("POST", "/api/agent/entrances/{entranceId}/ask"): 400,   # WEB-138: no question asked — refused before anything is recorded
+                     ("POST", "/api/agent/entrances/{entranceId}/escalations"): 400,   # WEB-138: no interaction named — nothing handed on
                      ("GET", "/api/compliance/risk-board"): 403,   # WEB-136: the check's login holds no PMC_STAFF with READ_RISK_BOARD delegated (PM-PMC-005)
                      ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"): 400,            # WEB-114: no such decision — nothing stored
                      ("POST", "/api/registry/entrances/{entranceId}/container-applications"): 400,     # WEB-114: the same
@@ -573,6 +575,8 @@ AGENT_READS = [AGENT + "/escalations", AGENT + "/processing-mode"]
 CALLS.update({("GET", path): lambda e, path=path: (path.replace("{entranceId}", str(e)), None) for path in AGENT_READS})
 CALLS[("POST", AGENT + "/processing-mode")] = lambda e: (f"/api/agent/entrances/{e}/processing-mode", {})
 KEPT_BY_THE_BOARD |= {("GET", AGENT + "/escalations")}
+# WEB-138 (PM-AI-011): the resident's assistant. Neither names a question or an interaction: the API's 400, so nothing is kept.
+CALLS.update({("POST", AGENT + path): lambda e, path=path: (f"/api/agent/entrances/{e}{path}", {}) for path in ("/ask", "/escalations")})
 CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})
 CALLS.update({("POST", path): maintenance_call(path, {"decisionId": "e2e-none", "urgency": "ROUTINE", "workClass": "USEFUL"}
                                                if "{" in path.replace("{entranceId}", "") else {}) for path in MAINTENANCE_WRITES})
