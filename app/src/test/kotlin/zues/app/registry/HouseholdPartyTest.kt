@@ -35,13 +35,13 @@ class HouseholdPartyTest {
     private val household: HouseholdMemberRepository = mock()
     private val registry = RegistryService(
         aggregates, mock(), units, household, mock(), parties, mock(),
-        Clock.fixed(Instant.parse("2026-06-01T09:00:00Z"), ZoneOffset.UTC), mock(),
+        Clock.fixed(Instant.parse("2026-06-01T09:00:00Z"), ZoneOffset.UTC), mock(), NamedParties(),
     )
 
     private val entranceId = UUID.randomUUID()
     private val unit = PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)
-    private val maria = Party(UUID.randomUUID(), "Мария Георгиева", "EGN", "7501010010", entranceId = entranceId)
-    private val ofAnother = Party(UUID.randomUUID(), "Иван Петров", null, null, entranceId = UUID.randomUUID())
+    private val maria = Party(UUID.randomUUID(), "EGN", entranceId = entranceId)
+    private val ofAnother = Party(UUID.randomUUID(), null, entranceId = UUID.randomUUID())
 
     @BeforeEach
     fun stub() {

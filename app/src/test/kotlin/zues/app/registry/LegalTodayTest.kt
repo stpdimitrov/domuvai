@@ -33,8 +33,8 @@ class LegalTodayTest {
     private val parties: PartyRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 17 June in Sofia (UTC+3 in summer)
     private val sofiaDay = LocalDate.parse("2026-06-17")
-    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight, mock())
-    private val ownership = OwnershipService(aggregates, parties, mock(), units, lateNight)
+    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight, mock(), NamedParties())
+    private val ownership = OwnershipService(aggregates, parties, mock(), units, lateNight, NamedParties())
 
     private val entranceId = UUID.randomUUID()
     private val unit = PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)
@@ -97,7 +97,7 @@ class LegalTodayTest {
     @Test
     fun `PM-SYS-004 a title given no start date starts on the Sofia day`() {
         val partyId = UUID.randomUUID()
-        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, "Иван Петров", null, null, entranceId = entranceId)))
+        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, null, entranceId = entranceId)))
 
         ownership.assignTitle(entranceId, unit.id, AssignTitle(partyId, "OWN"))
 

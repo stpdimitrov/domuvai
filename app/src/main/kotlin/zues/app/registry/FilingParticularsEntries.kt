@@ -205,7 +205,7 @@ class ContactEntriesToSeal(private val jdbc: JdbcTemplate, private val cipher: F
 
 /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
 // Rule: PM-SEC-010
-private fun sealedAndOpened(cipher: FieldCipher, entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+internal fun sealedAndOpened(cipher: FieldCipher, entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
     check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
 }
 

@@ -36,7 +36,8 @@ class ImportAdoptionTest {
     private val household: HouseholdMemberRepository = mock()
     private val titles: TitleRepository = mock()
     private val parties: PartyRepository = mock()
-    private val service = RegistryService(aggregates, entrances, units, household, titles, parties, mock(), Clock.systemUTC(), mock())
+    private val identities = NamedParties()
+    private val service = RegistryService(aggregates, entrances, units, household, titles, parties, mock(), Clock.systemUTC(), mock(), identities)
 
     private val entranceId = UUID.randomUUID()
     private val importId = UUID.randomUUID()
@@ -74,13 +75,14 @@ class ImportAdoptionTest {
             ImportedUnit(unit("ап. 1", "60.0000"), ownerName = "Иван Петров"),
             ImportedUnit(unit("ап. 2", "40.0000"), ownerName = "Иван Петров"),   // the same name, perhaps another person
         )
-        val owners = written.filterIsInstance<Party>()
+        val owners = identities.registered
         assertThat(owners).hasSize(2)                                            // never merged across rows
         assertThat(owners).allSatisfy {
             assertThat(it.fullName).isEqualTo("Иван Петров")
             assertThat(it.idType).isNull()                                       // PM-BOOK-011: no identity number to expose
             assertThat(it.idValue).isNull()
             assertThat(it.importId).isEqualTo(importId)
+            assertThat(it.entranceId).isEqualTo(entranceId)
         }
         val held = written.filterIsInstance<Title>()
         assertThat(held.map { it.partyId }).containsExactlyElementsOf(owners.map { it.id })
@@ -153,7 +155,7 @@ class ImportAdoptionTest {
         val partyId = UUID.randomUUID()
         val member = HouseholdMember(UUID.randomUUID(), entranceId, unitId, null, false, on, null, importId)
         val title = Title(UUID.randomUUID(), entranceId, unitId, partyId, "OWN", BigDecimal.ONE, on, null, importId)
-        val party = Party(partyId, "Иван Петров", null, null, importId)
+        val party = Party(partyId, null, importId)
         val adopted = PropertyUnit(unitId, entranceId, "ап. 1", "UNSPECIFIED", null, BigDecimal("100.0000"), false, importId)
         whenever(household.findByImportId(importId)).thenReturn(listOf(member))
         whenever(titles.findByImportId(importId)).thenReturn(listOf(title))

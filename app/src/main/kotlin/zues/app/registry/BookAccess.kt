@@ -120,7 +120,7 @@ data class BookAccessView(
 class BookAccessService(
     private val book: BookService,
     private val entrances: EntranceRepository,
-    private val parties: PartyRepository,
+    private val identities: PartyIdentities,
     private val log: BookAccessRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val policy: Policy,
@@ -147,7 +147,7 @@ class BookAccessService(
         decided(entranceId, who, purpose, BookAccessKind.LOG_EXPORT, null, Action.READ_BOOK) {
             val rows = log.findByEntranceIdOrderByAtAscIdAsc(entranceId)
             val actors = rows.mapNotNullTo(mutableSetOf()) { it.actor }
-            val names = actorNames?.of(actors) ?: parties.findAllById(actors).associate { it.id to it.fullName }   // the latter: a unit test's
+            val names = actorNames?.of(actors) ?: identities.names(actors)   // the latter: a unit test's
             rows.map { BookAccessView(it.id, it.actor, names[it.actor], it.purpose, it.kind, it.bookDate, it.at, it.outcome, it.ruleId, it.loginIssuer, it.loginSubject) }
         }
 
@@ -219,7 +219,7 @@ class BookAccessService(
             ),
         )
         // an office-holder is often a party of another entrance's book — a manager, a firm's officer (RLS-02)
-        return actorNames?.of(ids.toSet()) ?: parties.findAllById(ids.toSet()).associate { it.id to it.fullName }   // the latter: a unit test's
+        return actorNames?.of(ids.toSet()) ?: identities.names(ids.toSet())   // the latter: a unit test's
     }
 
     /**
@@ -301,7 +301,7 @@ class BookAccessService(
  * nothing written.
  */
 @Component
-class ActorNames(private val parties: PartyRepository, transactions: PlatformTransactionManager) {
+class ActorNames(private val identities: PartyIdentities, transactions: PlatformTransactionManager) {
     private val apart = TransactionTemplate(transactions).apply {
         propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
         isReadOnly = true
@@ -313,6 +313,6 @@ class ActorNames(private val parties: PartyRepository, transactions: PlatformTra
     fun of(actors: Set<UUID>): Map<UUID, String> =
         if (actors.isEmpty()) emptyMap()
         else EntranceScope.within(EntranceScope.System("the names of the people an entrance's own records name")) {
-            apart.execute { parties.findAllById(actors).associate { it.id to it.fullName } }.orEmpty()
+            apart.execute { identities.names(actors) }.orEmpty()
         }
 }

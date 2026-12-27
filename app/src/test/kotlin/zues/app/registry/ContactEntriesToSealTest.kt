@@ -74,9 +74,25 @@ class ContactEntriesToSealTest {
     }
 
     @Test
-    fun `PM-SEC-010 the Party entity maps no contact, so no repository save writes it past the sealing gate`() {
+    fun `PM-SEC-010 a legacy party with no entrance keeps its name and number in plaintext, sealed under no key`() {
+        val row = mock<ResultSet> {
+            on { getObject(1, UUID::class.java) } doReturn UUID.randomUUID()
+            on { getString(3) } doReturn "Анна Петрова"
+            on { getString(5) } doReturn "7501010010"
+        }
+        val jdbc = mock<JdbcTemplate>()
+        whenever(jdbc.query(any<String>(), any<RowMapper<Any>>())).thenAnswer { listOf(it.getArgument<RowMapper<Any>>(1).mapRow(row, 0)) }
+        val cipher = mock<FieldCipher>()
+        assertThat(PartyIdentityToSeal(jdbc, cipher).sealExisting()).isZero()
+        verify(jdbc, never()).update(any<String>(), anyVararg<Any>())
+        verifyNoInteractions(cipher)
+    }
+
+    @Test
+    fun `PM-SEC-010 the Party entity maps no contact, name or identity number, so no repository save writes them past the sealing gate`() {
         // the gate reads SQL text; a mapped property would be written by Spring Data with no SQL in the sources
-        assertThat(Party::class.java.declaredFields.map { it.name.lowercase() }).noneMatch { it.startsWith("contact") }
+        assertThat(Party::class.java.declaredFields.map { it.name.lowercase() })
+            .noneMatch { field -> listOf("contact", "fullname", "full_name", "name", "idvalue", "id_value").any { field.startsWith(it) } }
         assertThat(Party::class.java.getAnnotation(org.springframework.data.relational.core.mapping.Table::class.java).value).isEqualTo("party")
     }
 }

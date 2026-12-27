@@ -235,4 +235,25 @@ class ProcessingRegisterTest {
         val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*PARTY_CONTACT\s*,"""), "seal$1($2, CONTACT_PHONE,") }
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes registry.party.contact_sealed, not through the field cipher") }
     }
+
+    @Test
+    fun `PM-SEC-005 the party's name and identity number are in the register and sealed`() {
+        assertThat(Register.PERSONAL_FIELDS).contains("registry.party.full_name", "registry.party.id_value")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds the party's sealed writes, and fires when one of them gives a plaintext column a
+        // value, or seals under another field's constant
+        val writes = sources.filterValues { Regex("""(?i)insert\s+into\s+registry\.party\s*\([^)]*full_name_sealed""").containsMatchIn(it) }
+        assertThat(writes).isNotEmpty()
+        val plain = sources.mapValues { (_, text) -> text.replace("(id, full_name_sealed, id_type, id_value_sealed,", "(id, full_name, id_type, id_value,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty()
+            .contains(writes.keys.map { "$it writes registry.party.full_name in plaintext" }.single(), writes.keys.map { "$it writes registry.party.id_value in plaintext" }.single())
+        val unsealed = sources.mapValues { (_, text) -> text.replace("SET full_name = NULL, full_name_sealed = ?, id_value = NULL", "SET full_name = ?, full_name_sealed = ?, id_value = NULL") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), unsealed)).isNotEmpty().allMatch { it.endsWith("writes registry.party.full_name in plaintext") }
+        val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*PARTY_ID_VALUE\s*,"""), "seal$1($2, PARTY_NAME,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes registry.party.id_value_sealed, not through the field cipher") }
+        // and a party's name or number dropped from the register leaves its sealed column unregistered: a break too
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS - "registry.party.id_value", columnsIn(sql), sources))
+            .contains("registry.party.id_value_sealed is sealed or indexed, and the register marks no registry.party.id_value",
+                "registry.party.id_value_index is sealed or indexed, and the register marks no registry.party.id_value")
+    }
 }

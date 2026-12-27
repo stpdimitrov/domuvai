@@ -24,11 +24,12 @@ class BookServiceTest {
     private val parties: PartyRepository = mock()
     private val titles: TitleRepository = mock()
     private val entrances: EntranceRepository = mock()
-    private val ownership = OwnershipService(mock<JdbcAggregateTemplate>(), parties, titles, units, Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC))
+    private val identities = NamedParties()
+    private val ownership = OwnershipService(mock<JdbcAggregateTemplate>(), parties, titles, units, Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC), identities)
     private val household: HouseholdMemberRepository = mock()
     private val rights: OwnerUserRightsRepository = mock()
     private val occupants: TemporaryOccupantRepository = mock()
-    private val service = BookService(units, ownership, household, mock(), entrances, parties, rights, occupants)
+    private val service = BookService(units, ownership, household, mock(), entrances, identities, rights, occupants)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -50,7 +51,7 @@ class BookServiceTest {
         whenever(titles.findByEntranceId(entranceId)).thenReturn(
             listOf(Title(titleId, entranceId, unitId, partyId, "OWN", BigDecimal("1.000000"), LocalDate.of(2026, 1, 1), null)),
         )
-        whenever(parties.findAllById(any<Iterable<UUID>>())).thenReturn(listOf(Party(partyId, "Иван Петров", "EGN", egn)))
+        identities.name(partyId, "Иван Петров")
         return service.forEntrance(entranceId, bookDate)
     }
 
@@ -109,7 +110,7 @@ class BookServiceTest {
         val parking = rights("2026-03-01", "паркомясто 4").copy(documentRef = "нот. акт № 12/2026")
         val later = rights("2026-05-02", "още не е договорено")
         whenever(rights.findByEntranceId(entranceId)).thenReturn(listOf(later, parking, correction, wrong))
-        whenever(parties.findAllById(any<Iterable<UUID>>())).thenReturn(listOf(Party(partyId, "Иван Петров", "EGN", egn), Party(userId, "Мария Иванова", null, null)))
+        identities.name(partyId, "Иван Петров").name(userId, "Мария Иванова")
         whenever(entrances.existsById(entranceId)).thenReturn(true)
         whenever(units.findByEntranceId(entranceId)).thenReturn(listOf(PropertyUnit(unitId, entranceId, "ап. 1", "FLAT", null, BigDecimal("60.0000"), false)))
 

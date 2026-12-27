@@ -193,9 +193,13 @@ object Register {
      * The columns that hold personal data itself, `schema.table.column` (Rule: PM-SEC-005; ADR-017 §2.3): each is stored
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
-     * as entered, and its current contact document. Each table's other personal columns follow, one module a slice.
+     * as entered, its current contact document, its name and its identity number. Each table's other personal columns
+     * follow, one module a slice.
      */
-    val PERSONAL_FIELDS: Set<String> = setOf("registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact")
+    val PERSONAL_FIELDS: Set<String> = setOf(
+        "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
+        "registry.party.full_name", "registry.party.id_value",
+    )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
     val FRAMEWORK_TABLES: Set<String> = setOf("registry.event_publication")

@@ -55,6 +55,7 @@ class DeclarationService(
     private val titles: TitleRepository,
     private val parties: PartyRepository,
     private val clock: Clock,
+    private val identities: PartyIdentities,
 ) : DeclarationsOwed {
     /**
      * Writes the declaration as told — it checks no one. Every caller goes through [DeclarationFiling], which says who the
@@ -140,7 +141,7 @@ class DeclarationService(
     fun overdue(entranceId: UUID, on: LocalDate): List<OverdueDeclaration> {
         val owing = owing(entranceId, on)
         val designation = units.findByEntranceId(entranceId).associate { it.id to it.designation }
-        val name = parties.findAllById(owing.map { it.first.partyId }.distinct()).associate { it.id to it.fullName }
+        val name = identities.names(owing.map { it.first.partyId })
         return owing
             .map { (title, owed) ->
                 OverdueDeclaration(

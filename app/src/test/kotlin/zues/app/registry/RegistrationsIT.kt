@@ -52,6 +52,7 @@ class RegistrationsIT {
     }
 
     @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var identities: PartyIdentities
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var registry: RegistryService
     @Autowired lateinit var ownership: OwnershipService
@@ -87,7 +88,8 @@ class RegistrationsIT {
     private fun send(path: String, subject: String, body: String): ResultActions =
         mvc.perform(post(path).with(signed(subject)).contentType(MediaType.APPLICATION_JSON).content(body))
 
-    private fun parties(name: String): Int = jdbc.queryForObject("SELECT count(*) FROM registry.party WHERE full_name = ?", Int::class.java, name)!!
+    /** How many parties bear [name] — opened through the registry, as the name is stored sealed (PM-SEC-010). */
+    private fun parties(name: String): Int = identities.names(jdbc.queryForList("SELECT id FROM registry.party", UUID::class.java)).values.count { it == name }
 
     private fun entrancesLabelled(label: String): Int = jdbc.queryForObject("SELECT count(*) FROM registry.entrance WHERE label = ?", Int::class.java, label)!!
 

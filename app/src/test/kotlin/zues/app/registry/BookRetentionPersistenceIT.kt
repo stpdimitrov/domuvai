@@ -48,6 +48,7 @@ class BookRetentionPersistenceIT {
     @Autowired lateinit var units: Units
     @Autowired lateinit var retention: BookRetentionService
     @Autowired lateinit var aggregates: JdbcAggregateTemplate
+    @Autowired lateinit var identities: PartyIdentities
     @Autowired lateinit var household: HouseholdMemberRepository
     @Autowired lateinit var animals: AnimalRepository
 
@@ -98,6 +99,6 @@ class BookRetentionPersistenceIT {
         assertThat(animals.findById(animalId).get().species).isEqualTo("cat")
         assertThat(countedOn(entranceId, "2026-04-01").occupants).isEqualTo(1)            // what April was charged on still holds
         assertThat(countedOn(entranceId, "2026-04-01").animals).isEqualTo(1)
-        assertThat(aggregates.findById(partyId, Party::class.java)?.fullName).isEqualTo("Петър Илиев")   // the person record is not this slice's
+        assertThat(identities.names(listOf(partyId))).isEqualTo(mapOf(partyId to "Петър Илиев"))   // the person record is not this slice's
     }
 }

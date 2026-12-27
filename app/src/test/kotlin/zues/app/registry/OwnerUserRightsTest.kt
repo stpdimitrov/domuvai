@@ -39,9 +39,9 @@ class OwnerUserRightsTest {
 
     private val entranceId = UUID.randomUUID()
     private val unit = PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)
-    private val owner = Party(UUID.randomUUID(), "Иван Петров", null, null, entranceId = entranceId)
-    private val user = Party(UUID.randomUUID(), "Мария Иванова", null, null, entranceId = entranceId)
-    private val ofAnother = Party(UUID.randomUUID(), "Петър Петров", null, null, entranceId = UUID.randomUUID())
+    private val owner = Party(UUID.randomUUID(), null, entranceId = entranceId)
+    private val user = Party(UUID.randomUUID(), null, entranceId = entranceId)
+    private val ofAnother = Party(UUID.randomUUID(), null, entranceId = UUID.randomUUID())
 
     private val roles = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> roles[who.party]?.let { setOf(Held(it, entrance, setOf(unit.id))) }.orEmpty() }))
