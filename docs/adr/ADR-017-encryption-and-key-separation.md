@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** · 2026-12-27 — the owner's acceptance is pending |
+| **Status** | **Accepted** · 2026-12-27 — the owner: “Continue as recommended” (project chat, 16:15 Sofia, answering “Encryption design: accept or change it”). Q1–Q6 in §7 take their recommended answers |
 | **Date** | 2026-12-27 |
 | **Deciders** | Stoyan Dimitrov (owner). Counsel is not a co-decider: GDPR art. 32 asks for appropriate technical measures, which is this ADR; *what* may be erased stays with PM-SEC-007's own slice |
 | **Supersedes** | — (adds to ADR-002's RLS backstop; replaces nothing) |
@@ -166,6 +166,8 @@ ADR-002, ADR-003, ADR-005 stay as written: one Postgres, schema per module, `ent
 ---
 
 ## 7 Open questions for the owner — each with a recommended answer
+
+**Answered 2026-12-27:** the owner accepted every recommended answer below (“Continue as recommended”).
 
 | # | Question | Recommended answer |
 |---|---|---|
