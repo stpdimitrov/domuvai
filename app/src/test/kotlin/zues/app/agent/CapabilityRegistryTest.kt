@@ -26,7 +26,7 @@ class CapabilityRegistryTest {
 
     private class Fixed(override val capability: Capability, private val output: Output) : CapabilityHandler {
         var calls = 0
-        override fun handle(request: CapabilityRequest): Output { calls++; return output }
+        override fun handle(request: CapabilityRequest, call: AgentCall): Output { calls++; return output }
     }
 
     /** Every call runs in the asking person's one entrance (PM-AI-006), unless a test names another scope. */
@@ -46,7 +46,10 @@ class CapabilityRegistryTest {
         CapabilityDispatcher(handlers.toList(), { _, capability, on ->
             assertThat(on).isEqualTo(LocalDate.of(2026, 12, 27))   // the legal day is Sofia's, not the UTC clock's
             recorded[capability]
-        }, clock, { request, proposal -> written += request to proposal; proposalId }, { it in CATALOGUE })
+        }, clock, { request, proposal -> written += request to proposal; proposalId }, { it in CATALOGUE }, { logged += it; UUID.randomUUID() }, OffModel, { it() })
+
+    /** The interactions the fake log was handed (PM-AI-007). */
+    private val logged = mutableListOf<zues.app.agent.internal.Interaction>()
 
     private fun prohibited(rule: String) = Capability.entries.filter { it.cls == CapabilityClass.PROHIBITED && rule in it.rules }
 
@@ -77,8 +80,8 @@ class CapabilityRegistryTest {
 
     @Test
     fun `PM-AI-003 the runtime refuses a call outside the class in force, and a recorded class only ever makes it stricter`() {
-        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded))
-        assertThat(dispatcher(tally).dispatch(request(Capability.DISPLAY_TALLY))).isEqualTo(Dispatched.Done(CapabilityClass.AUTONOMOUS, Output.Answer("за: 61,2 %", grounded)))
+        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded, listOf("61,2")))
+        assertThat(dispatcher(tally).dispatch(request(Capability.DISPLAY_TALLY))).isEqualTo(Dispatched.Done(CapabilityClass.AUTONOMOUS, Output.Answer("за: 61,2 %", grounded, listOf("61,2"))))
 
         // demoted for this entrance: the same answer is now refused
         val demoted = dispatcher(tally, recorded = mapOf(Capability.DISPLAY_TALLY to CapabilityClass.HUMAN_RELEASE))
@@ -127,12 +130,12 @@ class CapabilityRegistryTest {
     fun `PM-AI-005 a proposal with no grounding is refused and never written`() {
         val ungrounded = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", Grounding(emptyList(), emptyList())))
         val refused = EntranceScope.within(EntranceScope.of(entrance)) { dispatcher(ungrounded).dispatch(request(Capability.DRAFT_NOTICE)) }
-        assertThat(refused).isEqualTo(Dispatched.Refused(CapabilityClass.HUMAN_RELEASE, listOf("PM-AI-005"), "no grounding: that is not in this building's records"))
+        assertThat(refused).isEqualTo(Dispatched.Refused(CapabilityClass.HUMAN_RELEASE, listOf("PM-AI-005"), "no grounding: that is not in this building's records", NOT_IN_RECORDS))
         assertThat(written).isEmpty()
         // an answer as much as a draft: none ungrounded, and none citing a rule the catalogue in force (faked here) does not have
-        val ungroundedAnswer = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), emptyList())))
+        val ungroundedAnswer = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), emptyList()), listOf("61,2")))
         assertThat((dispatcher(ungroundedAnswer).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).rules).containsExactly("PM-AI-005")
-        val unknownRule = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), listOf("PM-SEC-004"))))
+        val unknownRule = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", Grounding(emptyList(), listOf("PM-SEC-004")), listOf("61,2")))
         assertThat((dispatcher(unknownRule).dispatch(request(Capability.DISPLAY_TALLY)) as Dispatched.Refused).reason).contains("PM-SEC-004")
         // a rule is cited by its id, and one grounding has one canonical form whatever the order cited
         assertThatThrownBy { Grounding(emptyList(), listOf("чл. 13")) }.isInstanceOf(IllegalArgumentException::class.java)
@@ -146,7 +149,7 @@ class CapabilityRegistryTest {
     @Test
     fun `PM-AI-006 the agent runs and writes a proposal only in the asking person's one entrance - never a system scope, a firm's or another entrance's`() {
         val notice = Fixed(Capability.DRAFT_NOTICE, Output.Proposal("покана", "assembly.notice", grounded))
-        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded))
+        val tally = Fixed(Capability.DISPLAY_TALLY, Output.Answer("за: 61,2 %", grounded, listOf("61,2")))
         val scopes = listOf(
             EntranceScope.None,
             EntranceScope.System("test: no draft under the system's authority"),

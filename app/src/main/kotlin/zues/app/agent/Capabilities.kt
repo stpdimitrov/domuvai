@@ -74,15 +74,26 @@ data class Grounding(val sourceIds: List<UUID>, val ruleIds: List<String>) {
     private companion object { val RULE_ID = Regex("^PM-[A-Z]+-\\d{3}$") }
 }
 
-/** What a handler produced: an answer to the person asking, or a proposal a human must release. */
+/**
+ * What a handler produced: an answer to the person asking, or a proposal a human must release. A legal value is written
+ * as a slot, `{{rule:PM-GA-013:GA_POSTPONE_MINUTES}}` — the rule and its constant's code — never as digits; the guard
+ * fills it from zues.law (ADR-016 §2.5). [figures] are the values the handler fetched from the entrance's records (an
+ * amount, a share of ideal parts, a stored date): the only other numerals the text may hold, beside its citations.
+ */
 sealed interface Output {
     val text: String
     /** What it cites (PM-AI-005) — an answer as much as a draft. */
     val grounding: Grounding
-    data class Answer(override val text: String, override val grounding: Grounding) : Output
+    val figures: List<String>
+    data class Answer(override val text: String, override val grounding: Grounding, override val figures: List<String> = emptyList()) : Output
 
     /** A draft of [targetKind] (e.g. `assembly.notice`) whose owning module offers its release (ADR-016 §2.4). */
-    data class Proposal(override val text: String, val targetKind: String, override val grounding: Grounding) : Output {
+    data class Proposal(
+        override val text: String,
+        val targetKind: String,
+        override val grounding: Grounding,
+        override val figures: List<String> = emptyList(),
+    ) : Output {
         init {
             require(text.isNotBlank()) { "a proposal has content" }
             require(TARGET_KIND.matches(targetKind)) { "a target kind is <module>.<kind>: $targetKind" }
@@ -91,10 +102,13 @@ sealed interface Output {
     }
 }
 
-/** A capability's implementation. None exists for a PROHIBITED entry: the dispatcher will not start beside one. */
+/**
+ * A capability's implementation. None exists for a PROHIBITED entry: the dispatcher will not start beside one. It may
+ * ask the model once through [AgentCall]; null — nothing to say, the model off included — is the not-in-records answer (PM-AI-005).
+ */
 interface CapabilityHandler {
     val capability: Capability
-    fun handle(request: CapabilityRequest): Output
+    fun handle(request: CapabilityRequest, call: AgentCall): Output?
 }
 
 /** The class recorded for an entrance (agent.capability_class_log), or null when none: then the registry's holds. */
@@ -106,7 +120,8 @@ fun interface CapabilityClassesInForce {
 sealed interface Dispatched {
     /** [proposalId] names the stored proposal when the output is one (agent.proposal), and is null for an answer. */
     data class Done(val cls: CapabilityClass, val output: Output, val proposalId: UUID? = null) : Dispatched
-    data class Refused(val cls: CapabilityClass, val rules: List<String>, val reason: String) : Dispatched
+    /** [answer] is what the person is told, when it is the fixed [NOT_IN_RECORDS] sentence rather than a refusal of the call. */
+    data class Refused(val cls: CapabilityClass, val rules: List<String>, val reason: String, val answer: String? = null) : Dispatched
 }
 
 /**

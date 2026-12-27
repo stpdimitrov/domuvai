@@ -68,6 +68,11 @@ domuvai:
   money:
     handover-block-from: ${DOMUVAI_HANDOVER_BLOCK_FROM:2026-12-27}
 
+  # How long agent.interaction is kept (PM-AI-007), an ISO period: no default — unset, every row is kept, and nothing
+  # deletes one. Set only once counsel answers ADR-016 §7.2. TODO(legal): PM-AI-007
+  agent:
+    interaction-retention: ${DOMUVAI_AGENT_INTERACTION_RETENTION:}
+
   # Documents uploaded over HTTP (EVD-01): the largest file accepted, in bytes, and the media types accepted — product
   # settings of the deployment, not law. The servlet's own multipart limits below follow the first.
   evidence:
