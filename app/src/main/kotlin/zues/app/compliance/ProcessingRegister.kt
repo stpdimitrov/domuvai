@@ -184,6 +184,7 @@ object Register {
             "agent.escalation_read",   // who of the entrance read its escalations, and which (PM-SEC-004)
             "agent.processing_mode_log",   // who set where the entrance's personal data may meet a model, and when (PM-AI-013)
             "agent.provider_agreement",   // who of the deployment recorded a model provider's processing agreement, and when (PM-AI-013)
+            "compliance.demotion_notice_seen",   // who of the entrance saw a demotion notice, and when (PM-AI-014)
         ),
     )
 
@@ -197,7 +198,7 @@ object Register {
         "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item", "assembly.agenda_binding",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
+        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
     )
 }

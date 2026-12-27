@@ -190,6 +190,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var foundingFilings: zues.app.compliance.FoundingFilings
     @MockitoBean lateinit var obligations: zues.app.compliance.Obligations
     @MockitoBean lateinit var processingRegister: zues.app.compliance.ProcessingRegisterReading
+    @MockitoBean lateinit var demotionNotices: zues.app.compliance.DemotionNotices
     @MockitoBean lateinit var declarations: DeclarationService
     @MockitoBean lateinit var declarationFiling: zues.app.registry.DeclarationFiling
     @MockitoBean lateinit var bookEntries: zues.app.registry.BookEntries

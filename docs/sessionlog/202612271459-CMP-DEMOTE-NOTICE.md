@@ -1,0 +1,9 @@
+## CMP-DEMOTE-NOTICE · 2026-12-27 · the entrance's holder is notified of a capability demotion
+**Did** — compliance consumes the agent's `CapabilityDemoted` into `compliance.demotion_notice` (one per class-log row and entrance, append-only, no due date); `GET …/notices` and `POST …/notices/{id}/seen` for whoever may read the entrance's escalations (`READ_ESCALATIONS`, no new matrix line). The agent's log-only `DemotionNotifications` listener is removed, replaced by this one.
+**Rules covered** — PM-AI-014
+**Tests added** — `PM-AI-014 a demotion notifies the entrance's holder once` · `PM-AI-014 a replayed event raises no second notice` · `PM-AI-014 a demotion notice is not an overdue legal obligation` · `PM-AI-014 another entrance cannot read the notice` (`DemotionNoticeIT`, run on local Postgres)
+**Decisions** — none
+**Open** — no web screen reads the notices; no email or SMS delivery
+**Read first next time** — `app/src/main/kotlin/zues/app/compliance/DemotionNotices.kt`
+**Successor** — see the PR
+**Cost** — subagent session · Sonnet

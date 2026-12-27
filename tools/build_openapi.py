@@ -134,6 +134,12 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/processing-register'):
    ("The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
     ['PM-SEC-005', 'PM-SYS-006']),
+ ('get', '/api/compliance/entrances/{entranceId}/notices'):
+   ("The entrance's notices that an assistant capability was demoted, oldest first: the capability, the class before and after, the day, the releases corrected over the window and the threshold passed, the basis with its hash and versions, and when the asker marked it seen — for whoever may read the entrance's escalations: the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011). Not a legal obligation: no due date, on no calendar. No email or SMS is sent",
+    ['PM-AI-014', 'PM-SEC-001']),
+ ('post', '/api/compliance/entrances/{entranceId}/notices/{noticeId}/seen'):
+   ("Mark one demotion notice seen, by whoever may read it (403 otherwise; 404 for a notice not of this entrance): a 201 the first time, a 200 after, when the first mark stands. A row is added beside the notice, which is never edited",
+    ['PM-AI-014', 'PM-SEC-004']),
  ('post', '/api/registry/entrances/{entranceId}/book/retention'):
    ("Anonymise residents' links to named persons and animals' passport numbers past their retention window — today in Sofia, irreversible; run by the entrance's manager and board only, and logged whether run or refused (403)",
     ['PM-BOOK-010', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-GOV-008']),
