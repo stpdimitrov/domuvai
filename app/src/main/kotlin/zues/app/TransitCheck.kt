@@ -135,7 +135,7 @@ class TransitCheck(private val database: Database, issuer: String, private val u
         }
 
         /** An issuer on this machine, or under the `.test` name that is reserved and never resolves to a real one (RFC 6761). */
-        private fun local(issuer: String): Boolean {
+        internal fun local(issuer: String): Boolean {
             val host = runCatching { URI(issuer).host }.getOrNull()?.lowercase() ?: return false
             return host in LOOPBACK || host.endsWith(".test")
         }

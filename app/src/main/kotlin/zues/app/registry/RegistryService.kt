@@ -5,6 +5,8 @@ import org.springframework.core.NestedExceptionUtils
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.EntranceKeys
+import zues.app.RegisteredEntrances
 import zues.kernel.IdealParts
 import zues.kernel.toSofiaDate
 import java.math.BigDecimal
@@ -101,7 +103,11 @@ class RegistryService(
     private val parties: PartyRepository,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
-) {
+    private val keys: EntranceKeys,
+) : RegisteredEntrances {
+    /** Every entrance the scope sees — at start, in a SYSTEM scope, all of them (the keyring's assertion 4, ADR-017 §2.4). */
+    override fun ids(): List<UUID> = entrances.findAll().map { it.id }
+
     /**
      * Writes the entrance [entranceId] and, for a new building, its building. Under row-level security (REG-13) the
      * building is reached only through an entrance the scope names, so the caller runs this in [entranceId]'s scope —
@@ -129,6 +135,8 @@ class RegistryService(
         } else if (!aggregates.existsById(condominiumId, Condominium::class.java)) {
             throw NoSuchElementException("no building $condominiumId")   // the transaction, and the entrance, roll back
         }
+        // Rule: PM-SEC-010 — its KEK and wrapped DEK in the same transaction: no entrance is ever without its key (ADR-017 §2.4)
+        keys.provision(entrance.id)
         events.publishEvent(EntranceRegistered(entrance.id, condominiumId, clock.instant()))
         return EntranceCreated(entrance.id, condominiumId)
     }

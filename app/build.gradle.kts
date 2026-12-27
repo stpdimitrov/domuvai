@@ -62,6 +62,12 @@ tasks.withType<Test> {
     useJUnitPlatform()
     // Tests run with sign-in switched off in so many words (ADR-011); the ones about sign-in configure an issuer of their own.
     systemProperty("domuvai.auth.mode", "off")
+    // Every context starts on the local KMS (PM-SEC-010, ADR-017 §2.4), its KEKs made at test time in a key file of this
+    // run's own, outside the repo and deleted before each run.
+    val kms = File(temporaryDir, "local-kms")
+    doFirst { kms.deleteRecursively() }
+    systemProperty("domuvai.kms.local", "1")
+    systemProperty("domuvai.kms.local-file", File(kms, "keys").path)
     // Every IT class has a Spring context and a database of its own, in one Postgres shared by the JVM (BUILD-03,
     // zues.app.SharedPostgres). Gradle's default 512 MB test heap ran out once the ITs really ran in CI (#912); a
     // context is reused within its own class only, so a small cache costs little.

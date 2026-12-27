@@ -36,7 +36,7 @@ class ImportAdoptionTest {
     private val household: HouseholdMemberRepository = mock()
     private val titles: TitleRepository = mock()
     private val parties: PartyRepository = mock()
-    private val service = RegistryService(aggregates, entrances, units, household, titles, parties, mock(), Clock.systemUTC())
+    private val service = RegistryService(aggregates, entrances, units, household, titles, parties, mock(), Clock.systemUTC(), mock())
 
     private val entranceId = UUID.randomUUID()
     private val importId = UUID.randomUUID()
