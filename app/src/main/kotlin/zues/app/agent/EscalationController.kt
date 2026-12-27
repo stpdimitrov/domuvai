@@ -1,0 +1,79 @@
+package zues.app.agent
+
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import zues.app.agent.internal.Escalated
+import zues.app.agent.internal.EscalationRow
+import zues.app.agent.internal.EscalationStore
+import zues.app.policy.WhoIsAsking
+import java.time.Instant
+import java.util.UUID
+
+/** The interaction to hand to the manager: one of the asker's own, by the id their answer carried. */
+data class EscalateRequest(val interactionId: UUID? = null)
+
+/** The escalation, and whether this request wrote it — false when the interaction had already been handed on. */
+data class EscalationRecorded(val escalationId: UUID, val interactionId: UUID, val created: Boolean)
+
+/** One open escalation, as the entrance's manager reads it. */
+data class Escalation(
+    val escalationId: UUID,
+    val interactionId: UUID,
+    val capability: String,
+    val question: String?,
+    val answer: String?,
+    val escalatedByIssuer: String,
+    val escalatedBySubject: String,
+    val escalatedAt: Instant,
+)
+
+/**
+ * The route to the human manager (PM-AI-011 ⚠, ADR-016 §2.10). The asker — the sign-in, never the body — hands one of
+ * their own interactions on; the entrance's derived manager (BM, or a firm's staff where the checklist delegates it)
+ * lists them, and every read is kept (PM-SEC-004). Both through the policy's matrix (ADR-002). The scope is the path's.
+ * TODO(legal): PM-AI-011 — the rule's source and the form are unconfirmed; no notice is delivered yet (#1236).
+ */
+@RestController
+@RequestMapping("/api/agent/entrances/{entranceId}/escalations")
+class EscalationController(private val escalations: EscalationStore, private val who: WhoIsAsking) {
+
+    // Rule: PM-AI-011, PM-AI-006
+    @PostMapping
+    fun escalate(@PathVariable entranceId: UUID, @RequestBody body: EscalateRequest, signedIn: JwtAuthenticationToken?): ResponseEntity<EscalationRecorded> {
+        val interaction = requireNotNull(body.interactionId) { "the interaction to hand on is named" }
+        return when (val done = escalations.escalate(who.of(signedIn), entranceId, interaction)) {
+            is Escalated.Recorded -> ResponseEntity.status(if (done.created) HttpStatus.CREATED else HttpStatus.OK)
+                .body(EscalationRecorded(done.id, interaction, done.created))
+            Escalated.Unknown -> throw EscalationRefused(HttpStatus.NOT_FOUND, "PM-AI-011", "no interaction $interaction in entrance $entranceId")
+            Escalated.NotTheirs -> throw EscalationRefused(HttpStatus.FORBIDDEN, "PM-AI-006", "only its asker hands an interaction to the manager")
+        }
+    }
+
+    // Rule: PM-AI-011, PM-SEC-004, PM-PMC-005
+    @GetMapping
+    fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<Escalation> =
+        escalations.read(who.of(signedIn), entranceId).map(::view)
+
+    private fun view(r: EscalationRow) =
+        Escalation(r.id, r.interactionId, r.capability.name, r.question, r.released, r.escalatedByIssuer, r.escalatedBySubject, r.escalatedAt)
+
+    @ExceptionHandler(EscalationRefused::class)
+    fun onRefused(e: EscalationRefused): ResponseEntity<Map<String, String>> =
+        ResponseEntity.status(e.status).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun onInvalid(e: IllegalArgumentException): Map<String, String> = mapOf("error" to (e.message ?: "invalid"))
+}
+
+/** An escalation refused or not found, naming the rule. */
+class EscalationRefused(val status: HttpStatus, val ruleId: String, message: String) : RuntimeException(message)

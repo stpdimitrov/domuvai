@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            49 to listOf(
+            50 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -216,6 +216,13 @@ class PolicyTest {
                 "ASK_AGENT MB PM-AI-006",
                 "ASK_AGENT CTL PM-AI-006",
                 "ASK_AGENT CSH PM-AI-006",
+                "ESCALATE_TO_MANAGER OWN PM-AI-011",
+                "ESCALATE_TO_MANAGER USR PM-AI-011",
+                "ESCALATE_TO_MANAGER BM PM-AI-011",
+                "ESCALATE_TO_MANAGER MB PM-AI-011",
+                "ESCALATE_TO_MANAGER CTL PM-AI-011",
+                "ESCALATE_TO_MANAGER CSH PM-AI-011",
+                "READ_ESCALATIONS BM PM-AI-011",
                 "READ_RISK_BOARD PMC_STAFF PM-PMC-011 delegated",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
@@ -225,7 +232,7 @@ class PolicyTest {
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
                 "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL", "RECORD_PAPER_HANDOVER",
-                "RECORD_MUNICIPAL_ACCESS", "ASK_AGENT",
+                "RECORD_MUNICIPAL_ACCESS", "ASK_AGENT", "ESCALATE_TO_MANAGER", "READ_ESCALATIONS",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(

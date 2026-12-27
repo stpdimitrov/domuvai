@@ -67,8 +67,8 @@ sealed interface Rate {
 
 /**
  * One capability's quality in one entrance, for one model, over the releases since [since] (ADR-016 §2.8). Derived from
- * agent.interaction_release each time, never a kept counter. Escalation has no event yet (PM-AI-011 is unbuilt): it is
- * [Rate.NotMeasured].
+ * agent.interaction_release and agent.escalation each time, never a kept counter. Escalation is counted over the
+ * interactions since [since], released or not: [escalated] of [asked] were handed to the manager (PM-AI-011).
  */
 // Rule: PM-AI-014
 data class CapabilityMetrics(
@@ -78,12 +78,15 @@ data class CapabilityMetrics(
     val since: Instant,
     val released: Int,
     val corrected: Int,
+    val asked: Int,
+    val escalated: Int,
 ) {
     /** Released with the proposal's content hash unchanged. */
     val acceptance: Rate get() = Rate.Measured(released - corrected, released)
     /** Released with a changed hash: the person edited the draft. */
     val correction: Rate get() = Rate.Measured(corrected, released)
-    val escalation: Rate get() = Rate.NotMeasured
+    /** Interactions their asker handed to the manager, of all the capability's interactions for this model. */
+    val escalation: Rate get() = Rate.Measured(escalated, asked)
 
     /** Past the threshold: the correction share strictly above it, and nothing without a release. */
     fun past(threshold: BigDecimal): Boolean = released > 0 && BigDecimal(corrected) > threshold.multiply(BigDecimal(released))
@@ -110,7 +113,7 @@ class CapabilityDemotion(
     private val port: ModelPort = port.getIfAvailable { OffModel }
     private val log = LoggerFactory.getLogger(CapabilityDemotion::class.java)
 
-    // Rule: PM-AI-014 — per capability, entrance and model version; restarted by a new model, since the window opened
+    // Rule: PM-AI-014, PM-AI-011 — per capability, entrance and model version; restarted by a new model, since the window opened
     fun metrics(entranceId: UUID, capability: Capability, model: ModelIdentity, since: Instant): CapabilityMetrics = asAgent {
         val corrected = jdbc.sql(
             """SELECT r.corrected FROM agent.interaction_release r
@@ -119,7 +122,14 @@ class CapabilityDemotion(
                  AND r.released_at >= ?""",
         ).params(entranceId, capability.name, model.provider, model.modelId, model.version, Timestamp.from(since))
             .query { rs, _ -> rs.getBoolean("corrected") }.list()
-        CapabilityMetrics(entranceId, capability, model, since, corrected.size, corrected.count { it })
+        val (asked, escalated) = jdbc.sql(
+            """SELECT count(*), count(e.id) FROM agent.interaction i
+               LEFT JOIN agent.escalation e ON e.interaction_id = i.id AND e.entrance_id = i.entrance_id
+               WHERE i.entrance_id = ? AND i.capability = ? AND i.model_provider = ? AND i.model_id = ? AND i.model_version = ?
+                 AND i.created_at >= ?""",
+        ).params(entranceId, capability.name, model.provider, model.modelId, model.version, Timestamp.from(since))
+            .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
+        CapabilityMetrics(entranceId, capability, model, since, corrected.size, corrected.count { it }, asked, escalated)
     }
 
     /** Demotes [capability] in [entranceId] if it regressed; returns the class-log row it wrote, or null when none. */

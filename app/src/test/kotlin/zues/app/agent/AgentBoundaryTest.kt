@@ -32,6 +32,7 @@ class AgentBoundaryTest {
             // who is asking and what they may do — the policy decides and writes nothing (PM-AI-006)
             "zues.app.policy.WhoIsAsking", "zues.app.policy.Asking", "zues.app.policy.Login", "zues.app.policy.Policy",
             "zues.app.policy.Action", "zues.app.policy.Resource", "zues.app.policy.Resource\$OfEntrance", "zues.app.policy.Decision", "zues.app.policy.Held",
+            "zues.app.policy.Role",   // the role a decision names, kept beside a read of the escalations (PM-SEC-004)
             // a unit's statement, read as the asker may read it (PM-SEC-002)
             "zues.app.money.UnitStatements", "zues.app.money.UnitStatement", "zues.app.money.StatementLine", "zues.app.money.MoneyReadForbidden",
             // the internal rules in force, read as the asker may read them (PM-GOV-017)

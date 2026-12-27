@@ -180,6 +180,8 @@ object Register {
             "agent.capability_class_log",   // who made an assistant capability stricter for the entrance, and when (PM-AI-003)
             "agent.interaction",   // who asked the assistant what, what it was sent and answered, kept as evidence (PM-AI-007)
             "agent.interaction_release",   // who released an assistant's output, and where (PM-AI-007)
+            "agent.escalation",   // who handed their interaction with the assistant to the manager, and when (PM-AI-011)
+            "agent.escalation_read",   // who of the entrance read its escalations, and which (PM-SEC-004)
         ),
     )
 

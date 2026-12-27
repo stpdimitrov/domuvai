@@ -133,6 +133,9 @@ fun interface CapabilityClassesInForce {
     fun recorded(entranceId: UUID, capability: Capability, on: LocalDate): CapabilityClass?
 }
 
+/** A dispatch and the agent.interaction row that keeps it. */
+data class Kept(val dispatched: Dispatched, val interactionId: UUID)
+
 /** What the dispatcher returned: the output, or a refusal naming the class and the rule. */
 sealed interface Dispatched {
     /** [proposalId] names the stored proposal when the output is one (agent.proposal), and is null for an answer. */

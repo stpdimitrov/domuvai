@@ -703,8 +703,18 @@ RUNNING = {
     ['PM-DOC-008']),
  # ---- agent
  ('post', '/api/agent/entrances/{entranceId}/ask'):
-   ("Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit of another entrance is a 403 naming PM-AI-006 before anything is read; a unit the asker may not read is a 403 naming the read's rule; both are kept as evidence. A source the asker may not read on the way is said in the answer and kept. The model is off, so the question is not interpreted: a grounded answer (grounded true means only that records were read) is a fixed template listing the records it cites (sourceIds) and saying it does not interpret the question; nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction",
-    ['PM-AI-005', 'PM-AI-006', 'PM-AI-007', 'PM-SEC-002', 'PM-GOV-017']),
+   ("Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit of another entrance is a 403 naming PM-AI-006 before anything is read; a unit the asker may not read is a 403 naming the read's rule; both are kept as evidence. A source the asker may not read on the way is said in the answer and kept. The model is off, so the question is not interpreted: a grounded answer (grounded true means only that records were read) is a fixed template listing the records it cites (sourceIds) and saying it does not interpret the question; nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction. Every answer — and the body of a refusal once kept — names its interactionId and carries the disclosure: that an automated assistant answers, in one fixed wording whose form is unconfirmed, and the route to hand the interaction to the manager",
+    ['PM-AI-005', 'PM-AI-006', 'PM-AI-007', 'PM-AI-011', 'PM-SEC-002', 'PM-GOV-017']),
+ ('post', '/api/agent/entrances/{entranceId}/escalations'):
+   ("Hand one of one's own interactions with the assistant to the entrance's human manager, by the interactionId every answer carries in its disclosure — "
+    "by whoever may ask the assistant there (403 otherwise, naming PM-AI-011), as the sign-in says who is asking. Another person's interaction is a 403 naming "
+    "PM-AI-006; one not kept in this entrance is a 404. Once per interaction: the first is a 201, the same again writes nothing and is a 200 with the first escalation "
+    "(created false). Counted in the capability's escalation rate per model version",
+    ['PM-AI-011', 'PM-AI-006', 'PM-AI-014']),
+ ('get', '/api/agent/entrances/{entranceId}/escalations'):
+   ("The entrance's open escalations from the assistant, oldest first: the interaction, what was asked and answered, who handed it on and when — for the manager, "
+    "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
+    ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

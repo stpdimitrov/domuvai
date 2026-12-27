@@ -172,6 +172,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var statements: StatementService
     @MockitoBean lateinit var unitStatements: zues.app.money.UnitStatements
     @MockitoBean lateinit var capabilityDispatcher: zues.app.agent.CapabilityDispatcher
+    @MockitoBean lateinit var escalationStore: zues.app.agent.internal.EscalationStore
     @MockitoBean lateinit var book: BookService
     @MockitoBean lateinit var retention: BookRetentionService
     @MockitoBean lateinit var bookLists: BookLists
