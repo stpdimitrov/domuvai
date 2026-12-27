@@ -2814,6 +2814,90 @@
         ],
         "type": "object"
       },
+      "CommonIncomeEntry": {
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "contractRef": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "INCOME",
+              "USE"
+            ],
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "amountMinor",
+          "basis",
+          "basisHash",
+          "currency",
+          "engineVersion",
+          "id",
+          "lawVersion",
+          "type",
+          "valueDate"
+        ],
+        "type": "object"
+      },
+      "CommonIncomeList": {
+        "properties": {
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CommonIncomeEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entranceId",
+          "entries"
+        ],
+        "type": "object"
+      },
       "CommonIncomeView": {
         "properties": {
           "amountMinor": {
@@ -30908,6 +30992,79 @@
       }
     },
     "/api/money/entrances/{entranceId}/common-income": {
+      "get": {
+        "operationId": "get_money_entrances_entranceId_common_income",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonIncomeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "The entrance's common parts' income and its uses, newest day first, each with its amount, day, account, source or GA decision and its basis, basis_hash, law_version and engine_version as stored; who recorded it is not listed; read as the fund is, by the manager, the board, the controller and the entrance's owners",
+        "tags": [
+          "money"
+        ],
+        "x-rules": [
+          "PM-FEE-020",
+          "PM-SEC-001"
+        ]
+      },
       "post": {
         "operationId": "post_money_entrances_entranceId_common_income",
         "parameters": [
