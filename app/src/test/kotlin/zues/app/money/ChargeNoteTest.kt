@@ -12,6 +12,8 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import zues.app.identity_org.Deployment
+import zues.app.intake.GoLiveGate
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -38,8 +40,12 @@ class ChargeNoteTest {
     private val runs: ChargeRunRepository = mock { on { findById(run.id) } doReturn Optional.of(run) }
     private val postings: PostingRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
-    private val service = ChargeNoteService(notes, lines, runs, postings, aggregates, mock(), Clock.fixed(Instant.parse("2026-06-10T08:00:00Z"), ZoneOffset.UTC))
+    private val goLive: GoLiveGate = mock()                                                  // no sheet reproduced
+    private val service = serviceIn("SELF_MANAGED")
 
+    private fun serviceIn(mode: String) = ChargeNoteService(
+        notes, lines, runs, postings, aggregates, mock(), Clock.fixed(Instant.parse("2026-06-10T08:00:00Z"), ZoneOffset.UTC), goLive, Deployment(mode),
+    )
 
     private fun receivable(date: LocalDate, amountMinor: Long, settles: LocalDate? = null) =
         PostingRow(UUID.randomUUID(), entranceId, UUID.randomUUID(), Ledger.RECEIVABLE, unitId, amountMinor, "EUR", date, settles)
@@ -96,6 +102,35 @@ class ChargeNoteTest {
         assertEquals(700, debt.amountMinor)
         assertEquals(today, Ledger.debtDate(debt))
         assertEquals(-700, journal.single { it.account == Ledger.incomeAccount("MAINTENANCE") }.amountMinor)
+    }
+
+    @Test
+    fun `PM-FEE-014 a professional entrance with no reproduced sheet cannot be issued a debit note`() {
+        whenever(notes.findByChargeLineId(line.id)).thenReturn(emptyList())
+
+        assertThrows<NotReproducedYet> { serviceIn("PROFESSIONAL").issue(entranceId, "k-1", request(NoteKind.DEBIT, 700), null, aKeeper) }
+
+        verify(aggregates, never()).insert(any<Any>())
+    }
+
+    @Test
+    fun `PM-FEE-014 a credit note is never gated`() {
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(listOf(receivable(april, 12_000)))
+        whenever(notes.findByChargeLineId(line.id)).thenReturn(emptyList())
+
+        serviceIn("PROFESSIONAL").issue(entranceId, "k-1", request(NoteKind.CREDIT, 700), null, aKeeper)
+
+        assertEquals(-700, posted().single { it.account == Ledger.RECEIVABLE }.amountMinor)
+    }
+
+    @Test
+    fun `PM-FEE-014 after a reproduced sheet the debit note is issued`() {
+        whenever(notes.findByChargeLineId(line.id)).thenReturn(emptyList())
+        whenever(goLive.reproducedFor(entranceId)).thenReturn(true)
+
+        serviceIn("PROFESSIONAL").issue(entranceId, "k-1", request(NoteKind.DEBIT, 700), null, aKeeper)
+
+        assertEquals(700, posted().single { it.account == Ledger.RECEIVABLE }.amountMinor)
     }
 
     @Test

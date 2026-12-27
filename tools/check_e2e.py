@@ -218,7 +218,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 400,   # WEB-92: no place named (PM-GA-020) — nothing posted, so the packet under the seed's decision stays refused (WEB-91)
                      ("GET", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting"): 404,    # WEB-92: the seed posts none
                      ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/notice-sends"): 409,       # WEB-102: its protocol is not posted — a send goes only beside the posting (PM-SYS-007)
-                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"): 404,   # WEB-129: a charge line nothing has — no note issued, the demo stays as seeded (PM-FEE-015)
+                     ("POST", "/api/money/entrances/{entranceId}/charge-notes"): 404,   # WEB-129: a charge line nothing has — no note issued, the demo stays as seeded (PM-FEE-015); a CREDIT, which the go-live gate never refuses (ADR-012 §7)
                      ("POST", "/api/money/entrances/{entranceId}/remissions"): 400,    # no decision of the seed carries a remission mark (PM-DEBT-010): nothing remitted; remission_screen reads the words
                      ("POST", "/api/money/entrances/{entranceId}/fund-accounts"): 409,  # both purposes are seeded; fund_accounts_screen checks the words
                      ("POST", "/api/money/entrances/{entranceId}/fund/disbursements"): 409,                     # an emergency above the seeded €145,00 available (PM-FUND-008)

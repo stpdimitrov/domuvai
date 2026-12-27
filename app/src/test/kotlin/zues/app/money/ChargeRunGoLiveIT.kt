@@ -25,7 +25,7 @@ import zues.app.intake.TariffInput
 import java.util.UUID
 
 /**
- * The go-live gate on a professional deployment's charge runs (ADR-012 §7) against real PostgreSQL: the reproduction is
+ * The go-live gate on a professional deployment's charge runs and debit notes (ADR-012 §7) against real PostgreSQL: the reproduction is
  * recorded through intake's own endpoint and read back under the request's entrance scope. Docker-gated.
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -51,6 +51,7 @@ class ChargeRunGoLiveIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var tariffs: TariffVersions
     @Autowired lateinit var chargeRuns: ChargeRunRepository
+    @Autowired lateinit var chargeLines: ChargeLineRepository
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002)
 
@@ -111,6 +112,19 @@ class ChargeRunGoLiveIT {
         reproduce(entranceId, 4_000)
 
         issue(entranceId, run).andExpect(status().isCreated).andExpect(jsonPath("$.totalMinor").value(10_000))
+    }
+
+    @Test
+    fun `PM-FEE-014 after a reproduced sheet a debit note on the stored run is issued`() {
+        val (entranceId, run) = entranceAndRun()
+        reproduce(entranceId, 4_000)
+        val stored = issue(entranceId, run).andExpect(status().isCreated).andReturn().response.contentAsString
+        val line = chargeLines.findByChargeRunId(UUID.fromString(json.readTree(stored).get("chargeRunId").asText())).first()
+
+        mvc.perform(
+            post("/api/money/entrances/$entranceId/charge-notes").header("Idempotency-Key", "n-1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"chargeLineId\":\"${line.id}\",\"kind\":\"DEBIT\",\"amountMinor\":500,\"valueDate\":\"2026-05-05\",\"reason\":\"грешна площ\"}"),
+        ).andExpect(status().isCreated).andExpect(jsonPath("$.correctedMinor").value(line.amountMinor + 500))
     }
 
     @Test

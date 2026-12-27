@@ -36,7 +36,15 @@ security. `GET /api/intake/entrances/{entranceId}/fee-sheet/reproductions` lists
 ## The gate
 
 `zues.app.intake.GoLiveGate.reproducedFor(entranceId)` — intake's published answer — is true once the entrance has at least
-one record that reproduced. Nothing enforces it yet; `money` consumes it in the slice after INT-GOLIVE.
+one record that reproduced. Until then a **professional** deployment answers 409 to what would bill the entrance: storing a
+charge run, and issuing a debit note. Previews and credit notes are never refused.
+
+## A firm's deployment
+
+The gate holds only in professional mode. The default is `SELF_MANAGED`, so a firm's deployment **must** set
+`DOMUVAI_DEPLOYMENT_MODE=PROFESSIONAL` on `api` and `worker`; with the variable unset nothing is gated.
+
+**Open:** nothing yet requires the variable in production.
 
 ## When it does not reproduce
 

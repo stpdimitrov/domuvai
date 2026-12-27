@@ -28,7 +28,7 @@ data class ChargeRunPersisted(val chargeRunId: UUID, val entranceId: UUID, val p
 /** A run already exists for this entrance and period (PM-FEE-015: bills are not reissued). */
 class ChargeRunAlreadyIssued(message: String) : RuntimeException(message)
 
-/** The entrance's fee sheet has not reproduced to the cent, so a firm does not bill it yet (ADR-012 §7). */
+/** The entrance's fee sheet has not reproduced to the cent, so a firm does not bill it yet, by a run or a debit note (ADR-012 §7). */
 class NotReproducedYet : RuntimeException(
     "no real charge run until a fee sheet of this entrance has reproduced to the cent through the dry-run " +
         "(ADR-012 §7, PM-FEE-014): record the reproduction, then issue",

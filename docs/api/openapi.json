@@ -31420,11 +31420,12 @@
             "description": "Conflict"
           }
         },
-        "summary": "Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note — by the manager or the board, the sign-in stored as who issued it",
+        "summary": "Issue a credit or debit note against an issued charge line of the entrance — the charge itself is never altered; the note states its reason, is dated on or after the charge and never after today, and is kept with its basis, never edited; a credit note never more than what stands of the line (as issued, plus its debit notes, less its credit notes) — a 409; a balanced journal of its own: a credit note settles the line's open debts oldest first and credits what was already paid to the unit's ADVANCE, a debit note raises a new debt dated on the note; in a professional deployment a debit note for an entrance no fee sheet of which has reproduced to the cent through the dry-run is a 409 (ADR-012 §7) — a credit note is never gated — by the manager or the board, the sign-in stored as who issued it",
         "tags": [
           "money"
         ],
         "x-rules": [
+          "PM-FEE-014",
           "PM-FEE-015",
           "PM-SEC-001"
         ]
