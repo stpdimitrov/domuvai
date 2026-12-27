@@ -3,6 +3,7 @@ package zues.app.identity_org
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -12,13 +13,18 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
 /**
- * The municipality's access to an entrance (PM-SEC-001 — MUN): recorded and ended by the entrance's manager or board.
+ * The municipality's access to an entrance (PM-SEC-001 — MUN): recorded, ended and listed by the entrance's manager or board.
  * Anybody else is a 403 naming the rule. The record grants nothing by itself: MUN is derived from it on the day asked,
  * and lets its party read the adopted ЗМДТ statement of users (PM-REG-006) and nothing else.
  */
 @RestController
 @RequestMapping("/api/identity/entrances/{entranceId}/municipal-access")
 class MunicipalAccessController(private val administration: MunicipalAccessAdministration, private val who: WhoAsks) {
+
+    // Rule: PM-SEC-001
+    @GetMapping
+    fun list(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<MunicipalAccessGrant> =
+        done(administration.list(who.of(signedIn), entranceId))
 
     // Rule: PM-SEC-001
     @PostMapping
@@ -39,7 +45,7 @@ class MunicipalAccessController(private val administration: MunicipalAccessAdmin
     @ExceptionHandler(MunicipalAccessForbidden::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onForbidden(e: MunicipalAccessForbidden): Map<String, String> =
-        mapOf("error" to "the municipality's access is recorded by the entrance's manager or board", "rule" to e.ruleId)
+        mapOf("error" to "the municipality's access is recorded and listed by the entrance's manager or board", "rule" to e.ruleId)
 
     @ExceptionHandler(NoSuchElementException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)

@@ -189,7 +189,7 @@ enum class Action(val governedBy: String) {
     /** recording that the outgoing side signed a fund handover act on paper, with its evidence and the hash it covers — by the incoming keeper or the administrator */
     RECORD_PAPER_HANDOVER("PM-GOV-018"),
 
-    /** recording that a party — the municipality — may read an entrance's export, from a day through an optional last day, or the last day it ends with */
+    /** recording that a party — the municipality — may read an entrance's export, from a day through an optional last day, or the last day it ends with — and listing those records */
     RECORD_MUNICIPAL_ACCESS("PM-SEC-001"),
 
     /** the ЗМДТ statements of users the general assembly adopted for a year, read back as stored — no draft, no book: the municipality's export */

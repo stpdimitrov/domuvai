@@ -187,4 +187,42 @@ class MunicipalExportIT {
             assertThatThrownBy { jdbc.update("DELETE FROM identity_org.municipal_access_act WHERE entrance_id = ?", p.entrance) }.isInstanceOf(DataAccessException::class.java)
         }
     }
+
+    private fun grants(p: Place, subject: String) = mvc.perform(get("/api/identity/entrances/${p.entrance}/municipal-access").by(subject))
+
+    @Test
+    fun `PM-SEC-001 the grants of an entrance are listed, active and ended`() {
+        val p = place()
+        val (lapsed, _) = municipality(p.entrance, "Община — минал достъп")
+        val (current, _) = municipality(p.entrance, "Столична община")
+        grant(p, lapsed, today.minusMonths(2), lastDay = today.minusDays(1)).andExpect(status().isCreated)
+        grant(p, current, today.minusDays(3)).andExpect(status().isCreated)
+
+        grants(p, p.manager).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(2))
+            // the latest recorded first
+            .andExpect(jsonPath("$[0].partyId").value(current.toString()))
+            .andExpect(jsonPath("$[0].accessId").isNotEmpty)
+            .andExpect(jsonPath("$[0].validFrom").value(today.minusDays(3).toString()))
+            .andExpect(jsonPath("$[0].grantedBySubject").value(p.manager))
+            .andExpect(jsonPath("$[0].grantedByIssuer").value(MUN_REALM_IT))
+            .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+            .andExpect(jsonPath("$[1].partyId").value(lapsed.toString()))
+            .andExpect(jsonPath("$[1].lastDay").value(today.minusDays(1).toString()))
+            .andExpect(jsonPath("$[1].status").value("ENDED"))
+    }
+
+    @Test
+    fun `PM-SEC-001 another entrance cannot list them`() {
+        val p = place()
+        val other = place()
+        val (municipality, subject) = municipality(p.entrance, "Община")
+        grant(p, municipality, today).andExpect(status().isCreated)
+
+        grants(p, other.manager).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
+        grants(other, other.manager).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
+        // nor the controller of the entrance, nor the municipality the record is about
+        grants(p, p.controller).andExpect(status().isForbidden)
+        grants(p, subject).andExpect(status().isForbidden)
+    }
 }

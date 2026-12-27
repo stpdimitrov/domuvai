@@ -16,6 +16,7 @@ import zues.app.policy.RoleSource
 import zues.kernel.toSofiaDate
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -35,7 +36,36 @@ data class MunicipalAccess(
     // Rule: PM-SEC-001
     fun inForceOn(date: LocalDate): Boolean =
         !date.isBefore(validFrom) && (lastDay == null || !date.isAfter(lastDay)) && (endedLastDay == null || !date.isAfter(endedLastDay))
+
+    /** Where the access stands on [date]: in force, still to start, or over — one ended before its first day is over. */
+    // Rule: PM-SEC-001
+    fun statusOn(date: LocalDate): MunicipalAccessStatus {
+        val through = listOfNotNull(lastDay, endedLastDay).minOrNull()
+        return when {
+            inForceOn(date) -> MunicipalAccessStatus.ACTIVE
+            through != null && (date.isAfter(through) || through.isBefore(validFrom)) -> MunicipalAccessStatus.ENDED
+            else -> MunicipalAccessStatus.UPCOMING
+        }
+    }
 }
+
+enum class MunicipalAccessStatus { ACTIVE, UPCOMING, ENDED }
+
+/**
+ * One access record as listed: what the record stores and no name looked up — the party given access, its days, the end
+ * where one was recorded, the login that recorded it and when, and where it stands today.
+ */
+data class MunicipalAccessGrant(
+    val accessId: UUID,
+    val partyId: UUID,
+    val validFrom: LocalDate,
+    val lastDay: LocalDate?,
+    val endedLastDay: LocalDate?,
+    val grantedByIssuer: String,
+    val grantedBySubject: String,
+    val grantedAt: Instant,
+    val status: MunicipalAccessStatus,
+)
 
 /** This module's tables of municipal access: a record and its end, each added once with the login that recorded it (Rule: PM-SEC-004). */
 @Repository
@@ -69,6 +99,24 @@ class MunicipalAccessStore(private val jdbc: JdbcClient, private val clock: Cloc
             MunicipalAccess(
                 rs.getObject("id", UUID::class.java), rs.getObject("entrance_id", UUID::class.java), rs.getObject("party_id", UUID::class.java),
                 rs.getObject("valid_from", LocalDate::class.java), rs.getObject("last_day", LocalDate::class.java), rs.getObject("ended", LocalDate::class.java),
+            )
+        }.list()
+
+    /** Every access record of the entrance with who recorded it, the latest recorded first, each as it stands on [asAt]. */
+    // Rule: PM-SEC-001
+    fun grants(entranceId: UUID, asAt: LocalDate): List<MunicipalAccessGrant> =
+        jdbc.sql(
+            "SELECT a.id, a.entrance_id, a.party_id, a.valid_from, a.last_day, e.last_day AS ended, a.recorded_by_issuer, a.recorded_by_subject, a.recorded_at " +
+                "FROM identity_org.municipal_access a LEFT JOIN identity_org.municipal_access_end e ON e.access_id = a.id " +
+                "WHERE a.entrance_id = :entrance ORDER BY a.recorded_at DESC, a.id",
+        ).param("entrance", entranceId).query { rs, _ ->
+            val a = MunicipalAccess(
+                rs.getObject("id", UUID::class.java), rs.getObject("entrance_id", UUID::class.java), rs.getObject("party_id", UUID::class.java),
+                rs.getObject("valid_from", LocalDate::class.java), rs.getObject("last_day", LocalDate::class.java), rs.getObject("ended", LocalDate::class.java),
+            )
+            MunicipalAccessGrant(
+                a.id, a.partyId, a.validFrom, a.lastDay, a.endedLastDay, rs.getString("recorded_by_issuer"), rs.getString("recorded_by_subject"),
+                rs.getTimestamp("recorded_at").toInstant(), a.statusOn(asAt),
             )
         }.list()
 
@@ -107,8 +155,8 @@ data class MunicipalAccessEnded(val accessId: UUID, val lastDay: LocalDate)
 class MunicipalAccessAlreadyEnded(message: String) : RuntimeException(message)
 
 /**
- * Who reads the municipality's export of an entrance (the owner's decision of 2026-12-26 21:28): recorded, and ended,
- * by the entrance's manager or board — the policy decides first, as at today in Sofia, and a refused caller learns
+ * Who reads the municipality's export of an entrance (the owner's decision of 2026-12-26 21:28): recorded, ended and
+ * listed by the entrance's manager or board — the policy decides first, as at today in Sofia, and a refused caller learns
  * nothing else. Both deployment modes.
  */
 @Service
@@ -147,6 +195,15 @@ class MunicipalAccessAdministration(private val store: MunicipalAccessStore, pri
             throw MunicipalAccessAlreadyEnded("the access has an end recorded already")
         }
         return MandateAnswer.Done(MunicipalAccessEnded(accessId, last))
+    }
+
+    /** Every access of the entrance, ended ones among them — for those who may record one. Nothing is written. */
+    // Rule: PM-SEC-001
+    @Transactional(readOnly = true)
+    fun list(by: Asking, entranceId: UUID): MandateAnswer<List<MunicipalAccessGrant>> {
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val decision = policy.decide(by, Action.RECORD_MUNICIPAL_ACCESS, Resource.OfEntrance(entranceId), today)
+        return if (decision.allowed) MandateAnswer.Done(store.grants(entranceId, today)) else MandateAnswer.Refused(decision.ruleId)
     }
 
     /** The refusal, and — for a signed-in caller — its entry, which stays: the refusal is not rolled back with anything. */
