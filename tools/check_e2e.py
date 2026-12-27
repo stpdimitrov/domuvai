@@ -189,6 +189,7 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("GET", "/api/compliance/risk-board"): 403,   # WEB-136: the check's login holds no PMC_STAFF with READ_RISK_BOARD delegated (PM-PMC-005)
                      ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"): 400,            # WEB-114: no such decision — nothing stored
                      ("POST", "/api/registry/entrances/{entranceId}/container-applications"): 400,     # WEB-114: the same
                      ("POST", "/api/registry/entrances/{entranceId}/container-applications/{applicationId}/acknowledgement"): 404,   # WEB-114: no such application
@@ -371,6 +372,7 @@ CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
     ("GET", "/api/compliance/obligations/overdue"): lambda e: ("/api/compliance/obligations/overdue", None),   # WEB-131 (PM-PMC-011): the portfolio's risk board
+    ("GET", "/api/compliance/risk-board"): lambda e: ("/api/compliance/risk-board", None),   # WEB-136 (PM-PMC-011): the ranked board
     ("GET", "/api/compliance/entrances/{entranceId}/deviations"): lambda e: (f"/api/compliance/entrances/{e}/deviations", None),   # WEB-105 (PM-SYS-006)
     ("GET", "/api/compliance/entrances/{entranceId}/penalty-risks"): lambda e: (f"/api/compliance/entrances/{e}/penalty-risks", None),   # WEB-105 (PM-SYS-009)
     ("GET", "/api/compliance/entrances/{entranceId}/processing-register"): lambda e: (f"/api/compliance/entrances/{e}/processing-register", None),   # WEB-105 (PM-SEC-005)
