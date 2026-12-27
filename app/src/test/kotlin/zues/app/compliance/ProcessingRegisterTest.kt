@@ -124,8 +124,9 @@ class ProcessingRegisterTest {
      * Where the register's personal fields, the migrations' columns and the code's writes disagree (PM-SEC-005,
      * PM-SEC-010; ADR-017 §2.4): a marked field not stored as `<column>_sealed bytea`; a `_sealed` or `_index` column, or
      * a `PersonalField` the cipher is handed, that the register does not mark; a marked table no write of which is found;
-     * or a write of one that is not through the field cipher — a plaintext column given a value, or a `_sealed` column
-     * whose value is not sealed under its own field's constant. Empty when they agree.
+     * or a write of one that is not through the field cipher — a plaintext column given a value, or a `_sealed` or
+     * `_index` column whose own bound value is not the cipher's, under its field's constant. A source scan: each `?` is
+     * matched to the argument bound to it, so a seal elsewhere in the file proves nothing. Empty when they agree.
      */
     internal fun sealingBreaks(fields: Set<String>, columns: Map<String, Map<String, String>>, code: Map<String, String>): List<String> {
         val breaks = mutableListOf<String>()
@@ -150,23 +151,16 @@ class ProcessingRegisterTest {
             val t = Regex.escape(table)
             var writes = 0
             code.forEach { (file, text) ->
-                /** Sealed per value: under the constant that names this very field, passed as a seal's field. */
-                fun sealedHere(c: String): Boolean = Regex("""(\w+)\s*=\s*PersonalField\(\s*"${Regex.escape("$table.$c")}"""").findAll(text)
-                    .any { const -> Regex("""\bseal\w*\([^()]*?,\s*${const.groupValues[1]}\s*,""").containsMatchIn(text) }
-                val sets = mutableListOf<Pair<String, String>>()
-                Regex("""(?is)insert\s+into\s+$t\s*\(([^)]*)\)(.*?)(?:""\"|;|$)""").findAll(text).forEach { insert ->
+                Regex("""(?i)(?:insert\s+into\s+$t\s*\(|update\s+$t\s+set\s)""").findAll(text).forEach { write ->
                     writes++
-                    insert.groupValues[1].split(',').forEach { sets += it.trim().lowercase() to "?" }
-                    Regex("""(?is)on\s+conflict.*?do\s+update\s+set\s+(.*)""").find(insert.groupValues[2])?.let { sets += assignments(it.groupValues[1]) }
-                }
-                Regex("""(?is)update\s+$t\s+set\s+(.*?)(?:\s+where\b|""\"|"|;|$)""").findAll(text).forEach { update ->
-                    writes++
-                    sets += assignments(update.groupValues[1])
-                }
-                sets.forEach { (c, value) ->
-                    if (c in plain && value != "null") breaks += "$file writes $table.$c in plaintext"
-                    if (c.endsWith("_sealed") && c.removeSuffix("_sealed") in plain && value != "null" && !sealedHere(c.removeSuffix("_sealed")))
-                        breaks += "$file writes $table.$c, not through the field cipher"
+                    val statement = Statement(text, write.range.first)
+                    statement.sets().forEach { (c, value, at) ->
+                        val field = c.removeSuffix("_sealed").removeSuffix("_index")
+                        if (c in plain && value != "null") breaks += "$file writes $table.$c in plaintext"
+                        if (c != field && field in plain && value != "null" && value != "excluded.$c" &&
+                            !statement.ciphered(at, "$table.$field", if (c.endsWith("_index")) "index" else """seal\w*""")
+                        ) breaks += "$file writes $table.$c, not through the field cipher"
+                    }
                 }
             }
             if (writes == 0) breaks += "no write of $table is found: the gate would check nothing"
@@ -174,9 +168,102 @@ class ProcessingRegisterTest {
         return breaks
     }
 
-    /** `a = x, b = NULL` as column to value, lower-cased; a value cut at a bracket's comma is good enough for a column name. */
-    private fun assignments(set: String): List<Pair<String, String>> =
-        set.split(',').filter { '=' in it }.map { it.substringBefore('=').trim().lowercase() to it.substringAfter('=').trim().lowercase() }
+    /** One column a statement sets: the SQL value, lower-cased, and which `?` of the statement it is, if it is one. */
+    private data class Assigned(val column: String, val value: String, val parameter: Int?)
+
+    /** The INSERT or UPDATE that starts at [from] in [text], inside a string literal, with the arguments bound to it. */
+    private inner class Statement(private val text: String, private val from: Int) {
+        private val open = text.lastIndexOf('"', from) + 1
+        private val close = text.indexOf('"', from).let { if (it < 0) text.length else it }
+        private val sql = text.substring(open, close)
+        private val arguments: List<String> by lazy {
+            var at = close
+            while (at < text.length && text[at] == '"') at++
+            val rest = text.substring(at).trimStart()
+            val list = when {
+                rest.startsWith(",") -> rest.drop(1)
+                else -> Regex("""^\)\s*\.params\(""").find(rest)?.let { rest.substring(it.range.last + 1) }
+            }
+            list?.let { split(it) }.orEmpty().filter { it.isNotEmpty() }
+        }
+
+        /** The comma-separated items of [list] up to the bracket that closes it; a string's brackets and commas do not count. */
+        private fun split(list: String): List<String> {
+            val out = mutableListOf(StringBuilder())
+            var depth = 0
+            var quoted = false
+            for (c in list.replace(Regex("""//[^\n]*"""), "")) {
+                if (c == '"') quoted = !quoted
+                if (!quoted) {
+                    if (c in ")]}" && depth == 0) break
+                    if (c in "([{") depth++ else if (c in ")]}") depth--
+                    if (c == ',' && depth == 0) { out += StringBuilder(); continue }
+                }
+                out.last().append(c)
+            }
+            return out.map { it.toString().trim() }
+        }
+
+        private fun set(column: String, value: String, valueAt: Int) = Assigned(
+            column.trim().lowercase(), value.trim().lowercase(),
+            if (value.trim().startsWith("?")) sql.take(valueAt + value.indexOf('?')).count { it == '?' } else null,
+        )
+
+        /** Every column set, with its value: of the VALUES list, and of an UPDATE's or an upsert's assignments. */
+        fun sets(): List<Assigned> {
+            val start = from - open
+            val statement = sql.substring(start)
+            val out = mutableListOf<Assigned>()
+            val insert = Regex("""(?is)^insert\s+into\s+[\w.]+\s*\(([^)]*)\)(\s*values\s*\()?""").find(statement)
+            if (insert != null) {
+                val columns = insert.groupValues[1].split(',')
+                var at = start + insert.range.last + 1
+                val values = if (insert.groups[2] == null) emptyList() else split(sql.substring(at))
+                columns.forEachIndexed { i, c ->
+                    val value = values.getOrNull(i).orEmpty()
+                    if (value.isNotEmpty()) at = sql.indexOf(value, at)
+                    out += set(c, value, at)
+                    at += value.length
+                }
+            }
+            val assigned = if (insert == null) """(?is)\bset\s+(.*?)(?:\s+where\b|;|$)""" else """(?is)do\s+update\s+set\s+(.*)"""
+            Regex(assigned).find(statement)?.groups?.get(1)?.let { list ->
+                var at = start + list.range.first
+                list.value.split(',').forEach { item ->
+                    if ('=' in item) out += set(item.substringBefore('='), item.substringAfter('='), at + item.indexOf('=') + 1)
+                    at += item.length + 1
+                }
+            }
+            return out
+        }
+
+        /**
+         * Whether the argument bound to the [parameter]th `?` is the cipher's [call] on [field]: the call itself, or
+         * under a `?.let`, or a `val` that is one, with the constant that names this very field.
+         */
+        fun ciphered(parameter: Int?, field: String, call: String): Boolean {
+            var argument = parameter?.let { arguments.getOrNull(it) } ?: return false
+            if (argument.matches(Regex("""\w+"""))) {
+                argument = Regex("""\bval\s+$argument\s*=\s*([^\n]+)""").findAll(text.take(from)).lastOrNull()?.groupValues?.get(1)?.trim() ?: return false
+            }
+            return Regex("""(\w+)\s*=\s*PersonalField\(\s*"${Regex.escape(field)}"""").findAll(text).any { constant ->
+                val start = Regex("""^(?:[\w.!]+\?\.let\s*\{\s*)?(?:\w+\.)?$call\(""").find(argument) ?: return@any false
+                val after = argument.substring(start.range.last + 1)
+                val inside = split(after)
+                // the field is one of the call's own arguments, and nothing but the lambda's end follows the call
+                constant.groupValues[1] in inside && after.substring(closing(after) + 1).trim() in setOf("", "}")
+            }
+        }
+
+        /** Where the bracket already open at the start of [rest] closes. */
+        private fun closing(rest: String): Int {
+            var depth = 0
+            rest.forEachIndexed { i, c ->
+                if (c == '(') depth++ else if (c == ')') { if (depth == 0) return i; depth-- }
+            }
+            return rest.length - 1
+        }
+    }
 
     @Test
     fun `PM-SEC-005 every field the register marks personal is sealed, and every sealed field is in the register`() {
@@ -194,12 +281,19 @@ class ProcessingRegisterTest {
         val columns = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea, note_sealed bytea, mail_sealed text);")
         val ok = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea);")
         val field = "val F = PersonalField(\"a.t.phone\")\n"
-        val sealedWrite = field + "INSERT INTO a.t (id, phone_sealed) VALUES (?, ?)\", id, cipher.seal(e, F, v))"
-        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to sealedWrite))).isEmpty()
-        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to field + "UPDATE a.t SET phone = NULL, phone_sealed = ? WHERE id = ?\", sealed(e, F, v)"))).isEmpty()
+        fun write(sql: String, vararg bound: String) = field + "jdbc.update(\"$sql\"${bound.joinToString("") { ", $it" }})"
+        val insert = "INSERT INTO a.t (id, phone_sealed) VALUES (?, ?)"
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to write(insert, "id", "cipher.seal(e, F, v)")))).isEmpty()
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to write("UPDATE a.t SET phone = NULL, phone_sealed = ? WHERE id = ?", "v?.let { sealed(e, F, it) }", "id")))).isEmpty()
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to field + "val s = cipher.seal(e, F, v)\njdbc.sql(\"$insert\").params(id, s)"))).isEmpty()
+        // a seal elsewhere in the file proves nothing about the value bound here
+        listOf("v.toByteArray()", "id", "cipher.seal(e, G, v)", "v.toByteArray() + cipher.seal(e, F, v)", "v?.let { cipher.seal(e, F, it) } ?: v.toByteArray()").forEach { bound ->
+            assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("beside.kt" to write(insert, "cipher.seal(e, F, v)", bound) + "\ncipher.seal(e, F, v)")))
+                .describedAs(bound).containsExactly("beside.kt writes a.t.phone_sealed, not through the field cipher")
+        }
         assertThat(sealingBreaks(setOf("a.t.phone", "a.t.mail", "a.t.name"), columns, mapOf(
             "plain.kt" to "INSERT INTO a.t (id, phone) VALUES (?, ?)",
-            "bypass.kt" to "val F = PersonalField(\"a.t.phone\")\ncipher.seal(e, F, v)\nINSERT INTO a.t (id, phone_sealed) VALUES (?, ?)\", id, other.toByteArray())".replace("cipher.seal(e, F, v)", "cipher.seal(e, G, v)"),
+            "bypass.kt" to write(insert, "id", "other.toByteArray()") + "\ncipher.seal(e, F, v)",
             "set.kt" to "UPDATE a.t SET phone = ? WHERE id = ?",
             "empty.kt" to "UPDATE a.t SET phone = NULL, phone_sealed = ? WHERE id = ?",
             "upsert.kt" to "INSERT INTO a.t (id) VALUES (?) ON CONFLICT (id) DO UPDATE SET phone = EXCLUDED.id",
@@ -231,7 +325,7 @@ class ProcessingRegisterTest {
         val writes = sources.filterValues { Regex("""(?i)update\s+registry\.party\s+set\s+contact = NULL, contact_sealed = \?""").containsMatchIn(it) }
         assertThat(writes).isNotEmpty()
         val plain = sources.mapValues { (_, text) -> text.replace("SET contact = NULL, contact_sealed = ?", "SET contact = ?::jsonb, contact_sealed = ?") }
-        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty().allMatch { it.endsWith("writes registry.party.contact in plaintext") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).anyMatch { it.endsWith("writes registry.party.contact in plaintext") }
         val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*PARTY_CONTACT\s*,"""), "seal$1($2, CONTACT_PHONE,") }
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes registry.party.contact_sealed, not through the field cipher") }
     }
@@ -248,13 +342,27 @@ class ProcessingRegisterTest {
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty()
             .contains(writes.keys.map { "$it writes registry.party.full_name in plaintext" }.single(), writes.keys.map { "$it writes registry.party.id_value in plaintext" }.single())
         val unsealed = sources.mapValues { (_, text) -> text.replace("SET full_name = NULL, full_name_sealed = ?, id_value = NULL", "SET full_name = ?, full_name_sealed = ?, id_value = NULL") }
-        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), unsealed)).isNotEmpty().allMatch { it.endsWith("writes registry.party.full_name in plaintext") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), unsealed)).anyMatch { it.endsWith("writes registry.party.full_name in plaintext") }
         val elsewhere = sources.mapValues { (_, text) -> text.replace(Regex("""seal(\w*)\(([^()]*?),\s*PARTY_ID_VALUE\s*,"""), "seal$1($2, PARTY_NAME,") }
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), elsewhere)).isNotEmpty().allMatch { it.endsWith("writes registry.party.id_value_sealed, not through the field cipher") }
         // and a party's name or number dropped from the register leaves its sealed column unregistered: a break too
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS - "registry.party.id_value", columnsIn(sql), sources))
             .contains("registry.party.id_value_sealed is sealed or indexed, and the register marks no registry.party.id_value",
                 "registry.party.id_value_index is sealed or indexed, and the register marks no registry.party.id_value")
+    }
+
+    @Test
+    fun `PM-SEC-010 each sealed or indexed value is the cipher's own, not merely sealed somewhere in the file`() {
+        val columns = columnsIn(sql)
+        // FundAccounts' insert binds the name itself, while the one-off sealing in the same file still seals
+        val holder = sources.mapValues { (_, text) -> text.replace("cipher.seal(account.entranceId, HOLDER_NAME, account.holderName),", "account.holderName.toByteArray(),") }
+        assertThat(holder).isNotEqualTo(sources)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columns, holder)).singleElement().asString()
+            .endsWith("FundAccounts.kt writes money.fund_account.holder_name_sealed, not through the field cipher")
+        val index = sources.mapValues { (_, text) -> text.replace("party.idValue?.let { cipher.index(party.entranceId, PARTY_ID_VALUE, identityIndexed(party.idType, it)) },", "party.idValue?.toByteArray(),") }
+        assertThat(index).isNotEqualTo(sources)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columns, index)).singleElement().asString()
+            .endsWith("PartyIdentity.kt writes registry.party.id_value_index, not through the field cipher")
     }
 
     @Test
