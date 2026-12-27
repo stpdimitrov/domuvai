@@ -11,15 +11,31 @@ class ProcessingRegisterTest {
         java.io.File(migrations.toURI()).listFiles().orEmpty().sortedBy { it.name }.joinToString("\n") { it.readText() }
     }
 
-    /** Every table a migration creates, schema-qualified, with its columns — those added later included. */
-    private val tables: Map<String, Set<String>> by lazy {
-        val created = Regex("""(?is)create table (?:if not exists )?(\w+\.\w+)\s*\((.*?)\n\);""").findAll(sql).associate { m ->
-            m.groupValues[1].lowercase() to m.groupValues[2].lines().mapNotNull { Regex("""^\s*([a-z_][a-z0-9_]*)\s""").find(it)?.groupValues?.get(1) }.toSet()
+    private val tables: Map<String, Set<String>> by lazy { tablesIn(sql) }
+
+    /** Every table the DDL creates, schema-qualified, with its columns — those added later included. The body runs to
+     *  its own closing bracket, so a table written on one line counts like any other (T-16). */
+    private fun tablesIn(ddl: String): Map<String, Set<String>> {
+        val plain = ddl.replace(Regex("""--[^\n]*|'(?:[^']|'')*'"""), " ")   // a comment or a literal may hold a bracket or a comma
+        val created = Regex("""(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(\w+\.\w+)\s*\(""").findAll(plain).associate { m ->
+            m.groupValues[1].lowercase() to items(plain, m.range.last + 1).mapNotNull { Regex("""^\s*([a-z_][a-z0-9_]*)\s""").find(it)?.groupValues?.get(1) }.toSet()
         }
-        val added = Regex("""(?is)alter table (?:if exists )?(\w+\.\w+)(.*?);""").findAll(sql).flatMap { m ->
+        val added = Regex("""(?is)alter table (?:if exists )?(\w+\.\w+)(.*?);""").findAll(plain).flatMap { m ->
             Regex("""(?i)add column (?:if not exists )?(\w+)""").findAll(m.groupValues[2]).map { m.groupValues[1].lowercase() to it.groupValues[1].lowercase() }
         }.groupBy({ it.first }, { it.second })
-        created.mapValues { (t, cols) -> cols + added[t].orEmpty() }
+        return created.mapValues { (t, cols) -> cols + added[t].orEmpty() }
+    }
+
+    /** The comma-separated items from [start] to the bracket that closes them. */
+    private fun items(text: String, start: Int): List<String> {
+        val out = mutableListOf(StringBuilder())
+        var depth = 0
+        for (c in text.substring(start)) {
+            if (c == ')' && depth == 0) return out.map { it.toString() }
+            if (c == '(') depth++ else if (c == ')') depth--
+            if (c == ',' && depth == 0) out += StringBuilder() else out.last().append(c)
+        }
+        error("a CREATE TABLE is never closed")
     }
 
     /** A column that names or points at a person, a login or a unit. */
@@ -45,6 +61,13 @@ class ProcessingRegisterTest {
     fun `PM-SEC-005 no legal basis is chosen in code - every purpose waits on counsel`() {
         assertThat(Register.ENTRIES.flatMap { it.purposes }.map { it.legalBasis }).containsOnly(LegalBasis.PENDING_COUNSEL)
         assertThat(Register.BASIS_QUESTION).isEqualTo("#787")
+    }
+
+    @Test
+    fun `PM-SEC-005 a table written on one line is read with its columns, like one written over several`() {
+        val oneLine = "CREATE TABLE a.one (id uuid PRIMARY KEY, share numeric(9,6) CHECK (share IN (1, 2)), actor text); -- by hand (x"
+        val several = "CREATE TABLE IF NOT EXISTS a.two (\n  id uuid, -- the id, (its own\n  note text DEFAULT 'a, (b'\n);\nALTER TABLE a.two ADD COLUMN party_id uuid;"
+        assertThat(tablesIn("$oneLine\n$several")).isEqualTo(mapOf("a.one" to setOf("id", "share", "actor"), "a.two" to setOf("id", "note", "party_id")))
     }
 
     @Test
