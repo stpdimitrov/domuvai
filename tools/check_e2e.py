@@ -658,9 +658,27 @@ MAINTENANCE_READS += [EVIDENCE + p for p in ("/case-files", "/constative-protoco
 REFUSED_BY_DESIGN.update({("POST", PROTOCOL): 400, ("POST", EVIDENCE + "/case-files"): 404, ("GET", PROTOCOL + "/{documentId}"): 404,
                           ("GET", EVIDENCE + "/documents/{documentId}/content"): 404, ("POST", PROTOCOL + "/{documentId}/signatures"): 404})
 
+# WEB-147 (PM-AI-002, PM-AI-010, PM-GOV-007, PM-GA-022, PM-DOC-007): the notice draft, its release, an agenda item's removal and
+# the protocol's archive, each asked of an assembly nothing has (the API's 404: nothing released, removed or recorded), and
+# the entrance's posted notices, read. The archive is recorded by the board or the manager alone, so it is asked with theirs.
+ABSENT = "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}"
+absent = lambda e: f"/api/assembly/entrances/{e}/assemblies/{NO_ONE}"
+CALLS[("GET", ABSENT + "/notice-drafts/{proposalId}")] = lambda e: (f"{absent(e)}/notice-drafts/{NO_ONE}", None)
+CALLS[("POST", ABSENT + "/notice-releases")] = lambda e: (f"{absent(e)}/notice-releases", {"proposalId": NO_ONE})
+CALLS[("POST", ABSENT + "/agenda/{itemId}/removal")] = lambda e: (f"{absent(e)}/agenda/{NO_ONE}/removal", {"reason": "e2e"})
+CALLS[("GET", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol-archive", None)
+CALLS[("POST", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol-archive", {"location": "e2e", "custodian": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())})
+KEPT_BY_THE_BOARD |= {("POST", ABSENT + "/protocol-archive")}
+CALLS[("GET", "/api/assembly/entrances/{entranceId}/posted-notices")] = lambda e: (f"/api/assembly/entrances/{e}/posted-notices", None)
+REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, ("POST", ABSENT + "/notice-releases"): 404,
+                          ("POST", ABSENT + "/agenda/{itemId}/removal"): 404, ("GET", ABSENT + "/protocol-archive"): 404,
+                          ("POST", ABSENT + "/protocol-archive"): 404})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-147 (PM-GA-004, PM-GA-020): what is posted at the entrance; no figure of the seed depends on it.
+    "/entrance/posted-notices?entrance={e}": ["Обявени съобщения", "Покани за общо събрание", "Обявени протоколи"],
     # WEB-146 (PM-DOC-003, PM-DOC-006): the two forms; no figure of the seed depends on either.
     "/entrance/constative-protocols?entrance={e}": ["Констативни протоколи", "Нов констативен протокол", "Състави протокола"],
     "/entrance/case-files?entrance={e}": ["Преписки за съд", "Вид на преписката", "Изтегли преписката"],

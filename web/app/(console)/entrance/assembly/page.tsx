@@ -29,6 +29,9 @@ import ScheduleForm from "./ScheduleForm";
 import SittingForm from "./SittingForm";
 import VerifyForm from "./VerifyForm";
 import VoteForm from "./VoteForm";
+import { ActForm } from "@/app/(console)/ActForm";
+import { custodianOf } from "@/lib/assemblyNotices";
+import { archiveProtocol, releaseNotice, removeItem } from "./noticeActions";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import PartyName from "@/app/(console)/PartyName";
 import PartyPicker from "../PartyPicker";
@@ -61,6 +64,10 @@ type Shown = {
   ballots: Record<string, Part<Schemas["AbsenteeBallotView"][]>>;
   /** Every notice the assembly posted, with its delivery record (PM-PMC-018) — read in every state. */
   deliveries: Part<Schemas["NoticeDeliveryRecord"][]>;
+  /** Where the protocol's paper original is kept, read on an OPEN assembly only (PM-DOC-007). */
+  archive: Part<Schemas["ProtocolArchiveView"]>;
+  /** The agent's notice draft the address names, read on a DRAFT assembly only (PM-AI-010); none asked, none read. */
+  draft: Part<Schemas["NoticeDraftView"]> | null;
 };
 type Loaded =
   | {
@@ -79,7 +86,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * as the API orders them, each a link (PM-GA-002), under whether this year's was held (PM-GA-001) — the year Sofia's
  * calendar is in; whether it was held is the API's to say.
  */
-async function load(entranceId: string | undefined, assemblyId: string | undefined): Promise<Loaded> {
+async function load(entranceId: string | undefined, assemblyId: string | undefined, proposalId: string | undefined): Promise<Loaded> {
   const at = await entranceAt(entranceId);
   if (at.kind !== "ok") return at;
   const { entrance } = at;
@@ -109,6 +116,12 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
     });
     const expulsions = await Promise.all(expelled.map(({ decisionId }) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion", { params: { path: { ...path, decisionId } } }))));
+    const [archive, draft] = await Promise.all([
+      open ? reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-archive", of)) : null,   // Rule: PM-GA-022
+      assembly?.data?.status === "DRAFT" && proposalId && UUID.test(proposalId)
+        ? reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts/{proposalId}", { params: { path: { ...of.params.path, proposalId } } }))   // Rule: PM-AI-010
+        : undefined,
+    ]);
     const held = items.filter((i, n) => decisions[n]?.data?.absenteeHeld);   // Rule: PM-GA-017 — ballots only where the sitting decided to hold them
     const ballots = await Promise.all(held.map((i) =>
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots", ofItem(i.id)))));
@@ -118,7 +131,7 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
-      posting: part(posting), units: part(units), deliveries: part(deliveries),
+      posting: part(posting), units: part(units), deliveries: part(deliveries), archive: part(archive), draft: draft === undefined ? null : part(draft),
     };
   };
   const year = Number(sofiaTime(new Date().toISOString()).slice(6, 10));   // the calendar year in Sofia (PM-SYS-004), not this server's
@@ -164,11 +177,12 @@ function Standing({ s }: { s: Schemas["Standing"] }) {
   return <>{s.kind}</>;
 }
 
-export default async function AssemblyPage({ searchParams }: { searchParams: Promise<{ entrance?: string | string[]; assembly?: string | string[]; voided?: string | string[]; moved?: string | string[] }> }) {
+export default async function AssemblyPage({ searchParams }: { searchParams: Promise<{ entrance?: string | string[]; assembly?: string | string[]; voided?: string | string[]; moved?: string | string[]; removed?: string | string[]; draft?: string | string[]; release?: string | string[] }> }) {
   const query = await searchParams;
   const view = await load(
     typeof query.entrance === "string" ? query.entrance : undefined,
     typeof query.assembly === "string" ? query.assembly : undefined,   // a repeated parameter is a list, and no assembly
+    typeof query.draft === "string" ? query.draft : undefined,
   );
   const entrance = view.kind === "ok" ? view.entrance : undefined;
   const professional = await isProfessional();   // Rule: PM-PMC-015 — the guide is the self-managed mode's
@@ -194,16 +208,16 @@ export default async function AssemblyPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
       ) : (
-        <Body view={view} voided={query.voided === "1" ? "agenda" : query.moved === "1" ? "moved" : null} />
+        <Body view={view} voided={query.voided === "1" ? "agenda" : query.moved === "1" ? "moved" : query.removed === "1" ? "removed" : null} release={typeof query.release === "string" && UUID.test(query.release) ? query.release : undefined} />
       )}
     </>
   );
 }
 
 /** Why the api voided a posted notice, as the act that did it answered (PM-GA-006): an item added, or the meeting moved. */
-type Voided = "agenda" | "moved" | null;
+type Voided = "agenda" | "moved" | "removed" | null;
 
-function Body({ view, voided }: { view: Extract<Loaded, { kind: "ok" }>; voided: Voided }) {
+function Body({ view, voided, release }: { view: Extract<Loaded, { kind: "ok" }>; voided: Voided; release?: string }) {
   const { entrance, mandates, shown, asked, listed, year, myself } = view;
   return (
     <div style={{ padding: "0 24px 24px" }}>
@@ -231,7 +245,7 @@ function Body({ view, voided }: { view: Extract<Loaded, { kind: "ok" }>; voided:
       {asked && !shown && (
         <div className="as-note" style={FAILED}>„{asked}“ не е събрание — връзката към събранието съдържа неговия идентификатор.</div>
       )}
-      {shown && <Assembly shown={shown} entrance={entrance.id} voided={voided} myself={myself} />}
+      {shown && <Assembly shown={shown} entrance={entrance.id} voided={voided} myself={myself} release={release} />}
 
       <div style={{ margin: "24px 0 0", ...HEADING }}>Свикване на общо събрание</div>
       <div className="co-card" style={{ marginTop: 12 }}>
@@ -289,7 +303,7 @@ function Listed({ entrance, listed, year, asked }: {
 // Rule: PM-GA-023
 // Rule: PM-SEC-001
 // Rule: PM-VOTE-008 (the agenda row shows a works item's necessary and urgent mark)
-function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance: string; voided: Voided; myself?: string }) {
+function Assembly({ shown, entrance, voided, myself, release }: { shown: Shown; entrance: string; voided: Voided; myself?: string; release?: string }) {
   const { assembly, quorum, attendance, proxies, votes, decisions, expulsions } = shown;
   const protocol = postingRead(shown.posting);
   if (!assembly.ok) return <div className="as-note" style={FAILED}>{unanswered(assembly.by, "събранието")}</div>;
@@ -332,9 +346,23 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           </div>
         ))}
       </div>
+      {(a.status === "DRAFT" || a.status === "NOTICED") && a.agenda.filter((i) => i.templateRef).map((i) => (   // Rule: PM-GOV-007 — only the template's item is taken off, with why
+        <div key={i.id} className="co-card" style={{ marginTop: 12 }}>
+          <ActForm act={removeItem} hidden={{ entrance, assembly: a.id, item: i.id, ...(a.status === "NOTICED" && { noticed: "1" }) }}
+            title={`Махане на точка ${i.ordinal} от дневния ред`} fields={[{ name: "reason", label: "Причина" }]} button="Махни точката"
+            hint={a.status === "NOTICED" ? "Поканата е обявена: след махането тя отпада и трябва да се обяви отново." : "Причината се запазва."} />
+        </div>
+      ))}
+      {a.removedItems.length > 0 && (   // Rule: PM-GOV-007 — what was taken off, why and when, as the api keeps it
+        <div className="co-card as-facts" style={{ marginTop: 12 }}>
+          {a.removedItems.map((r) => (
+            <div key={r.agendaItemId}><span className="k">Махната точка {r.ordinal}</span>{r.text} — {r.reason} · {sofiaTime(r.removedAt)} · <Party id={r.removedBy} /></div>
+          ))}
+        </div>
+      )}
       {voided && a.status === "DRAFT" && (   // the api answered with the notice void: the assembly is a draft again; a typed ?voided=1 on a noticed one says nothing
         <div className="as-note" style={{ color: "#7A5210" }}>
-          {voided === "agenda" ? "Точката е добавена след обявяването на поканата" : "Събранието е преместено след обявяването на поканата"} — поканата
+          {voided === "agenda" ? "Точката е добавена след обявяването на поканата" : voided === "removed" ? "Точка е махната след обявяването на поканата" : "Събранието е преместено след обявяването на поканата"} — поканата
           отпада и събранието трябва да се обяви отново.
         </div>
       )}
@@ -351,9 +379,10 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
             <>
               <div style={{ margin: "20px 0 0", ...HEADING }}>Обявяване на поканата</div>
               {(a.latestNoticeDay || a.latestNoticeAt) && <div className="as-note" style={{ color: "#7A5210" }}>{noticeDeadline(a, date, sofiaTime)}</div>}   {/* Rule: PM-GA-004, PM-GA-005 — the api's */}
+              <NoticeDraft draft={shown.draft} entrance={entrance} assembly={a.id} released={release} />
               <div className="co-card" style={{ marginTop: 12 }}>
                 <PartyPicker id="parties-notice" entrance={entrance} role="OWN" dayField="postedAt" />
-                <NoticeForm entrance={entrance} assembly={a.id} parties="parties-notice" />
+                <NoticeForm entrance={entrance} assembly={a.id} parties="parties-notice" releaseId={release} />
               </div>
             </>
           )}
@@ -394,8 +423,66 @@ function Assembly({ shown, entrance, voided, myself }: { shown: Shown; entrance:
           <div style={{ margin: "20px 0 0", ...HEADING }}>Обявяване на протокола</div>
           {protocol.failed && <div className="as-note" style={FAILED}>{protocol.failed}</div>}
           <ProtocolForm key={a.id} entrance={entrance} assembly={a.id} mintedKey={randomUUID()} read={protocol.posted} open={protocol.open} />
+          <Archive archive={shown.archive} entrance={entrance} assembly={a.id} />
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * Rule: PM-AI-002, PM-AI-010 — the agent's notice draft, opened by its id: read only, as the api offers it (a draft lacking a
+ * mandatory field is refused, in the api's words). A person releases it by the button; nothing releases it by itself. The
+ * released notice is then posted by the form below, which names the release.
+ */
+// Rule: PM-AI-002
+// Rule: PM-AI-010
+function NoticeDraft({ draft, entrance, assembly, released }: { draft: Shown["draft"]; entrance: string; assembly: string; released?: string }) {
+  return (
+    <div className="co-card" style={{ marginTop: 12 }}>
+      {released && <div className="as-note" role="status">Поканата е освободена. Обявете я с формата по-долу — тя ще посочи това освобождаване.</div>}
+      <form method="get" action="/entrance/assembly" className="as-form">
+        <input type="hidden" name="entrance" value={entrance} />
+        <input type="hidden" name="assembly" value={assembly} />
+        <label className="wide">Чернова на поканата от асистента (идентификатор)<input type="text" name="draft" required maxLength={36} /></label>
+        <div className="wide"><button type="submit" className="chip">Покажи черновата</button></div>
+      </form>
+      {draft && !draft.ok && <div className="as-refused" role="alert">{unanswered(draft.by, "черновата")}</div>}
+      {draft?.ok && (
+        <>
+          <pre style={{ whiteSpace: "pre-wrap", margin: "12px 0" }}>{draft.data.content}</pre>
+          <div className="as-hint">Черновата е предложена от асистента. Отпечатък: <span className="mono">{draft.data.contentHash}</span></div>
+          <ActForm act={releaseNotice} hidden={{ entrance, assembly, proposal: draft.data.proposalId }} button="Освободи поканата"
+            hint="Освобождавате точно този текст от свое име; записват се кой, кога и с каква длъжност." />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Rule: PM-GA-022, PM-DOC-007 — where the paper original of the protocol is kept and by whom: the current record, its
+ * history oldest first as the api lists it, and the form that records the next one. Nothing is edited.
+ */
+// Rule: PM-GA-022
+// Rule: PM-DOC-007
+// Rule: PM-SEC-002
+function Archive({ archive, entrance, assembly }: { archive: Shown["archive"]; entrance: string; assembly: string }) {
+  return (
+    <>
+      <div style={{ margin: "20px 0 0", ...HEADING }}>Оригиналът на протокола на хартия</div>
+      <div className="co-card as-facts" style={{ marginTop: 12 }}>
+        {!archive.ok && <div style={FAILED}>{unanswered(archive.by, "архива на протокола")}</div>}
+        {archive.ok && archive.data.missing && <div style={{ color: "#7A5210" }}>Не е вписано къде се пази оригиналът.</div>}
+        {archive.ok && archive.data.history.map((e) => (
+          <div key={e.id}><span className="k">{sofiaTime(e.recordedAt)}</span>{e.location} · пази: {custodianOf(e)}{e.id === archive.data.current?.id && <b> (сегашно)</b>}</div>
+        ))}
+      </div>
+      <div className="co-card" style={{ marginTop: 12 }}>
+        <ActForm act={archiveProtocol} hidden={{ entrance, assembly, key: randomUUID() }} button="Впиши мястото"
+          fields={[{ name: "location", label: "Къде се пази" }, { name: "custodian", label: "Кой го пази" }]}
+          hint="Сканираното копие не е оригиналът. Всяко преместване е нов запис; старите остават." />
+      </div>
     </>
   );
 }

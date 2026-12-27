@@ -11,13 +11,14 @@ import { postNotice, type NoticeState } from "./actions";
 // Rule: PM-GA-004
 // Rule: PM-GA-007
 // Rule: PM-SYS-013
-export default function NoticeForm({ entrance, assembly, parties }: { entrance: string; assembly: string; parties: string }) {
+export default function NoticeForm({ entrance, assembly, parties, releaseId }: { entrance: string; assembly: string; parties: string; releaseId?: string }) {
   const [state, act, pending] = useActionState<NoticeState, FormData>(postNotice, {});
   const v = state.values ?? {};
   return (
     <form action={act} key={JSON.stringify(v)} className="as-form">
       <input type="hidden" name="entrance" value={entrance} />
       <input type="hidden" name="assembly" value={assembly} />
+      {releaseId && <input type="hidden" name="releaseId" value={releaseId} />}   {/* Rule: PM-AI-002 — the posting names the release */}
       <label>
         Обявена на (София)
         <input type="datetime-local" step="1" name="postedAt" defaultValue={v.postedAt} required />
