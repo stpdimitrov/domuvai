@@ -702,6 +702,11 @@ CALLS[("POST", INCOME + "/uses")] = lambda e: (f"/api/money/entrances/{e}/common
     {"amountMinor": 100, "valueDate": "2026-09-01", "paidFrom": "OPERATING", "decisionId": "e2e-none", "purpose": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())})
 CALLS[("GET", SUMMARY)] = lambda e: (f"/api/maintenance/entrances/{e}/plan-summary", None)
 MAINTENANCE_READS += [SUMMARY]
+# WEB-151 (PM-FEE-020, PM-SEC-001): the two lists. The municipality's is the manager's and the board's: the controller is refused.
+CALLS[("GET", INCOME)] = lambda e: (f"/api/money/entrances/{e}/common-income", None)
+CALLS[("GET", MUNICIPAL)] = lambda e: (f"/api/identity/entrances/{e}/municipal-access", None)
+MAINTENANCE_READS += [INCOME, MUNICIPAL]
+KEPT_BY_THE_BOARD.add(("GET", MUNICIPAL))
 KEPT_BY_THE_BOARD |= {("POST", MUNICIPAL), ("POST", MUNICIPAL + "/{accessId}/end"), ("POST", INCOME), ("POST", INCOME + "/uses")}
 REFUSED_BY_DESIGN.update({("POST", MUNICIPAL): 400, ("POST", MUNICIPAL + "/{accessId}/end"): 404, ("POST", INCOME): 400, ("POST", INCOME + "/uses"): 400})
 
@@ -2831,7 +2836,7 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     grounds = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)) for tag in re.findall(r'<input\b(?=[^>]*name="reason")[^>]*>', page)]
     failures += [] if [(g.get("type"), g.get("value")) for g in grounds] == [("radio", "LASTING_ILLNESS"), ("radio", "PROLONGED_ABSENCE")] and not any("checked" in g for g in grounds) else [f"{path}: PM-GOV-009 — the refusal's grounds offered are {grounds}, not the statute's two with none chosen"]
     refusals = lambda: json.loads(fetch(api, f"/api/identity/entrances/{entrance}/mandates/refusals")[1]) if CARRIED.get(api) else []
-    offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", page)]
+    offered = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)).get("value") for tag in re.findall(r"<option\b[^>]*>", (re.search(r'<select\b[^>]*name="body".*?</select>', page, re.S) or [""])[0])]
     failures += [] if offered == ["BM", "MB", "CTL", "CSH", "PMC"] else [f"{path}: offers the offices {offered}, not the API's BM, MB, CTL, CSH, PMC"]
     before = listed()
     failures += [f"{path}: does not show the mandate {m['mandateId']}" for m in before if m["mandateId"] not in page]

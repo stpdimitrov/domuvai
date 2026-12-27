@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { api, type Schemas } from "@/lib/api/client";
 import { reach } from "@/lib/console";
 import { incomeOf, recordedWords, useOf } from "@/lib/commonIncome";
@@ -18,7 +19,10 @@ const typedIn = (form: FormData) => Object.fromEntries([...form.entries()].filte
 function settled(
   answer: { data?: Schemas["CommonIncomeView"]; error?: unknown; response: { status: number } } | null, input: Record<string, string>, act: string, what: string,
 ): FormState {
-  if (answer?.data) return { said: recordedWords(what, answer.data), input: { entrance: input.entrance, key: randomUUID() } };
+  if (answer?.data) {
+    revalidatePath("/entrance/common-income");                             // the list above the forms is read again
+    return { said: recordedWords(what, answer.data), input: { entrance: input.entrance, key: randomUUID() } };
+  }
   if (!answer || answer.response.status >= 500) return { input, refused: unknownOutcome("записването") };
   return { input: { ...input, key: randomUUID() }, refused: undoneBy(answer, act) };
 }

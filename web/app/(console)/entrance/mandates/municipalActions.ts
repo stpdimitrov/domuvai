@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/(console)/ActForm";
 import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
@@ -20,8 +21,8 @@ export async function grantAccess(_: FormState, form: FormData): Promise<FormSta
   const answer = await reach(() => api.POST("/api/identity/entrances/{entranceId}/municipal-access", { params: { path: { entranceId: input.entrance } }, body }));
   // no answer: the access may be recorded — sent again it would be recorded twice
   if (!answer?.data) return { input, refused: answer ? undoneBy(answer, "впишете достъпа") : unknownOutcome("вписването на достъпа") };
-  // no list of accesses is served: the number answered here is the only way to end it
-  return { said: `Достъпът е вписан. Номер на достъпа: ${answer.data.accessId} — запазете го, с него се приключва.` };
+  revalidatePath("/entrance/mandates");                                   // the list of accesses is read again
+  return { said: `Достъпът е вписан. Номер на достъпа: ${answer.data.accessId}` };
 }
 
 // Rule: PM-SEC-001
@@ -34,5 +35,6 @@ export async function endAccess(_: FormState, form: FormData): Promise<FormState
     params: { path: { entranceId: input.entrance, accessId: ending.accessId } }, body: ending.body,
   }));
   if (!answer?.data) return { input, refused: answer ? undoneBy(answer, "приключите достъпа") : unknownOutcome("приключването на достъпа") };
+  revalidatePath("/entrance/mandates");
   return { said: `Достъп ${answer.data.accessId} приключва: последният му ден е ${day(answer.data.lastDay)}.` };
 }
