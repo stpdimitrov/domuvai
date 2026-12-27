@@ -25,7 +25,7 @@ class TransitCheckIT {
 
     @Test
     fun `PM-SEC-010 a verify-full TLS connection to the real database passes`() {
-        val result = TransitCheck(postgres.jdbcUrl, "https://id.example.test/realms/domuvai", emptyMap(), "")
+        val result = TransitCheck(TransitCheck.Database(listOf(postgres.jdbcUrl)), "https://id.example.test/realms/domuvai", emptyMap(), "")
             .enforce { TransitStartCheck.tls(source(postgres.jdbcUrl)) }
         assertThat(result).allMatch { it.passed }
         assertThat(result.map { it.toString() }).anyMatch { "the live database connection reports TLS: pg_stat_ssl.ssl is true" in it }
@@ -37,7 +37,7 @@ class TransitCheckIT {
         assertThat(TransitStartCheck.tls(source(plain))).isFalse()
         // the URL in order, the connection not encrypted (a pooler or proxy that ends TLS): the start is refused
         val refused = assertThrows<TransitNotEncrypted> {
-            TransitCheck(postgres.jdbcUrl, "", emptyMap(), "").enforce { TransitStartCheck.tls(source(plain)) }
+            TransitCheck(TransitCheck.Database(listOf(postgres.jdbcUrl)), "", emptyMap(), "").enforce { TransitStartCheck.tls(source(plain)) }
         }
         assertThat(refused.failed.map { it.toString() }).containsExactly("assertion 1 FAIL — the live database connection reports TLS: pg_stat_ssl.ssl is false: the connection is not encrypted")
     }

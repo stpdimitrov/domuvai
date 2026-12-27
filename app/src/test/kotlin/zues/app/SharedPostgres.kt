@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger
 object SharedPostgres {
     /** The CA and the server's certificate and key (tools/test_tls.sh, the one home of how they are made). */
     val tls: File by lazy {
-        val dir = Files.createTempDirectory("domuvai-tls").toFile().also { it.deleteOnExit() }
+        val dir = Files.createTempDirectory("domuvai-tls").toFile()
+        Runtime.getRuntime().addShutdownHook(Thread { dir.deleteRecursively() })   // the throwaway key goes with the JVM
         val script = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }
             .map { File(it, "tools/test_tls.sh") }.first { it.exists() }
         val made = ProcessBuilder("bash", script.path, dir.path, DockerClientFactory.instance().dockerHostIpAddress())
