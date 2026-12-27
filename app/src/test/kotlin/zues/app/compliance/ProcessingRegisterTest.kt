@@ -150,7 +150,8 @@ class ProcessingRegisterTest {
             val plain = marked.map { it.substringAfterLast('.') }
             val t = Regex.escape(table)
             var writes = 0
-            code.forEach { (file, text) ->
+            code.forEach { (file, source) ->
+                val text = source.replace(Regex(""""[ \t]*\+\s*""""), "")   // SQL written as joined literals is one statement
                 Regex("""(?i)(?:insert\s+into\s+$t\s*\(|update\s+$t\s+set\s)""").findAll(text).forEach { write ->
                     writes++
                     val statement = Statement(text, write.range.first)
@@ -180,9 +181,11 @@ class ProcessingRegisterTest {
             var at = close
             while (at < text.length && text[at] == '"') at++
             val rest = text.substring(at).trimStart()
+            val params = Regex("""^,?\s*\)\s*\.params\(""").find(rest)       // `.sql("…",).params(…)`, a trailing comma or not
             val list = when {
+                params != null -> rest.substring(params.range.last + 1)
                 rest.startsWith(",") -> rest.drop(1)
-                else -> Regex("""^\)\s*\.params\(""").find(rest)?.let { rest.substring(it.range.last + 1) }
+                else -> null
             }
             list?.let { split(it) }.orEmpty().filter { it.isNotEmpty() }
         }
@@ -393,6 +396,16 @@ class ProcessingRegisterTest {
             val plain = sources.mapValues { (_, text) -> text.replace("${column}_sealed, stay_from", "$column, stay_from").replace("${column}_sealed, officer_position", "$column, officer_position") }
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
         }
+    }
+
+    @Test
+    fun `PM-SEC-005 a statement written as joined literals, with a trailing comma, is checked like any other`() {
+        val ok = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea);")
+        fun write(column: String, bound: String) =
+            "val F = PersonalField(\"a.t.phone\")\njdbc.sql(\n    \"INSERT INTO a.t (id, \" +\n        \"$column) VALUES (?, ?)\",\n).params(id, $bound)"
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to write("phone_sealed", "cipher.seal(e, F, v)")))).isEmpty()
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("phone_sealed", "v")))).containsExactly("x.kt writes a.t.phone_sealed, not through the field cipher")
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("phone", "v")))).containsExactly("x.kt writes a.t.phone in plaintext")
     }
 
     @Test
