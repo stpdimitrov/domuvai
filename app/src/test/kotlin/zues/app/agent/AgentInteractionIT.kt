@@ -41,6 +41,9 @@ class AgentInteractionIT {
             registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
             registry.add("spring.datasource.username") { postgres.username }
             registry.add("spring.datasource.password") { postgres.password }
+            // PM-AI-014: unset, nothing runs AUTONOMOUS — the fixture's product settings, not law
+            registry.add("domuvai.agent.demotion.correction-threshold") { "0.5" }
+            registry.add("domuvai.agent.demotion.window") { "P30D" }
         }
 
         val SOURCE: UUID = UUID.fromString("5f0c7c1e-7a4b-4d61-9a77-0d1e2f3a4b5c")

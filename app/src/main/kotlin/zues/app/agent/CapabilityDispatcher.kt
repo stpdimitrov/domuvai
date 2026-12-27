@@ -7,6 +7,7 @@ import zues.app.EntranceScope
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import zues.app.agent.internal.Atomically
+import zues.app.agent.internal.DemotionSettings
 import zues.app.agent.internal.Guarded
 import zues.app.agent.internal.Interaction
 import zues.app.agent.internal.InteractionWriter
@@ -37,6 +38,7 @@ class CapabilityDispatcher(
     private val interactions: InteractionWriter,
     private val port: ModelPort,
     private val atomically: Atomically,
+    private val demotion: DemotionSettings,
     private val guard: OutputGuard = OutputGuard(),
 ) {
 
@@ -44,9 +46,10 @@ class CapabilityDispatcher(
     constructor(
         handlers: ObjectProvider<CapabilityHandler>, classes: CapabilityClassesInForce, clock: Clock, proposals: ProposalWriter,
         catalogue: RuleCatalogue, interactions: InteractionWriter, port: ObjectProvider<ModelPort>, transactions: PlatformTransactionManager,
+        demotion: DemotionSettings,
     ) : this(
         handlers.orderedStream().toList(), classes, clock, proposals, catalogue, interactions, port.getIfAvailable { OffModel },
-        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } },
+        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } }, demotion,
     )
 
     private val handlers: Map<Capability, CapabilityHandler>
@@ -62,13 +65,15 @@ class CapabilityDispatcher(
 
     /**
      * The class in force today in Sofia — the dispatcher's own clock, never a day the caller names, so no call can step
-     * back past a demotion: the registry's class, unless the entrance recorded a stricter one.
+     * back past a demotion: the registry's class, unless the entrance recorded a stricter one. While the demotion
+     * threshold and window are unset, nothing runs AUTONOMOUS: it is HUMAN_RELEASE (ADR-016 §7.1).
      */
-    // Rule: PM-AI-003
+    // Rule: PM-AI-003, PM-AI-014
     fun classInForce(entranceId: UUID, capability: Capability): CapabilityClass {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         val recorded = classes.recorded(entranceId, capability, today)
-        return if (recorded != null && recorded.atLeastAsStrictAs(capability.cls)) recorded else capability.cls
+        val cls = if (recorded != null && recorded.atLeastAsStrictAs(capability.cls)) recorded else capability.cls
+        return if (cls == CapabilityClass.AUTONOMOUS && !demotion.isSet) CapabilityClass.HUMAN_RELEASE else cls
     }
 
     /** One dispatch's evidence as it happens: what the handler retrieved, sent and was sent back, what it produced, the guard's finding. */

@@ -43,7 +43,7 @@ class AgentGuardTest {
     }
 
     private fun dispatcher(handler: CapabilityHandler, port: ModelPort = OffModel) =
-        CapabilityDispatcher(listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() })
+        CapabilityDispatcher(listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() }, DemotionTest.SET)
 
     private fun ask(capability: Capability, handler: CapabilityHandler, port: ModelPort = OffModel) =
         dispatcher(handler, port).dispatch(CapabilityRequest(capability, entrance, asking, "кворум"))

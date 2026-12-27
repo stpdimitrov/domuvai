@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domuvai.bg/events/CapabilityDemoted.schema.json",
+  "title": "CapabilityDemoted",
+  "description": "Produced by `agent`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capability",
+    "class_log_id",
+    "cls",
+    "corrected",
+    "correction_threshold",
+    "engine_version",
+    "in_force_from",
+    "model_id",
+    "model_provider",
+    "model_version",
+    "released",
+    "window"
+  ],
+  "properties": {
+    "class_log_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "capability": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cls": {
+      "type": "string",
+      "minLength": 1
+    },
+    "in_force_from": {
+      "$ref": "#/$defs/LegalDate"
+    },
+    "model_provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "released": {
+      "type": "integer"
+    },
+    "corrected": {
+      "type": "integer"
+    },
+    "correction_threshold": {
+      "type": "string",
+      "minLength": 1
+    },
+    "window": {
+      "type": "string",
+      "minLength": 1
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "LegalDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Europe/Sofia calendar date (PM-SYS-004)"
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

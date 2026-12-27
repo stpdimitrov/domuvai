@@ -37,13 +37,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 5 rule(s) remaining across 3 slice(s).
 
-### S-G4-01 · `agent` · AI · 3 rule(s) · ⚠ 1 unconfirmed
+### S-G4-01 · `agent` · AI · 2 rule(s) · ⚠ 1 unconfirmed
 
 | Rule | | Test must prove |
 |---|---|---|
 | `PM-AI-011` | MUST ⚠ | Disclosure on first contact per session; a visible escalation control at all times. |
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
-| `PM-AI-014` | SHOULD | A capability whose correction rate crosses the threshold is demoted automatically and the owner is notified. |
 
 ### S-G4-02 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed
 
