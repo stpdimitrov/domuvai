@@ -575,6 +575,12 @@ AGENT_READS = [AGENT + "/escalations", AGENT + "/processing-mode"]
 CALLS.update({("GET", path): lambda e, path=path: (path.replace("{entranceId}", str(e)), None) for path in AGENT_READS})
 CALLS[("POST", AGENT + "/processing-mode")] = lambda e: (f"/api/agent/entrances/{e}/processing-mode", {})
 KEPT_BY_THE_BOARD |= {("GET", AGENT + "/escalations")}
+# WEB-139 (PM-AI-013): the providers' agreements are the administrator's: asked with the controller's token the read is the API's
+# 403, and the POST names no provider, its 400 — nothing recorded (REFUSED_BY_DESIGN).
+PROVIDERS = "/api/agent/provider-agreements"
+CALLS[("GET", PROVIDERS)] = lambda e: (PROVIDERS, None)
+CALLS[("POST", PROVIDERS)] = lambda e: (PROVIDERS, {})
+REFUSED_BY_DESIGN.update({("GET", PROVIDERS): 403, ("POST", PROVIDERS): 400})
 # WEB-138 (PM-AI-011): the resident's assistant. Neither names a question or an interaction: the API's 400, so nothing is kept.
 CALLS.update({("POST", AGENT + path): lambda e, path=path: (f"/api/agent/entrances/{e}{path}", {}) for path in ("/ask", "/escalations")})
 CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})

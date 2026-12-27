@@ -58,7 +58,10 @@ fun interface ProviderAgreementsInForce {
 }
 
 /** A provider agreement not recorded or not shown, naming the rule; [notAllowed] when the matrix refused the asker. */
-class ProviderAgreementRefused(val ruleId: String, message: String, val notAllowed: Boolean = false) : RuntimeException(message)
+open class ProviderAgreementRefused(val ruleId: String, message: String, val notAllowed: Boolean = false) : RuntimeException(message)
+
+/** The asker may not record or read provider agreements (the API's 403): a class of its own, so the contract documents the status. */
+class ProviderAgreementForbidden(ruleId: String, message: String) : ProviderAgreementRefused(ruleId, message, notAllowed = true)
 
 /**
  * The deployment's record of its model providers' processing agreements (PM-AI-013, ADR-016 §2.9). The administrator
@@ -107,9 +110,9 @@ class ProviderAgreements(
     override fun inForce(on: LocalDate): List<ProviderAgreement> = inForceOn(store.all(), on)
 
     private fun allowed(by: Asking, action: Action, today: LocalDate) {
-        if (by.login == null) throw ProviderAgreementRefused("PM-AI-013", "only a signed-in administrator records or reads provider agreements", notAllowed = true)
+        if (by.login == null) throw ProviderAgreementForbidden("PM-AI-013", "only a signed-in administrator records or reads provider agreements")
         val decision = policy.decide(by, action, Resource.Deployment, today)
-        if (!decision.allowed) throw ProviderAgreementRefused(decision.ruleId, "not allowed: $action", notAllowed = true)
+        if (!decision.allowed) throw ProviderAgreementForbidden(decision.ruleId, "not allowed: $action")
     }
 
     private companion object {
