@@ -11,20 +11,26 @@ import unittest
 from pathlib import Path
 
 CHECK = Path(__file__).with_name("check.sh")
+GUARDS = ("--tests zues.app.compliance.ProcessingRegisterTest --tests zues.app.law.LawVersionIT "
+          "--tests zues.app.money.BasisAsStoredIT --tests zues.app.identity_org.BasisAsStoredIT")
 
 
-def check(lane, gradle='echo "GRADLE $*" >> ran'):
+def check(lane, gradle='echo "GRADLE $*" >> ran', docker="exit 1", **extra):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "tools").mkdir()
         (root / "app/src/test/kotlin/zues/app/money").mkdir(parents=True)
+        (root / "kernel").mkdir()
+        (root / "kernel/build.gradle.kts").touch()
         shutil.copy(CHECK, root / "tools/check.sh")
         gates = 'cat ran 2>/dev/null; echo "TESTS=$GATES_TESTS"'   # prints what Gradle ran before the gate pack
-        for stub, body in (("tools/gates.sh", gates), ("gradlew", gradle), ("docker", "exit 1")):
+        for stub, body in (("tools/gates.sh", gates), ("gradlew", gradle), ("docker", docker)):
             (root / stub).write_text(f"#!/bin/sh\n{body}\n")
             (root / stub).chmod(0o755)
         env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
         env.pop("GATES_TESTS", None)
+        env.pop("DOMUVAI_NO_DOCKER", None)
+        env.update(extra)
         done = subprocess.run(["bash", str(root / "tools/check.sh"), lane], env=env, capture_output=True, text=True)
         return done.returncode, done.stdout
 
@@ -66,10 +72,25 @@ class CheckSh(unittest.TestCase):
     def test_unknown_lane_exits_2_with_the_message(self):
         self.assertEqual(check("nope"), (2, "check.sh: no tests for lane 'nope'\n"))
 
-    def test_money_still_selects_its_gradle_package_and_warns_about_docker(self):
-        self.assertEqual(check("money"), (0,
-            "! Docker is down — every *IT will SKIP\n"
-            "TESTS=./gradlew -q :app:test --tests zues.app.money.* --tests zues.app.OpenApiContractTest\n"))
+    def test_a_lane_runs_its_package_and_the_whole_schema_guards(self):
+        self.assertEqual(check("money", docker="exit 0"), (0,
+            f"TESTS=./gradlew -q :app:test --tests zues.app.money.* --tests zues.app.OpenApiContractTest {GUARDS}\n"))
+        self.assertEqual(check("kernel", docker="exit 0"), (0,
+            f"TESTS=./gradlew -q :kernel:test :app:test --tests zues.app.OpenApiContractTest {GUARDS}\n"))
+
+    def test_every_guard_names_a_test_class_that_exists(self):
+        sources = CHECK.parent.parent / "app/src/test/kotlin"
+        for name in GUARDS.replace("--tests ", "").split():
+            self.assertTrue((sources / (name.replace(".", "/") + ".kt")).is_file(), name)
+
+    def test_docker_down_stops_the_check_unless_it_is_waived(self):
+        code, out = check("money")
+        self.assertEqual(code, 1)
+        self.assertIn("Docker is down", out)
+        self.assertNotIn("TESTS=", out)
+        code, out = check("money", DOMUVAI_NO_DOCKER="1")
+        self.assertEqual(code, 0)
+        self.assertIn("! Docker is down — every *IT will SKIP\nTESTS=", out)
 
 
 if __name__ == "__main__":

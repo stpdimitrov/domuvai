@@ -28,10 +28,11 @@ Needs `gh`, authenticated for this repository. Not a gate — it reads the netwo
 """
 from __future__ import annotations
 
-import argparse, json, pathlib, re, subprocess, sys
+import argparse, contextlib, io, json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+import testplan
 from testplan import GATE, GATE_NAME, MODULE, RULES, covered   # the one home of the gate and module maps
 
 LABEL = 'lane:'
@@ -74,7 +75,10 @@ def lane_of(path: str) -> str | None:
 
 
 def next_slices() -> dict[str, str]:
-    """Each lane's next slice — the first one docs/TESTPLAN.md lists for it, in gate order."""
+    """Each lane's next slice — the first one docs/TESTPLAN.md lists for it, in gate order. The plan is not
+    committed, so it is generated here first."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        testplan.main()
     out: dict[str, str] = {}
     for line in (ROOT / 'docs/TESTPLAN.md').read_text().splitlines():
         if m := SLICE.match(line):
@@ -181,12 +185,12 @@ def ask(title: str, body_file: str) -> int:
 
 
 def show() -> int:
+    nexts = next_slices()   # first: it writes docs/TESTPLAN.md, which a boot reads even where GitHub is out of reach
     issues = lane_issues()
     touched: dict[str, list[dict]] = {}
     for pr in json.loads(gh('pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,author,files')):
         for lane in {lane_of(f['path']) for f in pr['files']} - {None}:
             touched.setdefault(lane, []).append(pr)
-    nexts = next_slices()
     preferred = subprocess.run(['git', 'config', '--get', 'zues.lane'], cwd=ROOT,
                                capture_output=True, text=True).stdout.strip()
 
