@@ -254,6 +254,9 @@ NEVER_RUN = {("POST", "/api/registry/entrances/{entranceId}/book/retention"),
              ("POST", "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures"),   # WEB-107 (PM-FUND-010): a signature is recorded for good, by the party named only   # WEB-106 (PM-PMC-003): the administrator's alone
              ("POST", "/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/corrections"),   # WEB-108 (PM-SEC-004): a correction stands for good — the administrator's alone
              ("POST", "/api/registry/entrances/{entranceId}/book/disclosures"),   # WEB-108 (PM-SEC-003): a disclosure is recorded for good — the manager's and the board's alone
+             ("POST", "/api/identity/entrances/{entranceId}/staff-assignments"),   # WEB-140 (PM-PMC-007, PM-SEC-004): added for good — the administrator's alone
+             ("POST", "/api/identity/entrances/{entranceId}/staff-assignments/{assignmentId}/end"),
+             ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers"),   # WEB-140 (PM-PMC-005): the same
              ("GET", "/api/registry/entrances/{entranceId}/management-contracts"),
              ("POST", "/api/registry/entrances/{entranceId}/management-contracts")}
 # A decision the seeded entrance never passed: a remission citing it is refused, nothing remitted (PM-DEBT-010, WEB-83).
@@ -373,6 +376,11 @@ API = [""]   # the api's base, set in main() before CALLS is run
 CALLS = {
     ("GET", "/api/identity/entrances/{entranceId}/mandates"): lambda e: (f"/api/identity/entrances/{e}/mandates", None),   # the api's own today
     ("GET", "/api/identity/entrances/{entranceId}/mandates/refusals"): lambda e: (f"/api/identity/entrances/{e}/mandates/refusals", None),   # WEB-85
+    ("GET", "/api/identity/entrances/{entranceId}/staff-assignments"): lambda e: (f"/api/identity/entrances/{e}/staff-assignments", None),   # WEB-140 (PM-PMC-007)
+    ("GET", "/api/identity/entrances/{entranceId}/mandates/delegated-powers"): lambda e: (f"/api/identity/entrances/{e}/mandates/delegated-powers", None),   # WEB-140 (PM-PMC-005)
+    ("POST", "/api/identity/entrances/{entranceId}/staff-assignments"): lambda e: (f"/api/identity/entrances/{e}/staff-assignments", {}),   # WEB-140: refused (NEVER_RUN)
+    ("POST", "/api/identity/entrances/{entranceId}/staff-assignments/{assignmentId}/end"): lambda e: (f"/api/identity/entrances/{e}/staff-assignments/{NO_ONE}/end", {}),   # WEB-140: refused (NEVER_RUN)
+    ("POST", "/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers"): lambda e: (f"/api/identity/entrances/{e}/mandates/{NO_ONE}/delegated-powers", {}),   # WEB-140: refused (NEVER_RUN)
     ("GET", "/api/compliance/entrances/{entranceId}/health"): lambda e: (f"/api/compliance/entrances/{e}/health", None),   # WEB-88
     ("GET", "/api/compliance/obligations/overdue"): lambda e: ("/api/compliance/obligations/overdue", None),   # WEB-131 (PM-PMC-011): the portfolio's risk board
     ("GET", "/api/compliance/risk-board"): lambda e: ("/api/compliance/risk-board", None),   # WEB-136 (PM-PMC-011): the ranked board
@@ -3940,7 +3948,8 @@ def main():
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
                     "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
-                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES, *AGENT_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/firm-contract",
+                    "/api/identity/entrances/{entranceId}/staff-assignments", "/api/identity/entrances/{entranceId}/mandates/delegated-powers", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES, *AGENT_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
