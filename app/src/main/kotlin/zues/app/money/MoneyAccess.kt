@@ -166,7 +166,7 @@ class MoneyAccess(
     }
 
     /**
-     * Rule: PM-DEBT-007, PM-SEC-002 — a unit's certificates are read as its charges are: its owner, the manager, the board
+     * Rule: PM-DEBT-007, PM-SEC-002 — a unit's certificates are read as its charges are: its owner or occupant, the manager, the board
      * and the controller. Returns the rule that allowed the read, for its log; `OPEN` with sign-in switched off.
      */
     fun certificateReader(unitId: UUID, who: Asking): String {

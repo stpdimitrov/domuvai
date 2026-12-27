@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            45 to listOf(
+            46 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -70,6 +70,7 @@ class PolicyTest {
                 "KEEP_REGISTER CTL PM-GA-012",
                 "KEEP_REGISTER OWN PM-GA-012",
                 "READ_UNIT_CHARGES OWN PM-SEC-002 own unit",
+                "READ_UNIT_CHARGES OCC PM-SEC-002 own unit",
                 "READ_UNIT_CHARGES BM PM-DEBT-007",
                 "READ_UNIT_CHARGES MB PM-DEBT-007",
                 "READ_UNIT_CHARGES CTL PM-GOV-008",
@@ -243,6 +244,21 @@ class PolicyTest {
             assertThat(decision.role).isEqualTo(if (named) role else null)
             assertThat(decision.matrixVersion).isEqualTo(Policy.MATRIX_VERSION)
         }
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant reads their own unit's charges and nothing else — no other unit's, no book, fund, assembly or vote`() {
+        val occupant = holder(Role.OCC, setOf(flat1))
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat2), day).allowed).describedAs("another unit").isFalse()
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(another, flat1), day).allowed).describedAs("another entrance").isFalse()
+        for (action in Action.entries - Action.READ_UNIT_CHARGES)
+            for (resource in listOf(Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+                assertThat(policy.decide(occupant, action, resource, day).allowed).describedAs("$action $resource").isFalse()
+        // the stay over, the role is over
+        val leftYesterday = person().also { holds(it, Role.OCC, setOf(flat1), until = day) }
+        assertThat(policy.decide(leftYesterday, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day).allowed).isFalse()
+        assertThat(policy.decide(leftYesterday, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day.minusDays(1)).allowed).isTrue()
     }
 
     @Test
