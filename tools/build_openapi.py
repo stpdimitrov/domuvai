@@ -113,6 +113,9 @@ RUNNING = {
  ('post', '/api/compliance/entrances/{entranceId}/founding-filings'):
   ("Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step",
    ['PM-GOV-012']),
+ ('get', '/api/compliance/entrances/{entranceId}/founding-filings'):
+  ("The steps of the owners' association's filing recorded so far, in order, each as stored with its date, evidence document and basis, and the next step with its due day — from the term in law for the day it counts from; no due day for the certificate, which the authority issues; for the manager, the board and the controller (403 to anyone else)",
+   ['PM-GOV-012', 'PM-SEC-001']),
  ('get', '/api/compliance/entrances/{entranceId}/obligations'):
    ("The entrance's compliance calendar: every statutory obligation with its due day, its state today, the role that owns it (the manager, the board where one stands, the control board for the cashbox audit, unless reassigned) and the evidence document named for it; for the manager, the board and the controller (403 to anyone else)",
     ['PM-MNT-006', 'PM-GOV-007', 'PM-GOV-008']),

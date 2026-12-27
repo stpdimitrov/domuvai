@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -56,11 +57,21 @@ interface FoundingFilingRepository : Repository<FoundingFiling, UUID> {
 /** What the chair records: the step, the day it happened and a document already stored for the entrance. */
 data class RecordFoundingStep(val step: FoundingStep? = null, val happenedOn: LocalDate? = null, val documentId: UUID? = null)
 
+/**
+ * The steps on record, in the order they happen, and the one that comes next: null once all three are recorded or where
+ * no association is founded. [nextDueOn] and [nextDueBasis] are null where the next step has no term of its own (the
+ * certificate is the authority's to issue) or no task is owed (BULSTAT already registered, or no term in force).
+ */
+data class FoundingFilingsOnDay(val steps: List<FoundingFiling>, val nextStep: FoundingStep?, val nextDueOn: LocalDate?, val nextDueBasis: String?)
+
 /** Recording the step was refused, and why → 400. */
 class FoundingStepRefused(message: String) : RuntimeException(message)
 
-/** The caller may not record it → 403 naming the rule. */
-class FoundingStepForbidden(val ruleId: String) : RuntimeException("the founding's filing is recorded by the entrance's manager or board (PM-GOV-012)")
+/** The caller may not record or read it → 403 naming the rule. */
+class FoundingStepForbidden(
+    val ruleId: String,
+    message: String = "the founding's filing is recorded by the entrance's manager or board (PM-GOV-012)",
+) : RuntimeException(message)
 
 /**
  * The evidence of an association's filing after its founding meeting (Rule: PM-GOV-012). Each step is recorded once, in
@@ -117,6 +128,33 @@ class FoundingFilings(
         return record
     }
 
+    /**
+     * What is on record on today's Sofia day, for whoever reads the entrance's compliance calendar. The next due day is
+     * the raised task's as stored, so it never differs from the calendar; before one is raised it is computed as the
+     * sweep computes it, from the term in `law` in force on the day it counts from (PM-SYS-002).
+     */
+    // Rule: PM-GOV-012
+    fun of(entranceId: UUID, who: Asking): FoundingFilingsOnDay {
+        val at = clock.instant()
+        val today = LocalDate.parse(toSofiaDate(at))                                         // the legal today (PM-SYS-004)
+        val decision = policy.decide(who, Action.READ_OBLIGATIONS, Resource.OfEntrance(entranceId), today)
+        if (!decision.allowed) throw FoundingStepForbidden(decision.ruleId, "the founding's filing is read with the entrance's compliance calendar (PM-GOV-012)")
+        val steps = records.findByEntranceId(entranceId).sortedBy { it.step }
+        val association = associations.foundedBy(entranceId, today)
+        val next = FoundingStep.entries.firstOrNull { step -> steps.none { it.step == step } }
+        if (association == null || next == null) return FoundingFilingsOnDay(steps, null, null, null)
+        val computed = when (next) {
+            FoundingStep.REGISTER_FILED -> ComplianceSweep.registerFilingTask(entranceId, association, today, at)
+            FoundingStep.CERTIFICATE_RECEIVED -> null
+            FoundingStep.BULSTAT_APPLIED ->
+                ComplianceSweep.bulstatTask(entranceId, association.agreementId, steps.single { it.step == FoundingStep.CERTIFICATE_RECEIVED }.happenedOn, today, at)
+        }
+        val raised = computed?.let { c -> tasks.findByEntranceIdAndRuleId(entranceId, c.ruleId).firstOrNull { it.subject == c.subject } }
+        // As the sweep: an association already registered with BULSTAT is raised no new task.
+        val due = raised ?: computed?.takeIf { association.bulstatRegisteredOn == null }
+        return FoundingFilingsOnDay(steps, next, due?.dueOn, due?.basis)
+    }
+
     /** The entrance's task of [task]'s subject as it stands on record, [task] itself where it has none. */
     private fun raise(entranceId: UUID, task: StatutoryTask): StatutoryTask =
         tasks.findByEntranceIdAndRuleId(entranceId, task.ruleId).firstOrNull { it.subject == task.subject } ?: aggregates.insert(task)
@@ -133,6 +171,11 @@ class FoundingFilings(
 
 @RestController
 class FoundingFilingController(private val filings: FoundingFilings, private val who: WhoAsks) {
+    /** The recorded steps and the next one's due day; 403 to anyone but the manager, the board and the controller. */
+    // Rule: PM-GOV-012
+    @GetMapping("/api/compliance/entrances/{entranceId}/founding-filings")
+    fun read(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): FoundingFilingsOnDay = filings.of(entranceId, who.of(signedIn))
+
     /** Records a step of the association's filing with its evidence; 403 to anyone but the manager or the board, 400 for an incomplete or out-of-order one. */
     // Rule: PM-GOV-012
     @PostMapping("/api/compliance/entrances/{entranceId}/founding-filings")
