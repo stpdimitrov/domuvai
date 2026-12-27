@@ -2,8 +2,8 @@
 
 import { useActionState } from "react";
 
-/** What a form holds after a refusal: the form as typed, and the API's words. */
-export type FormState = { refused?: string; input?: Record<string, string> };
+/** What a form holds after a submission: the form as typed, the API's words, and — where no redirect follows — what it recorded. */
+export type FormState = { refused?: string; input?: Record<string, string>; said?: string };
 
 /** One field; with `options` a select, led by an empty choice. `value` is what it holds before anything is typed. */
 export type Field = { name: string; label: string; type?: "date" | "datetime-local" | "textarea" | "file"; multiple?: boolean; list?: string; value?: string; options?: { value: string; label: string }[] };
@@ -17,7 +17,7 @@ export function ActForm({ act, hidden, title, hint, fields = [], button }: {
   const input = state.input ?? {};
   return (
     <form action={send} key={JSON.stringify(state.input ?? null)} className="as-form" style={{ margin: "12px 0" }}>
-      {Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      {Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={input[name] ?? value} />)}   {/* an action may renew a hidden value: an Idempotency-Key */}
       {title && <div className="wide acct-title">{title}</div>}
       {hint && <div className="wide as-hint">{hint}</div>}
       {fields.map((f) => (
@@ -32,6 +32,7 @@ export function ActForm({ act, hidden, title, hint, fields = [], button }: {
             : <input type={f.type ?? "text"} name={f.name} list={f.list} defaultValue={input[f.name] ?? f.value} />}
         </label>
       ))}
+      {state.said && <div className="wide" role="status">{state.said}</div>}
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Записва се…" : button}</button></div>
     </form>
