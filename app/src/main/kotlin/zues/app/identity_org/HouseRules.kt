@@ -48,6 +48,14 @@ data class HouseRulesVersion(
     val debtorUnitsMayBePosted: Boolean = false,
 )
 
+/**
+ * The internal rules in force on a day, read as [by] may read them (Rule: PM-GOV-017, PM-SEC-001) — the published read for
+ * another module that asks as a person (the agent, ADR-016 §2.2). Null inside Done: none in force that day.
+ */
+fun interface HouseRulesInForce {
+    fun inForce(by: Asking, entranceId: UUID, on: LocalDate): MandateAnswer<HouseRulesVersion?>
+}
+
 /** The version in force on [day]: the latest begun by then, or none. */
 // Rule: PM-GOV-017
 fun List<HouseRulesVersion>.inForceOn(day: LocalDate): HouseRulesVersion? = filter { !it.inForceFrom.isAfter(day) }.maxByOrNull { it.inForceFrom }
@@ -185,7 +193,16 @@ class HouseRulesAdministration(
 
 /** An entrance's internal rules, read: for whoever the policy allows, as at today in Sofia, before anything is read. */
 @Service
-class HouseRulesReading(private val versions: HouseRulesStore, private val policy: Policy, private val clock: Clock) {
+class HouseRulesReading(private val versions: HouseRulesStore, private val policy: Policy, private val clock: Clock) : HouseRulesInForce {
+
+    /** The version in force on [on], as [by] may read it — decided as [read] is, today in Sofia. */
+    // Rule: PM-GOV-017
+    // Rule: PM-SEC-001
+    override fun inForce(by: Asking, entranceId: UUID, on: LocalDate): MandateAnswer<HouseRulesVersion?> =
+        when (val answer = read(by, entranceId, null)) {
+            is MandateAnswer.Done -> MandateAnswer.Done(answer.value.inForceOn(on))
+            is MandateAnswer.Refused -> answer
+        }
 
     /** Every version, the first one first — or, asked of a day, the one in force on it alone. */
     // Rule: PM-GOV-017

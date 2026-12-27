@@ -68,11 +68,11 @@ class AgentProposalIT {
         @Bean
         fun noticeDrafter() = object : CapabilityHandler {
             override val capability = Capability.DRAFT_NOTICE
-            override fun handle(request: CapabilityRequest, call: AgentCall): Output = Output.Proposal(
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output = call.retrieved(listOf(SOURCE)).let { Output.Proposal(
                 NOTICE, "assembly.notice",
                 if (request.input == "ungrounded") Grounding(emptyList(), emptyList()) else Grounding(listOf(SOURCE), listOf("PM-GA-004")),
                 listOf("12 януари", "18:30"),   // the meeting's day and hour, as the assembly's records hold them
-            )
+            ) }
         }
     }
 

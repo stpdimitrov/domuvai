@@ -689,6 +689,10 @@ RUNNING = {
    ("The signature validation report stored with a document at upload, byte for byte, as an attachment — never a fresh "
     "validation; read as the document is (404 when there is none, or for a document not among those the caller reads)",
     ['PM-DOC-008']),
+ # ---- agent
+ ('post', '/api/agent/entrances/{entranceId}/ask'):
+   ("Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit of another entrance is a 403 naming PM-AI-006 before anything is read; a unit the asker may not read is a 403 naming the read's rule; both are kept as evidence. A source the asker may not read on the way is said in the answer and kept. The model is off, so the question is not interpreted: a grounded answer (grounded true means only that records were read) is a fixed template listing the records it cites (sourceIds) and saying it does not interpret the question; nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction",
+    ['PM-AI-005', 'PM-AI-006', 'PM-AI-007', 'PM-SEC-002', 'PM-GOV-017']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",

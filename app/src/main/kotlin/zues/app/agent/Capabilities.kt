@@ -55,8 +55,25 @@ data class RequestingSubject(val issuer: String, val subject: String) {
     init { require(issuer.isNotBlank() && subject.isNotBlank()) { "the agent acts only on behalf of a named person" } }
 }
 
-/** One call of a capability: for whom and in which entrance. The day is the dispatcher's: today in Sofia. */
-data class CapabilityRequest(val capability: Capability, val entranceId: UUID, val onBehalfOf: RequestingSubject, val input: String)
+/**
+ * One call of a capability: for whom and in which entrance. The day is the dispatcher's: today in Sofia. [party] is the
+ * registered party the api's own record ties [onBehalfOf]'s login to — never a value the caller supplies — and [about] a
+ * record the question names (a unit), which is only ever read as the asking person may read it (PM-AI-006).
+ */
+data class CapabilityRequest(
+    val capability: Capability,
+    val entranceId: UUID,
+    val onBehalfOf: RequestingSubject,
+    val input: String,
+    val party: UUID? = null,
+    val about: UUID? = null,
+)
+
+/**
+ * A read the owning module refused the asking person, by [ruleId] (PM-AI-006): the handler stops, and the dispatcher
+ * answers with a refusal that is kept in agent.interaction — the audit entry — even where a manager could read it.
+ */
+class ReadRefused(val ruleId: String, val what: String) : RuntimeException("refused by $ruleId: $what")
 
 /**
  * What an output cites (PM-AI-005): the entrance's own records by id, and rule ids of the catalogue in force. Empty is

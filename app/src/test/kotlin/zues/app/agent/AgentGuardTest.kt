@@ -33,7 +33,8 @@ class AgentGuardTest {
 
     /** A handler that asks the model once, then shapes what it said — or answers nothing. */
     private class Asking(override val capability: Capability, val shape: (String?) -> Output?) : CapabilityHandler {
-        override fun handle(request: CapabilityRequest, call: AgentCall): Output? = shape(call.complete("въпрос: ${request.input}"))
+        override fun handle(request: CapabilityRequest, call: AgentCall): Output? =
+            shape(call.complete("въпрос: ${request.input}"))?.also { call.retrieved(it.grounding.sourceIds) }
     }
 
     private fun model(reply: String?) = object : ModelPort {

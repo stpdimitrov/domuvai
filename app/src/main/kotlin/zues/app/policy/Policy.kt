@@ -191,6 +191,9 @@ enum class Action(val governedBy: String) {
 
     /** the ЗМДТ statements of users the general assembly adopted for a year, read back as stored — no draft, no book: the municipality's export */
     EXPORT_ZMDT_STATEMENT("PM-REG-006"),
+
+    /** asking the entrance's assistant about its own records — answered only from what the asker may read there, as them */
+    ASK_AGENT("PM-AI-006"),
 }
 
 /**
@@ -289,7 +292,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 46
+        const val MATRIX_VERSION = 47
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -557,6 +560,14 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.RECORD_MUNICIPAL_ACCESS, Role.BM, "PM-SEC-001"),
             Permit(Action.RECORD_MUNICIPAL_ACCESS, Role.MB, "PM-SEC-001"),
             Permit(Action.EXPORT_ZMDT_STATEMENT, Role.MUN, "PM-REG-006"),
+            // the assistant: the owners, users and offices of the entrance ask it, answered from their own reads alone (PM-AI-006);
+            // not an occupant, whose one line stays their unit's charges (SEC-OCC)
+            Permit(Action.ASK_AGENT, Role.OWN, "PM-AI-006"),
+            Permit(Action.ASK_AGENT, Role.USR, "PM-AI-006"),
+            Permit(Action.ASK_AGENT, Role.BM, "PM-AI-006"),
+            Permit(Action.ASK_AGENT, Role.MB, "PM-AI-006"),
+            Permit(Action.ASK_AGENT, Role.CTL, "PM-AI-006"),
+            Permit(Action.ASK_AGENT, Role.CSH, "PM-AI-006"),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
