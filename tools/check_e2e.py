@@ -620,9 +620,20 @@ CALLS.update({("POST", path): lambda e, path=path: (path.replace("{entranceId}",
 KEPT_BY_THE_BOARD |= {("POST", path) for path in PRIVACY_WRITES}
 REFUSED_BY_DESIGN.update({("POST", path): wanted for path, wanted in PRIVACY_WRITES.items()})
 
+# WEB-144 (PM-ORG-008): the common-parts screen, its acts asked with the board's token. No POST names a part (the API's 400),
+# so the seeded entrance's catalogue stays empty (REFUSED_BY_DESIGN).
+COMMON = "/api/registry/entrances/{entranceId}/common-parts"
+COMMON_WRITES = [COMMON, COMMON + "/seed", COMMON + "/{partId}/entries"]
+CALLS.update({("GET", path): lambda e, path=path: (path.replace("{entranceId}", str(e)), None) for path in (COMMON, COMMON + "/history")})
+CALLS.update({("POST", path): lambda e, path=path: (path.replace("{entranceId}", str(e)).replace("{partId}", NO_ONE), {}) for path in COMMON_WRITES})
+KEPT_BY_THE_BOARD |= {("POST", path) for path in COMMON_WRITES}
+REFUSED_BY_DESIGN.update({("POST", path): 400 for path in COMMON_WRITES})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-144 (PM-ORG-008): no common part is seeded, so the catalogue is empty and the rule's defaults are offered.
+    "/entrance/common-parts?entrance={e}": ["Общи части", "Регистърът на общите части е празен.", "Попълни по подразбиране", "Нова обща част"],
     # WEB-20 — the entrance: its units, who is past the deadline to declare for the book with the registry's own due
     # date (PM-BOOK-003; the seed files no declaration, so every owner since 2020 is), and its two accounts (PM-FUND-009).
     "/entrance?entrance={e}": [
