@@ -1,6 +1,7 @@
 package zues.app.money
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
@@ -8,6 +9,7 @@ import org.springframework.data.repository.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
@@ -15,6 +17,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Base64
 import java.util.Optional
 import java.util.UUID
 
@@ -67,11 +70,17 @@ data class HandoverStatement(
     val issuedOn: LocalDate,
     val issuedAt: Instant,
 ) {
-    /** The canonical basis — keys sorted, dates, times and ids as text — so its hash is byte-stable (ADR-006). */
-    fun basisJson(): String = BasisJson.canonical(
+    /**
+     * The canonical basis — keys sorted, dates, times and ids as text — so its hash is byte-stable (ADR-006).
+     * The holder's name is personal data (PM-SEC-010): a stored basis carries [holderSealed], the name sealed, under
+     * `holderNameSealed` and no plaintext name. Null only for a statement issued before the name was sealed, whose basis
+     * keeps the text it was hashed with.
+     */
+    // Rule: PM-SEC-010
+    fun basisJson(holderSealed: String?): String = BasisJson.canonical(
         sortedMapOf(
             "entranceId" to entranceId.toString(), "fundAccountId" to fundAccountId.toString(), "iban" to iban,
-            "holderName" to holderName, "from" to from?.toString(), "handoverOn" to handoverOn.toString(),
+            holderSealed?.let { "holderNameSealed" to it } ?: ("holderName" to holderName), "from" to from?.toString(), "handoverOn" to handoverOn.toString(),
             "outgoingPartyId" to outgoingPartyId?.toString(), "incomingPartyId" to incomingPartyId?.toString(),
             "openingMinor" to openingMinor, "receivedMinor" to receivedMinor, "paidOutMinor" to paidOutMinor,
             "closingMinor" to closingMinor, "bankBalanceMinor" to bankBalanceMinor, "differenceMinor" to differenceMinor,
@@ -122,7 +131,8 @@ data class HandoverStatement(
 }
 
 /**
- * A statement as it was issued (Rule: PM-FUND-010), with [basis] — the exact canonical text its [basisHash] covers,
+ * A statement as it was issued (Rule: PM-FUND-010), with [basis] — the exact canonical text its [basisHash] covers
+ * (the holder's name in it sealed, PM-SEC-010; [statement] carries it opened),
  * which both parties will sign (the signing itself is the evidence lane's) — so anyone can check the one against the other.
  * [recordedBy] is who issued it, the sign-in's party: outside the basis, which is what the two sides sign, and null for a
  * statement issued before it was kept or with sign-in off.
@@ -190,6 +200,7 @@ class FundHandoverService(
     private val keys: FundRequestKeys,
     private val json: ObjectMapper,
     private val clock: Clock,
+    private val cipher: FieldCipher,
 ) {
     /**
      * Rule: PM-FUND-010 — one snapshot, so a payout cannot fall between the ledger and the disbursements it reads.
@@ -207,7 +218,8 @@ class FundHandoverService(
             ?: throw NoSuchElementException("entrance $entranceId has no repair and renewal fund account (PM-FUND-001)")
         val bank = postings.findByEntranceIdAndAccount(entranceId, Ledger.receivedAccount(ReceivedInto.REPAIR_RENEWAL))
         val statement = HandoverStatement.of(fund, bank, disbursements.findByEntranceId(entranceId), command, issuedAt)
-        val basis = statement.basisJson()
+        // Rule: PM-SEC-010 — the name goes into the append-only, hashed basis only sealed under the entrance's key
+        val basis = statement.basisJson(Base64.getEncoder().encodeToString(cipher.seal(entranceId, HOLDER_NAME, statement.holderName)))
         val row = aggregates.insert(
             FundHandoverRow(
                 UUID.randomUUID(), entranceId, fund.id, command.from, command.handoverOn, command.outgoingPartyId, command.incomingPartyId,
@@ -237,10 +249,21 @@ class FundHandoverService(
         "incomingPartyId" to incomingPartyId.toString(), "bankBalanceMinor" to bankBalanceMinor, "recordedBy" to recordedBy?.toString(),
     )
 
+    /** The stored basis with the holder's name opened for the read; the hash is checked over what is stored (PM-SEC-010). */
+    // Rule: PM-SEC-010
     private fun asIssued(row: FundHandoverRow): HandoverStatementView {
-        val statement = runCatching { json.readValue(row.basis.json, HandoverStatement::class.java) }
-            .getOrElse { throw StatementTampered("handover statement ${row.id} cannot be read back as issued: ${it.message}") }
-        val basis = statement.basisJson()
+        fun unreadable(e: Throwable) = StatementTampered("handover statement ${row.id} cannot be read back as issued: ${e.message}")
+        val stored = runCatching { json.readTree(row.basis.json) as ObjectNode }.getOrElse { throw unreadable(it) }
+        val sealed = stored.remove("holderNameSealed")?.asText()
+        // a basis carries one of the two: a plaintext name added beside the sealed one would else be dropped unnoticed
+        if (sealed != null && stored.has("holderName")) throw StatementTampered("handover statement ${row.id} carries the holder's name twice")
+        // outside runCatching: a key that will not open says so itself, it is not a changed statement
+        if (sealed != null) {
+            val bytes = runCatching { Base64.getDecoder().decode(sealed) }.getOrElse { throw unreadable(it) }
+            stored.put("holderName", cipher.open(row.entranceId, HOLDER_NAME, bytes))
+        }
+        val statement = runCatching { json.treeToValue(stored, HandoverStatement::class.java) }.getOrElse { throw unreadable(it) }
+        val basis = statement.basisJson(sealed)
         if (BasisJson.hash(basis) != row.basisHash) {
             throw StatementTampered("handover statement ${row.id} no longer matches the hash it was issued with")
         }
