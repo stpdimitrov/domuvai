@@ -55,6 +55,8 @@ const ENTRANCE: { label: string; href: string; due?: string }[] = [
   { label: "Технически паспорт", href: "/entrance/passport" },
   { label: "План за ремонти", href: "/entrance/repair-plan" },
   { label: "Нарушения", href: "/entrance/violations" },
+  { label: "Констативни протоколи", href: "/entrance/constative-protocols" },
+  { label: "Преписки за съд", href: "/entrance/case-files" },
   { label: "Енергийни програми", href: "/entrance/energy" },
   { label: "Въпроси към домоуправителя", href: "/entrance/escalations" },
   { label: "Режим на асистента", href: "/entrance/assistant-mode" },

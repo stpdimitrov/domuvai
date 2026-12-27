@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { api } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
 import { docLabel, VIOLATION, VIOLATION_STATUS } from "@/lib/compliance";
@@ -54,6 +55,9 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
         </section>
       ))}
       {view.kind === "ok" && !stored?.data && <div className="as-refused" role="alert" style={CARD}>{unansweredBy(stored, "съхранените документи")}</div>}
+      {view.kind === "ok" && (
+        <div style={NOTE}><Link href={`/entrance/constative-protocols?entrance=${entranceId}`}>Съставяне и подписване на констативен протокол от вписано нарушение</Link></div>
+      )}
       {view.kind === "ok" && (
         <div style={CARD}>
           <PartyPicker id="parties-breach" entrance={entranceId} />
