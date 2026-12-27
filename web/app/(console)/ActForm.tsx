@@ -5,8 +5,8 @@ import { useActionState } from "react";
 /** What a form holds after a refusal: the form as typed, and the API's words. */
 export type FormState = { refused?: string; input?: Record<string, string> };
 
-/** One field; with `options` a select, led by an empty choice. */
-export type Field = { name: string; label: string; type?: "date" | "datetime-local" | "textarea" | "file"; multiple?: boolean; list?: string; options?: { value: string; label: string }[] };
+/** One field; with `options` a select, led by an empty choice. `value` is what it holds before anything is typed. */
+export type Field = { name: string; label: string; type?: "date" | "datetime-local" | "textarea" | "file"; multiple?: boolean; list?: string; value?: string; options?: { value: string; label: string }[] };
 
 /** One act asked of the API from a screen: its fields, its button, the refusal in the API's words. Works without a script. */
 export function ActForm({ act, hidden, title, hint, fields = [], button }: {
@@ -23,13 +23,13 @@ export function ActForm({ act, hidden, title, hint, fields = [], button }: {
       {fields.map((f) => (
         <label key={f.name} className="wide">{f.label}
           {f.options ? (
-            <select name={f.name} defaultValue={input[f.name] ?? ""}>
+            <select name={f.name} defaultValue={input[f.name] ?? f.value ?? ""}>
               <option value="">— изберете —</option>
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
-          ) : f.type === "textarea" ? <textarea name={f.name} rows={3} defaultValue={input[f.name]} />
+          ) : f.type === "textarea" ? <textarea name={f.name} rows={3} defaultValue={input[f.name] ?? f.value} />
             : f.type === "file" ? <input type="file" name={f.name} multiple={f.multiple} accept="application/pdf,image/*" />
-            : <input type={f.type ?? "text"} name={f.name} list={f.list} defaultValue={input[f.name]} />}
+            : <input type={f.type ?? "text"} name={f.name} list={f.list} defaultValue={input[f.name] ?? f.value} />}
         </label>
       ))}
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
