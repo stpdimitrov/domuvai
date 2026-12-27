@@ -69,9 +69,14 @@ class ProcessingModeController(private val modes: ProcessingModes, private val p
     fun onModeRefused(e: ProcessingModeRefused): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(if (e.notAllowed) HttpStatus.FORBIDDEN else HttpStatus.CONFLICT).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
 
+    // Static statuses, so the generated contract documents both (the e2e check validates the 403 against it).
+    @ExceptionHandler(ProviderAgreementForbidden::class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onAgreementForbidden(e: ProviderAgreementForbidden): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
+
     @ExceptionHandler(ProviderAgreementRefused::class)
-    fun onAgreementRefused(e: ProviderAgreementRefused): ResponseEntity<Map<String, String>> =
-        ResponseEntity.status(if (e.notAllowed) HttpStatus.FORBIDDEN else HttpStatus.CONFLICT).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onAgreementRefused(e: ProviderAgreementRefused): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
 
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
