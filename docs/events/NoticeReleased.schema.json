@@ -11,7 +11,9 @@
     "proposal_id",
     "proposed_hash",
     "release_id",
-    "released_at"
+    "released_at",
+    "released_by_issuer",
+    "released_by_subject"
   ],
   "properties": {
     "release_id": {
@@ -33,6 +35,14 @@
     },
     "released_at": {
       "$ref": "#/$defs/Instant"
+    },
+    "released_by_issuer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "released_by_subject": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "$defs": {
