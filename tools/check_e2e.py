@@ -642,9 +642,28 @@ CALLS[("GET", CASHBOX)] = lambda e: (f"/api/compliance/entrances/{e}/cashbox-rep
 CALLS[("POST", CASHBOX)] = lambda e: (f"/api/compliance/entrances/{e}/cashbox-reports", {})
 REFUSED_BY_DESIGN[("POST", CASHBOX)] = 400
 
+# WEB-146 (PM-DOC-003, PM-DOC-006): a case file of a matter with no document (the API's 404), a protocol of no violation
+# (its 400, asked with the board's token: the controller draws none), and a read, text and signature on a document nothing
+# has (its 404) — nothing recorded, no export logged (REFUSED_BY_DESIGN).
+EVIDENCE = "/api/evidence/entrances/{entranceId}"
+PROTOCOL = EVIDENCE + "/constative-protocols"
+CALLS[("POST", EVIDENCE + "/case-files")] = lambda e: (f"/api/evidence/entrances/{e}/case-files?matter=ARREARS&entityRef=unit:{NO_ONE}", {})
+CALLS[("POST", PROTOCOL)] = lambda e: (f"/api/evidence/entrances/{e}/constative-protocols", {})
+CALLS[("GET", PROTOCOL + "/{documentId}")] = lambda e: (f"/api/evidence/entrances/{e}/constative-protocols/{NO_ONE}", None)
+CALLS[("GET", EVIDENCE + "/documents/{documentId}/content")] = lambda e: (f"/api/evidence/entrances/{e}/documents/{NO_ONE}/content", None)
+CALLS[("POST", PROTOCOL + "/{documentId}/signatures")] = lambda e: (f"/api/evidence/entrances/{e}/constative-protocols/{NO_ONE}/signatures", {})
+KEPT_BY_THE_BOARD |= {("POST", PROTOCOL)}
+MAINTENANCE_READS += [EVIDENCE + p for p in ("/case-files", "/constative-protocols", "/constative-protocols/{documentId}",
+                                             "/constative-protocols/{documentId}/signatures", "/documents/{documentId}/content")]
+REFUSED_BY_DESIGN.update({("POST", PROTOCOL): 400, ("POST", EVIDENCE + "/case-files"): 404, ("GET", PROTOCOL + "/{documentId}"): 404,
+                          ("GET", EVIDENCE + "/documents/{documentId}/content"): 404, ("POST", PROTOCOL + "/{documentId}/signatures"): 404})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-146 (PM-DOC-003, PM-DOC-006): the two forms; no figure of the seed depends on either.
+    "/entrance/constative-protocols?entrance={e}": ["Констативни протоколи", "Нов констативен протокол", "Състави протокола"],
+    "/entrance/case-files?entrance={e}": ["Преписки за съд", "Вид на преписката", "Изтегли преписката"],
     # WEB-145 (PM-GOV-007): the seed files no cashbox report, and the calls above record none.
     "/entrance/cashbox-reports?entrance={e}": ["Отчети на контрольора", "Няма подаден отчет за проверка на касата.", "Нов отчет", "Подай отчета"],
     # WEB-144 (PM-ORG-008): no common part is seeded, so the catalogue is empty and the rule's defaults are offered.
