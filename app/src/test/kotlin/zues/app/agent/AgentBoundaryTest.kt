@@ -27,6 +27,7 @@ class AgentBoundaryTest {
         val READ_INTERFACES: Set<String> = setOf(
             "zues.app.law.ImpactIndex", "zues.app.law.ImpactIndex\$Companion", "zues.app.law.RuleImpact",   // the rule ids of the catalogue in force (PM-AI-005)
             "zues.app.UnitEntrance",
+            "zues.app.assembly.NoticeReleased",   // assembly's outbox event: how the agent learns of a release (ADR-016 §2.4 step 5)
             "zues.app.assembly.NoticeDrafts", "zues.app.assembly.NoticeDraft",   // assembly's port for reading a draft notice: the agent answers it (ADR-016 §2.4)   // which entrance the registry holds a unit in, under the asker's scope (PM-AI-006)
             // who is asking and what they may do — the policy decides and writes nothing (PM-AI-006)
             "zues.app.policy.WhoIsAsking", "zues.app.policy.Asking", "zues.app.policy.Login", "zues.app.policy.Policy",
@@ -41,15 +42,20 @@ class AgentBoundaryTest {
         /** What the agent may not do with the database scope: enter one, leave one, or make one — it only reads the asking person's. */
         private val SCOPE_MAKING = setOf("within", "enter", "restore", "of", "<init>", "copy")
 
+        /** The one event listener: no person is asking, so it enters the one entrance its event names, and no other. */
+        private const val RELEASE_LISTENER = "zues.app.agent.internal.ReleaseOutcome"
+        private val ONE_ENTRANCE = setOf("within", "of")
+
         fun makesNoScope(): ArchRule = noClasses().that().resideInAPackage("zues.app.agent..")
             .should().callCodeUnitWhere(
                 com.tngtech.archunit.base.DescribedPredicate.describe("a call that enters, leaves or makes an EntranceScope") { call ->
-                    (call.target.owner.name == SCOPE || call.target.owner.name.startsWith("$SCOPE\$")) && call.target.name in SCOPE_MAKING
+                    (call.target.owner.name == SCOPE || call.target.owner.name.startsWith("$SCOPE\$")) && call.target.name in SCOPE_MAKING &&
+                        !(call.originOwner.name == RELEASE_LISTENER && call.target.name in ONE_ENTRANCE)
                 },
             )
             .because("PM-AI-006: the agent runs in the asking person's scope and can never widen it, to SYSTEM or a firm's")
 
-        private val PLATFORM = arrayOf("java..", "javax..", "kotlin..", "org.jetbrains..", "org.springframework..", "zues.kernel..", "zues.law..", "zues.app.agent..")
+        private val PLATFORM = arrayOf("java..", "javax..", "kotlin..", "org.jetbrains..", "org.springframework..", "org.slf4j..", "zues.kernel..", "zues.law..", "zues.app.agent..")
 
         /** The application's own frame, not a module: the database scope every connection is handed out with. */
         private const val SCOPE = "zues.app.EntranceScope"
@@ -85,7 +91,8 @@ class AgentBoundaryTest {
         assertThatThrownBy { onlyTheDispatcher.check(ClassFileImporter().importClasses(WritesAround::class.java)) }.hasMessageContaining("write")
     }
 
-    // Rule: PM-AI-006 — the agent reads the scope it was given and never makes another
+    // Rule: PM-AI-006 — the agent reads the scope it was given and never makes another; the release listener, which
+    // nobody asks, enters its event's one entrance
     @Test
     fun `PM-AI-006 no agent class enters, leaves or makes a database scope - not SYSTEM, not a firm's`() {
         makesNoScope().check(agent)
