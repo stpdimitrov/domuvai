@@ -119,7 +119,7 @@ class CapabilityDispatcher(
             return port.complete(this.prompt!!).also { reply = it }?.let(m::refill)
         }
 
-        // Rule: PM-AI-013 — the log keeps no personal value the minimiser knows: the question, output and answer as tokens
+        // Rule: PM-AI-013 — the log keeps no personal value the minimiser knows: question, reply, output, reason and answer as tokens
         fun kept(request: CapabilityRequest, cls: CapabilityClass, identity: ModelIdentity, reason: String?, released: String?, proposalId: UUID?): Interaction {
             val m = minimiser ?: Minimiser(named)
             val shown = output.takeIf { verdict != Verdict.NOT_RUN }?.let {
@@ -129,7 +129,7 @@ class CapabilityDispatcher(
             val masked = released?.let(m::minimise)
             return Interaction(
                 request, cls, prompt, reply?.let(m::minimise), retrieved, if (prompt != null && !called) OffModel.identity else identity,
-                shown, verdict, (listOfNotNull(reason, refused) + withheld).joinToString("; ").ifEmpty { null }, masked, proposalId,
+                shown, verdict, (listOfNotNull(reason, refused) + withheld).joinToString("; ").ifEmpty { null }?.let(m::minimise), masked, proposalId,
                 question = question, tokenMapHash = m.mapHash(),
             )
         }

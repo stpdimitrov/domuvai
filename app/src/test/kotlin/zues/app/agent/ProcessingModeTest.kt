@@ -16,6 +16,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import zues.app.EntranceScope
 import zues.app.agent.internal.Interaction
+import zues.app.agent.internal.Minimiser
 import zues.app.agent.internal.ProcessingModeLog
 import zues.app.assembly.Cast
 import zues.app.assembly.Represented
@@ -51,11 +52,12 @@ import java.util.UUID
 class ProcessingModeTest {
 
     private val entrance = UUID.randomUUID()
-    private val clock = Clock.fixed(Instant.parse("2026-12-26T22:30:00Z"), ZoneOffset.UTC)   // 27 December in Sofia
+    private val clock = Clock.fixed(Instant.parse("2026-12-26T23:30:00Z"), ZoneOffset.UTC)   // still the 26th in UTC, the 27th in Sofia
     private val today = LocalDate.parse("2026-12-27")
     private val asking = RequestingSubject("https://id.example.test/realms/domuvai", "resident")
     private val source = UUID.randomUUID()
     private val logged = mutableListOf<Interaction>()
+    private val asked = mutableListOf<LocalDate>()
 
     /** An adapter of [where] that echoes what it was sent, and keeps it. */
     private class Echo(override val locality: Locality?) : ModelPort {
@@ -77,9 +79,9 @@ class ProcessingModeTest {
         }
     }
 
-    private fun dispatcher(port: ModelPort, mode: ProcessingMode?) = CapabilityDispatcher(
-        listOf(echoing), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() },
-        DemotionTest.SET, modes = if (mode == null) ProcessingModesInForce { _, _ -> ProcessingMode.OFF } else ProcessingModesInForce { _, _ -> mode },
+    private fun dispatcher(port: ModelPort, mode: ProcessingMode?, handler: CapabilityHandler = echoing) = CapabilityDispatcher(
+        listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() },
+        DemotionTest.SET, modes = { _, on -> asked += on; mode ?: ProcessingMode.OFF },
     )
 
     private fun ask(port: ModelPort, mode: ProcessingMode?) =
@@ -117,6 +119,7 @@ class ProcessingModeTest {
         assertThat(ask(local, null)).isEqualTo(Dispatched.Refused(CapabilityClass.AUTONOMOUS, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS))
         assertThat(local.sent).isEmpty()
         assertThat(logged.single().model).isEqualTo(OffModel.identity)
+        assertThat(asked).containsOnly(today)   // the mode is read on Sofia's legal day, not the clock's UTC date
     }
 
     @Test
@@ -149,7 +152,7 @@ class ProcessingModeTest {
         listOfNotNull(kept.prompt, kept.reply, kept.output?.text, kept.released, kept.question).forEach { text -> personal.forEach { assertThat(text).doesNotContain(it) } }
         assertThat(kept.tokenMapHash).matches("[0-9a-f]{64}")
         // the same values give the same tokens within one interaction, so a repeated value is one token
-        val again = zues.app.agent.internal.Minimiser()
+        val again = Minimiser()
         assertThat(again.minimise("BG80BNBG96611020345678 и BG80BNBG96611020345678")).isEqualTo("⟦IBAN-1⟧ и ⟦IBAN-1⟧")
     }
 
@@ -178,5 +181,50 @@ class ProcessingModeTest {
     @Test
     fun `PM-SEC-005 the processing mode log is in the records-of-processing register`() {
         assertThat(Register.TABLES.getValue(DataCategory.ACCESS_AUDIT)).contains("agent.processing_mode_log")
+    }
+
+    @Test
+    fun `PM-AI-013 a value the guard blocks is kept as a token in the reason too, never raw`() {
+        val unlicensed = object : CapabilityHandler {
+            override val capability = Capability.ANSWER_GROUNDED_QUESTION
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output? {
+                call.retrieved(listOf(source))
+                return Output.Answer(call.complete(request.input) ?: return null, Grounding(listOf(source), listOf("PM-AI-013")))   // no figures: the guard blocks
+            }
+        }
+        val refused = dispatcher(Echo(Locality.LOCAL), ProcessingMode.LOCAL_ONLY, unlicensed)
+            .dispatch(CapabilityRequest(Capability.ANSWER_GROUNDED_QUESTION, entrance, asking, "ЕГН 8001010000, тел. 0888 123 456"))
+        assertThat((refused as Dispatched.Refused).rules).containsExactly("PM-AI-004")
+        val kept = logged.single()
+        assertThat(kept.reason).isNotNull()
+        listOfNotNull(kept.reason, kept.prompt, kept.reply, kept.output?.text, kept.question).forEach { assertThat(it).doesNotContain("8001010000", "0888 123 456") }
+    }
+
+    @Test
+    fun `PM-AI-013 the minimiser tokenises every written form of an EGN, IBAN and phone, and leaves dates, amounts and ideal parts as written`() {
+        val personal = listOf(
+            "8001010000", "800101 0000", "BG80BNBG96611020345678", "bg80bnbg96611020345678", "BG80 BNBG 9661 1020 3456 78", "BG80\u00A0BNBG\u00A09661\u00A01020\u00A03456\u00A078",
+            "BG80-BNBG-9661-1020-3456-78", "0888 123 456", "0888/123456", "0888.123.456", "+359 (0) 888 123 456", "(02) 987 6543", "359888123456",
+            "+359 2 987 6543", "00359888123456", "ivan.petrov@example.bg",
+        )
+        personal.forEach { value -> assertThat(Minimiser().minimise("стойност: $value.")).describedAs(value).doesNotContain(value).contains("⟦") }
+        val notPersonal = listOf("1 234,56 €", "12.345%", "27.12.2026", "05.03.2026 10:30", "2026-12-27", "0,50 €", "100.000000 %", "чл. 17, ал. 2", "PM-GA-013", "за 2026 г.", "1500", "unit da9301e3-953e-4f24-9e52-b48b81267985")
+        notPersonal.forEach { value -> assertThat(Minimiser().minimise("стойност: $value.")).describedAs(value).isEqualTo("стойност: $value.") }
+    }
+
+    @Test
+    fun `PM-AI-013 a named person is tokenised in any case, and by the surname alone after an honorific`() {
+        val m = Minimiser(listOf("Иван Петров"))
+        val text = "Иван Петров, ИВАН ПЕТРОВ, иван  петров и г-н Петров; Петровски не е той"
+        val out = m.minimise(text)
+        assertThat(out).doesNotContain("Иван", "ИВАН", "иван").contains("г-н ⟦NAME-").contains("Петровски")
+        assertThat(m.refill(out)).isEqualTo(text)   // each restored exactly as written
+    }
+
+    @Test
+    fun `PM-AI-013 the token map's hash is keyed per interaction - the same values never give the same hash`() {
+        fun hash() = Minimiser().also { it.minimise("ЕГН 8001010000") }.mapHash()
+        assertThat(hash()).matches("[0-9a-f]{64}").isNotEqualTo(hash())
+        assertThat(Minimiser().also { it.minimise("без лични данни") }.mapHash()).isNull()
     }
 }
