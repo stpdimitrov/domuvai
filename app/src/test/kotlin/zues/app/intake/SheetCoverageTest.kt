@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class SheetCoverageTest {
 
     private val units = listOf("ап. 1", "ап. 2")
-    private fun row(designation: String, fee: Long = 100) = FeeRow(designation, "50.0000", 1, fee)
+    private fun row(designation: String, chargedMinor: Long = 100) = FeeRow(designation, "50.0000", 1, chargedMinor)
 
     @Test
     fun `PM-FEE-014 a sheet of exactly the registry's units is covered, in any order`() {
