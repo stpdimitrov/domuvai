@@ -1,7 +1,7 @@
 /**
  * The resident's assistant (WEB-138): what an answer, a refusal and a hand-off to the manager put on the screen.
  * The answer, its grounding, the refusal and the disclosure are the API's words; the web writes no disclosure text of
- * its own. Pure, so it is tested on Node's own runner.
+ * its own, but for the notice on opening the screen. Pure, so it is tested on Node's own runner.
  */
 import { refused, unknownOutcome } from "./refusal.ts";
 import type { components } from "./api/schema.d.ts";
@@ -51,7 +51,14 @@ export function handed(interactionId: string, r: Result<S["EscalationRecorded"]>
   return { interactionId, said: r.data.created ? "Въпросът е предаден на управителя." : "Въпросът вече е предаден на управителя." };
 }
 
-/** True the first time in a browser session that a disclosure is shown; [store] is the session storage. */
+/**
+ * What a resident is told on opening the screen, before there is an answer to carry the API's disclosure.
+ * TODO(legal): PM-AI-011 — the form of the disclosure is unconfirmed.
+ */
+// Rule: PM-AI-011
+export const ENTRY_NOTICE = "Отговаря автоматизиран асистент, не човек. Можете по всяко време да се обърнете към управителя.";
+
+/** True the first time in a browser session that the screen is opened; [store] is the session storage. */
 // Rule: PM-AI-011
 export function firstContact(store: Pick<Storage, "getItem" | "setItem">): boolean {
   const key = "assistant-disclosed";

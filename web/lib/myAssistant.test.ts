@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asked, chosenEntrance, firstContact, handed, myEntrances } from "./myAssistant.ts";
+import { asked, chosenEntrance, ENTRY_NOTICE, firstContact, handed, myEntrances } from "./myAssistant.ts";
 
 const read = (path: string) => readFileSync(new URL(`../app/(resident)/${path}`, import.meta.url), "utf8");
 const screen = read("my/assistant/Assistant.tsx");
@@ -10,16 +10,26 @@ const disclosure = { automated: true, text: "Отговаря асистент."
 const ok = { answer: "Отговорът.", grounded: true, sourceIds: ["s1"], ruleIds: ["PM-AI-005"], interactionId: "i1", disclosure };
 
 test("PM-AI-011 the disclosure is shown on first contact and the hand-off control is always visible", () => {
-  const kept = new Map<string, string>();
-  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  assert.equal(firstContact(store), true);
-  assert.equal(firstContact(store), false);
+  // on entry, with no answer: shown from the first render, hidden only once the session is known to have seen it
+  assert.match(ENTRY_NOTICE, /автоматизиран асистент.*управителя/);
+  assert.match(screen, /\[first, setFirst\] = useState\(true\)/);
+  assert.match(screen, /\{first && <p [^>]*>\{notice \?\? ENTRY_NOTICE\}<\/p>\}/);
+  assert.match(screen, /setFirst\(firstContact\(sessionStorage\)\)/);
   assert.deepEqual(asked("q", { data: ok, response: { status: 200 } }).disclosure, disclosure);
-  assert.match(screen, /firstContact\(sessionStorage\)/);
   assert.match(screen, /\{notice && <p><small>\{notice\}<\/small><\/p>\}/);     // the line under every answer
   assert.doesNotMatch(screen, /автоматизиран/);                                // the web writes no disclosure of its own
   assert.match(screen, /\n {6}<form action=\{handOff\}>[\s\S]*Попитай управителя<\/button>/);   // under no condition
   assert.match(read("layout.tsx"), /href: "\/my\/assistant"/);
+});
+
+test("PM-AI-011 the notice on entry is shown once per browser session", () => {
+  const session = () => {
+    const kept = new Map<string, string>();
+    return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  };
+  const one = session();
+  assert.deepEqual([firstContact(one), firstContact(one), firstContact(one)], [true, false, false]);
+  assert.equal(firstContact(session()), true);                                  // a new session is told again
 });
 
 test("PM-AI-011 a repeat hand-off shows already handed over", () => {
