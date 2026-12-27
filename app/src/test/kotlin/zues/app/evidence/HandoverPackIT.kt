@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
+import zues.app.FieldCipher
 import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
 import zues.app.registry.OwnershipService
@@ -64,6 +66,8 @@ class HandoverPackIT {
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
+    @Autowired lateinit var cipher: FieldCipher
+    @Autowired lateinit var documents: Documents
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
@@ -96,6 +100,63 @@ class HandoverPackIT {
 
     private fun sha(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
+    /** The archive as stored, read raw — sealed, and its recorded hash is of those bytes. */
+    private fun stored(entrance: UUID): Pair<ByteArray, String> = jdbc.queryForObject(
+        "SELECT archive_sealed, content_hash FROM evidence.handover_pack WHERE entrance_id = ? AND archive IS NULL", { rs, _ -> rs.getBytes(1) to rs.getString(2) }, entrance,
+    )!!
+
+    private fun export(f: Fixture) = mvc.perform(post("/api/evidence/entrances/${f.entrance}/handover-packs").by(subject(f.manager)))
+        .andExpect(status().isCreated).andReturn().response.contentAsByteArray
+
+    private fun unzipped(archive: ByteArray) =
+        ZipInputStream(ByteArrayInputStream(archive)).use { zip -> generateSequence { zip.nextEntry }.associate { it.name to zip.readAllBytes() } }
+
+    /** A signed certificate whose validation report names the signer. */
+    private fun signed(f: Fixture, report: ByteArray): StoredDocument = EntranceScope.within(EntranceScope.of(f.entrance)) {
+        documents.store(
+            StoreDocument(
+                f.entrance, "entrance:${f.entrance}", "CERTIFICATE", "application/pdf", "удостоверение".toByteArray(), f.manager,
+                signatureReport = SignatureReport("Валидатор ООД", Instant.now(), "TOTAL-PASSED", "application/xml", report),
+            ),
+        )
+    }
+
+    @Test
+    fun `PM-SEC-010 a new handover pack stores no plaintext name`() {
+        val f = entrance()
+        val report = "<signer>Мария Иванова</signer>".toByteArray()
+        val document = signed(f, report)
+        val download = export(f)
+        assertThat(unzipped(download)["documents/documents/${document.id}.signature-report"]).isEqualTo(report)
+
+        val (sealed, hash) = stored(f.entrance)
+        assertThat(String(sealed, Charsets.ISO_8859_1)).doesNotStartWith("PK").doesNotContain("manifest.json", "signature-report")
+        assertThat(String(sealed, Charsets.UTF_8)).doesNotContain("Мария")
+        assertThat(hash).isEqualTo(sha(sealed))
+        // the report's own bytes are sealed too, its hash still that of the report as issued (PM-DOC-008)
+        val row = jdbc.queryForMap("SELECT signature_report, signature_report_sealed, signature_report_hash FROM evidence.document WHERE id = ?", document.id)
+        assertThat(row["signature_report"]).isNull()
+        assertThat(String(row["signature_report_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Мария", "signer")
+        assertThat(row["signature_report_hash"]).isEqualTo(sha(report))
+    }
+
+    @Test
+    fun `PM-SEC-010 the handover pack still exports the same content`() {
+        val f = entrance()
+        val report = "<signer>Мария Иванова</signer>".toByteArray()
+        val document = signed(f, report)
+        val download = export(f)
+        val opened = EntranceScope.within(EntranceScope.of(f.entrance)) { cipher.openBytes(f.entrance, HANDOVER_ARCHIVE, stored(f.entrance).first) }
+        assertThat(opened).isEqualTo(download)
+        val files = unzipped(download)
+        assertThat(files.getValue("documents/documents/${document.id}.signature-report")).isEqualTo(report)
+        assertThat(String(files.getValue("book/book.json"))).contains("ап. 1")
+        // every file is still the one the manifest hashes
+        val manifest = jdbc.queryForObject("SELECT basis::text FROM evidence.handover_pack WHERE entrance_id = ?", String::class.java, f.entrance)!!
+        assertThat(files.getValue("manifest.json")).isEqualTo(manifest.toByteArray())
+        files.filterKeys { it != "manifest.json" }.values.forEach { assertThat(manifest).contains(sha(it)) }
+    }
+
     @Test
     fun `PM-PMC-010 one call exports the complete pack and the audit trail records what was handed over, by whom and when`() {
         val f = entrance()
@@ -115,7 +176,8 @@ class HandoverPackIT {
         assertThat(row["id"].toString()).isEqualTo(result.response.getHeader("X-Handover-Pack-Id"))
         assertThat(row["exported_by"]).isEqualTo(f.manager)
         assertThat(row["on_date"].toString()).isEqualTo(today.toString())
-        assertThat(row["content_hash"]).isEqualTo(sha(archive))
+        val kept = stored(f.entrance).first
+        assertThat(row["content_hash"]).isEqualTo(sha(kept))                                  // of the bytes as stored, sealed (PM-SEC-010)
         assertThat(row["basis_hash"]).isEqualTo(sha(files.getValue("manifest.json")))
         assertThat(row["law_version"]).isNotNull(); assertThat(row["engine_version"]).isNotNull()
         // the book's own log enters this read of it, as every read (PM-BOOK-007)
@@ -126,7 +188,7 @@ class HandoverPackIT {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].exportedBy").value(f.manager.toString()))
-            .andExpect(jsonPath("$[0].contentHash").value(sha(archive)))
+            .andExpect(jsonPath("$[0].contentHash").value(sha(kept)))
             .andExpect(jsonPath("$[0].manifest[?(@.path == 'book/book.json')].sha256").value(sha(files.getValue("book/book.json"))))
 
         // what was handed over stays as it was

@@ -286,4 +286,18 @@ class ProcessingRegisterTest {
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
         }
     }
+
+    @Test
+    fun `PM-SEC-005 the pack's content is in the register and sealed`() {
+        val fields = listOf("evidence.handover_pack.archive", "evidence.document.signature_report")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(Register.TABLES.getValue(DataCategory.DOCUMENTS)).contains("evidence.handover_pack", "evidence.document")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds each sealed write, and fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) -> text.replace(Regex("""\b${column}_sealed(?=[,)])"""), column) }
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
 }

@@ -41,6 +41,12 @@ interface FieldCipher {
     /** What [seal] sealed — only under the same entrance and field; anything else is [SealedValueRefused]. */
     fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray): String
 
+    /** As [seal], for a personal value held as bytes: an uploaded file, or an archive that carries personal data. */
+    fun sealBytes(entranceId: UUID, field: PersonalField, plaintext: ByteArray): ByteArray
+
+    /** What [sealBytes] sealed, on [open]'s terms. */
+    fun openBytes(entranceId: UUID, field: PersonalField, sealed: ByteArray): ByteArray
+
     /** The blind index of [value] for an equality look-up on [field]: a keyed hash, never the plaintext (§2.3). */
     fun index(entranceId: UUID, field: PersonalField, value: String): ByteArray
 }
@@ -60,18 +66,25 @@ class EnvelopeFieldCipher(private val keyring: Keyring) : FieldCipher {
     private val random = SecureRandom()
 
     // Rule: PM-SEC-010
-    override fun seal(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray {
+    override fun seal(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray =
+        sealBytes(entranceId, field, plaintext.toByteArray(Charsets.UTF_8))
+
+    // Rule: PM-SEC-010
+    override fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray): String = String(openBytes(entranceId, field, sealed), Charsets.UTF_8)
+
+    // Rule: PM-SEC-010
+    override fun sealBytes(entranceId: UUID, field: PersonalField, plaintext: ByteArray): ByteArray {
         inScope(entranceId)
         val dek = keyring.current(entranceId)
         try {
             val nonce = ByteArray(NONCE).also(random::nextBytes)
             val header = ByteBuffer.allocate(HEADER).put(FORMAT).putInt(dek.version).put(nonce).array()
-            return header + gcm(Cipher.ENCRYPT_MODE, dek.key, nonce, bound(entranceId, field, dek.version)).doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            return header + gcm(Cipher.ENCRYPT_MODE, dek.key, nonce, bound(entranceId, field, dek.version)).doFinal(plaintext)
         } finally { dek.key.fill(0) }
     }
 
     // Rule: PM-SEC-010
-    override fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray): String {
+    override fun openBytes(entranceId: UUID, field: PersonalField, sealed: ByteArray): ByteArray {
         inScope(entranceId)
         if (sealed.size < HEADER + TAG || sealed[0] != FORMAT) throw SealedValueRefused(entranceId, field, "not a sealed value of this format")
         val version = ByteBuffer.wrap(sealed, 1, 4).int
@@ -79,7 +92,7 @@ class EnvelopeFieldCipher(private val keyring: Keyring) : FieldCipher {
             throw SealedValueRefused(entranceId, field, "it names key version $version, which the entrance does not hold")
         }
         return try {
-            String(gcm(Cipher.DECRYPT_MODE, key, sealed.copyOfRange(5, HEADER), bound(entranceId, field, version)).doFinal(sealed, HEADER, sealed.size - HEADER), Charsets.UTF_8)
+            gcm(Cipher.DECRYPT_MODE, key, sealed.copyOfRange(5, HEADER), bound(entranceId, field, version)).doFinal(sealed, HEADER, sealed.size - HEADER)
         } catch (e: GeneralSecurityException) {
             throw SealedValueRefused(entranceId, field, "its tag fails (${e.javaClass.simpleName}) — another entrance's, another field's, or changed")
         } finally { key.fill(0) }

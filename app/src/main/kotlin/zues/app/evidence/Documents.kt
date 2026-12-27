@@ -5,6 +5,8 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.sql.ResultSet
@@ -106,21 +108,26 @@ class Documents internal constructor(
         store.documentsForEntity(entranceId, matterEntityRef)
 }
 
+/** The signature validation report as uploaded (PM-DOC-008): an uploaded file that names a signer. */
+internal val SIGNATURE_REPORT = PersonalField("evidence.document.signature_report")
+
 /** This module's own tables, written once and read. What a document must satisfy is [admit]'s and [Documents]'. */
 @Repository
-internal class DocumentStore(private val jdbc: JdbcClient) {
+internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     /** The bytes, once per content: a file stored twice is one row. */
     fun keepBytes(hash: String, bytes: ByteArray) {
         jdbc.sql("INSERT INTO evidence.blob (content_hash, bytes) VALUES (?, ?) ON CONFLICT (content_hash) DO NOTHING").params(hash, bytes).update()
     }
 
+    // Rule: PM-SEC-010 — the report names who signed: stored only sealed, under the document's entrance
     fun add(d: StoredDocument, report: ByteArray?) {
+        val sealed = report?.let { cipher.sealBytes(d.entranceId, SIGNATURE_REPORT, it) }
         jdbc.sql(
             "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, " +
                 "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, " +
                 "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
-                "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result) " +
+                "signature_report_media_type, signature_report_sealed, signature_report_hash, signature_validator, signature_validated_at, signature_result) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).params(
             d.id, d.entranceId, d.entityRef, d.kind.name, d.contentHash, d.mediaType, d.authorPartyId, Timestamp.from(d.storedAt),
@@ -128,7 +135,7 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
             d.retentionUntil?.let { java.sql.Date.valueOf(it) },
             d.photoMetadata?.capturedAt?.let { Timestamp.from(it) }, d.photoMetadata?.displayCopyHash,
             d.breach?.partyId, d.breach?.description, d.breach?.occurredAt?.let { Timestamp.from(it) }, d.breach?.location,
-            report, d.signatureReport?.mediaType, d.signatureReport?.contentHash, d.signatureReport?.validator,
+            d.signatureReport?.mediaType, sealed, d.signatureReport?.contentHash, d.signatureReport?.validator,
             d.signatureReport?.validatedAt?.let { Timestamp.from(it) }, d.signatureReport?.result,
         ).update()
     }
@@ -148,9 +155,20 @@ internal class DocumentStore(private val jdbc: JdbcClient) {
     fun bytes(hash: String): ByteArray? =
         jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
 
+    /**
+     * The report as issued: opened where sealed, and checked against its stored hash — the check the database made of
+     * the plaintext column. A row written before reports were sealed is read as it is.
+     */
+    // Rule: PM-SEC-010
+    // Rule: PM-DOC-008
     fun reportBytes(entranceId: UUID, id: UUID): ByteArray? =
-        jdbc.sql("SELECT signature_report FROM evidence.document WHERE id = ? AND entrance_id = ? AND signature_report IS NOT NULL")
-            .params(id, entranceId).query { rs, _ -> rs.getBytes("signature_report") }.optional().orElse(null)
+        jdbc.sql(
+            "SELECT signature_report, signature_report_sealed, signature_report_hash FROM evidence.document " +
+                "WHERE id = ? AND entrance_id = ? AND signature_report_hash IS NOT NULL",
+        ).params(id, entranceId).query { rs, _ ->
+            rs.getBytes("signature_report") ?: cipher.openBytes(entranceId, SIGNATURE_REPORT, rs.getBytes("signature_report_sealed"))
+                .also { check(sha256(it) == rs.getString("signature_report_hash")) { "the report of document $id is not the report stored" } }
+        }.optional().orElse(null)
 
     fun setRetention(entranceId: UUID, id: UUID, retentionUntil: java.time.LocalDate?) {
         jdbc.sql("UPDATE evidence.document SET retention_until = ? WHERE id = ? AND entrance_id = ?")
