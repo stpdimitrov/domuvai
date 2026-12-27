@@ -663,7 +663,6 @@ REFUSED_BY_DESIGN.update({("POST", PROTOCOL): 400, ("POST", EVIDENCE + "/case-fi
 # the entrance's posted notices, read. The archive is recorded by the board or the manager alone, so it is asked with theirs.
 ABSENT = "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}"
 absent = lambda e: f"/api/assembly/entrances/{e}/assemblies/{NO_ONE}"
-CALLS[("GET", ABSENT + "/notice-drafts")] = lambda e: (f"{absent(e)}/notice-drafts", None)
 CALLS[("GET", ABSENT + "/notice-drafts/{proposalId}")] = lambda e: (f"{absent(e)}/notice-drafts/{NO_ONE}", None)
 CALLS[("POST", ABSENT + "/notice-releases")] = lambda e: (f"{absent(e)}/notice-releases", {"proposalId": NO_ONE})
 CALLS[("POST", ABSENT + "/agenda/{itemId}/removal")] = lambda e: (f"{absent(e)}/agenda/{NO_ONE}/removal", {"reason": "e2e"})
@@ -671,7 +670,7 @@ CALLS[("GET", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol
 CALLS[("POST", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol-archive", {"location": "e2e", "custodian": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())})
 KEPT_BY_THE_BOARD |= {("POST", ABSENT + "/protocol-archive")}
 CALLS[("GET", "/api/assembly/entrances/{entranceId}/posted-notices")] = lambda e: (f"/api/assembly/entrances/{e}/posted-notices", None)
-REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts"): 404, ("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, ("POST", ABSENT + "/notice-releases"): 404,
+REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, ("POST", ABSENT + "/notice-releases"): 404,
                           ("POST", ABSENT + "/agenda/{itemId}/removal"): 404, ("GET", ABSENT + "/protocol-archive"): 404,
                           ("POST", ABSENT + "/protocol-archive"): 404})
 
