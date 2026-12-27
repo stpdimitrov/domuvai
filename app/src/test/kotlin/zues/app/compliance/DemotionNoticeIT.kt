@@ -21,8 +21,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
-import zues.app.agent.Capability
-import zues.app.agent.CapabilityClass
 import zues.app.agent.CapabilityDemoted
 import zues.app.identity_org.Logins
 import zues.app.registry.AssignTitle
@@ -90,7 +88,7 @@ class DemotionNoticeIT {
     }
 
     private fun demoted(entrance: UUID) = CapabilityDemoted(
-        UUID.randomUUID(), entrance, Capability.DISPLAY_TALLY, CapabilityClass.HUMAN_RELEASE, today, "test", "test-model", "v1",
+        UUID.randomUUID(), entrance, "DISPLAY_TALLY", "HUMAN_RELEASE", today, "test", "test-model", "v1",
         4, 3, "0.5", "PT720H", "engine-1",
     )
 

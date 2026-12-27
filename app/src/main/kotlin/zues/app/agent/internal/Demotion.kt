@@ -159,7 +159,7 @@ class CapabilityDemotion(
                 jdbc.sql("SET LOCAL ROLE ${EntranceScope.current().role}").update()
                 events.publishEvent(
                     CapabilityDemoted(
-                        row, entranceId, capability, CapabilityClass.HUMAN_RELEASE, today, metrics.model.provider, metrics.model.modelId,
+                        row, entranceId, capability.name, CapabilityClass.HUMAN_RELEASE.name, today, metrics.model.provider, metrics.model.modelId,
                         metrics.model.version, metrics.released, metrics.corrected, threshold.toPlainString(), window.toString(), ENGINE_VERSION,
                     ),
                 )

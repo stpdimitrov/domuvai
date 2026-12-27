@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import zues.app.EntranceScope
-import zues.app.agent.CapabilityClass
 import zues.app.agent.CapabilityDemoted
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
@@ -84,8 +83,8 @@ class DemotionNotices(
     @TransactionalEventListener
     fun on(event: CapabilityDemoted) = EntranceScope.within(EntranceScope.of(event.entranceId)) {
         // only an AUTONOMOUS capability is ever demoted (ADR-016 §2.8), and the event carries the new class alone
-        val previous = CapabilityClass.AUTONOMOUS
-        val basis = "PM-AI-014: ${event.capability.name} demoted from $previous to ${event.cls} from ${event.inForceFrom}: " +
+        val previous = "AUTONOMOUS"
+        val basis = "PM-AI-014: ${event.capability} demoted from $previous to ${event.cls} from ${event.inForceFrom}: " +
             "${event.corrected} of ${event.released} releases corrected over ${event.window} " +
             "(model ${event.modelProvider}/${event.modelId}/${event.modelVersion}), past ${event.correctionThreshold}"
         transactions.executeWithoutResult {
@@ -95,7 +94,7 @@ class DemotionNotices(
                      basis, basis_hash, law_version, engine_version, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (class_log_id, entrance_id) DO NOTHING""",
             ).params(
-                UUID.randomUUID(), event.classLogId, event.entranceId, event.capability.name, previous.name, event.cls.name,
+                UUID.randomUUID(), event.classLogId, event.entranceId, event.capability, previous, event.cls,
                 event.inForceFrom, event.modelProvider, event.modelId, event.modelVersion, event.released, event.corrected,
                 event.correctionThreshold, event.window, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, event.engineVersion,
                 now(),
