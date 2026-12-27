@@ -41,7 +41,11 @@ interface PartyIdentities {
     /** The names of [ids], opened; an id the registry does not know is absent. The name only — never an identity number (PM-BOOK-011). */
     fun names(ids: Collection<UUID>): Map<UUID, String>
 
-    /** The parties of [entranceId] registered under this identity number, found by its blind index. */
+    /**
+     * The parties of [entranceId] registered under this identity number, found by its blind index. The index is taken
+     * under the entrance's key version in force, as every index is written; the keyring has no rotation yet, and a slice
+     * that adds one must re-index `id_value_index` under the new version (or look up under every kept one) with it.
+     */
     fun withIdentity(entranceId: UUID, idType: String?, idValue: String): List<UUID>
 }
 
