@@ -52,6 +52,7 @@ object Register {
             listOf(
                 Purpose("воденето на книгата на етажната собственост", listOf("PM-BOOK-001", "PM-BOOK-002", "PM-BOOK-003", "PM-BOOK-006")),
                 Purpose("кой участва в общото събрание и кой дължи разходите", listOf("PM-GA-012", "PM-FEE-002")),
+                Purpose("доставката на събитията между модулите; доставените се пазят до изтичане на конфигурирания срок", listOf("PM-SEC-005")),
             ),
         ),
         RegisterEntry(
@@ -90,6 +91,7 @@ object Register {
             listOf(
                 Purpose("начисляването и събирането на разходите", listOf("PM-FEE-001", "PM-FEE-002", "PM-DEBT-001", "PM-DEBT-003")),
                 Purpose("фондът „Ремонт и обновяване“", listOf("PM-FUND-001")),
+                Purpose("доставката на събитията за плащанията между модулите; доставените се пазят до изтичане на конфигурирания срок", listOf("PM-SEC-005")),
             ),
         ),
         RegisterEntry(
@@ -112,7 +114,13 @@ object Register {
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
     val TABLES: Map<DataCategory, Set<String>> = mapOf(
-        DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights", "registry.party_entrance_tie"),
+        DataCategory.BOOK_ENTRIES to setOf("registry.party", "registry.title", "registry.unit", "registry.book_declaration", "registry.book_declaration_decision", "registry.owner_user_rights", "registry.party_entrance_tie",
+            // The outbox (ADR-003): payloads of the events a listener takes, kept until purged ([OutboxRetention]). It sits here
+            // for the most it holds — the owners' names and household counts of an adopted import (ImportCommitted); it also
+            // holds the party that acted and their free text (DeviationTaken, ImportReverted, ImportCommitted's committedBy).
+            // It carries payments too (PaymentPosted: unit and amount), registered as a purpose under PAYMENTS; a table sits under one category.
+            "registry.event_publication",
+        ),
         DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
@@ -174,6 +182,9 @@ object Register {
             "agent.interaction_release",   // who released an assistant's output, and where (PM-AI-007)
         ),
     )
+
+    /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
+    val FRAMEWORK_TABLES: Set<String> = setOf("registry.event_publication")
 
     /** Tables that name no person, no login and no unit: an entrance, its decisions, budgets, runs and idempotency keys. */
     val NO_PERSONAL_DATA: Set<String> = setOf(

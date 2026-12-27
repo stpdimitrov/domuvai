@@ -55,7 +55,7 @@ class ProcessingRegisterTest {
         assertThat(tables.keys.map { it.substringBefore('.') }.toSet()).describedAs("a schema the register does not cover").isSubsetOf(Register.SCHEMAS)
         val unclassified = tables.keys.filter { it.substringBefore('.') in Register.SCHEMAS } - classified.toSet() - Register.NO_PERSONAL_DATA
         assertThat(unclassified).describedAs("tables with no register category").isEmpty()
-        assertThat(classified + Register.NO_PERSONAL_DATA).describedAs("register names a table no migration creates").allMatch { it in tables.keys }
+        assertThat(classified + Register.NO_PERSONAL_DATA).describedAs("register names a table no migration creates").allMatch { it in tables.keys || it in Register.FRAMEWORK_TABLES }
     }
 
     @Test
@@ -78,5 +78,11 @@ class ProcessingRegisterTest {
         assertThat(Register.TABLES.getValue(DataCategory.MANAGEMENT_BODIES)).contains("registry.common_part_entry")
         val bodies = Register.ENTRIES.single { it.category == DataCategory.MANAGEMENT_BODIES }
         assertThat(bodies.purposes.filter { "PM-ORG-008" in it.rules }.map { it.text }).containsExactly("каталогът на общите части на етажната собственост и кой е вписал всяка")
+    }
+
+    @Test
+    fun `PM-SEC-005 the outbox is a registered processing, under the book's entries for the owners' names it can carry`() {
+        assertThat(Register.TABLES.getValue(DataCategory.BOOK_ENTRIES)).contains("registry.event_publication")
+        assertThat(Register.FRAMEWORK_TABLES).containsExactly("registry.event_publication")
     }
 }
