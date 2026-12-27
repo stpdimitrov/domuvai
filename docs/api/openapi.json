@@ -4085,6 +4085,39 @@
         ],
         "type": "object"
       },
+      "EndingMandate": {
+        "properties": {
+          "mandateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "OWN",
+              "USR",
+              "OCC",
+              "BM",
+              "MB",
+              "CTL",
+              "CSH",
+              "PMC_STAFF",
+              "MUN",
+              "SYS_ADMIN"
+            ],
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandateId",
+          "role",
+          "validTo"
+        ],
+        "type": "object"
+      },
       "EnergyProgramme": {
         "properties": {
           "applicant": {
@@ -4311,6 +4344,18 @@
         ],
         "type": "object"
       },
+      "EntranceOverdueDebt": {
+        "properties": {
+          "overdueMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "overdueMinor"
+        ],
+        "type": "object"
+      },
       "EntranceView": {
         "properties": {
           "condominiumId": {
@@ -4401,6 +4446,29 @@
           "lawVersion",
           "status",
           "subject"
+        ],
+        "type": "object"
+      },
+      "ExpiringMandates": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "mandates": {
+            "items": {
+              "$ref": "#/components/schemas/EndingMandate"
+            },
+            "type": "array"
+          },
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "mandates",
+          "month"
         ],
         "type": "object"
       },
@@ -5088,6 +5156,31 @@
           "measures",
           "unitsCounted",
           "years"
+        ],
+        "type": "object"
+      },
+      "FundFloorStanding": {
+        "properties": {
+          "engineVersion": {
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "BELOW",
+              "NOT_CHECKED",
+              "MET"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -7803,6 +7896,36 @@
           "pending",
           "titleRole",
           "unitId"
+        ],
+        "type": "object"
+      },
+      "OverdueFilings": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "engineVersions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lawVersions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "oldestDueOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "engineVersions",
+          "lawVersions"
         ],
         "type": "object"
       },
@@ -11584,6 +11707,67 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "RiskBoard": {
+        "properties": {
+          "matrixVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RiskRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "matrixVersion",
+          "on",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "RiskRow": {
+        "properties": {
+          "arrears": {
+            "$ref": "#/components/schemas/EntranceOverdueDebt"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expiringMandates": {
+            "$ref": "#/components/schemas/ExpiringMandates"
+          },
+          "fundFloor": {
+            "$ref": "#/components/schemas/FundFloorStanding"
+          },
+          "label": {
+            "type": "string"
+          },
+          "overdueFilings": {
+            "$ref": "#/components/schemas/OverdueFilings"
+          },
+          "rank": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arrears",
+          "entranceId",
+          "expiringMandates",
+          "fundFloor",
+          "label",
+          "overdueFilings",
+          "rank"
         ],
         "type": "object"
       },
@@ -20124,6 +20308,59 @@
           "PM-MNT-006",
           "PM-PMC-007",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/risk-board": {
+      "get": {
+        "operationId": "get_compliance_risk_board",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates ending this calendar month, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the overdue debt in EUR minor units — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-PMC-011",
+          "PM-PMC-007",
+          "PM-PMC-014",
+          "PM-FUND-002"
         ]
       }
     },

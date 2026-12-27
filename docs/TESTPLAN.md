@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **224** (96%) |
-| Remaining | **9** |
+| Proved by a test named after the rule | **225** (97%) |
+| Remaining | **8** |
 | Proposed slices at ~10 rules each | **5** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -35,7 +35,7 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-6 rule(s) remaining across 3 slice(s).
+5 rule(s) remaining across 3 slice(s).
 
 ### S-G4-01 · `agent` · AI · 3 rule(s) · ⚠ 1 unconfirmed
 
@@ -51,10 +51,9 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 |---|---|---|
 | `PM-REG-012` | SHOULD ⚠ | Entity-type-driven report set. |
 
-### S-G4-03 · `identity-org` · PMC · 2 rule(s)
+### S-G4-03 · `identity-org` · PMC · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-PMC-011` | SHOULD | One screen answers "which building will bite me this month". |
 | `PM-PMC-015` | SHOULD | A first-time domoupravitel can run a lawful GA end to end without reading the statute. |
 

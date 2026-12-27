@@ -92,6 +92,8 @@ class StaffAssignmentTest {
         val m = firmMandate(a)
         val policy = policy(listOf(assignment(m)), listOf(m))
         assertThat(policy.rolesOf(asker, a, day("2026-06-01"))).containsExactly(Held(Role.PMC_STAFF, a))
-        for (action in Action.entries) assertThat(policy.decide(asker, action, Resource.OfEntrance(a), day("2026-06-01")).allowed).describedAs("$action").isFalse()
+        for (action in Action.entries - Action.READ_RISK_BOARD) assertThat(policy.decide(asker, action, Resource.OfEntrance(a), day("2026-06-01")).allowed).describedAs("$action").isFalse()
+        // save the firm's own risk board of the entrances it serves, which no checklist delegates (PM-PMC-011)
+        assertThat(policy.decide(asker, Action.READ_RISK_BOARD, Resource.OfEntrance(a), day("2026-06-01")).allowed).isTrue()
     }
 }
