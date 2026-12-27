@@ -565,6 +565,35 @@
         ],
         "type": "object"
       },
+      "AnnouncedDecision": {
+        "properties": {
+          "adopted": {
+            "type": "boolean"
+          },
+          "ordinal": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "statedTerm": {
+            "format": "date",
+            "type": "string"
+          },
+          "takenOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adopted",
+          "ordinal",
+          "takenOn",
+          "text"
+        ],
+        "type": "object"
+      },
       "AnnualAccountsView": {
         "properties": {
           "basisHash": {
@@ -8729,6 +8758,84 @@
         },
         "required": [
           "place",
+          "postedOn"
+        ],
+        "type": "object"
+      },
+      "PostedInvitation": {
+        "properties": {
+          "agenda": {
+            "type": "string"
+          },
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheduledAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agenda",
+          "assemblyId",
+          "place",
+          "postedAt",
+          "scheduledAt"
+        ],
+        "type": "object"
+      },
+      "PostedNoticesView": {
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/PostedInvitation"
+            },
+            "type": "array"
+          },
+          "protocols": {
+            "items": {
+              "$ref": "#/components/schemas/PostedProtocol"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations",
+          "protocols"
+        ],
+        "type": "object"
+      },
+      "PostedProtocol": {
+        "properties": {
+          "assemblyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncedDecision"
+            },
+            "type": "array"
+          },
+          "place": {
+            "type": "string"
+          },
+          "postedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assemblyId",
+          "decisions",
           "postedOn"
         ],
         "type": "object"
@@ -18753,6 +18860,59 @@
         "x-rules": [
           "PM-GA-003",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/posted-notices": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_posted_notices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostedNoticesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "What the law has posted at the entrance for everyone who lives there, newest assembly first: each assembly's invitation in force as posted (the day it was posted, the date and hour, place and full agenda it stated — a voided notice is not listed), and each protocol posting entered (its day, its place, and the decisions it announced: agenda order, text, adopted or not — an absentee merge's outcome once merged — the day taken and the term stated). No register, proxy, vote, tally, name, party id or ideal part. For the entrance's owners, users, occupants, manager, board, controller and cashier, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-SEC-001",
+          "PM-SEC-002",
+          "PM-GA-004",
+          "PM-GA-006",
+          "PM-GA-020",
+          "PM-VOTE-013"
         ]
       }
     },
