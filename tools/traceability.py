@@ -11,12 +11,15 @@ OUT = ROOT/'docs/TRACEABILITY.md'
 # sorted(): rglob order is filesystem-dependent, and an unsorted scan makes the
 # generated report differ between machines — which fails the docs-in-sync gate
 # for no real reason.
-SRC = sorted(p for p in ROOT.rglob('*.kt')
-             if 'build' not in p.parts and 'node_modules' not in p.parts
+SKIP = {'build', 'node_modules', '.next'}
+# The web's tests prove rules too (node:test titles, e.g. web/lib/budget.test.ts for PM-SYS-015): scanning only *.kt
+# reported every web-only rule as untested.
+SRC = sorted(p for pattern in ('*.kt', 'web/**/*.ts', 'web/**/*.tsx') for p in ROOT.glob(pattern if pattern.startswith('web') else '**/' + pattern)
+             if not SKIP & set(p.parts)
              and '.claude' not in p.relative_to(ROOT).parts)   # other sessions' worktrees are not this checkout
 
 RULE_RE = re.compile(r'PM-[A-Z]+-\d{3}')
-TEST_RE = re.compile(r"fun\s+`(PM-[A-Z]+-\d{3}[^`]*)`")
+TEST_RE = re.compile(r"fun\s+`(PM-[A-Z]+-\d{3}[^`]*)`|\btest\(\s*[\"'`](PM-[A-Z]+-\d{3}[^\"'`]*)")
 
 def scan():
     impl, test, cited = {}, {}, {}
@@ -24,7 +27,7 @@ def scan():
         rel = p.relative_to(ROOT)
         for i, line in enumerate(p.read_text().splitlines(), 1):
             for m in TEST_RE.finditer(line):
-                for r in RULE_RE.findall(m.group(1)):
+                for r in RULE_RE.findall(m.group(1) or m.group(2)):
                     test.setdefault(r, []).append(f"{rel}:{i}")
             # Attribution is strict: only a `Rule:` tag counts as an implementation claim.
             if re.search(r'(?://|\*|/\*\*).*Rule:', line):
