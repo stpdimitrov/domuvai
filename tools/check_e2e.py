@@ -664,13 +664,14 @@ REFUSED_BY_DESIGN.update({("POST", PROTOCOL): 400, ("POST", EVIDENCE + "/case-fi
 ABSENT = "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}"
 absent = lambda e: f"/api/assembly/entrances/{e}/assemblies/{NO_ONE}"
 CALLS[("GET", ABSENT + "/notice-drafts/{proposalId}")] = lambda e: (f"{absent(e)}/notice-drafts/{NO_ONE}", None)
+CALLS[("GET", ABSENT + "/notice-drafts")] = lambda e: (f"{absent(e)}/notice-drafts", None)   # WEB-153 (PM-AI-002): the list
 CALLS[("POST", ABSENT + "/notice-releases")] = lambda e: (f"{absent(e)}/notice-releases", {"proposalId": NO_ONE})
 CALLS[("POST", ABSENT + "/agenda/{itemId}/removal")] = lambda e: (f"{absent(e)}/agenda/{NO_ONE}/removal", {"reason": "e2e"})
 CALLS[("GET", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol-archive", None)
 CALLS[("POST", ABSENT + "/protocol-archive")] = lambda e: (f"{absent(e)}/protocol-archive", {"location": "e2e", "custodian": "e2e"}, {"Idempotency-Key": str(uuid.uuid4())})
 KEPT_BY_THE_BOARD |= {("POST", ABSENT + "/protocol-archive")}
 CALLS[("GET", "/api/assembly/entrances/{entranceId}/posted-notices")] = lambda e: (f"/api/assembly/entrances/{e}/posted-notices", None)
-REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, ("POST", ABSENT + "/notice-releases"): 404,
+REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts"): 404, ("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, ("POST", ABSENT + "/notice-releases"): 404,
                           ("POST", ABSENT + "/agenda/{itemId}/removal"): 404, ("GET", ABSENT + "/protocol-archive"): 404,
                           ("POST", ABSENT + "/protocol-archive"): 404})
 
@@ -683,6 +684,7 @@ AGREEMENT = "/api/identity/entrances/{entranceId}/association/document"
 CALLS[("GET", OBLIGATIONS)] = lambda e: (f"/api/compliance/entrances/{e}/obligations", None)
 CALLS[("POST", OBLIGATIONS + "/{taskId}/records")] = lambda e: (f"/api/compliance/entrances/{e}/obligations/{NO_ONE}/records", {})
 CALLS[("POST", FOUNDING)] = lambda e: (f"/api/compliance/entrances/{e}/founding-filings", {})
+CALLS[("GET", FOUNDING)] = lambda e: (f"/api/compliance/entrances/{e}/founding-filings", None)   # WEB-153 (PM-GOV-012): the recorded steps
 CALLS[("POST", AGREEMENT)] = lambda e: (f"/api/identity/entrances/{e}/association/document", {})
 KEPT_BY_THE_BOARD |= {("POST", OBLIGATIONS + "/{taskId}/records"), ("POST", FOUNDING), ("POST", AGREEMENT)}
 MAINTENANCE_READS += [OBLIGATIONS, OBLIGATIONS + "/{taskId}/records", FOUNDING, AGREEMENT]
