@@ -164,16 +164,16 @@ internal val HANDOVER_ARCHIVE = PersonalField("evidence.handover_pack.archive")
 /** Insert-only: a pack is written once (a trigger refuses a change) and read. */
 @Repository
 internal class HandoverPackStore(private val jdbc: JdbcClient, private val json: ObjectMapper, private val cipher: FieldCipher) {
-    // Rule: PM-SEC-010 — the archive is stored sealed, and its stored hash is of the sealed bytes; the manifest and the
-    // basis hold paths and hashes, no personal data
+    // Rule: PM-SEC-010 — the archive is stored sealed, with the hash of the sealed bytes beside it; content_hash stays
+    // that of the ZIP downloaded (PM-PMC-010). The manifest and the basis hold paths and hashes, no personal data
     fun add(id: UUID, entranceId: UUID, on: LocalDate, who: Asking, pack: AssembledPack) {
         val sealed = cipher.sealBytes(entranceId, HANDOVER_ARCHIVE, pack.archive)
         jdbc.sql(
             "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, login_issuer, login_subject, manifest, basis, basis_hash, " +
-                "law_version, engine_version, content_hash, archive_sealed) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?, ?, ?, ?)",
+                "law_version, engine_version, content_hash, stored_hash, archive_sealed) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?, ?, ?, ?, ?)",
         ).params(
             id, entranceId, java.sql.Date.valueOf(on), who.party, who.login?.issuer, who.login?.subject, json.writeValueAsString(pack.manifest),
-            pack.basis, pack.basisHash, CATALOGUE_VERSION, ENGINE_VERSION, sha256(sealed), sealed,
+            pack.basis, pack.basisHash, CATALOGUE_VERSION, ENGINE_VERSION, pack.contentHash, sha256(sealed), sealed,
         ).update()
     }
 

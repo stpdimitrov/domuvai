@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.FieldCipher
+import zues.app.SealedValueRefused
 import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
 import zues.app.registry.OwnershipService
@@ -100,9 +101,9 @@ class HandoverPackIT {
 
     private fun sha(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-    /** The archive as stored, read raw — sealed, and its recorded hash is of those bytes. */
+    /** The archive as stored, read raw — sealed, with the hash of those bytes beside it. */
     private fun stored(entrance: UUID): Pair<ByteArray, String> = jdbc.queryForObject(
-        "SELECT archive_sealed, content_hash FROM evidence.handover_pack WHERE entrance_id = ? AND archive IS NULL", { rs, _ -> rs.getBytes(1) to rs.getString(2) }, entrance,
+        "SELECT archive_sealed, stored_hash FROM evidence.handover_pack WHERE entrance_id = ? AND archive IS NULL", { rs, _ -> rs.getBytes(1) to rs.getString(2) }, entrance,
     )!!
 
     private fun export(f: Fixture) = mvc.perform(post("/api/evidence/entrances/${f.entrance}/handover-packs").by(subject(f.manager)))
@@ -133,6 +134,9 @@ class HandoverPackIT {
         assertThat(String(sealed, Charsets.ISO_8859_1)).doesNotStartWith("PK").doesNotContain("manifest.json", "signature-report")
         assertThat(String(sealed, Charsets.UTF_8)).doesNotContain("Мария")
         assertThat(hash).isEqualTo(sha(sealed))
+        // the hash the console shows is that of the ZIP downloaded (PM-PMC-010)
+        val contentHash = jdbc.queryForObject("SELECT content_hash FROM evidence.handover_pack WHERE entrance_id = ?", String::class.java, f.entrance)
+        assertThat(contentHash).isEqualTo(sha(download))
         // the report's own bytes are sealed too, its hash still that of the report as issued (PM-DOC-008)
         val row = jdbc.queryForMap("SELECT signature_report, signature_report_sealed, signature_report_hash FROM evidence.document WHERE id = ?", document.id)
         assertThat(row["signature_report"]).isNull()
@@ -158,6 +162,22 @@ class HandoverPackIT {
     }
 
     @Test
+    fun `PM-SEC-010 neither the sealed archive nor the sealed report opens under another entrance`() {
+        val a = entrance()
+        val b = entrance()
+        val document = signed(a, "<signer>Мария Иванова</signer>".toByteArray())
+        export(a)
+        val archive = stored(a.entrance).first
+        val report = jdbc.queryForObject("SELECT signature_report_sealed FROM evidence.document WHERE id = ?", ByteArray::class.java, document.id)!!
+        EntranceScope.within(EntranceScope.of(b.entrance)) {
+            assertThatThrownBy { cipher.openBytes(b.entrance, HANDOVER_ARCHIVE, archive) }.isInstanceOf(SealedValueRefused::class.java)
+            assertThatThrownBy { cipher.openBytes(b.entrance, SIGNATURE_REPORT, report) }.isInstanceOf(SealedValueRefused::class.java)
+            // and A's key is not used under B's scope
+            assertThatThrownBy { cipher.openBytes(a.entrance, HANDOVER_ARCHIVE, archive) }.hasMessageContaining("outside this work's scope")
+        }
+    }
+
+    @Test
     fun `PM-PMC-010 one call exports the complete pack and the audit trail records what was handed over, by whom and when`() {
         val f = entrance()
         val result = mvc.perform(post("/api/evidence/entrances/${f.entrance}/handover-packs").by(subject(f.manager)))
@@ -176,8 +196,7 @@ class HandoverPackIT {
         assertThat(row["id"].toString()).isEqualTo(result.response.getHeader("X-Handover-Pack-Id"))
         assertThat(row["exported_by"]).isEqualTo(f.manager)
         assertThat(row["on_date"].toString()).isEqualTo(today.toString())
-        val kept = stored(f.entrance).first
-        assertThat(row["content_hash"]).isEqualTo(sha(kept))                                  // of the bytes as stored, sealed (PM-SEC-010)
+        assertThat(row["content_hash"]).isEqualTo(sha(archive))
         assertThat(row["basis_hash"]).isEqualTo(sha(files.getValue("manifest.json")))
         assertThat(row["law_version"]).isNotNull(); assertThat(row["engine_version"]).isNotNull()
         // the book's own log enters this read of it, as every read (PM-BOOK-007)
@@ -188,7 +207,7 @@ class HandoverPackIT {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].exportedBy").value(f.manager.toString()))
-            .andExpect(jsonPath("$[0].contentHash").value(sha(kept)))
+            .andExpect(jsonPath("$[0].contentHash").value(sha(archive)))
             .andExpect(jsonPath("$[0].manifest[?(@.path == 'book/book.json')].sha256").value(sha(files.getValue("book/book.json"))))
 
         // what was handed over stays as it was

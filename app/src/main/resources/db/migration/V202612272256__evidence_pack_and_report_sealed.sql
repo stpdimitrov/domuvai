@@ -3,12 +3,19 @@
 -- sealed, through the field cipher, under the key of their own entrance. Rows written before this file keep their bytes:
 -- both tables are insert-only (PM-SEC-004), so they are never rewritten.
 ALTER TABLE evidence.handover_pack ADD COLUMN archive_sealed bytea;
+ALTER TABLE evidence.handover_pack ADD COLUMN stored_hash text;
 ALTER TABLE evidence.handover_pack ALTER COLUMN archive DROP NOT NULL;
 ALTER TABLE evidence.handover_pack ADD CONSTRAINT handover_pack_archive_one_way CHECK (num_nonnulls(archive, archive_sealed) = 1);
--- the hash is of the bytes as stored, sealed or not
+-- content_hash stays the hash of the ZIP the recipient downloads (PM-PMC-010): the database checks it of a plaintext
+-- row, and cannot of a sealed one, whose bytes as stored have their own hash beside it
 ALTER TABLE evidence.handover_pack DROP CONSTRAINT handover_pack_is_its_hash;
 ALTER TABLE evidence.handover_pack
-  ADD CONSTRAINT handover_pack_is_its_hash CHECK (content_hash = encode(sha256(coalesce(archive, archive_sealed)), 'hex'));
+  ADD CONSTRAINT handover_pack_is_its_hash CHECK (archive IS NULL OR content_hash = encode(sha256(archive), 'hex'));
+ALTER TABLE evidence.handover_pack ADD CONSTRAINT handover_pack_stored_is_its_hash CHECK (
+  (archive_sealed IS NULL) = (stored_hash IS NULL) AND (archive_sealed IS NULL OR stored_hash = encode(sha256(archive_sealed), 'hex'))
+);
+-- no new row holds the archive in plaintext; the rows written before are not checked
+ALTER TABLE evidence.handover_pack ADD CONSTRAINT handover_pack_no_new_plaintext CHECK (archive IS NULL) NOT VALID;
 
 -- The report's hash stays that of the report as issued (PM-DOC-008): the database checks it of a plaintext row, and the
 -- application of a sealed one when it opens it.
@@ -23,3 +30,11 @@ ALTER TABLE evidence.document ADD CONSTRAINT document_signature_report_whole CHE
     AND (signature_report IS NULL OR signature_report_hash = encode(sha256(signature_report), 'hex'))
   ))
 );
+-- No new row holds the report in plaintext. A trigger on insert, not a NOT VALID check: a check would also refuse the
+-- retention mark (PM-DOC-005), an update, of a row written before, which keeps its plaintext.
+CREATE FUNCTION evidence.report_is_sealed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'a signature validation report is stored only sealed' USING ERRCODE = 'check_violation';
+END $$;
+CREATE TRIGGER document_report_is_sealed BEFORE INSERT ON evidence.document
+  FOR EACH ROW WHEN (NEW.signature_report IS NOT NULL) EXECUTE FUNCTION evidence.report_is_sealed();

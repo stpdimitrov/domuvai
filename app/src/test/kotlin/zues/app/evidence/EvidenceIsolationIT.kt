@@ -67,11 +67,11 @@ class EvidenceIsolationIT {
                 "VALUES (?, ?, ?, 'PROTOCOL', ?, ?, 'изтекъл срок', '{}', repeat('0', 64), '1.3', '0')",
             UUID.randomUUID(), entrance, document.entityRef, document.contentHash, author,
         )
-        // a handover pack exported (PM-PMC-010): the archive's hash is checked by the table, so it is the archive's
+        // a handover pack exported (PM-PMC-010): the stored bytes' hash is checked by the table, so it is theirs
         jdbc.update(
-            "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, manifest, basis, basis_hash, law_version, engine_version, content_hash, archive) " +
-                "VALUES (?, ?, current_date, ?, '[]', '{}', repeat('0', 64), '1.3', '0', encode(sha256(?), 'hex'), ?)",
-            UUID.randomUUID(), entrance, author, bytes, bytes,
+            "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, manifest, basis, basis_hash, law_version, engine_version, content_hash, stored_hash, archive_sealed) " +
+                "VALUES (?, ?, current_date, ?, '[]', '{}', repeat('0', 64), '1.3', '0', encode(sha256(?), 'hex'), encode(sha256(?), 'hex'), ?)",
+            UUID.randomUUID(), entrance, author, bytes, bytes, bytes,
         )
         // a case file exported (PM-DOC-006): its entry in the access log (PM-SEC-004)
         jdbc.update(
