@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A11 — the test plan. Turns 233 rules into a ranked, sliceable worklist.
 
-Not a document anyone maintains by hand: it is generated from rules.json and the
+Not a document anyone maintains by hand, and not committed (.gitignore): it is generated from rules.json and the
 current traceability, so it shrinks as the tests land and can never claim
 coverage the source tree does not have.
 

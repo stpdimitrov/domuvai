@@ -41,8 +41,8 @@ Different modules barely touch, but a few shared files change on almost every sl
 
 | File(s) | On a conflict |
 |---|---|
-| Generated docs — `TESTPLAN.md`, `FUNCTIONAL.md`, `api/openapi.json`, `docs/events/*` | They are derived — never hand-merge. Take `origin/main`'s copy, re-run the generators (the gate pack does), commit the regenerated result. |
-| `docs/TRACEABILITY.md` | Not committed, so it cannot conflict: generated locally by `python3 tools/traceability.py` and by the gate pack. Every slice that adds a test changes its counts, which made any two open PRs conflict. |
+| Generated docs — `FUNCTIONAL.md`, `api/openapi.json`, `docs/events/*` | They are derived — never hand-merge. Take `origin/main`'s copy, re-run the generators (the gate pack does), commit the regenerated result. |
+| `docs/TRACEABILITY.md`, `docs/TESTPLAN.md` | Not committed, so they cannot conflict: generated locally by `python3 tools/traceability.py` and `python3 tools/testplan.py`, and by the gate pack. Every slice that adds a test changes their counts, which made open PRs conflict or left `main` red. A branch cut before the change: `git rm docs/TESTPLAN.md` on the conflict. |
 | Schema | Do not edit an applied migration. Each schema change is a **new** file `V<yyyyMMddHHmm>__desc.sql`, stamped with the real UTC minute (`date -u +%Y%m%d%H%M`); `V1__init.sql` is the baseline. The schema gate reads every `V*.sql` (`CREATE TABLE` and `ALTER TABLE … ADD COLUMN`) and fails on a duplicate version — S-41b and S-42 both wrote `…1200` on the same day, which no text merge flags and Flyway refuses. |
 | The session log | One file per entry in `docs/sessionlog/`, named by the UTC minute and the slice — two entries are two files and cannot conflict. `docs/SESSIONLOG.md` is the archive before 2026-10-10 (still `merge=union`, for a branch cut before the change) and takes no new entry. |
 | `law/…/Constants.kt`, `law/…/Keys.kt`, `rules.json` | Structured and rarely changed — coordinate the change; do **not** union-merge (it would break the syntax). |
@@ -93,7 +93,7 @@ Everything a session needs to take over is in the repository or on its GitHub is
 
 ## Persistence tests without Docker
 
-The `*IT` tests run on a real Postgres through Testcontainers (`@Testcontainers(disabledWithoutDocker = true)`). On a machine with no container runtime they are **skipped, not run** — the gate pack still says green, and a migration or SQL fault turns up only in CI (#266: a column added twice; every IT and the e2e job failed there). Run the ones your slice touches against a local Postgres 16 before you push:
+The `*IT` tests run on a real Postgres through Testcontainers (`@Testcontainers(disabledWithoutDocker = true)`). On a machine with no container runtime they are **skipped, not run** — so `tools/check.sh <lane>` stops there unless `DOMUVAI_NO_DOCKER=1` is set; the gate pack alone still says green, and a migration or SQL fault turns up only in CI (#266: a column added twice; every IT and the e2e job failed there). Run the ones your slice touches against a local Postgres 16 before you push:
 
 1. `createdb -h localhost -U postgres domuvai_<slice id>` — a scratch database of your own.
 2. Copy the test to `…ScratchLocalIT.kt` beside it: remove the `@Testcontainers(…)` annotation and the `companion object` with the container and its `@DynamicPropertySource`, and rename the class.

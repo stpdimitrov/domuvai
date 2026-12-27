@@ -17,7 +17,7 @@ New here? Three steps:
 2. **Auth once:** `gh auth login` → GitHub.com · HTTPS · "Authenticate Git"=Yes · Login with a web browser. Without this your Claude session can't open PRs and falls back to pushing `main` directly.
 3. **Open Claude Code in the repo** — it loads [CLAUDE.md](CLAUDE.md) automatically. Read the **"Working in parallel"** section it shows you.
 
-Then take one slice from [docs/TESTPLAN.md](docs/TESTPLAN.md), claim it with a GitHub Issue, stay in **your one module**, and build it on a `slice/S-nn-*` branch → `./tools/gates.sh` green → open a PR. **Never push to `main`.**
+Then take one slice from `docs/TESTPLAN.md` (`python3 tools/testplan.py` writes it), claim it with a GitHub Issue, stay in **your one module**, and build it on a `slice/S-nn-*` branch → `./tools/gates.sh` green → open a PR. **Never push to `main`.**
 
 ## Status — backend implementation in progress
 
