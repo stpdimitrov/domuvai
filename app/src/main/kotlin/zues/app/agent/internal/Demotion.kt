@@ -68,7 +68,8 @@ sealed interface Rate {
 /**
  * One capability's quality in one entrance, for one model, over the releases since [since] (ADR-016 §2.8). Derived from
  * agent.interaction_release and agent.escalation each time, never a kept counter. Escalation is counted over the
- * interactions since [since], released or not: [escalated] of [asked] were handed to the manager (PM-AI-011).
+ * interactions since [since] that answered the person (something was released to them): [escalated] of [asked] were
+ * handed to the manager (PM-AI-011). An escalated refusal or failure is listed for the manager, not counted.
  */
 // Rule: PM-AI-014
 data class CapabilityMetrics(
@@ -85,7 +86,7 @@ data class CapabilityMetrics(
     val acceptance: Rate get() = Rate.Measured(released - corrected, released)
     /** Released with a changed hash: the person edited the draft. */
     val correction: Rate get() = Rate.Measured(corrected, released)
-    /** Interactions their asker handed to the manager, of all the capability's interactions for this model. */
+    /** Answered interactions their asker handed to the manager, of all the capability's answered ones for this model. */
     val escalation: Rate get() = Rate.Measured(escalated, asked)
 
     /** Past the threshold: the correction share strictly above it, and nothing without a release. */
@@ -126,7 +127,7 @@ class CapabilityDemotion(
             """SELECT count(*), count(e.id) FROM agent.interaction i
                LEFT JOIN agent.escalation e ON e.interaction_id = i.id AND e.entrance_id = i.entrance_id
                WHERE i.entrance_id = ? AND i.capability = ? AND i.model_provider = ? AND i.model_id = ? AND i.model_version = ?
-                 AND i.created_at >= ?""",
+                 AND i.created_at >= ? AND i.released IS NOT NULL""",   // answered ones only: a refusal or a failure is no answer to escalate from
         ).params(entranceId, capability.name, model.provider, model.modelId, model.version, Timestamp.from(since))
             .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
         CapabilityMetrics(entranceId, capability, model, since, corrected.size, corrected.count { it }, asked, escalated)

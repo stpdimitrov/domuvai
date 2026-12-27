@@ -105,7 +105,7 @@ class CapabilityDispatcher(
 
     // Rule: PM-AI-007 — every dispatch is evidence, whatever came of it: kept in the transaction that stores its proposal,
     // so no proposal stands without its interaction; a failure, and a call out of its one entrance, each in one of its own
-    fun dispatch(request: CapabilityRequest): Dispatched = kept(request).dispatched
+    fun dispatch(request: CapabilityRequest): Dispatched = try { kept(request).dispatched } catch (e: DispatchFailed) { throw e.cause }
 
     /** [dispatch], with the id of the agent.interaction row it was kept as — what its asker may escalate (PM-AI-011). */
     // Rule: PM-AI-007, PM-AI-011
@@ -121,9 +121,9 @@ class CapabilityDispatcher(
         return try {
             atomically.run { decide(request, cls, trace).also { id = interactions.write(evidence(request, cls, trace, it)) } }.let { Kept(it, id!!) }
         } catch (e: RuntimeException) {
-            runCatching { interactions.writeApart(trace.kept(request, cls, port.identity, "failed: ${e.javaClass.name}", null, null)) }
-                .exceptionOrNull()?.let(e::addSuppressed)
-            throw e
+            val failed = runCatching { interactions.writeApart(trace.kept(request, cls, port.identity, "failed: ${e.javaClass.name}", null, null)) }
+            failed.exceptionOrNull()?.let(e::addSuppressed)
+            throw failed.getOrNull()?.let { DispatchFailed(it, e) } ?: e
         }
     }
 

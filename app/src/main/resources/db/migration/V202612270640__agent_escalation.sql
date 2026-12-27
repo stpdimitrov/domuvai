@@ -4,14 +4,18 @@
 -- Rule: PM-AI-014 — the escalation rate is derived from these rows beside agent.interaction, never a kept counter.
 -- Rule: PM-SEC-004 — added, never changed nor removed; every read of the manager's list is a row of escalation_read.
 -- Rule: PM-PMC-007 — entrance_id under forced row-level security, as agent.interaction_release.
+-- an escalation lies in its interaction's entrance: the key carries both, so no row can name another entrance's interaction
+ALTER TABLE agent.interaction ADD CONSTRAINT interaction_in_entrance UNIQUE (id, entrance_id);
+
 CREATE TABLE agent.escalation (
   id                    uuid PRIMARY KEY,
-  interaction_id        uuid NOT NULL REFERENCES agent.interaction (id),
+  interaction_id        uuid NOT NULL,
   entrance_id           uuid NOT NULL,
   escalated_by_issuer   text NOT NULL CHECK (escalated_by_issuer ~ '\S'),
   escalated_by_subject  text NOT NULL CHECK (escalated_by_subject ~ '\S'),
   created_at            timestamptz NOT NULL,
-  CONSTRAINT escalation_once UNIQUE (interaction_id)
+  CONSTRAINT escalation_once UNIQUE (interaction_id),
+  CONSTRAINT escalation_interaction FOREIGN KEY (interaction_id, entrance_id) REFERENCES agent.interaction (id, entrance_id)
 );
 COMMENT ON TABLE agent.escalation IS 'An agent interaction its asker handed to the entrance''s manager (PM-AI-011); added, never changed.';
 CREATE TRIGGER escalation_kept BEFORE UPDATE OR DELETE ON agent.escalation

@@ -45,12 +45,17 @@ data class EscalationRoute(val method: String, val path: String, val interaction
 const val AGENT_DISCLOSURE: String =
     "Отговаря автоматизиран асистент, не човек. Можете да предадете въпроса на управителя на етажната собственост."
 
+/** What every answer, and every refusal or failure kept as an interaction, says of itself (PM-AI-011). */
+// Rule: PM-AI-011
+fun disclosure(entranceId: UUID, interactionId: UUID): AgentDisclosure =
+    AgentDisclosure(true, AGENT_DISCLOSURE, EscalationRoute("POST", "/api/agent/entrances/$entranceId/escalations", interactionId))
+
 /** The answer the person is given, disclosing the assistant and the route to the manager on every one (PM-AI-011). */
 // Rule: PM-AI-011
 fun disclosed(entranceId: UUID, kept: Kept, answer: String, grounding: Grounding?): AgentAnswer =
     AgentAnswer(
         answer, grounding != null, grounding?.sourceIds.orEmpty(), grounding?.ruleIds.orEmpty(), kept.interactionId,
-        AgentDisclosure(true, AGENT_DISCLOSURE, EscalationRoute("POST", "/api/agent/entrances/$entranceId/escalations", kept.interactionId)),
+        disclosure(entranceId, kept.interactionId),
     )
 
 /**
@@ -73,21 +78,28 @@ class AskController(private val dispatcher: CapabilityDispatcher, private val wh
             Capability.ANSWER_GROUNDED_QUESTION, entranceId, RequestingSubject(login.issuer, login.subject), question,
             party = asking.party, about = body.unitId,
         )
-        val kept = dispatcher.kept(request)
+        val kept = try { dispatcher.kept(request) } catch (e: DispatchFailed) { throw AgentFailed(disclosure(entranceId, e.interactionId), e) }
         return when (val dispatched = kept.dispatched) {
             is Dispatched.Done -> disclosed(entranceId, kept, dispatched.output.text, dispatched.output.grounding)
             is Dispatched.Refused -> dispatched.answer?.let { disclosed(entranceId, kept, it, null) }
-                ?: throw AgentRefused(dispatched.rules.last(), dispatched.reason, kept.interactionId)
+                ?: throw AgentRefused(dispatched.rules.last(), dispatched.reason, disclosure(entranceId, kept.interactionId))
         }
     }
 
-    /** Refused for this person → 403, naming the rule; the refusal is already in agent.interaction. */
+    /** Refused for this person → 403, naming the rule; the refusal is already in agent.interaction, and is disclosed as an answer is. */
+    // Rule: PM-AI-011
     @ExceptionHandler(AgentRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
-    // Rule: PM-AI-011 — a refusal kept as an interaction still says it is the assistant's, and which interaction to hand on
-    fun onRefused(e: AgentRefused): Map<String, String> =
+    fun onRefused(e: AgentRefused): Map<String, Any> =
         mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId) +
-            (e.interactionId?.let { mapOf("interactionId" to it.toString(), "disclosure" to AGENT_DISCLOSURE) } ?: emptyMap())
+            (e.disclosure?.let { mapOf("interactionId" to it.escalation.interactionId, "disclosure" to it) } ?: emptyMap())
+
+    /** Failed, and kept as an interaction → 500, with the disclosure and the route to the manager (PM-AI-011). */
+    // Rule: PM-AI-011
+    @ExceptionHandler(AgentFailed::class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    fun onFailed(e: AgentFailed): Map<String, Any> =
+        mapOf("error" to "the assistant failed", "interactionId" to e.disclosure.escalation.interactionId, "disclosure" to e.disclosure)
 
     /** No question → 400. */
     @ExceptionHandler(IllegalArgumentException::class)
@@ -96,4 +108,7 @@ class AskController(private val dispatcher: CapabilityDispatcher, private val wh
 }
 
 /** The dispatcher refused the call for this person. */
-class AgentRefused(val ruleId: String, message: String, val interactionId: UUID? = null) : RuntimeException(message)
+class AgentRefused(val ruleId: String, message: String, val disclosure: AgentDisclosure? = null) : RuntimeException(message)
+
+/** The dispatch failed after its failure was kept. */
+class AgentFailed(val disclosure: AgentDisclosure, cause: Throwable) : RuntimeException(cause.message, cause)

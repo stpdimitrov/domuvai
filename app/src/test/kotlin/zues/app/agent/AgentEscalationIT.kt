@@ -2,6 +2,7 @@ package zues.app.agent
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -76,15 +77,15 @@ class AgentEscalationIT {
     private fun person(entrance: UUID, name: String, subject: String): UUID =
         ownership.registerParty(RegisterParty(entrance, name)).also { logins.tie(realm, subject, it) }
 
-    /** An entrance with two owners, `<tag>-owner-1` and `<tag>-owner-2`, and its manager `<tag>-manager`. */
-    private fun entrance(tag: String): UUID {
+    /** An entrance with two owners, `<tag>-owner-1` and `<tag>-owner-2`, and `<tag>-manager` holding a mandate of [body]. */
+    private fun entrance(tag: String, body: String = "BM"): UUID {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 7", tag, "GA")).entranceId
         val (flat1, flat2) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
         ownership.assignTitle(entrance, flat1, AssignTitle(person(entrance, "Иван Петров", "$tag-owner-1"), "OWN", validFrom = "2020-01-01"))
         ownership.assignTitle(entrance, flat2, AssignTitle(person(entrance, "Георги Стоянов", "$tag-owner-2"), "OWN", validFrom = "2020-01-01"))
         jdbc.update(
             "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?)",
-            UUID.randomUUID(), entrance, "BM", person(entrance, "Мария Иванова", "$tag-manager"), today.minusMonths(1), today.plusMonths(11),
+            UUID.randomUUID(), entrance, body, person(entrance, "Мария Иванова", "$tag-manager"), today.minusMonths(1), today.plusMonths(11),
         )
         return entrance
     }
@@ -137,6 +138,7 @@ class AgentEscalationIT {
             .andExpect(jsonPath("$[0].interactionId").value(asked.toString()))
             .andExpect(jsonPath("$[0].question").value("Кога е събранието?"))
             .andExpect(jsonPath("$[0].escalatedBySubject").value("B-owner-1"))
+            .andExpect(jsonPath("$[0].answer").doesNotExist())   // what the asker was told is theirs to read, not the list's
         list(b, "C-manager").andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
         // another entrance's manager, and an owner, are refused the list
         list(a, "C-manager").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-011"))
@@ -146,6 +148,31 @@ class AgentEscalationIT {
         assertThat(reads.map { it["read_by_subject"] to it["role"] }).containsExactly("B-manager" to "BM")
         assertThat(reads.single()["escalations"].toString()).contains(rows(a, "escalation").single()["id"].toString())
         assertThat(rows(b, "escalation_read").map { it["read_by_subject"] }).containsExactly("C-manager")
+    }
+
+    @Test
+    fun `PM-AI-011 an entrance run by a board - no manager - has its escalations read by the board`() {
+        val a = entrance("H", body = "MB")
+        val asked = ask(a, "H-owner-1")
+        escalate(a, "H-owner-1", asked).andExpect(status().isCreated)
+        list(a, "H-manager").andExpect(status().isOk).andExpect(jsonPath("$[0].interactionId").value(asked.toString()))
+        assertThat(rows(a, "escalation_read").map { it["role"] }).containsExactly("MB")
+    }
+
+    @Test
+    fun `PM-SEC-004 an escalation and a read of them are added, never changed, removed or emptied`() {
+        val a = entrance("I")
+        escalate(a, "I-owner-1", ask(a, "I-owner-1")).andExpect(status().isCreated)
+        list(a, "I-manager").andExpect(status().isOk)
+        EntranceScope.within(EntranceScope.System("test: even the login cannot change a row")) {
+            for (table in listOf("agent.escalation", "agent.escalation_read")) {
+                for (sql in listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table", "TRUNCATE $table")) {
+                    assertThatThrownBy { jdbc.execute(sql) }.describedAs(sql).hasStackTraceContaining("none is changed or removed")
+                }
+            }
+        }
+        assertThat(rows(a, "escalation")).hasSize(1)
+        assertThat(rows(a, "escalation_read")).hasSize(1)
     }
 
     @Test
@@ -179,6 +206,17 @@ class AgentEscalationIT {
         ask(a, "G-owner-2")
         ask(a, "G-owner-1")
         escalate(a, "G-owner-1", asked).andExpect(status().isCreated)
+        // a refused question still names its interaction, disclosed as an answer is; escalated, it is listed but not counted
+        val refusedBody = mvc.perform(
+            post("/api/agent/entrances/$a/ask").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(mapOf("question" to "А този обект?", "unitId" to UUID.randomUUID()))).with(signedIn("G-owner-1")),
+        ).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-006"))
+            .andExpect(jsonPath("$.disclosure.automated").value(true))
+            .andExpect(jsonPath("$.disclosure.escalation.path").value("/api/agent/entrances/$a/escalations"))
+            .andReturn().response.contentAsString
+        val refused = UUID.fromString(json.readTree(refusedBody)["interactionId"].asText())
+        escalate(a, "G-owner-1", refused).andExpect(status().isCreated)
+        list(a, "G-manager").andExpect(jsonPath("$.length()").value(2))
         val since = clock.instant().minus(Duration.ofDays(30))
         val (metrics, otherModel, otherCapability) = EntranceScope.within(EntranceScope.of(a)) {
             Triple(

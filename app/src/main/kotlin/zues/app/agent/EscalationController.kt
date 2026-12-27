@@ -29,8 +29,8 @@ data class Escalation(
     val escalationId: UUID,
     val interactionId: UUID,
     val capability: String,
+    /** The asker's own question; the answer they were told is not shown here. */
     val question: String?,
-    val answer: String?,
     val escalatedByIssuer: String,
     val escalatedBySubject: String,
     val escalatedAt: Instant,
@@ -64,7 +64,7 @@ class EscalationController(private val escalations: EscalationStore, private val
         escalations.read(who.of(signedIn), entranceId).map(::view)
 
     private fun view(r: EscalationRow) =
-        Escalation(r.id, r.interactionId, r.capability.name, r.question, r.released, r.escalatedByIssuer, r.escalatedBySubject, r.escalatedAt)
+        Escalation(r.id, r.interactionId, r.capability.name, r.question, r.escalatedByIssuer, r.escalatedBySubject, r.escalatedAt)
 
     @ExceptionHandler(EscalationRefused::class)
     fun onRefused(e: EscalationRefused): ResponseEntity<Map<String, String>> =

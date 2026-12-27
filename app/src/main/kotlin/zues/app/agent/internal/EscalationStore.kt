@@ -24,9 +24,8 @@ data class EscalationRow(
     val id: UUID,
     val interactionId: UUID,
     val capability: Capability,
-    /** What was asked, and what the person was told — null where nothing was. */
+    /** What the asker asked, in their own words — never what they were told, which only their own reads may show. */
     val question: String?,
-    val released: String?,
     val escalatedByIssuer: String,
     val escalatedBySubject: String,
     val escalatedAt: Instant,
@@ -90,13 +89,13 @@ class EscalationStore(private val jdbc: JdbcClient, transactions: PlatformTransa
     // Rule: PM-AI-011, PM-SEC-004 — the entrance's open escalations (none is closed yet), and the read kept in the same transaction
     private fun read(entranceId: UUID, by: Login, role: String): List<EscalationRow> = asAgent {
         val rows = jdbc.sql(
-            """SELECT e.id, e.interaction_id, i.capability, i.question, i.released, e.escalated_by_issuer, e.escalated_by_subject, e.created_at
+            """SELECT e.id, e.interaction_id, i.capability, i.question, e.escalated_by_issuer, e.escalated_by_subject, e.created_at
                FROM agent.escalation e JOIN agent.interaction i ON i.id = e.interaction_id AND i.entrance_id = e.entrance_id
                WHERE e.entrance_id = ? ORDER BY e.created_at, e.id""",
         ).param(entranceId).query { rs, _ ->
             EscalationRow(
                 rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), Capability.valueOf(rs.getString(3)), rs.getString(4),
-                rs.getString(5), rs.getString(6), rs.getString(7), rs.getTimestamp(8).toInstant(),
+                rs.getString(5), rs.getString(6), rs.getTimestamp(7).toInstant(),
             )
         }.list()
         jdbc.sql(

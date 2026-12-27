@@ -136,6 +136,9 @@ fun interface CapabilityClassesInForce {
 /** A dispatch and the agent.interaction row that keeps it. */
 data class Kept(val dispatched: Dispatched, val interactionId: UUID)
 
+/** A dispatch that failed, once its failure was kept as [interactionId]: what [CapabilityDispatcher.kept] throws. */
+class DispatchFailed(val interactionId: UUID, override val cause: RuntimeException) : RuntimeException(cause.message, cause)
+
 /** What the dispatcher returned: the output, or a refusal naming the class and the rule. */
 sealed interface Dispatched {
     /** [proposalId] names the stored proposal when the output is one (agent.proposal), and is null for an answer. */

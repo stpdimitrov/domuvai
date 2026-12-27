@@ -1,6 +1,7 @@
 package zues.app.agent
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import zues.app.EntranceScope
 import java.time.Clock
@@ -48,5 +49,26 @@ class DisclosureTest {
                 .isEqualTo(EscalationRoute("POST", "/api/agent/entrances/$entrance/escalations", a.interactionId))
         }
         assertThat(grounded.interactionId).isNotEqualTo(notInRecords.interactionId)
+    }
+
+    @Test
+    fun `PM-AI-011 a failed dispatch kept as an interaction names it, and dispatch still throws the failure itself`() {
+        val boom = object : CapabilityHandler {
+            override val capability = Capability.DISPLAY_TALLY
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output? = throw IllegalStateException("boom")
+        }
+        val dispatcher = CapabilityDispatcher(
+            listOf(boom), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true },
+            { UUID.randomUUID().also(kept::add) }, OffModel, { it() }, DemotionTest.SET,
+        )
+        val request = CapabilityRequest(Capability.DISPLAY_TALLY, entrance, asking, "?")
+        EntranceScope.within(EntranceScope.of(entrance)) {
+            assertThatThrownBy { dispatcher.kept(request) }.isInstanceOfSatisfying(DispatchFailed::class.java) {
+                assertThat(it.interactionId).isEqualTo(kept.last())
+                assertThat(it.cause).hasMessage("boom")
+            }
+            assertThatThrownBy { dispatcher.dispatch(request) }.isInstanceOf(IllegalStateException::class.java).hasMessage("boom")
+        }
+        assertThat(disclosure(entrance, kept.last()).escalation.interactionId).isEqualTo(kept.last())
     }
 }
