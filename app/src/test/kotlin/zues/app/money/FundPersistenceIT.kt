@@ -391,6 +391,42 @@ class FundPersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new handover statement stores no plaintext holder name`() {
+        val (entranceId, statement) = issuedStatement()
+        val id = UUID.fromString(statement.get("id").asText())
+        val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, row_to_json(s)::text AS whole FROM fund_handover_statement s WHERE id = ?", id)
+        val basis = row["basis"] as String
+        val name = jdbc.queryForObject("SELECT count(*) FROM fund_account WHERE entrance_id = ? AND holder_name IS NOT NULL", Long::class.java, entranceId)
+        assertThat(name).isZero()
+        assertThat(row["whole"] as String).doesNotContain(statement.get("statement").get("holderName").asText())
+        assertThat(json.readTree(basis).has("holderName")).isFalse()
+        assertThat(json.readTree(basis).get("holderNameSealed").asText()).isNotBlank()
+        assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(basis))
+    }
+
+    @Test
+    fun `PM-SEC-010 the handover statement still reads the holder's name`() {
+        val (entranceId, statement) = issuedStatement()
+        val path = "/api/money/entrances/$entranceId/fund/handover-statements/${statement.get("id").asText()}"
+        val held = json.readTree(mvc.perform(get("/api/money/entrances/$entranceId/fund")).andExpect(status().isOk).andReturn().response.contentAsString)
+            .get("holderName").asText()
+        assertThat(held).isNotBlank()
+        assertThat(statement.get("statement").get("holderName").asText()).isEqualTo(held)
+        mvc.perform(get(path)).andExpect(status().isOk).andExpect(jsonPath("$.statement.holderName").value(held))
+            .andExpect(jsonPath("$.basisHash").value(statement.get("basisHash").asText()))
+    }
+
+    private fun issuedStatement(): Pair<UUID, com.fasterxml.jackson.databind.JsonNode> {
+        val (entranceId, _, chair) = entranceWithFund()
+        val successor = postFor("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")
+        val answer = mvc.perform(
+            post("/api/money/entrances/$entranceId/fund/handover-statements").header("Idempotency-Key", newKey()).contentType(MediaType.APPLICATION_JSON)
+                .content("""{"handoverOn":"2026-09-15","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":0}"""),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        return entranceId to json.readTree(answer)
+    }
+
+    @Test
     fun `PM-FUND-010 the table refuses a handover statement that does not reconcile or name two sides, one check at a time`() {
         val (entranceId, _, chair, fundAccountId) = entranceWithFund()
         val successor = postFor("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")

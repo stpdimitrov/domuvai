@@ -7,11 +7,13 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.time.Clock
@@ -120,18 +122,18 @@ class FundHandoverTest {
     fun `PM-FUND-010 the basis reads back as the statement it was, so its hash is what both sides sign`() {
         val json = jacksonObjectMapper().registerModule(JavaTimeModule())
         val unreconciled = statement(handover(bankBalance = 33_000))
-        val basis = unreconciled.basisJson()
+        val basis = unreconciled.basisJson(null)
         val readBack = json.readValue(basis, HandoverStatement::class.java)
         assertThat(readBack).isEqualTo(unreconciled)
-        assertThat(readBack.basisJson()).isEqualTo(basis)                                        // byte-stable, so the same hash
+        assertThat(readBack.basisJson(null)).isEqualTo(basis)                                        // byte-stable, so the same hash
         assertThat(basis).startsWith("{\"availableMinor\":22400,\"bankBalanceMinor\":33000,")   // keys sorted
     }
 
     @Test
     fun `PM-FUND-010 who recorded a statement is outside its basis, so an issued statement keeps its text and its hash`() {
         val unsigned = statement(handover())
-        assertThat(statement(handover().copy(recordedBy = UUID.randomUUID())).basisJson()).isEqualTo(unsigned.basisJson())
-        assertThat(unsigned.basisJson()).doesNotContain("recordedBy")
+        assertThat(statement(handover().copy(recordedBy = UUID.randomUUID())).basisJson(null)).isEqualTo(unsigned.basisJson(null))
+        assertThat(unsigned.basisJson(null)).doesNotContain("recordedBy")
     }
 
     @Test
@@ -145,7 +147,7 @@ class FundHandoverTest {
     @Test
     fun `PM-SEC-002 an owner's copy keeps every figure and the hash, not the two parties, the recorder or the basis naming them`() {
         val full = statement(handover())
-        val view = HandoverStatementView(UUID.randomUUID(), full, full.basisJson(), "ab12", "1.3", "0.2.0", UUID.randomUUID()).withoutParties()
+        val view = HandoverStatementView(UUID.randomUUID(), full, full.basisJson(null), "ab12", "1.3", "0.2.0", UUID.randomUUID()).withoutParties()
         assertThat(view.statement.outgoingPartyId).isNull()
         assertThat(view.statement.incomingPartyId).isNull()
         assertThat(view.recordedBy).isNull()
@@ -163,7 +165,12 @@ class FundHandoverTest {
     private val statements: FundHandoverRepository = mock()
     private val keyRows: FundRequestKeyRepository = mock()
     private val json = jacksonObjectMapper().registerModule(JavaTimeModule())
-    private val service = FundHandoverService(aggregates, accounts, disbursements, postings, statements, FundRequestKeys(keyRows, aggregates), json, Clock.fixed(lateNight, ZoneOffset.UTC))
+    /** Reversed bytes stand for sealing: nothing of the name is readable in the basis, and it opens again. */
+    private val cipher: FieldCipher = mock {
+        on { seal(any(), any(), any()) } doAnswer { it.getArgument<String>(2).toByteArray().reversedArray() }
+        on { open(any(), any(), any()) } doAnswer { String(it.getArgument<ByteArray>(2).reversedArray()) }
+    }
+    private val service = FundHandoverService(aggregates, accounts, disbursements, postings, statements, FundRequestKeys(keyRows, aggregates), json, Clock.fixed(lateNight, ZoneOffset.UTC), cipher)
     private val stored = mutableListOf<FundHandoverRow>()
 
     @BeforeEach
@@ -178,7 +185,8 @@ class FundHandoverTest {
     fun `PM-FUND-010 a statement is stored as issued, with the hash of its basis, and read back from what was stored`() {
         val issued = service.issue(entranceId, UUID.randomUUID().toString(), handover(bankBalance = 33_000))
         val row = stored.single()
-        assertThat(row.basis.json).isEqualTo(issued.basis).isEqualTo(issued.statement.basisJson())
+        assertThat(row.basis.json).isEqualTo(issued.basis).contains("\"holderNameSealed\"").doesNotContain("\"holderName\"", "Иван", "Петров")
+        assertThat(issued.statement.holderName).isEqualTo("Иван Петров")
         assertThat(row.basisHash).isEqualTo(BasisJson.hash(issued.basis!!)).isEqualTo(issued.basisHash)
         assertThat(listOf(row.openingMinor, row.receivedMinor, row.paidOutMinor, row.closingMinor, row.bankMinor, row.committedMinor))
             .containsExactly(43_000L, 10_700L, 20_500L, 33_200L, 33_000L, 10_800L)                   // the ledger's closing, the bank's own
@@ -213,6 +221,17 @@ class FundHandoverTest {
         assertThatThrownBy { service.issue(entranceId, " ", handover()) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThat(service.issue(entranceId, "k-2", handover()).id).isNotEqualTo(first.id)      // a correction is a new statement (D5)
         assertThat(stored).hasSize(2)
+    }
+
+    @Test
+    fun `PM-FUND-010 a statement issued before the name was sealed is read back from its own bytes`() {      // PM-SEC-004
+        service.issue(entranceId, UUID.randomUUID().toString(), handover())
+        val old = statement().basisJson(null)
+        val row = stored.single().copy(basis = JsonbValue(old), basisHash = BasisJson.hash(old))
+        whenever(statements.findById(row.id)).thenReturn(Optional.of(row))
+        val read = service.find(entranceId, row.id)
+        assertThat(read.basis).isEqualTo(old).contains("\"holderName\":\"Иван Петров\"")
+        assertThat(read.statement.holderName).isEqualTo("Иван Петров")
     }
 
     @Test
