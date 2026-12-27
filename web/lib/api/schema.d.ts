@@ -5133,6 +5133,8 @@ export interface components {
             kind: "FIRST_FILING" | "CHANGE_NOTICE";
             /** Format: date */
             lastDay: string;
+            /** Format: date */
+            lodgedOn?: string;
             packetComplete?: boolean;
             ruleId: string;
             /** @enum {string} */
