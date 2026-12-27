@@ -273,6 +273,16 @@ class ComplianceSweepTest {
     }
 
     @Test
+    fun `PM-SEC-005 the outbox is purged nightly in Sofia, through the retention`() {
+        val scheduled = NightlySweep::class.java.getMethod("purgeOutbox").getAnnotation(Scheduled::class.java)
+        assertThat(scheduled.cron).isEqualTo("0 45 0 * * *")
+        assertThat(scheduled.zone).isEqualTo("Europe/Sofia")
+        val retention = mock<OutboxRetention>()
+        NightlySweep(mock(), retention).purgeOutbox()
+        org.mockito.kotlin.verify(retention).purge()
+    }
+
+    @Test
     fun `PM-GOV-018 a manager's mandate ended without a handover act raises a task that reads overdue until the act is recorded`() {
         entrances(entrance)
         heldBy[2026] = 1
