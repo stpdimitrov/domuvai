@@ -211,8 +211,8 @@ class AgentDemotionIT {
                 TransactionTemplate(transactions).execute {
                     jdbc.execute("SET LOCAL ROLE ${zues.app.agent.internal.CapabilityClassLog.AGENT_ROLE}")
                     jdbc.update(
-                        """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at)
-                           VALUES (?, ?, 'DISPLAY_TALLY', 'AUTONOMOUS', ?, 'обратно', 'i', 's', now())""",
+                        """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, law_version, engine_version)
+                           VALUES (?, ?, 'DISPLAY_TALLY', 'AUTONOMOUS', ?, 'обратно', 'i', 's', now(), 'v', 'e')""",
                         UUID.randomUUID(), a, today.plusDays(1),
                     )
                 }

@@ -1,5 +1,6 @@
 package zues.app.agent.internal
 
+import zues.law.CATALOGUE_VERSION
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.PlatformTransactionManager
@@ -38,9 +39,9 @@ class CapabilityClassLog(private val jdbc: JdbcClient, transactions: PlatformTra
         val id = UUID.randomUUID()
         asAgent {
             jdbc.sql(
-                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, engine_version)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ).params(id, entranceId, capability.name, cls.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), ENGINE_VERSION).update()
+                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, law_version, engine_version)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ).params(id, entranceId, capability.name, cls.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), CATALOGUE_VERSION, ENGINE_VERSION).update()
         }
         return id
     }
@@ -54,9 +55,9 @@ class CapabilityClassLog(private val jdbc: JdbcClient, transactions: PlatformTra
         val id = UUID.randomUUID()
         return asAgent {
             jdbc.sql(
-                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, engine_version)
-                   VALUES (?, ?, ?, 'HUMAN_RELEASE', ?, ?, ?, ?, ?, ?) ON CONFLICT (entrance_id, capability, in_force_from) DO NOTHING""",
-            ).params(id, entranceId, capability.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), ENGINE_VERSION).update()
+                """INSERT INTO agent.capability_class_log (id, entrance_id, capability, cls, in_force_from, reason, by_issuer, by_subject, recorded_at, law_version, engine_version)
+                   VALUES (?, ?, ?, 'HUMAN_RELEASE', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (entrance_id, capability, in_force_from) DO NOTHING""",
+            ).params(id, entranceId, capability.name, inForceFrom, reason, byIssuer, bySubject, Timestamp.from(clock.instant()), CATALOGUE_VERSION, ENGINE_VERSION).update()
         }.takeIf { it == 1 }?.let { id }
     }
 
