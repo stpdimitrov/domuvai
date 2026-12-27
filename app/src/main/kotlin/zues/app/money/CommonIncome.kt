@@ -61,10 +61,12 @@ data class CommonIncomeUseRow(
 )
 
 interface CommonIncomeRepository : ListCrudRepository<CommonIncomeRow, UUID> {
+    fun findByEntranceId(entranceId: UUID): List<CommonIncomeRow>
     fun findByEntranceIdAndIdempotencyKey(entranceId: UUID, idempotencyKey: String): CommonIncomeRow?
 }
 
 interface CommonIncomeUseRepository : ListCrudRepository<CommonIncomeUseRow, UUID> {
+    fun findByEntranceId(entranceId: UUID): List<CommonIncomeUseRow>
     fun findByEntranceIdAndIdempotencyKey(entranceId: UUID, idempotencyKey: String): CommonIncomeUseRow?
 }
 
@@ -83,6 +85,33 @@ data class RecordCommonIncomeUse(val amountMinor: Long, val valueDate: String, v
 
 /** A recorded income or use, and what of the common parts' income stands unspent after it (EUR cents). */
 data class CommonIncomeView(val id: UUID, val entranceId: UUID, val amountMinor: Long, val valueDate: String, val basisHash: String, val unspentMinor: Long)
+
+enum class CommonIncomeEntryType { INCOME, USE }
+
+/**
+ * A recorded income or use as listed (Rule: PM-FEE-020), its basis as stored. [account] is where an income landed or a
+ * use was paid from. An income has its [kind] and cites [contractRef], [decisionId] or both; a use cites its
+ * [decisionId] and [purpose]. Who recorded it is not listed.
+ */
+data class CommonIncomeEntry(
+    val id: UUID,
+    val type: CommonIncomeEntryType,
+    val amountMinor: Long,
+    val currency: String,
+    val valueDate: String,
+    val account: String,
+    val kind: String?,
+    val contractRef: String?,
+    val decisionId: String?,
+    val purpose: String?,
+    val basis: String,
+    val basisHash: String,
+    val lawVersion: String,
+    val engineVersion: String,
+)
+
+/** An entrance's common parts' income and its uses, newest day first (Rule: PM-FEE-020). */
+data class CommonIncomeList(val entranceId: UUID, val entries: List<CommonIncomeEntry>)
 
 /** A use past what the common parts earned by its day and is not yet spent — a 409. */
 class CommonIncomeExceeded(message: String) : RuntimeException(message)
@@ -175,6 +204,25 @@ class CommonIncomeService(
         aggregates.insert(row)
         Ledger.forCommonIncomeUse(row, by).forEach { aggregates.insert(it) }                    // Rule: PM-PMC-013
         return CommonIncomeView(row.id, entranceId, row.amountMinor, valueDate.toString(), row.basisHash, unspent - request.amountMinor)
+    }
+
+    /** Rule: PM-FEE-020 — the entrance's recorded incomes and uses, as stored; nothing is recomputed. */
+    @Transactional(readOnly = true)
+    fun list(entranceId: UUID): CommonIncomeList {
+        val earned = incomes.findByEntranceId(entranceId).map {
+            CommonIncomeEntry(
+                it.id, CommonIncomeEntryType.INCOME, it.amountMinor, it.currency, it.valueDate.toString(), it.receivedInto,
+                it.kind, it.contractRef, it.decisionId, null, it.basis.json, it.basisHash, it.lawVersion, it.engineVersion,
+            )
+        }
+        val spent = uses.findByEntranceId(entranceId).map {
+            CommonIncomeEntry(
+                it.id, CommonIncomeEntryType.USE, it.amountMinor, it.currency, it.valueDate.toString(), it.paidFrom,
+                null, null, it.decisionId, it.purpose, it.basis.json, it.basisHash, it.lawVersion, it.engineVersion,
+            )
+        }
+        // ISO dates sort as text; the id only keeps a day's entries in one order between reads
+        return CommonIncomeList(entranceId, (earned + spent).sortedWith(compareByDescending<CommonIncomeEntry> { it.valueDate }.thenBy { it.id.toString() }))
     }
 
     /**

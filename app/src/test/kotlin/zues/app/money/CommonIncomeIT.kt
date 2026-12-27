@@ -92,6 +92,13 @@ class CommonIncomeIT {
 
         mvc.perform(get("/api/money/entrances/$entranceId/journal").param("from", "2026-05-02").param("to", "2026-05-02"))
             .andExpect(status().isOk).andExpect(jsonPath("$.journals[0].source").value("COMMON_INCOME"))
+        mvc.perform(get(incomes))
+            .andExpect(status().isOk).andExpect(jsonPath("$.entries.length()").value(2))
+            .andExpect(jsonPath("$.entries[0].type").value("USE")).andExpect(jsonPath("$.entries[0].decisionId").value("GA-7"))
+            .andExpect(jsonPath("$.entries[1].id").value(incomeId)).andExpect(jsonPath("$.entries[1].contractRef").value("Договор 4/2026"))
+        val listed = json.readTree(mvc.perform(get(incomes)).andReturn().response.contentAsString).get("entries")
+        listed.forEach { assertEquals(BasisJson.hash(it.get("basis").asText()), it.get("basisHash").asText()) }
+        mvc.perform(get("/api/money/entrances/${entrance()}/common-income")).andExpect(status().isOk).andExpect(jsonPath("$.entries.length()").value(0))
         assertEquals(0, jdbc.update("UPDATE money.common_income SET amount_minor = 1 WHERE id = ?::uuid", incomeId))
         assertEquals(0, jdbc.update("DELETE FROM money.common_income WHERE id = ?::uuid", incomeId))
         assertEquals(

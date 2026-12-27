@@ -379,6 +379,23 @@ class MoneyAccessIT {
     }
 
     @Test
+    fun `PM-SEC-001 another entrance cannot list the common income`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 11", "А", "GA")).entranceId
+        mandate(entrance, "BM", person("Мария Иванова", "c-manager"))
+        val elsewhere = registry.registerEntrance(RegisterEntrance("ул. Шипка 13", "А", "GA")).entranceId
+        val (flatElsewhere) = registry.registerUnits(elsewhere, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))
+        ownership.assignTitle(elsewhere, flatElsewhere, AssignTitle(person("Георги Стоянов", "c-owner-elsewhere", elsewhere), "OWN", validFrom = "2020-01-01"))
+        mandate(elsewhere, "BM", person("Петър Колев", "c-manager-elsewhere"))
+        val list = get("/api/money/entrances/$entrance/common-income")
+
+        mvc.perform(list.by("c-manager")).andExpect(status().isOk).andExpect(jsonPath("$.entries.length()").value(0))
+        for (outsider in listOf("c-manager-elsewhere", "c-owner-elsewhere")) {
+            mvc.perform(get("/api/money/entrances/$entrance/common-income").by(outsider))
+                .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+        }
+    }
+
+    @Test
     fun `PM-SEC-001 the entrance's accounts are kept by its manager and its board — the controller, the cashier and an owner are refused`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 11", "А", "GA")).entranceId
         val (flat1) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000")))

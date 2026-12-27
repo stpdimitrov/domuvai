@@ -602,6 +602,9 @@ RUNNING = {
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
+ ('get', '/api/money/entrances/{entranceId}/common-income'):
+   ("The entrance's common parts' income and its uses, newest day first, each with its amount, day, account, source or GA decision and its basis, basis_hash, law_version and engine_version as stored; who recorded it is not listed; read as the fund is, by the manager, the board, the controller and the entrance's owners",
+    ['PM-FEE-020', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/common-income'):
    ("Record an income from letting or advertising on the entrance's common parts — LETTING or ADVERTISING, into one of the entrance's own accounts (OPERATING, REPAIR_RENEWAL or CASH), never a firm's; it cites its source, the letting or advertising contract, a passed GA decision of the entrance, or both — a 400 otherwise; dated never after today; a balanced journal crediting INCOME:COMMON_PARTS, kept with its basis, never edited — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-FEE-020', 'PM-SEC-001']),

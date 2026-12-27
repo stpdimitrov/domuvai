@@ -30,8 +30,10 @@ class CommonIncomeTest {
     private val postings: PostingRepository = mock()
     private val decisions: GaDecisions = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
+    private val incomes: CommonIncomeRepository = mock()
+    private val uses: CommonIncomeUseRepository = mock()
     private val service = CommonIncomeService(
-        mock(), mock(), postings, decisions, aggregates, mock(), Clock.fixed(Instant.parse("2026-06-10T08:00:00Z"), ZoneOffset.UTC),
+        incomes, uses, postings, decisions, aggregates, mock(), Clock.fixed(Instant.parse("2026-06-10T08:00:00Z"), ZoneOffset.UTC),
     )
     private val by = PostingActor("https://idp", "manager")
 
@@ -95,6 +97,30 @@ class CommonIncomeTest {
         val journal = inserted().filterIsInstance<PostingRow>()
         assertEquals(mapOf("CASH" to -8_000L, "EXPENSE:COMMON_PARTS" to 8_000L), journal.associate { it.account to it.amountMinor })
         assertEquals("GA-7", inserted().filterIsInstance<CommonIncomeUseRow>().single().decisionId)
+    }
+
+    @Test
+    fun `PM-FEE-020 the common income and its uses are listed with their decision basis`() {
+        whenever(decisions.passed(entranceId, "GA-7")).thenReturn(true)
+        held(listOf(posted("INCOME:COMMON_PARTS", -12_000, "2026-06-01")))
+        service.record(entranceId, "k1", RecordCommonIncome("LETTING", 12_000, "2026-06-01", "OPERATING", contractRef = "Д-1", decisionId = "GA-7"), null, by)
+        service.use(entranceId, "u1", RecordCommonIncomeUse(3_000, "2026-06-05", "CASH", "GA-7", "боя на входа"), UUID.randomUUID(), by)
+        val income = inserted().filterIsInstance<CommonIncomeRow>().single()
+        val used = inserted().filterIsInstance<CommonIncomeUseRow>().single()
+        whenever(incomes.findByEntranceId(entranceId)).thenReturn(listOf(income))
+        whenever(uses.findByEntranceId(entranceId)).thenReturn(listOf(used))
+
+        val (first, second) = service.list(entranceId).entries                                  // newest first
+
+        assertEquals(
+            listOf<Any?>(used.id, CommonIncomeEntryType.USE, 3_000L, "2026-06-05", "CASH", "GA-7", "боя на входа", used.basis.json, used.basisHash),
+            with(first) { listOf<Any?>(id, type, amountMinor, valueDate, account, decisionId, purpose, basis, basisHash) },
+        )
+        assertEquals(
+            listOf<Any?>(income.id, CommonIncomeEntryType.INCOME, 12_000L, "LETTING", "Д-1", "GA-7", income.basis.json, income.basisHash),
+            with(second) { listOf<Any?>(id, type, amountMinor, kind, contractRef, decisionId, basis, basisHash) },
+        )
+        assertEquals(listOf(income.lawVersion, ENGINE_VERSION), listOf(second.lawVersion, second.engineVersion))
     }
 
     @Test
