@@ -68,6 +68,8 @@ class IntakeIsolationIT {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
         val created = mvc.perform(post("/api/intake/entrances/$entrance/imports").contentType(MediaType.APPLICATION_JSON).content(sheet))
             .andExpect(status().isCreated).andReturn().response.contentAsString
+        mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").contentType(MediaType.APPLICATION_JSON).content(sheet))
+            .andExpect(status().isCreated)                                               // a go-live reproduction too (INT-GOLIVE)
         val import = UUID.fromString(json.readTree(created).get("importId").asText())
         mvc.perform(
             post("/api/intake/imports/$import/commit").contentType(MediaType.APPLICATION_JSON)
@@ -101,7 +103,7 @@ class IntakeIsolationIT {
             String::class.java,
         )
         val tables = scopedTables()
-        assertThat(tables).containsExactly("intake.fee_import")
+        assertThat(tables).containsExactlyInAnyOrder("intake.fee_import", "intake.fee_sheet_reproduction")
         assertThat(bare).describedAs("every intake table carries entrance_id and is under its policy").isEmpty()
 
         EntranceScope.within(EntranceScope.of(a.id)) {

@@ -7,6 +7,7 @@ import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -79,6 +80,7 @@ class ImportGuardWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var imports: ImportService
+    @MockitoBean lateinit var reproductions: FeeSheetReproductions
     @MockitoBean lateinit var logins: Logins
 
     private val importId = UUID.randomUUID()
@@ -126,10 +128,25 @@ class ImportGuardWebTest {
             mvc.perform(post("/api/intake/imports/$importId/revert").by(subject, party).content("""{"revertedBy":"$manager","reason":"x"}""")).andExpect(status().isForbidden)
             mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/profile").by(subject, party).content("""{"csv":"designation"}""")).andExpect(status().isForbidden)
             mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/dry-run").by(subject, party).content(sheet)).andExpect(status().isForbidden)
+            mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").by(subject, party).content(sheet)).andExpect(status().isForbidden)
+            mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/reproductions").by(subject, party)).andExpect(status().isForbidden)
         }
+        verify(reproductions, never()).record(any(), any(), anyOrNull())
+        verify(reproductions, never()).list(any())
         verify(imports, never()).record(any(), any())
         verify(imports, never()).commit(any(), any(), any())
         verify(imports, never()).revert(any(), any(), any())
+    }
+
+    @Test
+    fun `PM-FEE-014 the manager records a reproduction under their own party, whatever the body says`() {
+        val report = DryRunReport(0, 0, 0, emptyList(), listOf("no rows to reproduce"), false)
+        whenever(reproductions.record(any(), any(), anyOrNull()))
+            .thenReturn(ReproductionRecord(UUID.randomUUID(), entrance, "0".repeat(64), "2026-05", "2026-05-01", report, manager, Instant.now(), "0".repeat(64), "1.9", "0"))
+        whenever(reproductions.list(any())).thenReturn(emptyList())
+        mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").by("login-manager", manager).content(sheet)).andExpect(status().isCreated)
+        verify(reproductions).record(eq(entrance), any(), eq(manager))
+        mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/reproductions").by("login-board", board)).andExpect(status().isOk)
     }
 
     @Test

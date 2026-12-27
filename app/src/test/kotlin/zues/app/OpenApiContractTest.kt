@@ -111,6 +111,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var minutesRecord: MinutesRecord
     @MockitoBean lateinit var yearly: zues.app.assembly.YearlyAssembly
     @MockitoBean lateinit var imports: ImportService
+    @MockitoBean lateinit var reproductions: zues.app.intake.FeeSheetReproductions
     @MockitoBean lateinit var importGuard: zues.app.intake.ImportGuard
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var names: PartyNames

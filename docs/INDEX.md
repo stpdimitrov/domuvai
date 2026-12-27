@@ -12,6 +12,7 @@ Boot from this file. Everything a session needs is in this repo; nothing needed 
 | 01 | [FUNCTIONAL.md](FUNCTIONAL.md) | **A non-developer starts here.** 16 modules, who uses them, what the product refuses to do |
 | 02 | [STAGE1.md](STAGE1.md) | Module contracts, events, standards, NFRs |
 | 02a | [STAGE1-ADDENDUM.md](STAGE1-ADDENDUM.md) | `intake`, resumable charge runs, staleness alarms |
+| 02b | [GOLIVE-REPRODUCTION.md](GOLIVE-REPRODUCTION.md) | The go-live runbook (ADR-012 §7): run a real fee sheet through the dry-run in one step, keep the record, read the per-cent diff |
 | 03 | [ARCHDETAIL.md](ARCHDETAIL.md) | Five detailed drawings |
 | 04 | [SEQUENCE.md](SEQUENCE.md) | **The plan.** 36 actions, 6 phases, four gates |
 | 05 | [WORKING.md](WORKING.md) | How several developers' sessions split the work without sharing AI context — lanes claimed live (`tools/lanes.py`) |

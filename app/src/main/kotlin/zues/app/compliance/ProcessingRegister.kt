@@ -159,6 +159,7 @@ object Register {
             "money.charge_line", "money.posting", "money.payment", "money.arrear", "money.remission", "money.dunning_step",
             "money.obligation_certificate", "money.enforcement_packet", "money.fund_account", "money.fund_disbursement",
             "money.fund_handover_statement", "money.fund_handover_signature", "money.fund_handover_paper_act", "money.monthly_report", "money.monthly_report_posting", "intake.fee_import",
+            "intake.fee_sheet_reproduction",   // a go-live reproduction of a fee sheet: each unit's figures and who recorded it (PM-FEE-014)
             "money.monthly_report_correction",   // a corrected report snapshot names who issued it (PM-SYS-012)
             "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
             "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
