@@ -1659,6 +1659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intake/entrances/{entranceId}/fee-sheet/go-live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The go-live verdict of the entrance, as the gate itself answers it (ADR-012 §7): whether this deployment holds real billing to it (PROFESSIONAL only), whether a covered sheet has reproduced to the cent, and which record opened it — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise) */
+        get: operations["get_intake_entrances_entranceId_fee_sheet_go_live"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/entrances/{entranceId}/fee-sheet/profile": {
         parameters: {
             query?: never;
@@ -5574,6 +5591,12 @@ export interface components {
             /** Format: uuid */
             documentId: string;
             stored: boolean;
+        };
+        GoLiveVerdict: {
+            gated: boolean;
+            open: boolean;
+            /** Format: uuid */
+            reproductionId?: string;
         };
         HandoverPackView: {
             basisHash: string;
@@ -15956,6 +15979,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DryRunReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_intake_entrances_entranceId_fee_sheet_go_live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoLiveVerdict"];
                 };
             };
             /** @description Bad Request */

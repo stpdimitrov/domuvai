@@ -763,6 +763,9 @@ RUNNING = {
  ('get', '/api/intake/entrances/{entranceId}/fee-sheet/reproductions'):
    ("Every recorded go-live reproduction of the entrance's fee sheets, newest first — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
     ['PM-FEE-014', 'PM-BOOK-005', 'PM-SEC-001']),
+ ('get', '/api/intake/entrances/{entranceId}/fee-sheet/go-live'):
+   ("The go-live verdict of the entrance, as the gate itself answers it (ADR-012 §7): whether this deployment holds real billing to it (PROFESSIONAL only), whether a covered sheet has reproduced to the cent, and which record opened it — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+    ['PM-FEE-014', 'PM-BOOK-005', 'PM-SEC-001']),
  ('post', '/api/intake/entrances/{entranceId}/imports'):
    ('Record a source-file import: run the dry-run and store its verdict and content hash — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)', ['PM-DOC-001', 'PM-BOOK-005', 'PM-SEC-001']),
  ('get', '/api/intake/imports/{id}'):

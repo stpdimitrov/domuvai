@@ -9,18 +9,16 @@ import { sofiaTime } from "./sofia.ts";
 
 export type Reproduction = components["schemas"]["ReproductionRecord"];
 
-/**
- * Whether any record opens real billing: one that reproduced to the cent AND covers every unit — the two fields the
- * API's own gate asks for (`GoLiveGate`); the API serves no verdict of the gate itself.
- */
-// Rule: PM-FEE-014
-export const gateOpen = (records: Reproduction[]) => records.some((r) => r.report.reproduced && r.covered);
+export type Verdict = components["schemas"]["GoLiveVerdict"];
 
+/** The gate's verdict in words, as the API answers it (`GoLiveGate`): the screen repeats no condition of its own. */
 // Rule: PM-FEE-014
-export const gateWords = (records: Reproduction[]) =>
-  gateOpen(records)
-    ? "Реалното начисляване е отворено"
-    : "Реалното начисляване е затворено, докато таблица не бъде възпроизведена до стотинка и не обхване всеки обект";
+export const gateWords = (v: Verdict) =>
+  !v.gated
+    ? "Проверката не спира начисляването: при самоуправление не се изисква"
+    : v.open
+      ? "Реалното начисляване е отворено"
+      : "Реалното начисляване е затворено, докато таблица не бъде възпроизведена до стотинка и не обхване всеки обект";
 
 const yes = (v: boolean) => (v ? "да" : "не");
 

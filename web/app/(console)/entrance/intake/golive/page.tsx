@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
-import { gateWords, recordWords, type Reproduction } from "@/lib/golive";
+import { gateWords, recordWords, type Reproduction, type Verdict } from "@/lib/golive";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import { passedDecisions } from "../../charges/decisions";
@@ -20,6 +20,7 @@ export default async function GoLivePage({ searchParams }: { searchParams: Promi
   const view = await entranceAt((await searchParams).entrance);
   const ok = view.kind === "ok" ? view : null;
   const answer = ok ? await reach(() => api.GET("/api/intake/entrances/{entranceId}/fee-sheet/reproductions", { params: { path: { entranceId: ok.entrance.id } } })) : null;
+  const verdict = ok ? await reach(() => api.GET("/api/intake/entrances/{entranceId}/fee-sheet/go-live", { params: { path: { entranceId: ok.entrance.id } } })) : null;
   // Rule: PM-FEE-010 — the business multiple is sent with a decision the entrance passed
   const offered = ok ? await passedDecisions(ok.entrance.id) : { passed: [] };
   return (
@@ -40,6 +41,8 @@ export default async function GoLivePage({ searchParams }: { searchParams: Promi
             <>
               {!answer && <p>Бекендът не отговаря на <code>{API_URL}</code>. Стартирайте го (<code>app/</code>) и опреснете страницата.</p>}
               {answer && !answer.data && <p role="alert">{unansweredBy(answer, "възпроизвежданията")}</p>}
+              {verdict?.data && <Gate verdict={verdict.data} />}
+              {answer?.data && !verdict?.data && <p role="alert">{verdict ? unansweredBy(verdict, "проверката") : "Проверката не получи отговор. Опреснете страницата."}</p>}
               {answer?.data && <Records records={answer.data} />}
               <div className="acct-title" style={{ margin: "16px 0 8px" }}>Ново възпроизвеждане</div>
               <IntakeForm entrance={ok.entrance.id} offered={offered} golive />
@@ -59,11 +62,14 @@ export default async function GoLivePage({ searchParams }: { searchParams: Promi
 }
 
 // Rule: PM-FEE-014
+function Gate({ verdict }: { verdict: Verdict }) {
+  return <div className="acct-title" role="status">{gateWords(verdict)}</div>;
+}
+
+// Rule: PM-FEE-014
 function Records({ records }: { records: Reproduction[] }) {
   return (
     <>
-      <div className="acct-title" role="status">{gateWords(records)}</div>
-      <p className="as-hint">Ограничението важи при професионално управление (фирма); самоуправляван вход не се спира.</p>
       {records.length === 0 && <p>Няма записано възпроизвеждане.</p>}
       {records.map((r) => {
         const w = recordWords(r);

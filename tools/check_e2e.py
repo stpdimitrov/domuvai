@@ -151,6 +151,7 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/entrances/{entranceId}/imports"),
                      ("GET", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"),    # WEB-155: the go-live records
                      ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"),   # WEB-155: one more recorded
+                     ("GET", "/api/intake/entrances/{entranceId}/fee-sheet/go-live"),          # INT-GATE-READ: the verdict
                      ("GET", "/api/intake/imports/{id}"),
                      ("POST", "/api/intake/imports/{id}/commit"),
                      ("POST", "/api/intake/imports/{id}/revert"),
@@ -563,6 +564,8 @@ CALLS = {
         f"/api/intake/entrances/{e}/fee-sheet/reproductions", None),
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"): lambda e: (   # not the seeded units' sheet: covers nothing
         f"/api/intake/entrances/{e}/fee-sheet/reproductions", {"csv": INTAKE_SHEET, **INTAKE_RUN}),
+    ("GET", "/api/intake/entrances/{entranceId}/fee-sheet/go-live"): lambda e: (
+        f"/api/intake/entrances/{e}/fee-sheet/go-live", None),
     ("POST", "/api/intake/entrances/{entranceId}/imports"): lambda e: (
         f"/api/intake/entrances/{e}/imports", {"csv": INTAKE_SHEET, **INTAKE_RUN}),
     ("GET", "/api/intake/imports/{id}"): lambda e: (f"/api/intake/imports/{recorded(e, INTAKE_SHEET, INTAKE_RUN)}", None),

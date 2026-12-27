@@ -17,6 +17,7 @@ class IntakeWebTest {
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var logins: zues.app.identity_org.Logins
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var reproductions: FeeSheetReproductions
+    @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var goLive: GoLiveGate
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper

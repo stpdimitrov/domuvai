@@ -41,7 +41,12 @@ data class ProfileRequest(val csv: String)
  */
 @RestController
 @RequestMapping("/api/intake/entrances/{entranceId}/fee-sheet")
-class IntakeController(private val guard: ImportGuard, private val who: WhoAsks, private val reproductions: FeeSheetReproductions) {
+class IntakeController(
+    private val guard: ImportGuard,
+    private val who: WhoAsks,
+    private val reproductions: FeeSheetReproductions,
+    private val goLive: GoLiveGate,
+) {
 
     /**
      * Propose a column → field mapping for a sheet's header (ADR-012, STAGE1-ADDENDUM §1): the caller
@@ -88,6 +93,14 @@ class IntakeController(private val guard: ImportGuard, private val who: WhoAsks,
     fun listReproductions(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<ReproductionRecord> {
         guard.allowed(entranceId, who.of(signedIn))
         return reproductions.list(entranceId)
+    }
+
+    /** Whether real billing is open for the entrance, as the gate itself answers (ADR-012 §7). Gated as the dry-run is. */
+    // Rule: PM-FEE-014
+    @GetMapping("/go-live")
+    fun goLiveVerdict(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): GoLiveVerdict {
+        guard.allowed(entranceId, who.of(signedIn))
+        return goLive.verdict(entranceId)
     }
 
     /** The header row's columns, trimmed — an empty sheet yields no columns, so every required field is missing. */

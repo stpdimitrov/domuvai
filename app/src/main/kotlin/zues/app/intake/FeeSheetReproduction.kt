@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.identity_org.Deployment
+import zues.app.identity_org.DeploymentMode
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.security.MessageDigest
@@ -105,19 +107,36 @@ class FeeSheetReproductions(
         }.list()
 }
 
+/** The go-live question's answer: whether this deployment holds billing to it, whether it is met, and by which record. */
+data class GoLiveVerdict(val gated: Boolean, val open: Boolean, val reproductionId: UUID?)
+
 /**
  * Intake's published answer to the go-live question (ADR-012 §7): has a real fee sheet of this entrance — all its units, some
- * money — reproduced to the cent through the dry-run? `money` asks it before a professional deployment's real charge run. Read under the
- * caller's entrance scope: a scope that does not name the entrance sees no record, so the answer is `false` — closed.
+ * money — reproduced to the cent through the dry-run? `money` asks it before a professional deployment's real charge run, and
+ * the console reads it as [verdict]. Read under the caller's entrance scope: a scope that does not name the entrance sees no
+ * record, so the answer is `false` — closed.
  */
 @Service
-class GoLiveGate(private val jdbc: JdbcClient) {
+class GoLiveGate(private val jdbc: JdbcClient, private val deployment: Deployment) {
 
     // Rule: PM-FEE-014
     @Transactional(readOnly = true)
-    fun reproducedFor(entranceId: UUID): Boolean =
-        jdbc.sql("SELECT EXISTS (SELECT 1 FROM intake.fee_sheet_reproduction WHERE entrance_id = ? AND reproduced AND covered)")
-            .param(entranceId).query(Boolean::class.java).single()
+    fun reproducedFor(entranceId: UUID): Boolean = opening(entranceId) != null
+
+    /** Only a professional deployment is held to it: a self-managed owner-manager has no firm's sheet to reproduce. */
+    // Rule: PM-FEE-014
+    @Transactional(readOnly = true)
+    fun verdict(entranceId: UUID): GoLiveVerdict {
+        val by = opening(entranceId)
+        return GoLiveVerdict(deployment.mode == DeploymentMode.PROFESSIONAL, by != null, by)
+    }
+
+    /** The newest reproduction that opens the gate; none while it is closed. */
+    private fun opening(entranceId: UUID): UUID? =
+        jdbc.sql(
+            "SELECT id FROM intake.fee_sheet_reproduction WHERE entrance_id = ? AND reproduced AND covered " +
+                "ORDER BY recorded_at DESC, id DESC LIMIT 1",
+        ).param(entranceId).query(UUID::class.java).optional().orElse(null)
 }
 
 /** A reproduction's basis — what it was run from, the sheet by its hash and the registry's units it was held against — as canonical JSON (keys sorted, byte-stable), and SHA-256. */

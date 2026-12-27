@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gateOpen, gateWords, recordWords, refusedRecording, type Reproduction } from "./golive.ts";
+import { gateWords, recordWords, refusedRecording, type Reproduction } from "./golive.ts";
 
 const record = (reproduced: boolean, covered: boolean): Reproduction => ({
   id: "r", entranceId: "e", sheetSha256: "abc", period: "2026-09", legalDate: "2026-09-01", recordedAt: "2026-09-02T09:00:00Z",
@@ -12,12 +12,10 @@ const record = (reproduced: boolean, covered: boolean): Reproduction => ({
   },
 });
 
-test("PM-FEE-014 the go-live page says billing is closed until a covered reproduction exists", () => {
-  for (const records of [[], [record(true, false)], [record(false, true)]]) {
-    assert.equal(gateOpen(records), false);
-    assert.match(gateWords(records), /затворено/);
-  }
-  assert.equal(gateWords([record(false, true), record(true, true)]), "Реалното начисляване е отворено");
+test("PM-FEE-014 the go-live page says the verdict the API answers", () => {
+  assert.match(gateWords({ gated: true, open: false }), /затворено/);
+  assert.equal(gateWords({ gated: true, open: true, reproductionId: "r" }), "Реалното начисляване е отворено");
+  assert.match(gateWords({ gated: false, open: false }), /не спира/);
 });
 
 test("PM-FEE-014 a reproduction's cent differences are shown from minor units", () => {
