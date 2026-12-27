@@ -91,15 +91,16 @@ class MoneyAccess(
     }
 
     /**
-     * Rule: PM-SEC-002 — from which day a reader allowed a unit's charges sees them. Everyone the matrix lets read them
-     * sees all of them, but an occupant: what the unit was charged before their stay began is a previous household's, and
-     * can show its make-up. An occupant who also reads the unit's debts by owner — an owner, an office — holds a role that
-     * reads the unit whole (READ_UNIT_OWNER_DEBTS is READ_UNIT_CHARGES's lines but the occupant's), and is shown all.
+     * Rule: PM-SEC-002 — from which day a reader allowed a unit's charges sees them, decided by the policy alone: whoever
+     * it also lets read the unit's debts by owner reads the unit whole (READ_UNIT_OWNER_DEBTS is READ_UNIT_CHARGES's lines
+     * but the occupant's — an owner, an office, an owner living there). Anyone else it lets read the charges — an occupant
+     * — sees them from the first day of their stay as the book records it: before it they are a previous household's, and
+     * can show its make-up. One the book has living there not is refused.
      */
     private fun since(resource: Resource.OfUnit, who: Asking): LocalDate? {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         val decision = require(Action.READ_UNIT_CHARGES, resource, who)
-        if (decision.role != Role.OCC || policy.decide(who, Action.READ_UNIT_OWNER_DEBTS, resource, today).allowed) return null
+        if (policy.decide(who, Action.READ_UNIT_OWNER_DEBTS, resource, today).allowed) return null
         return household.stayBegan(who, resource.entranceId, resource.unitId, today) ?: throw MoneyReadForbidden(decision.ruleId)
     }
 

@@ -82,8 +82,7 @@ class StatementService(
     // Rule: PM-SEC-002
     @Transactional(readOnly = true)
     fun forUnitSince(unitId: UUID, since: LocalDate): UnitStatement {
-        val older = postings.journalsSettlingBefore(unitId, Ledger.RECEIVABLE, since).toSet()
-        val remitted = remissions.findByUnitId(unitId).filter { !it.valueDate.isBefore(since) && it.id !in older }
+        val remitted = remissions.findByUnitIdSettlingFrom(unitId, since)
         return assemble(unitId, null, postings.findSettlingFrom(unitId, Ledger.RECEIVABLE, since), chargeLines.findByUnitIdIssuedFrom(unitId, since), remitted)
     }
 

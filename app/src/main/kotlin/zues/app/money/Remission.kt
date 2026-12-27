@@ -1,6 +1,7 @@
 package zues.app.money
 
 import org.springframework.data.annotation.Id
+import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
@@ -41,6 +42,16 @@ data class RemissionRow(
 interface RemissionRepository : ListCrudRepository<RemissionRow, UUID> {
     fun findByEntranceIdAndIdempotencyKey(entranceId: UUID, idempotencyKey: String): RemissionRow?
     fun findByUnitId(unitId: UUID): List<RemissionRow>
+
+    /**
+     * The unit's remissions none of whose receivable legs settles a debt dated before [since] (Rule: PM-SEC-002). One
+     * dated before that day is among them never: a remission settles only debts dated up to its own day.
+     */
+    @Query(
+        """SELECT * FROM remission r WHERE r.unit_id = :unitId AND NOT EXISTS (SELECT 1 FROM posting p WHERE p.journal_id = r.id
+           AND p.unit_id = :unitId AND p.account = 'RECEIVABLE' AND COALESCE(p.settles_value_date, p.value_date) < :since)""",
+    )
+    fun findByUnitIdSettlingFrom(unitId: UUID, since: LocalDate): List<RemissionRow>
 }
 
 /** A remission to record: the unit, how much of its debt, on which day, and the GA decision (its protocol) that remitted it. */
