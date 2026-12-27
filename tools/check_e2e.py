@@ -596,6 +596,13 @@ PROVIDERS = "/api/agent/provider-agreements"
 CALLS[("GET", PROVIDERS)] = lambda e: (PROVIDERS, None)
 CALLS[("POST", PROVIDERS)] = lambda e: (PROVIDERS, {})
 REFUSED_BY_DESIGN.update({("GET", PROVIDERS): 403, ("POST", PROVIDERS): 400})
+# WEB-142 (PM-PMC-009): the firm's own ledger is the administrator's: asked with the controller's token both are the API's 403,
+# on a firm and an entrance nothing has — nothing recorded (REFUSED_BY_DESIGN).
+FIRM_INVOICES = "/api/money/firms/{firmId}/invoices"
+CALLS[("GET", FIRM_INVOICES)] = lambda e: (f"/api/money/firms/{NO_ONE}/invoices", None)
+CALLS[("POST", FIRM_INVOICES)] = lambda e: (f"/api/money/firms/{NO_ONE}/invoices",
+    {"entranceId": NO_ONE, "billedTo": "CONDOMINIUM", "period": "2026-09", "description": "e2e", "amountMinor": 100}, {"Idempotency-Key": str(uuid.uuid4())})
+REFUSED_BY_DESIGN.update({("GET", FIRM_INVOICES): 403, ("POST", FIRM_INVOICES): 403})
 # WEB-138 (PM-AI-011): the resident's assistant. Neither names a question or an interaction: the API's 400, so nothing is kept.
 CALLS.update({("POST", AGENT + path): lambda e, path=path: (f"/api/agent/entrances/{e}{path}", {}) for path in ("/ask", "/escalations")})
 CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})
@@ -3957,7 +3964,7 @@ def main():
                     "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
                     "/api/identity/entrances/{entranceId}/mandates/firm-contract",
                     "/api/identity/entrances/{entranceId}/staff-assignments", "/api/identity/entrances/{entranceId}/mandates/delegated-powers",
-                    "/api/identity/entrances/{entranceId}/mandates/firm-onboarding", "/api/identity/entrances/{entranceId}/mandates/service-tiers", "/api/identity/entrances/{entranceId}/service-breaches", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES, *AGENT_READS) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/firm-onboarding", "/api/identity/entrances/{entranceId}/mandates/service-tiers", "/api/identity/entrances/{entranceId}/service-breaches", "/api/money/firms/{firmId}/invoices", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES, *AGENT_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
