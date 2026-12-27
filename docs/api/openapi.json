@@ -4087,6 +4087,10 @@
       },
       "EndingMandate": {
         "properties": {
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
           "mandateId": {
             "format": "uuid",
             "type": "string"
@@ -4106,15 +4110,20 @@
             ],
             "type": "string"
           },
-          "validTo": {
-            "format": "date",
+          "standing": {
+            "enum": [
+              "IN_TERM",
+              "ELECTION_DUE",
+              "EXPIRED_ACTING"
+            ],
             "type": "string"
           }
         },
         "required": [
+          "lastDay",
           "mandateId",
           "role",
-          "validTo"
+          "standing"
         ],
         "type": "object"
       },
@@ -4344,15 +4353,15 @@
         ],
         "type": "object"
       },
-      "EntranceOverdueDebt": {
+      "EntranceDueDebt": {
         "properties": {
-          "overdueMinor": {
+          "dueMinor": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
-          "overdueMinor"
+          "dueMinor"
         ],
         "type": "object"
       },
@@ -11737,7 +11746,7 @@
       "RiskRow": {
         "properties": {
           "arrears": {
-            "$ref": "#/components/schemas/EntranceOverdueDebt"
+            "$ref": "#/components/schemas/EntranceDueDebt"
           },
           "entranceId": {
             "format": "uuid",
@@ -11758,16 +11767,19 @@
           "rank": {
             "format": "int32",
             "type": "integer"
+          },
+          "unknown": {
+            "items": {
+              "$ref": "#/components/schemas/UnknownFact"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "arrears",
           "entranceId",
-          "expiringMandates",
-          "fundFloor",
           "label",
-          "overdueFilings",
-          "rank"
+          "rank",
+          "unknown"
         ],
         "type": "object"
       },
@@ -13521,6 +13533,27 @@
         },
         "required": [
           "unitIds"
+        ],
+        "type": "object"
+      },
+      "UnknownFact": {
+        "properties": {
+          "fact": {
+            "enum": [
+              "OVERDUE_FILINGS",
+              "EXPIRING_MANDATES",
+              "FUND_FLOOR",
+              "ARREARS"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "reason"
         ],
         "type": "object"
       },
@@ -20352,7 +20385,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates ending this calendar month, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the overdue debt in EUR minor units — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance",
+        "summary": "A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF with the board delegated by the firm's checklist, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates whose last day is this calendar month or held past term, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the debt fallen due in EUR minor units, any fact that cannot be read marked unknown — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance",
         "tags": [
           "compliance"
         ],

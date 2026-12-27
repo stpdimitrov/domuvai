@@ -216,7 +216,7 @@ class PolicyTest {
                 "ASK_AGENT MB PM-AI-006",
                 "ASK_AGENT CTL PM-AI-006",
                 "ASK_AGENT CSH PM-AI-006",
-                "READ_RISK_BOARD PMC_STAFF PM-PMC-011",
+                "READ_RISK_BOARD PMC_STAFF PM-PMC-011 delegated",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_UNIT_OWNER_DEBTS", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
@@ -636,15 +636,15 @@ class PolicyTest {
     @Test
     fun `PM-SEC-001 a firm's staff member with no power delegated is refused every action and every kind of resource`() {
         val staff = holder(Role.PMC_STAFF, setOf(flat1))
-        for (action in Action.entries - Action.READ_RISK_BOARD) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+        for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
             assertThat(policy.decide(staff, action, resource, day)).describedAs("$action $resource").isEqualTo(Decision(false, action.governedBy, null, Policy.MATRIX_VERSION))
-        // the one line that is the firm's own read, not an act of an entrance's office a checklist delegates (PM-PMC-011)
-        assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF && it.action != Action.READ_RISK_BOARD }).allMatch { it.delegatedOnly }
+        assertThat(Policy.MATRIX.filter { it.role == Role.PMC_STAFF }).allMatch { it.delegatedOnly }
     }
 
     @Test
-    fun `PM-PMC-007 the risk board is read per entrance by a firm's staff member assigned there - by no office and in no other entrance`() {
-        val staff = holder(Role.PMC_STAFF)
+    fun `PM-PMC-007 the risk board is read per entrance by a firm's staff member it is delegated to there - by no office and in no other entrance`() {
+        val staff = person().also { holdings += Dated(it.party!!, entrance, Held(Role.PMC_STAFF, entrance, powers = setOf(Action.READ_RISK_BOARD.name)), day.minusYears(1), null) }
+        assertThat(policy.decide(holder(Role.PMC_STAFF), Action.READ_RISK_BOARD, Resource.OfEntrance(entrance), day).allowed).describedAs("not delegated").isFalse()
         assertThat(policy.decide(staff, Action.READ_RISK_BOARD, Resource.OfEntrance(entrance), day)).isEqualTo(Decision(true, "PM-PMC-011", Role.PMC_STAFF, Policy.MATRIX_VERSION))
         assertThat(policy.decide(staff, Action.READ_RISK_BOARD, Resource.OfEntrance(UUID.randomUUID()), day).allowed).describedAs("another entrance").isFalse()
         assertThat(policy.decide(staff, Action.READ_RISK_BOARD, Resource.Deployment, day).allowed).describedAs("never the deployment's").isFalse()

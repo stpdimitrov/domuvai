@@ -12,6 +12,7 @@ import zues.app.identity_org.Deployment
 import zues.app.identity_org.DeploymentFeature
 import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.NotInThisDeployment
+import zues.app.identity_org.StandingKind
 import zues.app.identity_org.StandingMandate
 import zues.app.identity_org.WhoAsks
 import zues.app.money.Ageing
@@ -38,10 +39,13 @@ import java.util.UUID
 /** The entrance's breached statutory tasks on the day (PM-SYS-011): how many, the oldest due day, and the versions that raised them. */
 data class OverdueFilings(val count: Int, val oldestDueOn: LocalDate?, val lawVersions: List<String>, val engineVersions: List<String>)
 
-/** A mandate of an office ending within the asked month: which, whose office, its last day. */
-data class EndingMandate(val mandateId: UUID, val role: Role, val validTo: LocalDate)
+/**
+ * A mandate of an office that ends within the asked month, or is held past its term: which, whose office, its last day
+ * — the day before `validTo`, which is the first day outside it — and how it stands.
+ */
+data class EndingMandate(val mandateId: UUID, val role: Role, val lastDay: LocalDate, val standing: StandingKind)
 
-/** The mandates of the entrance's offices ending in the current Sofia month (PM-GOV-004's standing, read as identity-org gives it). */
+/** The mandates of the entrance's offices ending in the current Sofia month or acting past their term (PM-GOV-004's standing, as identity-org gives it). */
 data class ExpiringMandates(val month: YearMonth, val count: Int, val mandates: List<EndingMandate>)
 
 /** The fund-floor check (PM-FUND-002) of the tariff in force, worst first: BELOW, then NOT_CHECKED, then MET — the ranking's order. */
@@ -50,33 +54,47 @@ enum class FloorState { BELOW, NOT_CHECKED, MET }
 /** The fund-floor check on the day, as money's own check answers it; [note] says why it was not checked. No figure is made up here. */
 data class FundFloorStanding(val state: FloorState, val note: String?, val lawVersion: String?, val engineVersion: String?)
 
-/** The entrance's overdue debt on the day in EUR minor units: everything past due, from money's arrears read — this entrance's alone. */
-data class EntranceOverdueDebt(val overdueMinor: Long)
+/**
+ * The entrance's debt fallen due by the day, in EUR minor units, from money's arrears read — this entrance's alone. Every
+ * band but CURRENT: the 0-30 band holds a debt due today too, so this is "due", not "past due".
+ */
+data class EntranceDueDebt(val dueMinor: Long)
 
-/** One entrance's row: four facts, each the owning module's answer for this entrance alone (PM-PMC-007/008). */
+/** The four facts, by the name a row's [RiskRow.unknown] uses. */
+enum class RiskFact { OVERDUE_FILINGS, EXPIRING_MANDATES, FUND_FLOOR, ARREARS }
+
+/** A fact that could not be read for this row, and why: the row stays, the fact is unknown — never read as safe. */
+data class UnknownFact(val fact: RiskFact, val reason: String)
+
+/** One entrance's row: four facts, each the owning module's answer for this entrance alone (PM-PMC-007/008); a null fact is in [unknown]. */
 data class RiskRow(
     val rank: Int,
     val entranceId: UUID,
     val label: String,
-    val overdueFilings: OverdueFilings,
-    val expiringMandates: ExpiringMandates,
-    val fundFloor: FundFloorStanding,
-    val arrears: EntranceOverdueDebt,
+    val overdueFilings: OverdueFilings?,
+    val expiringMandates: ExpiringMandates?,
+    val fundFloor: FundFloorStanding?,
+    val arrears: EntranceDueDebt?,
+    val unknown: List<UnknownFact> = emptyList(),
 )
 
 /** The firm person's board on the legal today: their entrances ranked, and the matrix version that admitted each. No total across rows. */
 data class RiskBoard(val on: LocalDate, val matrixVersion: Int, val rows: List<RiskRow>)
 
+/** Riskier first: an unknown fact ranks ahead of every known one, as it cannot be shown safe; then the larger. */
+private fun <T : Comparable<T>> riskierFirst(key: (RiskRow) -> T?): Comparator<RiskRow> =
+    compareBy<RiskRow> { if (key(it) == null) 0 else 1 }.thenComparator { a, b -> key(b)?.let { y -> key(a)?.let { x -> y.compareTo(x) } } ?: 0 }
+
 /**
  * The ranking (Rule: PM-PMC-011): lexicographic in the rule's order — overdue filings, then expiring mandates, then fund
- * adequacy (BELOW before NOT_CHECKED before MET), then arrears — each the larger first. No weights: a weight would be an
- * invented number. A full tie falls to the entrance id, so the order is stable.
+ * adequacy (BELOW before NOT_CHECKED before MET), then arrears — each the larger first, an unknown fact ahead of any
+ * known. No weights: a weight would be an invented number. A full tie falls to the entrance id, so the order is stable.
  */
 // Rule: PM-PMC-011
-val RISK_ORDER: Comparator<RiskRow> = compareByDescending<RiskRow> { it.overdueFilings.count }
-    .thenByDescending { it.expiringMandates.count }
-    .thenBy { it.fundFloor.state.ordinal }
-    .thenByDescending { it.arrears.overdueMinor }
+val RISK_ORDER: Comparator<RiskRow> = riskierFirst { it.overdueFilings?.count }
+    .then(riskierFirst { it.expiringMandates?.count })
+    .then(riskierFirst { row -> row.fundFloor?.let { FloorState.entries.size - it.state.ordinal } })
+    .then(riskierFirst { it.arrears?.dueMinor })
     .thenBy { it.entranceId }
 
 // Rule: PM-PMC-011
@@ -92,12 +110,17 @@ fun breachedFilings(tasks: List<TaskOnDay>): OverdueFilings {
     )
 }
 
-/** The standing mandates whose last day falls in [today]'s calendar month — one ending next month is not counted. */
-// Rule: PM-PMC-011
+/**
+ * The standing mandates whose last day — the day before `validTo`, the first day outside the term — falls in [today]'s
+ * calendar month, and every one held past its term (EXPIRED_ACTING), whenever it ended. One ending next month is not counted.
+ */
+// Rule: PM-PMC-011, PM-GOV-004
 fun expiringMandates(standing: List<StandingMandate>, today: LocalDate): ExpiringMandates {
     val month = YearMonth.from(today)
-    val ending = standing.filter { YearMonth.from(it.validTo) == month }.sortedWith(compareBy({ it.validTo }, { it.mandateId }))
-    return ExpiringMandates(month, ending.size, ending.map { EndingMandate(it.mandateId, it.role, it.validTo) })
+    val ending = standing
+        .filter { YearMonth.from(it.validTo.minusDays(1)) == month || it.standing.kind == StandingKind.EXPIRED_ACTING }
+        .sortedWith(compareBy({ it.validTo }, { it.mandateId }))
+    return ExpiringMandates(month, ending.size, ending.map { EndingMandate(it.mandateId, it.role, it.validTo.minusDays(1), it.standing.kind) })
 }
 
 /** The policy refused the reader in every entrance → 403 naming the rule. */
@@ -106,7 +129,7 @@ class RiskBoardForbidden(val ruleId: String) : RuntimeException("the risk board 
 /**
  * A firm person's portfolio risk board (Rule: PM-PMC-011) — a professional deployment's (PM-PMC-014). Each entrance on
  * record passes the policy on its own (READ_RISK_BOARD: PMC_STAFF, derived from an assignment under the firm's mandate in
- * force, PM-PMC-007), and is read in its own scope only: the sweep's tasks, identity-org's mandates, money's fund-floor
+ * force, PM-PMC-007, and only where the mandate's checklist delegates it, PM-PMC-005), and is read in its own scope only: the sweep's tasks, identity-org's mandates, money's fund-floor
  * check and arrears, each through its published API. It ranks entrances; it never adds one's figure to another's (PM-PMC-008).
  */
 @Service
@@ -131,13 +154,19 @@ class RiskBoardReading(
         val rows = registry.listEntrances().mapNotNull { entrance ->
             EntranceScope.within(EntranceScope.of(entrance.id)) {
                 if (!policy.decide(who, Action.READ_RISK_BOARD, Resource.OfEntrance(entrance.id), today).allowed) null
-                else RiskRow(
-                    0, entrance.id, entrance.label,
-                    breachedFilings(sweep.of(entrance.id, today)),
-                    expiringMandates(mandates.of(entrance.id, today), today),
-                    fundFloor(entrance.id, today),
-                    EntranceOverdueDebt(arrears.forEntrance(entrance.id, today).units.sumOf { u -> u.buckets.filter { it.band != Ageing.BANDS.first() }.sumOf { it.amountMinor } }),
-                )
+                else {
+                    val unknown = mutableListOf<UnknownFact>()
+                    fun <T> fact(which: RiskFact, read: () -> T): T? =
+                        try { read() } catch (e: RuntimeException) { unknown += UnknownFact(which, e.message ?: e.javaClass.simpleName); null }
+                    RiskRow(
+                        0, entrance.id, entrance.label,
+                        fact(RiskFact.OVERDUE_FILINGS) { breachedFilings(sweep.of(entrance.id, today)) },
+                        fact(RiskFact.EXPIRING_MANDATES) { expiringMandates(mandates.of(entrance.id, today), today) },
+                        fact(RiskFact.FUND_FLOOR) { fundFloor(entrance.id, today) },
+                        fact(RiskFact.ARREARS) { dueDebt(entrance.id, today) },
+                        unknown,
+                    )
+                }
             }
         }
         if (rows.isEmpty()) throw RiskBoardForbidden(Action.READ_RISK_BOARD.governedBy)
@@ -149,8 +178,14 @@ class RiskBoardReading(
      * it checked and passed, BELOW where it refuses, NOT_CHECKED where it could not check — no floor in force, no unit —
      * or where there is no version in force to check. Read under the law and engine in force today.
      */
+    /** Every band but CURRENT, summed over the entrance's units: what has fallen due by [today] (the 0-30 band includes today). */
+    // Rule: PM-PMC-011
+    private fun dueDebt(entranceId: UUID, today: LocalDate) =
+        EntranceDueDebt(arrears.forEntrance(entranceId, today).units.sumOf { u -> u.buckets.filter { it.band != Ageing.BANDS.first() }.sumOf { it.amountMinor } })
+
     // Rule: PM-PMC-011
     // Rule: PM-FUND-002
+    // TODO(legal): PM-FUND-002 — the floor's share and the minimum wage are the law module's, unconfirmed; per-unit is the owner's reading (RULES.md §7 Q3)
     private fun fundFloor(entranceId: UUID, today: LocalDate): FundFloorStanding {
         val version = tariffs.list(entranceId, YearMonth.from(today).toString()).firstOrNull()
             ?: return FundFloorStanding(FloorState.NOT_CHECKED, "no tariff version in force in ${YearMonth.from(today)} (PM-FEE-012)", null, null)
@@ -159,8 +194,6 @@ class RiskBoardReading(
             fundFloorBasis(entranceId, version.decisionId, version.lines, floor?.let { units.forEntrance(entranceId, today) }.orEmpty(), today, floor)
         } catch (e: FundBelowFloor) {
             return FundFloorStanding(FloorState.BELOW, e.message, CATALOGUE_VERSION, ENGINE_VERSION)
-        } catch (e: IllegalArgumentException) {                                    // a fund line the engine would not bill: not checked, said so
-            return FundFloorStanding(FloorState.NOT_CHECKED, e.message, CATALOGUE_VERSION, ENGINE_VERSION)
         }
         return if (checked["checked"] == true) FundFloorStanding(FloorState.MET, null, CATALOGUE_VERSION, ENGINE_VERSION)
         else FundFloorStanding(FloorState.NOT_CHECKED, checked["note"] as String?, CATALOGUE_VERSION, ENGINE_VERSION)

@@ -46,15 +46,15 @@ class RiskBoardTest {
         OverdueFilings(overdue, if (overdue > 0) today.minusDays(5) else null, emptyList(), emptyList()),
         ExpiringMandates(YearMonth.from(today), expiring, emptyList()),
         FundFloorStanding(fund, null, null, null),
-        EntranceOverdueDebt(arrears),
+        EntranceDueDebt(arrears),
     )
 
     private fun task(dueOn: LocalDate, state: TaskState, rule: String = "PM-MNT-005", law: String = "1.9") = TaskOnDay(
         StatutoryTask(UUID.randomUUID(), UUID.randomUUID(), rule, "s", dueOn, "{}", "h", law, "0.38.0", Instant.EPOCH), state, null,
     )
 
-    private fun mandate(validTo: LocalDate, role: Role = Role.BM) =
-        StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, validTo.minusYears(3), validTo, Standing(StandingKind.IN_TERM))
+    private fun mandate(validTo: LocalDate, role: Role = Role.BM, kind: StandingKind = StandingKind.IN_TERM) =
+        StandingMandate(UUID.randomUUID(), UUID.randomUUID(), role, validTo.minusYears(3), validTo, Standing(kind))
 
     @Test
     fun `PM-PMC-011 the risk board ranks the entrance with overdue filings first`() {
@@ -77,12 +77,32 @@ class RiskBoardTest {
     }
 
     @Test
-    fun `PM-PMC-011 a mandate ending next month is not counted, one ending this month is`() {
-        val thisMonth = mandate(LocalDate.parse("2026-12-31"))
-        val expiring = expiringMandates(listOf(mandate(LocalDate.parse("2027-01-01")), thisMonth, mandate(LocalDate.parse("2026-11-30"), Role.CTL)), today)
+    fun `PM-PMC-011 a mandate ending next month is not counted, one ending this month is - validTo is the first day outside it`() {
+        val lastDayDec31 = mandate(LocalDate.parse("2027-01-01"))                       // its last day is 2026-12-31
+        val lastDayDec15 = mandate(LocalDate.parse("2026-12-16"), Role.MB)
+        val expiring = expiringMandates(listOf(
+            lastDayDec31, lastDayDec15,
+            mandate(LocalDate.parse("2027-01-02")),                                    // last day 2027-01-01: next month
+            mandate(LocalDate.parse("2026-12-01"), Role.CTL),                          // last day 2026-11-30: last month
+        ), today)
         assertThat(expiring.month).isEqualTo(YearMonth.parse("2026-12"))
-        assertThat(expiring.count).isEqualTo(1)
-        assertThat(expiring.mandates.single().mandateId).isEqualTo(thisMonth.mandateId)
+        assertThat(expiring.count).isEqualTo(2)
+        assertThat(expiring.mandates.map { it.mandateId }).containsExactly(lastDayDec15.mandateId, lastDayDec31.mandateId)
+        assertThat(expiring.mandates.map { it.lastDay }).containsExactly(LocalDate.parse("2026-12-15"), LocalDate.parse("2026-12-31"))
+    }
+
+    @Test
+    fun `PM-PMC-011 a mandate held past its term counts as expiring, whenever it ended`() {
+        val acting = mandate(LocalDate.parse("2026-03-01"), kind = StandingKind.EXPIRED_ACTING)
+        val expiring = expiringMandates(listOf(acting, mandate(LocalDate.parse("2027-06-01"))), today)
+        assertThat(expiring.mandates.map { it.mandateId to it.standing }).containsExactly(acting.mandateId to StandingKind.EXPIRED_ACTING)
+    }
+
+    @Test
+    fun `PM-PMC-011 an unknown fact ranks ahead of every known one at its level, never as safe`() {
+        val known = row(overdue = 5)
+        val unknown = row().copy(overdueFilings = null, unknown = listOf(UnknownFact(RiskFact.OVERDUE_FILINGS, "x")))
+        assertThat(ranked(listOf(known, unknown)).map { it.entranceId }).containsExactly(unknown.entranceId, known.entranceId)
     }
 
     @Test
@@ -119,20 +139,42 @@ class RiskBoardTest {
             val buckets = listOf(AgeingBucket("CURRENT", 700), AgeingBucket("31-60", 1_200))
             EntranceArrears(id, today.toString(), 1_900, listOf(UnitArrears(UUID.randomUUID(), today.toString(), 1_900, buckets)))
         }
-        val roles = RoleSource { who, entrance, _ -> if (who == staff) setOfNotNull(held[entrance]?.let { Held(it, entrance) }) else emptySet() }
+        val delegated = setOf(zues.app.policy.Action.READ_RISK_BOARD.name)
+        val roles = RoleSource { who, entrance, _ -> if (who == staff) setOfNotNull(held[entrance]?.let { Held(it, entrance, powers = delegated) }) else emptySet() }
         return RiskBoardReading(sweep, registry, mandates, tariffs, mock<FundFloors>(), mock<Units>(), arrears, deployment, Policy(listOf(roles)), clock)
     }
 
     @Test
-    fun `PM-PMC-007 a staff member sees only the entrances they are assigned to, each read alone`() {
+    fun `PM-PMC-007 a staff member sees only the entrances they are assigned to and delegated the board in, each read alone`() {
         val board = reading(Deployment.PROFESSIONAL, mapOf(a to Role.PMC_STAFF)).of(staff)
         assertThat(board.on).isEqualTo(today)
         assertThat(board.rows.map { it.entranceId }).containsExactly(a)
         val only = board.rows.single()
-        assertThat(only.arrears.overdueMinor).describedAs("past due only, never the CURRENT band").isEqualTo(1_200)
-        assertThat(only.fundFloor.state).isEqualTo(FloorState.NOT_CHECKED)
+        assertThat(only.arrears!!.dueMinor).describedAs("fallen due only, never the CURRENT band").isEqualTo(1_200)
+        assertThat(only.fundFloor!!.state).isEqualTo(FloorState.NOT_CHECKED)
         verify(arrears, never()).forEntrance(org.mockito.kotlin.eq(b), any())
         verify(sweep, never()).of(org.mockito.kotlin.eq(b), any())
+    }
+
+    @Test
+    fun `PM-PMC-011 a fact that cannot be read is UNKNOWN on its row and the board still answers`() {
+        val reading = reading(Deployment.PROFESSIONAL, mapOf(a to Role.PMC_STAFF, b to Role.PMC_STAFF))
+        whenever(arrears.forEntrance(org.mockito.kotlin.eq(b), any())).thenThrow(IllegalStateException("no payment term in force"))
+        val rows = reading.of(staff).rows.associateBy { it.entranceId }
+        assertThat(rows.getValue(b).arrears).isNull()
+        assertThat(rows.getValue(b).unknown).containsExactly(UnknownFact(RiskFact.ARREARS, "no payment term in force"))
+        assertThat(rows.getValue(b).overdueFilings).isNotNull()
+        assertThat(rows.getValue(a).unknown).isEmpty()
+        assertThat(rows.getValue(a).arrears!!.dueMinor).isEqualTo(1_200)
+        assertThat(rows.getValue(b).rank).describedAs("unknown arrears rank ahead of known").isLessThan(rows.getValue(a).rank)
+    }
+
+    @Test
+    fun `PM-PMC-011 a staff member not delegated the board is refused`() {
+        val roles = RoleSource { who, entrance, _ -> if (who == staff) setOf(Held(Role.PMC_STAFF, entrance)) else emptySet() }
+        reading(Deployment.PROFESSIONAL, emptyMap())
+        val undelegated = RiskBoardReading(sweep, registry, mandates, tariffs, mock<FundFloors>(), mock<Units>(), arrears, Deployment.PROFESSIONAL, Policy(listOf(roles)), clock)
+        assertThatThrownBy { undelegated.of(staff) }.isInstanceOf(RiskBoardForbidden::class.java)
     }
 
     @Test

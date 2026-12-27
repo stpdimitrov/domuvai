@@ -583,9 +583,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ASK_AGENT, Role.MB, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.CTL, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.CSH, "PM-AI-006"),
-            // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007);
-            // the firm's own read, so no delegated power — and no office of the entrance holds it (PM-PMC-011)
-            Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011"),
+            // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
+            // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
+            Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),
         ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }

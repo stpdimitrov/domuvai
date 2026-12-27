@@ -906,7 +906,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates ending this calendar month, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the overdue debt in EUR minor units — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance */
+        /** A firm person's portfolio risk board on today in Sofia (professional deployment only, 409 self-managed): one row per entrance where they hold PMC_STAFF with the board delegated by the firm's checklist, each read alone — overdue statutory tasks (count, oldest due day, law and engine versions), office mandates whose last day is this calendar month or held past term, the fund-floor check of the tariff in force (BELOW, NOT_CHECKED or MET) and the debt fallen due in EUR minor units, any fact that cannot be read marked unknown — ranked lexicographically in that order, no weights and no figure across entrances; 403 to anyone holding it in no entrance */
         get: operations["get_compliance_risk_board"];
         put?: never;
         post?: never;
@@ -4981,12 +4981,14 @@ export interface components {
             on: string;
         };
         EndingMandate: {
+            /** Format: date */
+            lastDay: string;
             /** Format: uuid */
             mandateId: string;
             /** @enum {string} */
             role: "OWN" | "USR" | "OCC" | "BM" | "MB" | "CTL" | "CSH" | "PMC_STAFF" | "MUN" | "SYS_ADMIN";
-            /** Format: date */
-            validTo: string;
+            /** @enum {string} */
+            standing: "IN_TERM" | "ELECTION_DUE" | "EXPIRED_ACTING";
         };
         EnergyProgramme: {
             applicant: components["schemas"]["ProgrammeApplicant"];
@@ -5058,9 +5060,9 @@ export interface components {
             /** Format: uuid */
             entranceId: string;
         };
-        EntranceOverdueDebt: {
+        EntranceDueDebt: {
             /** Format: int64 */
-            overdueMinor: number;
+            dueMinor: number;
         };
         EntranceView: {
             /** Format: uuid */
@@ -7376,15 +7378,16 @@ export interface components {
             rows: components["schemas"]["RiskRow"][];
         };
         RiskRow: {
-            arrears: components["schemas"]["EntranceOverdueDebt"];
+            arrears?: components["schemas"]["EntranceDueDebt"];
             /** Format: uuid */
             entranceId: string;
-            expiringMandates: components["schemas"]["ExpiringMandates"];
-            fundFloor: components["schemas"]["FundFloorStanding"];
+            expiringMandates?: components["schemas"]["ExpiringMandates"];
+            fundFloor?: components["schemas"]["FundFloorStanding"];
             label: string;
-            overdueFilings: components["schemas"]["OverdueFilings"];
+            overdueFilings?: components["schemas"]["OverdueFilings"];
             /** Format: int32 */
             rank: number;
+            unknown: components["schemas"]["UnknownFact"][];
         };
         SeedCommonParts: {
             structureType?: string;
@@ -7928,6 +7931,11 @@ export interface components {
         };
         UnitsCreatedResponse: {
             unitIds: string[];
+        };
+        UnknownFact: {
+            /** @enum {string} */
+            fact: "OVERDUE_FILINGS" | "EXPIRING_MANDATES" | "FUND_FLOOR" | "ARREARS";
+            reason: string;
         };
         UntieLogin: {
             issuer?: string;

@@ -65,8 +65,7 @@ class DelegatedPowersTest {
         assertThat(delegableActsOn("9999-12-31")).isEmpty()
         val everything = Action.entries.map { it.name }.toTypedArray()
         val policy = policy(listOf(checklist(inA, "2026-03-01", *everything))) { delegableActsOn(it.toString()) }
-        // the firm's own risk board is no act of the entrance's offices a checklist delegates (PM-PMC-011): it is not among them
-        for (action in Action.entries - Action.READ_RISK_BOARD) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(a)))
+        for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(a)))
             assertThat(policy.decide(asker, action, resource, day("2026-06-01")).allowed).describedAs("$action $resource").isFalse()
         // a test-only act delegable from a later day is not delegable before it
         val later = listOf(DelegableAct("READ_FUND", "2026-07-01", "test only"))
