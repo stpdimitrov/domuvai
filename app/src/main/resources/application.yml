@@ -56,6 +56,20 @@ domuvai:
   transit:
     insecure-local: ${DOMUVAI_INSECURE_LOCAL_TRANSIT:}
 
+  # The per-entrance keys, checked at every start (PM-SEC-010, ADR-017 §2.3, §2.4 assertions 3–4): the KMS answers and a
+  # canary round-trips, and every entrance has its KEK and a wrapped DEK that unwraps — or the start is refused. No KMS
+  # vendor is chosen yet (§6): DOMUVAI_LOCAL_KMS=1 is the one adapter, its KEKs in the file DOMUVAI_LOCAL_KMS_FILE, logged
+  # on every start, refused with an issuer not on this machine, never for personal data in production. With neither,
+  # nothing starts. An entrance gets its key when it is registered; existing ones by the one-off command
+  # `DOMUVAI_KEYRING_PROVISION_EXISTING=1 java -jar app.jar --spring.main.web-application-type=none`, which then stops.
+  kms:
+    local: ${DOMUVAI_LOCAL_KMS:}
+    local-file: ${DOMUVAI_LOCAL_KMS_FILE:}
+  keyring:
+    provision-existing: ${DOMUVAI_KEYRING_PROVISION_EXISTING:}
+    # How long an unwrapped DEK stays in memory (ADR-017 §4), an ISO duration: an operational setting, not a legal number.
+    dek-cache: ${DOMUVAI_DEK_CACHE:PT5M}
+
   # The deployment's mode (PM-PMC-014): SELF_MANAGED — an owner-manager running their entrance, no company at all — or
   # PROFESSIONAL — a firm running a portfolio, with the firm's mandate and its register entry. Any other word stops the
   # application at start.

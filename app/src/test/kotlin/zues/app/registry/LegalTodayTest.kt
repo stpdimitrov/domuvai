@@ -33,7 +33,7 @@ class LegalTodayTest {
     private val parties: PartyRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 17 June in Sofia (UTC+3 in summer)
     private val sofiaDay = LocalDate.parse("2026-06-17")
-    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight)
+    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight, mock())
     private val ownership = OwnershipService(aggregates, parties, mock(), units, lateNight)
 
     private val entranceId = UUID.randomUUID()

@@ -109,7 +109,7 @@ object Register {
     )
 
     /** The schemas whose every table is classified here: every schema a migration creates a table in. */
-    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy", "agent")
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy", "agent", "app")
 
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
@@ -201,6 +201,7 @@ object Register {
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
         "compliance.registry_filing", "compliance.demotion_notice", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
+        "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)
     )
 }
 

@@ -23,6 +23,9 @@ name: e2e
 # and the web reaching the API (API_URL) and the web itself (http://localhost:3000). They are ADR-017 §2.1 hops that the
 # API's start-up check does not read — the API is given no DOMUVAI_WEB_URL or DOMUVAI_PUBLIC_URL — and they are left to
 # the manifest gate of §2.4 once infra/ holds the deployment's manifests.
+# SEC10-02 — the per-entrance keys (PM-SEC-010, ADR-017 §2.3, §2.4 assertions 3–4): both API starts run on the local KMS
+# (DOMUVAI_LOCAL_KMS=1 — no KMS vendor exists yet), its KEKs made in this run's temp folder. The seed's entrances get
+# their keys as they are registered; the closed start then finds every one of them with a key that unwraps.
 # Not path-filtered, so it runs on every PR — a required check on main.
 on:
   push: { branches: [main] }
@@ -61,7 +64,7 @@ jobs:
           # this runner trusts the CA — curl and Python reach Keycloak verified; the web's Node reads it from NODE_EXTRA_CA_CERTS
           sudo cp "$tls/ca.crt" /usr/local/share/ca-certificates/domuvai-e2e.crt && sudo update-ca-certificates > /dev/null
           keytool -importcert -noprompt -alias domuvai-e2e -file "$tls/ca.crt" -keystore "$tls/trust.p12" -storetype PKCS12 -storepass e2e-trust
-          { echo "TLS=$tls"; echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"; echo "NODE_EXTRA_CA_CERTS=$tls/ca.crt"
+          { echo "DOMUVAI_LOCAL_KMS=1"; echo "DOMUVAI_LOCAL_KMS_FILE=$RUNNER_TEMP/kms/keys"; echo "TLS=$tls"; echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"; echo "NODE_EXTRA_CA_CERTS=$tls/ca.crt"
             echo "DB_URL=jdbc:postgresql://localhost:5432/domuvai?currentSchema=registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public&sslmode=verify-full&sslrootcert=$tls/ca.crt"
           } >> "$GITHUB_ENV"
           # ready once it answers over TCP: the server initdb starts first listens on its socket only
@@ -190,6 +193,13 @@ jobs:
           grep -F "assertion 1 PASS — the live database connection reports TLS" api.log
           grep -F "assertion 2 PASS — DOMUVAI_AUTH_ISSUER is https" api.log
           if grep -F DOMUVAI_INSECURE_LOCAL_TRANSIT api.log api-seed.log; then exit 1; fi
+          # … and the keys: the canary round-trips, and every seeded entrance has its key, made when it was registered
+          grep -F "assertion 3 PASS — the KMS answers and a canary round-trips under local:canary" api.log
+          grep -F "assertion 4 PASS — every entrance has a KEK in the KMS and a wrapped DEK in the keyring" api.log
+          grep -F "LOCAL KMS, NOT FOR PERSONAL DATA IN PRODUCTION" api.log
+          ask() { docker exec postgres psql -U postgres -h localhost -d domuvai -Atc "$1"; }
+          test "$(ask 'select count(*) from registry.entrance')" -ge 2
+          test "$(ask 'select count(*) from registry.entrance e where not exists (select from app.entrance_key k where k.entrance_id = e.id)')" = 0
 
       - name: The administrator says who is who — the person signing in and the check's manager client are the seeded entrance's board, the check's client its controller, the person signing in the second entrance's manager (AUTH-04, AUTH-05c, PM-GOV-006)
         run: |
