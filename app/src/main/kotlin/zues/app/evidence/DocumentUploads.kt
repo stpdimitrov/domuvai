@@ -54,7 +54,8 @@ class DocumentTooLarge(maxBytes: Long) : RuntimeException("a document is uploade
  * already has (none of evidence's own): the manager and the board store any kind — as they record work orders — and
  * read every document of the entrance, as do those who read its work orders (the controller too); an owner or user
  * stores only a photograph of a defect — as they report one — and reads only what they uploaded themselves, as they
- * read only their own reports (Rule: PM-MNT-014). The size and the media types accepted are the deployment's product
+ * read only their own reports (Rule: PM-MNT-014). A signatory of a constative protocol also reads that protocol's
+ * text, and no other document (Rule: PM-DOC-003). The size and the media types accepted are the deployment's product
  * settings, not law. Serves BOTH modes.
  */
 @Service
@@ -62,6 +63,7 @@ class DocumentUploads internal constructor(
     private val documents: Documents,
     private val store: DocumentStore,
     private val policy: Policy,
+    private val protocols: ConstativeProtocols,
     private val clock: Clock,
     @Value("\${domuvai.evidence.upload.max-bytes}") private val maxBytes: Long,
     @Value("\${domuvai.evidence.upload.media-types}") private val mediaTypes: Set<String>,
@@ -130,10 +132,12 @@ class DocumentUploads internal constructor(
     /** A document's bytes exactly as stored — the original a court sees, never a re-encoded copy (Rule: PM-DOC-009). */
     // Rule: PM-DOC-009
     // Rule: PM-MNT-014
+    // Rule: PM-DOC-003
     @Transactional(readOnly = true)
     fun content(who: Asking, entranceId: UUID, documentId: UUID): Pair<StoredDocument, ByteArray> {
         val mine = readsOnlyOwn(who, entranceId)
-        val document = store.find(entranceId, documentId)?.takeIf { !mine || it.authorPartyId == who.party }
+        val document = store.find(entranceId, documentId)
+            ?.takeIf { !mine || it.authorPartyId == who.party || protocols.asSignatory(who, entranceId, documentId) != null }
             ?: throw NoSuchElementException("no document $documentId in entrance $entranceId")
         return document to checkNotNull(store.bytes(document.contentHash)) { "the bytes of document $documentId are missing" }
     }

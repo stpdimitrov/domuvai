@@ -156,4 +156,85 @@ class ConstativeProtocolsIT {
         sign(e, chair, protocol).andExpect(status().isOk).andExpect(jsonPath("$.complete").value(false))
         sign(e, member, protocol).andExpect(status().isOk).andExpect(jsonPath("$.complete").value(true))
     }
+
+    private fun read(e: Entrance, login: String, protocol: String) = mvc.perform(get("/api/evidence/entrances/${e.id}/constative-protocols/$protocol").with(signed(login)))
+    private fun text(e: Entrance, login: String, document: Any) = mvc.perform(get("/api/evidence/entrances/${e.id}/documents/$document/content").with(signed(login)))
+    private fun drawn(e: Entrance, login: String): String = draw(e, login, ownership.registerParty(RegisterParty(e.id, "Стоян Стоянов")))
+        .andExpect(status().isCreated).andReturn().response.contentAsString.substringAfter("\"documentId\":\"").substringBefore('"')
+
+    @Test
+    fun `PM-DOC-003 an owner who may sign reads the protocol and its text`() {
+        val (e, offices) = entrance("BM")
+        val owner = e.titled("OWN", 0, "Иван Петров")
+        val user = e.titled("USR", 0, "Петя Иванова")
+        val protocol = drawn(e, offices[0])
+        read(e, owner, protocol).andExpect(status().isOk).andExpect(jsonPath("$.documentId").value(protocol))
+        val bytes = text(e, owner, protocol).andExpect(status().isOk).andReturn().response.contentAsByteArray
+        assertThat(bytes.toString(Charsets.UTF_8)).startsWith("КОНСТАТИВЕН ПРОТОКОЛ")
+        sign(e, owner, protocol).andExpect(status().isOk)
+        sign(e, user, protocol).andExpect(status().isOk)
+        // one who signed still reads what they signed; once the two have signed, another owner signs no more, so reads no more
+        read(e, owner, protocol).andExpect(status().isOk)
+        text(e, user, protocol).andExpect(status().isOk)
+        val third = e.titled("OWN", 1, "Георги Георгиев")
+        read(e, third, protocol).andExpect(status().isForbidden)
+        text(e, third, protocol).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `PM-DOC-003 an owner who may sign reads no other document`() {
+        val (e, offices) = entrance("BM")
+        val owner = e.titled("OWN", 0, "Иван Петров")
+        drawn(e, offices[0])
+        val others = jdbc.queryForList("SELECT id FROM evidence.document WHERE entrance_id = ? AND kind <> ?", UUID::class.java, e.id, "CONSTATIVE_PROTOCOL")
+        // a file merely uploaded under the protocol's kind is no protocol to be signed
+        val someone = ownership.registerParty(RegisterParty(e.id, "Друго Лице"))
+        val uploaded = documents.store(StoreDocument(e.id, "entrance:${e.id}", "CONSTATIVE_PROTOCOL", "text/plain", "друг".toByteArray(), someone, breach = BreachRecord(someone, "друго", Instant.now(), "таван"))).id
+        assertThat(others).isNotEmpty()
+        (others + uploaded).forEach {
+            text(e, owner, it).andExpect(status().isNotFound)
+            read(e, owner, it.toString()).andExpect(status().isNotFound)
+        }
+        mvc.perform(get("/api/evidence/entrances/${e.id}/documents").with(signed(owner))).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
+    }
+
+    @Test
+    fun `PM-DOC-003 a person who may not sign is refused`() {
+        val (e, offices) = entrance("MB", "MB")
+        val owner = e.titled("OWN", 0, "Иван Петров")          // the policy lets an owner sign, a board's protocol does not
+        val unrelated = e.person("Мария Тодорова").second       // and the policy gives no role no signing at all
+        val protocol = drawn(e, offices[0])
+        val (other, _) = entrance("BM")
+        val stranger = other.titled("OWN", 0, "Чужд Собственик")
+        listOf(owner, unrelated, stranger).forEach {
+            read(e, it, protocol).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-MNT-001"))
+        }
+        text(e, owner, protocol).andExpect(status().isNotFound)
+        listOf(unrelated, stranger).forEach { text(e, it, protocol).andExpect(status().isForbidden) }
+    }
+
+    @Test
+    fun `PM-DOC-003 a former signer who holds no role any more is refused`() {
+        val (e, offices) = entrance("BM")
+        val owner = e.titled("OWN", 0, "Иван Петров")
+        val protocol = drawn(e, offices[0])
+        sign(e, owner, protocol).andExpect(status().isOk)
+        read(e, owner, protocol).andExpect(status().isOk)
+        jdbc.update("UPDATE registry.title SET valid_to = ? WHERE entrance_id = ?", today.minusDays(1), e.id)
+        read(e, owner, protocol).andExpect(status().isForbidden)
+        text(e, owner, protocol).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `PM-DOC-003 an owner of one entrance reads no protocol of another`() {
+        val (a, _) = entrance("BM")
+        val (b, officesB) = entrance("BM")
+        val owner = a.titled("OWN", 0, "Иван Петров")
+        val unrelated = a.person("Мария Тодорова").second
+        val protocol = drawn(b, officesB[0])
+        read(a, owner, protocol).andExpect(status().isNotFound)
+        text(a, owner, protocol).andExpect(status().isNotFound)
+        read(a, unrelated, protocol).andExpect(status().isForbidden)
+        text(a, unrelated, protocol).andExpect(status().isForbidden)
+    }
 }

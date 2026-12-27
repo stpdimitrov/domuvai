@@ -118,6 +118,11 @@ fun capacityToSign(required: RequiredSignatories, signed: List<ProtocolSignature
     return capacity
 }
 
+/** Whether [reader] has signed this protocol or could sign it now (Rule: PM-DOC-003): what one signs, one may read. */
+// Rule: PM-DOC-003
+fun isSignatory(required: RequiredSignatories, signed: List<ProtocolSignature>, reader: UUID, roles: Set<Role>): Boolean =
+    signed.any { it.partyId == reader } || runCatching { capacityToSign(required, signed, reader, roles) }.isSuccess
+
 /** Complete once every required signature is recorded (Rule: PM-DOC-003): the whole board, or the manager and the owners/users. */
 // Rule: PM-DOC-003
 fun protocolComplete(required: RequiredSignatories, signed: List<ProtocolSignature>): Boolean = when (required.executive) {
@@ -164,7 +169,8 @@ private val SOFIA: ZoneId = ZoneId.of("Europe/Sofia")
  * The constative protocol of a breach (Rule: PM-DOC-003): drawn from the violation register, in Bulgarian, stored as a
  * document of the violation, by the manager or the board — the register's own access; signed, each for themselves, by
  * the signatories the governance in office on the day it was drawn requires; complete once they all have. Signing is
- * append-only. Serves BOTH modes.
+ * append-only. Read by those who read the register, and by each signatory: the policy lets them sign, and this
+ * protocol takes, or has taken, their signature. Serves BOTH modes.
  */
 @Service
 class ConstativeProtocols(
@@ -210,14 +216,41 @@ class ConstativeProtocols(
     }
 
     // Rule: PM-DOC-003
+    // Rule: PM-SEC-002
     @Transactional(readOnly = true)
     fun read(by: Asking, entranceId: UUID, documentId: UUID): ConstativeProtocol {
-        gate(by, Action.READ_WORK_ORDERS, entranceId)
-        return store.find(entranceId, documentId) ?: throw NoSuchElementException("no constative protocol $documentId in entrance $entranceId")
+        val register = policy.decide(by, Action.READ_WORK_ORDERS, Resource.OfEntrance(entranceId), today())
+        if (by.login != null && register.allowed) {
+            return store.find(entranceId, documentId) ?: throw NoSuchElementException("no constative protocol $documentId in entrance $entranceId")
+        }
+        asSignatory(by, entranceId, documentId)?.let { return it }
+        // one who may sign here is told an id is no protocol of this entrance; anyone else is only refused
+        if (maySign(by, entranceId, today()) && store.find(entranceId, documentId) == null) {
+            throw NoSuchElementException("no constative protocol $documentId in entrance $entranceId")
+        }
+        throw ProtocolRefused(register.ruleId, "refused by the policy (${register.ruleId})")
     }
 
+    /** The protocol [documentId] of the entrance, to one of its signatories; null to anyone else, or if it is none. */
+    // Rule: PM-DOC-003
+    // Rule: PM-SEC-002
+    @Transactional(readOnly = true)
+    fun asSignatory(by: Asking, entranceId: UUID, documentId: UUID): ConstativeProtocol? {
+        val today = today()
+        val reader = by.party ?: return null
+        if (!maySign(by, entranceId, today)) return null
+        val protocol = store.find(entranceId, documentId) ?: return null
+        val roles = policy.rolesOf(by, entranceId, today).mapTo(mutableSetOf()) { it.role }
+        return protocol.takeIf { isSignatory(it.required, it.signatures, reader, roles) }
+    }
+
+    private fun maySign(by: Asking, entranceId: UUID, today: LocalDate) =
+        by.login != null && policy.decide(by, Action.SIGN_CONSTATIVE_PROTOCOL, Resource.OfEntrance(entranceId), today).allowed
+
+    private fun today(): LocalDate = LocalDate.parse(toSofiaDate(clock.instant()))
+
     private fun gate(by: Asking, action: Action, entranceId: UUID): LocalDate {
-        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val today = today()
         val decision = policy.decide(by, action, Resource.OfEntrance(entranceId), today)
         if (by.login == null || !decision.allowed) throw ProtocolRefused(decision.ruleId, "refused by the policy (${decision.ruleId})")
         return today
