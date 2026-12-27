@@ -1,0 +1,124 @@
+package zues.app.registry
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceKeys
+import zues.app.EntranceScope
+import zues.app.FieldCipher
+import zues.app.SharedPostgres
+import zues.app.policy.Asking
+import java.sql.DriverManager
+import java.util.UUID
+
+/**
+ * The party's contacts as entered, sealed under the entrance's key (PM-SEC-010, ADR-017 §2.3), read from the raw row by a
+ * connection outside the application, as an operator or a stolen backup would see it. Docker-gated — runs in CI.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(properties = ["domuvai.auth.mode=off"])
+class ContactSealingIT {
+
+    companion object {
+        @JvmStatic
+        val postgres = SharedPostgres.database()
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            val schemas = "registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public"
+            registry.add("spring.datasource.url") { "${postgres.jdbcUrl}&currentSchema=$schemas" }
+            registry.add("spring.datasource.username") { postgres.username }
+            registry.add("spring.datasource.password") { postgres.password }
+        }
+    }
+
+    @Autowired lateinit var entries: FilingParticularsEntries
+    @Autowired lateinit var sealing: ContactEntriesToSeal
+    @Autowired lateinit var cipher: FieldCipher
+    @Autowired lateinit var keys: EntranceKeys
+
+    /** One raw row of the table, as the login reads it: each column as stored. */
+    private class Raw(val phone: String?, val email: String?, val phoneSealed: ByteArray?, val emailSealed: ByteArray?)
+
+    private fun <T> sql(query: String, vararg args: Any, read: (java.sql.ResultSet) -> T): List<T> =
+        DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { c ->
+            c.prepareStatement(query).use { s ->
+                args.forEachIndexed { i, v -> s.setObject(i + 1, v) }
+                if (!query.trimStart().startsWith("SELECT")) { s.executeUpdate(); emptyList() }
+                else s.executeQuery().use { rs -> generateSequence { if (rs.next()) read(rs) else null }.toList() }
+            }
+        }
+
+    private fun raw(party: UUID): List<Raw> = sql(
+        "SELECT phone, email, phone_sealed, email_sealed FROM registry.party_contact_entry WHERE party_id = ? ORDER BY entered_at, id", party,
+    ) { Raw(it.getString(1), it.getString(2), it.getBytes(3), it.getBytes(4)) }
+
+    /** An entrance and a party of it, written straight into the registry, the entrance given its key. */
+    private fun party(): Pair<UUID, UUID> {
+        val condominium = UUID.randomUUID()
+        val entrance = UUID.randomUUID()
+        val party = UUID.randomUUID()
+        sql("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Шипка 1')", condominium) {}
+        sql("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", entrance, condominium) {}
+        sql("INSERT INTO registry.party (id, full_name, entrance_id) VALUES (?, 'Анна Петрова', ?)", party, entrance) {}
+        EntranceScope.within(EntranceScope.of(entrance)) { keys.provision(entrance) }
+        return entrance to party
+    }
+
+    private fun opened(entrance: UUID, row: Raw) = EntranceScope.within(EntranceScope.of(entrance)) {
+        row.phoneSealed?.let { cipher.open(entrance, CONTACT_PHONE, it) } to row.emailSealed?.let { cipher.open(entrance, CONTACT_EMAIL, it) }
+    }
+
+    @Test
+    fun `PM-SEC-010 a new contact is stored sealed, never in plaintext`() {
+        val (entrance, party) = party()
+        val answer = EntranceScope.within(EntranceScope.of(entrance)) {
+            entries.contacts(entrance, party, EnterContacts("+359 88 123 4567", "anna@example.bg"), Asking(null, null))
+        }
+        assertThat(answer).isEqualTo(EnterContacts("+359 88 123 4567", "anna@example.bg"))   // the answer is unchanged
+        val row = raw(party).single()
+        assertThat(row.phone).isNull()
+        assertThat(row.email).isNull()
+        assertThat(String(row.phoneSealed!!, Charsets.ISO_8859_1)).doesNotContain("4567")
+        assertThat(String(row.emailSealed!!, Charsets.ISO_8859_1)).doesNotContain("anna")
+        assertThat(opened(entrance, row)).isEqualTo("+359 88 123 4567" to "anna@example.bg")
+        // a value written in plaintext beside a sealed one is refused by the table itself
+        val both = runCatching {
+            sql("INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone, phone_sealed, entered_at) VALUES (?, ?, ?, 'x', ?, now())",
+                UUID.randomUUID(), entrance, party, row.phoneSealed!!) {}
+        }.exceptionOrNull()
+        assertThat(both).hasMessageContaining("party_contact_entry_phone_one_way")
+    }
+
+    @Test
+    fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
+        val (entrance, party) = party()
+        val (other, ofOther) = party()
+        // rows as written before the cipher: in plaintext
+        sql("INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone, email, entered_at) VALUES (?, ?, ?, '+359 2 000 000', 'Anna@Example.bg', now())", UUID.randomUUID(), entrance, party) {}
+        sql("INSERT INTO registry.party_contact_entry (id, entrance_id, party_id, phone, entered_at) VALUES (?, ?, ?, '+359 2 111 111', now())", UUID.randomUUID(), other, ofOther) {}
+        EntranceScope.within(EntranceScope.of(entrance)) { entries.contacts(entrance, party, EnterContacts(null, "new@example.bg"), Asking(null, null)) }
+
+        val system = EntranceScope.System("ContactSealingIT: the one-off sealing")
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(2)
+        val once = raw(party) + raw(ofOther)
+        assertThat(once).allMatch { it.phone == null && it.email == null }
+        assertThat(raw(party).map { opened(entrance, it) }).containsExactly("+359 2 000 000" to "Anna@Example.bg", null to "new@example.bg")
+        assertThat(raw(ofOther).map { opened(other, it) }).containsExactly("+359 2 111 111" to null)   // each under its own entrance's key
+
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        val twice = raw(party) + raw(ofOther)
+        assertThat(twice.map { it.phoneSealed?.toList() to it.emailSealed?.toList() }).isEqualTo(once.map { it.phoneSealed?.toList() to it.emailSealed?.toList() })
+
+        // the sealing is the one change the table lets through: a sealed row is not unsealed, swapped or emptied
+        sql("UPDATE registry.party_contact_entry SET phone = 'x', phone_sealed = NULL WHERE party_id = ?", party) {}
+        sql("UPDATE registry.party_contact_entry SET email_sealed = phone_sealed WHERE party_id = ?", party) {}
+        assertThat(raw(party).map { it.phoneSealed?.toList() to it.emailSealed?.toList() })
+            .isEqualTo(once.take(2).map { it.phoneSealed?.toList() to it.emailSealed?.toList() })
+    }
+}

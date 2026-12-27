@@ -2,6 +2,8 @@ package zues.app.registry
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -9,6 +11,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceKeys
+import zues.app.EntranceScope
+import zues.app.FieldCipher
 import zues.app.SharedPostgres
 import zues.app.policy.Asking
 import java.util.UUID
@@ -35,11 +40,19 @@ class FilingParticularsEntriesIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var entries: FilingParticularsEntries
     @Autowired lateinit var filing: FilingParticulars
+    @Autowired lateinit var keys: EntranceKeys
+    @Autowired lateinit var cipher: FieldCipher
+
+    /** The deployment's own scope: the entrances here are written straight into the registry, and given their keys. */
+    private var before: EntranceScope? = null
+    @BeforeEach fun scope() { before = EntranceScope.enter(EntranceScope.System("FilingParticularsEntriesIT")) }
+    @AfterEach fun unscope() = EntranceScope.restore(before)
 
     private val nobody = Asking(null, null)
 
     private fun entrance(condominium: UUID, label: String): UUID = UUID.randomUUID().also {
         jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, ?, 'GA')", it, condominium, label)
+        keys.provision(it)
     }
 
     private fun condominium(): UUID = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Шипка 1')", it) }
@@ -98,15 +111,17 @@ class FilingParticularsEntriesIT {
         entries.contacts(a, member, EnterContacts("+359 88 123 4567", null), nobody)
         entries.contacts(a, member, EnterContacts(null, "anna@example.bg"), nobody)
 
-        fun contactRows() = jdbc.queryForList("SELECT phone, email FROM registry.party_contact_entry WHERE party_id = ? ORDER BY entered_at", member)
-        assertThat(contactRows().map { it["phone"] to it["email"] }).containsExactly("+359 88 123 4567" to null, null to "anna@example.bg")
+        fun contactRows() = jdbc.queryForList("SELECT phone, email, phone_sealed, email_sealed FROM registry.party_contact_entry WHERE party_id = ? ORDER BY entered_at", member)
+            .map { listOf(it["phone"], it["email"], (it["phone_sealed"] as ByteArray?)?.let { s -> cipher.open(a, CONTACT_PHONE, s) }, (it["email_sealed"] as ByteArray?)?.let { s -> cipher.open(a, CONTACT_EMAIL, s) }) }
+        assertThat(contactRows()).containsExactly(listOf(null, null, "+359 88 123 4567", null), listOf(null, null, null, "anna@example.bg"))
         assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.party_contact_entry WHERE party_id = ? AND entered_at IS NOT NULL", Int::class.java, member)).isEqualTo(2)
 
         jdbc.update("UPDATE registry.party_contact_entry SET phone = 'x' WHERE party_id = ?", member)
+        jdbc.update("UPDATE registry.party_contact_entry SET phone_sealed = NULL, email_sealed = NULL WHERE party_id = ?", member)
         jdbc.update("DELETE FROM registry.party_contact_entry WHERE party_id = ?", member)
         jdbc.update("UPDATE registry.condominium_identifier_entry SET cadastral_id = 'x' WHERE entrance_id = ?", a)
         jdbc.update("DELETE FROM registry.condominium_identifier_entry WHERE entrance_id = ?", a)
-        assertThat(contactRows().map { it["phone"] to it["email"] }).containsExactly("+359 88 123 4567" to null, null to "anna@example.bg")
+        assertThat(contactRows()).containsExactly(listOf(null, null, "+359 88 123 4567", null), listOf(null, null, null, "anna@example.bg"))
         assertThat(jdbc.queryForList("SELECT cadastral_id FROM registry.condominium_identifier_entry WHERE entrance_id = ?", String::class.java, a))
             .containsExactly("68134.501.12")
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.party_contact_entry") }.hasMessageContaining("not emptied")

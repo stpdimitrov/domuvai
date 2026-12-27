@@ -32,14 +32,15 @@ class FilingTextTest {
     fun `PM-BOOK-011 a caller the book's entry refuses writes no contact and reads nothing`() {
         val jdbc = mock<JdbcTemplate>()
         val policy = mock<Policy>()
+        val cipher = mock<zues.app.FieldCipher>()
         whenever(policy.decide(any(), eq(Action.ENTER_BOOK), any(), any())).thenReturn(Decision(false, "PM-BOOK-005", null, 1))
-        val entries = FilingParticularsEntries(jdbc, policy, Clock.fixed(Instant.parse("2026-12-19T10:00:00Z"), ZoneOffset.UTC))
+        val entries = FilingParticularsEntries(jdbc, policy, Clock.fixed(Instant.parse("2026-12-19T10:00:00Z"), ZoneOffset.UTC), cipher)
         val owner = Asking(null, UUID.randomUUID())
 
         assertThatThrownBy { entries.contacts(UUID.randomUUID(), UUID.randomUUID(), EnterContacts("+359", null), owner) }
             .isInstanceOf(BookReadForbidden::class.java)
         assertThatThrownBy { entries.identifiers(UUID.randomUUID(), EnterIdentifiers("x"), owner) }
             .isInstanceOf(BookReadForbidden::class.java)
-        verifyNoInteractions(jdbc)
+        verifyNoInteractions(jdbc, cipher)
     }
 }
