@@ -1313,6 +1313,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/entrances/{entranceId}/municipal-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a party — the municipality — may read this entrance's export from a first day through an optional last day — only the entrance's manager or board (403 naming PM-SEC-001 otherwise). Kept as recorded, with the login that recorded it. While it is in force the party holds MUN in this entrance only, which reads the adopted ЗМДТ statement of users and nothing else */
+        post: operations["post_identity_entrances_entranceId_municipal_access"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/entrances/{entranceId}/municipal-access/{accessId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the last day a municipal access runs, once (409 after) — only the entrance's manager or board. From the next day the party holds no MUN in the entrance. A row of its own: the access is never edited */
+        post: operations["post_identity_entrances_entranceId_municipal_access_accessId_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/entrances/{entranceId}/service-breaches": {
         parameters: {
             query?: never;
@@ -3527,7 +3561,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else) */
+        /** The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller, and — read-only, this and no other read — the municipality while the manager's record of its access is in force (403 to anyone else) */
         get: operations["get_registry_entrances_entranceId_zmdt_statements_year"];
         put?: never;
         post?: never;
@@ -4826,6 +4860,10 @@ export interface components {
             on?: string;
             protocolRef?: string;
         };
+        EndMunicipalAccess: {
+            /** Format: date */
+            lastDay?: string;
+        };
         EndStaffAssignment: {
             /** Format: date */
             on?: string;
@@ -5745,6 +5783,16 @@ export interface components {
             matchesLedger: boolean;
             posting?: components["schemas"]["ReportPostingView"];
         };
+        MunicipalAccessEnded: {
+            /** Format: uuid */
+            accessId: string;
+            /** Format: date */
+            lastDay: string;
+        };
+        MunicipalAccessRecorded: {
+            /** Format: uuid */
+            accessId: string;
+        };
         MyUnit: {
             designation: string;
             /** Format: uuid */
@@ -6628,6 +6676,14 @@ export interface components {
             /** Format: int32 */
             plannedYear: number;
             title: string;
+        };
+        RecordMunicipalAccess: {
+            /** Format: date */
+            lastDay?: string;
+            /** Format: uuid */
+            partyId?: string;
+            /** Format: date */
+            validFrom?: string;
         };
         RecordNoticeSendRequest: {
             channel: string;
@@ -13883,6 +13939,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceTier"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_municipal_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMunicipalAccess"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipalAccessRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_identity_entrances_entranceId_municipal_access_accessId_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                accessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndMunicipalAccess"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipalAccessEnded"];
                 };
             };
             /** @description Bad Request */

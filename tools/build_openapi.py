@@ -47,7 +47,7 @@ RUNNING = {
  ('post', '/api/registry/entrances/{entranceId}/zmdt-statements'):
    ("Store the ЗМДТ statement of users as the GA adopted it — generated from the book as of asOf, for the year named, against the GA decision in force that adopted it (none named, or one not in force of this entrance, is a 400) — with its basis, basis hash, law and engine version. Append-only. By the manager or the board (403 to anyone else)", ['PM-REG-006', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/zmdt-statements/{year}'):
-   ("The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller (403 to anyone else)", ['PM-REG-006']),
+   ("The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller, and — read-only, this and no other read — the municipality while the manager's record of its access is in force (403 to anyone else)", ['PM-REG-006', 'PM-SEC-001']),
  ('get', '/api/registry/entrances/{entranceId}/common-parts'):
    ('The entrance\'s catalogue of common parts as it stands: each part common by nature (общи по предназначение) or by agreement, with its cost centre where one is named. Read by anyone holding a role in the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-ORG-008']),
  ('get', '/api/registry/entrances/{entranceId}/common-parts/history'):
@@ -301,6 +301,10 @@ RUNNING = {
    ("Record that the firm put one of its people on this entrance under its own mandate here, from the firm's written assignment — only the deployment's administrator (403 naming PM-PMC-007 otherwise), in a professional deployment only (409 naming PM-PMC-014). The person is never the firm itself; the assignment begins no earlier than the firm's mandate. Kept as recorded; on the record, refusals too", ['PM-PMC-007', 'PM-PMC-014', 'PM-SEC-001', 'PM-SEC-004']),
  ('post', '/api/identity/entrances/{entranceId}/staff-assignments/{assignmentId}/end'):
    ("Record the day a staff assignment ended, once (409 after), a day not in the future, with the firm's written act — only the deployment's administrator. From that day the person holds no PMC_STAFF in the entrance. On the record, refusals too", ['PM-PMC-007', 'PM-SEC-004', 'PM-SEC-011']),
+ ('post', '/api/identity/entrances/{entranceId}/municipal-access'):
+   ("Record that a party — the municipality — may read this entrance's export from a first day through an optional last day — only the entrance's manager or board (403 naming PM-SEC-001 otherwise). Kept as recorded, with the login that recorded it. While it is in force the party holds MUN in this entrance only, which reads the adopted ЗМДТ statement of users and nothing else", ['PM-SEC-001', 'PM-REG-006', 'PM-SEC-004']),
+ ('post', '/api/identity/entrances/{entranceId}/municipal-access/{accessId}/end'):
+   ("Record the last day a municipal access runs, once (409 after) — only the entrance's manager or board. From the next day the party holds no MUN in the entrance. A row of its own: the access is never edited", ['PM-SEC-001', 'PM-SEC-004']),
  ('get', '/api/identity/entrances/{entranceId}/mandates/delegated-powers'):
    ("Every checklist of powers the general assembly delegated to a firm under its mandate in the entrance, earliest first — the mandate, the day it is in force from (until a later checklist of the same mandate), the powers (each an action of the policy's matrix) and the GA decision. Read by whoever reads the entrance's mandates (403 otherwise)", ['PM-PMC-005', 'PM-SEC-001']),
  ('post', '/api/identity/entrances/{entranceId}/mandates/{mandateId}/delegated-powers'):

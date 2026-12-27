@@ -78,7 +78,7 @@ class ContainerAcknowledged(message: String) : RuntimeException(message)
  * and an application for containers (Rule: PM-REG-007). Each is recorded against a GA decision in force of the entrance
  * — none without one — read through [BindingDecisions], the port assembly implements. Recorded by the manager or the
  * board, as the book is (ENTER_BOOK, PM-BOOK-005; no access line of its own), read by those who read the book
- * (READ_BOOK); the statement's counts are a read of the book, entered in its access log (HEADCOUNT_READ). Everything
+ * (READ_BOOK), and the adopted statements also by the municipality (EXPORT_ZMDT_STATEMENT, MUN); the statement's counts are a read of the book, entered in its access log (HEADCOUNT_READ). Everything
  * stored is append-only (PM-SEC-004).
  */
 @Service
@@ -123,15 +123,28 @@ class MunicipalWaste(
         }.orForbidden()
     }
 
-    /** The year's task: due as the law holds it, and what was adopted for it. */
+    /**
+     * The year's task: due as the law holds it, and what was adopted for it. Those who read the book read it as before;
+     * the municipality (MUN) reads it as its export — the per-unit counts are personal data given to an outside party,
+     * so its read is entered in the book's access log (HEADCOUNT_READ), in a transaction of the entry's own that commits
+     * before the answer leaves, whatever follows. No transaction is held around this: the entry is never read-only's.
+     */
     // Rule: PM-REG-006
-    @Transactional(readOnly = true)
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
     fun task(entranceId: UUID, year: Int, who: Asking): ZmdtStatementTask {
-        decide(Action.READ_BOOK, entranceId, who)
-        require(year > 0) { "PM-REG-006: a statement is for a year" }
-        if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
-        val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
-        return ZmdtStatementTask(year, due, if (due == null) NO_DUE_DAY else null, statements(entranceId, year))
+        val build = {
+            require(year > 0) { "PM-REG-006: a statement is for a year" }
+            if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
+            val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
+            ZmdtStatementTask(year, due, if (due == null) NO_DUE_DAY else null, statements(entranceId, year))
+        }
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        if (open && who.login == null && who.party == null) return build()
+        val readsBook = policy.decide(who, Action.READ_BOOK, Resource.OfEntrance(entranceId), today)
+        if (readsBook.allowed) return build()
+        if (!policy.decide(who, Action.EXPORT_ZMDT_STATEMENT, Resource.OfEntrance(entranceId), today).allowed) throw BookReadForbidden(readsBook.ruleId)
+        return access.standing(entranceId, who, BookAccessKind.HEADCOUNT_READ, Action.EXPORT_ZMDT_STATEMENT, today, EXPORT_PURPOSE, serve = build).orForbidden()
     }
 
     // Rule: PM-REG-007
@@ -236,6 +249,7 @@ class MunicipalWaste(
     companion object {
         const val DRAFT_PURPOSE = "the ЗМДТ statement of users, drafted for the GA"
         const val ADOPT_PURPOSE = "the ЗМДТ statement of users, as the GA adopted it"
+        const val EXPORT_PURPOSE = "the ЗМДТ statement of users as the GA adopted it, exported to the municipality"
         const val NO_DUE_DAY = "TODO(legal): PM-REG-006 — the municipal deadline is not sourced; the task carries no due day"
     }
 }

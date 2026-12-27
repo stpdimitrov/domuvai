@@ -118,6 +118,7 @@ object Register {
         DataCategory.MANAGEMENT_BODIES to setOf(
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.pm_data_agreement", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "identity_org.service_level", "compliance.task",
             "registry.management_contract",
+            "identity_org.municipal_access", "identity_org.municipal_access_end", "identity_org.municipal_access_act",   // name the party given the municipality's export and the login that recorded it (PM-SEC-001)
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
             "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
