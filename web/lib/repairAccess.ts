@@ -4,7 +4,9 @@
  * API's; the web decides none of them.
  */
 import type { components } from "./api/schema.d.ts";
-import { minorOf } from "./money.ts";
+import { STATUS } from "./maintenance.ts";
+import { eur, minorOf } from "./money.ts";
+import { dayOf } from "./registers.ts";
 
 type Schemas = components["schemas"];
 type Input = Record<string, string>;
@@ -15,6 +17,13 @@ const YEAR = /^\d{4}$/;
 
 export const WORKS = { REPAIR: "ремонт", RECONSTRUCTION: "реконструкция", CONVERSION: "преустройство" };
 export const WORKS_CLASS = { NECESSARY: "необходим", URGENT: "неотложен", USEFUL: "полезен", LUXURY: "луксозен" };
+/** An open work and an item of the plan in force, as the narrow summary gives them (WEB-149). */
+// Rule: PM-ORG-012
+export const openWorkLine = (w: Schemas["OpenWork"]) => `${w.description} — ${WORKS_CLASS[w.workClass]}, ${STATUS[w.status]}, вдигната на ${dayOf(w.raisedOn)}`;
+// Rule: PM-ORG-012
+export const summaryItemLine = (i: Schemas["SummaryPlanItem"]) =>
+  `${i.plannedYear} г.: ${i.commonPart} — ${WORKS[i.works]}, ${WORKS_CLASS[i.worksClass]}, ${eur(i.estimateMinor)}`;
+
 export const PURPOSE = { SURVEY: "обследване", DESIGN: "проектиране", MEASUREMENT: "измерване", CONSTRUCTION: "строителство", INSTALLATION: "монтаж" };
 export const ANSWER = { GRANTED: "осигурява достъп", REFUSED: "отказва" };
 export const ACCESS = {

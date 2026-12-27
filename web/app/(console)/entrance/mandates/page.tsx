@@ -17,6 +17,7 @@ import { ActForm } from "@/app/(console)/ActForm";
 import { documentsOf } from "../documents";
 import { fileStep, generateAgreement } from "./associationActions";
 import { bulstatLine, contractShown, insuranceShown, renewalNote } from "@/lib/firmRecords";
+import { endAccess, grantAccess } from "./municipalActions";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
 
@@ -43,6 +44,7 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * PM-REG-005); in a professional deployment, the firm's contract — its term, the cap and any warning as the API gives them,
  * and no automatic renewal (Rule: PM-PMC-006) — the register entry's renewal (WEB-124, Rule: PM-PMC-002) — and the manager's liability insurance, its standing as the API judges it,
  * and the form that records a policy (Rule: PM-PMC-003).
+ * WEB-149: the municipality's access is granted and ended here (Rule: PM-SEC-001).
  */
 // Rule: PM-GOV-012, PM-SYS-003, PM-REG-005, PM-PMC-006, PM-PMC-002, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; filed?: string; document?: string; stored?: string }> }) {
@@ -156,6 +158,14 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
           {pro && <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />}
           <TieForm />
           <UntieForm />
+          {/* Rule: PM-SEC-001 — the municipality's read-only access; the API serves no list of accesses */}
+          <div style={BODY}>
+            <ActForm act={grantAccess} hidden={{ entrance: view.entrance.id }} title="Достъп на общината" button="Впиши достъпа"
+              hint="Общината вижда само приетата справка по ЗМДТ. Лицето се регистрира в „Регистър на входове и лица“."
+              fields={[{ name: "party", label: "Номер на лицето на общината" }, { name: "validFrom", label: "От (първи ден)", type: "date" }, { name: "lastDay", label: "До (последен ден, ако има)", type: "date" }]} />
+            <ActForm act={endAccess} hidden={{ entrance: view.entrance.id }} title="Приключване на достъпа на общината" button="Приключи достъпа"
+              fields={[{ name: "access", label: "Номер на достъпа" }, { name: "lastDay", label: "Последен ден", type: "date" }]} />
+          </div>
           {pro && (
             <div style={BODY}>
               <div className="acct-title">Договор с фирмата и застраховка на управителя</div>
