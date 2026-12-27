@@ -57,7 +57,7 @@ class ProposalStore(
             jdbc.sql(
                 """INSERT INTO agent.proposal (id, entrance_id, capability, target_kind, content, content_hash, basis, basis_hash,
                      law_version, engine_version, requested_by_issuer, requested_by_subject, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?, ?, ?)""",
             ).params(
                 id, request.entranceId, request.capability.name, proposal.targetKind, proposal.text, contentHash, basis, basisHash,
                 CATALOGUE_VERSION, ENGINE_VERSION, request.onBehalfOf.issuer, request.onBehalfOf.subject, Timestamp.from(clock.instant()),

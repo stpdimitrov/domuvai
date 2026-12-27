@@ -57,7 +57,8 @@ class AgentProposalIT {
         const val NOTICE = "Покана за общо събрание\nна 12 януари, 18:30 ч.\n"
         const val INSERT = """INSERT INTO agent.proposal (id, entrance_id, capability, target_kind, content, content_hash, basis, basis_hash,
               law_version, engine_version, requested_by_issuer, requested_by_subject, created_at)
-            VALUES (?, ?, 'DRAFT_NOTICE', 'assembly.notice', ?, ?, '{"rules":["PM-GA-004"],"sources":[]}', repeat('0', 64), '1.9', '0', 'i', 's', now())"""
+            VALUES (?, ?, 'DRAFT_NOTICE', 'assembly.notice', ?, ?, '{"rules":["PM-GA-004"],"sources":[]}',
+              encode(sha256(convert_to('{"rules":["PM-GA-004"],"sources":[]}', 'UTF8')), 'hex'), '1.9', '0', 'i', 's', now())"""
         val SOURCE: UUID = UUID.fromString("5f0c7c1e-7a4b-4d61-9a77-0d1e2f3a4b5c")
     }
 

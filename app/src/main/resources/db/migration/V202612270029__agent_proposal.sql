@@ -12,7 +12,7 @@ CREATE TABLE agent.proposal (
   target_kind           text NOT NULL CHECK (target_kind ~ '^[a-z][a-z_]*\.[a-z][a-z_]*$'),
   content               text NOT NULL CHECK (content ~ '\S'),
   content_hash          text NOT NULL,
-  basis                 jsonb NOT NULL,
+  basis                 json NOT NULL,            -- json keeps the bytes as written; jsonb would rewrite them (PM-LAW-007)
   basis_hash            text NOT NULL CHECK (basis_hash ~ '^[0-9a-f]{64}$'),
   law_version           text NOT NULL CHECK (law_version ~ '\S'),
   engine_version        text NOT NULL CHECK (engine_version ~ '\S'),
@@ -21,9 +21,10 @@ CREATE TABLE agent.proposal (
   created_at            timestamptz NOT NULL,
   -- the hash is of the exact bytes stored: a row whose hash is not its content's cannot be written
   CONSTRAINT proposal_content_hash CHECK (content_hash = encode(sha256(convert_to(content, 'UTF8')), 'hex')),
+  CONSTRAINT proposal_basis_hash CHECK (basis_hash = encode(sha256(convert_to(basis::text, 'UTF8')), 'hex')),
   CONSTRAINT proposal_grounded CHECK (
-    jsonb_typeof(basis -> 'sources') = 'array' AND jsonb_typeof(basis -> 'rules') = 'array'
-    AND jsonb_array_length(basis -> 'sources') + jsonb_array_length(basis -> 'rules') > 0
+    json_typeof(basis -> 'sources') = 'array' AND json_typeof(basis -> 'rules') = 'array'
+    AND json_array_length(basis -> 'sources') + json_array_length(basis -> 'rules') > 0
   )
 );
 COMMENT ON TABLE agent.proposal IS 'A draft the agent wrote for a named human to release (ADR-016 §2.4); the release, and its outcome, are the owning module''s.';
