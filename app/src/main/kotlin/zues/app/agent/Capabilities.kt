@@ -177,9 +177,12 @@ data class StoredProposal(
     val engineVersion: String,
 )
 
-/** The agent's published read: a proposal by id, within the asking scope — row-level security hides another entrance's. */
-fun interface Proposals {
+/** The agent's published read of proposals, within the asking scope — row-level security hides another entrance's. */
+interface Proposals {
     fun find(proposalId: UUID): StoredProposal?
+
+    /** The entrance's proposals of [targetKind] whose grounding cites the record [sourceId], in the asking scope. */
+    fun citing(entranceId: UUID, targetKind: String, sourceId: UUID): List<StoredProposal>
 }
 
 /**

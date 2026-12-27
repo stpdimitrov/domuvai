@@ -192,6 +192,9 @@ RUNNING = {
  ('post', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-posting'):
    ('Record the posting act with its photograph — signed by whoever runs the assembly (the convenor, or their successor in the office), co-signed by an owner that day; the only way an assembly becomes NOTICED; refused when posted too close to the meeting',
     ['PM-GA-004', 'PM-GA-005', 'PM-GA-006', 'PM-GA-007', 'PM-SYS-013', 'PM-SEC-001', 'PM-AI-002']),
+ ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts'):
+   ("The assembly's agent-drafted notices, newest first: those whose grounding cites the assembly, and those released for it. Each with when it was proposed, whether its text as drafted states everything a notice must (else what it lacks), and its release — who, when, the office and the hash of the exact content approved. For whoever runs the assembly in the office it was convened in; anybody else is a 403. Read only",
+    ['PM-AI-002', 'PM-AI-010', 'PM-SEC-001']),
  ('get', '/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts/{proposalId}'):
    ("The release screen of an agent-drafted notice: the draft, read through the agent's published proposals in the asker's scope, offered only once it states everything a notice must — the meeting's date and hour in Sofia, its place, every agenda item, who convenes it — in Bulgarian; a draft that lacks any is a 422 naming each lack. For whoever runs the assembly in the office it was convened in, while its notice is not posted; anybody else is a 403",
     ['PM-AI-010', 'PM-AI-002', 'PM-SEC-001']),

@@ -6672,6 +6672,37 @@
         ],
         "type": "object"
       },
+      "ListedNoticeDraft": {
+        "properties": {
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passedValidation": {
+            "type": "boolean"
+          },
+          "proposalId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "proposedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "release": {
+            "$ref": "#/components/schemas/NoticeReleaseView"
+          }
+        },
+        "required": [
+          "missing",
+          "passedValidation",
+          "proposalId",
+          "proposedAt"
+        ],
+        "type": "object"
+      },
       "LoginTied": {
         "properties": {
           "issuer": {
@@ -17057,6 +17088,118 @@
         "x-rules": [
           "PM-PMC-018",
           "PM-SYS-007",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_notice_drafts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ListedNoticeDraft"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "The assembly's agent-drafted notices, newest first: those whose grounding cites the assembly, and those released for it. Each with when it was proposed, whether its text as drafted states everything a notice must (else what it lacks), and its release — who, when, the office and the hash of the exact content approved. For whoever runs the assembly in the office it was convened in; anybody else is a 403. Read only",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-AI-002",
+          "PM-AI-010",
           "PM-SEC-001"
         ]
       }

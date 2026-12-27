@@ -51,15 +51,19 @@ class NoticeReleaseTest {
     private val releases: NoticeReleaseRepository = mock()
     private val events: ApplicationEventPublisher = mock()
     private val drafts = mutableMapOf<UUID, NoticeDraft>()
-    private val proposals = NoticeDrafts { drafts[it] }
+    private val cites = mutableMapOf<UUID, UUID>()   // draft → the assembly its grounding cites
+    private val proposals = object : NoticeDrafts {
+        override fun find(proposalId: UUID) = drafts[proposalId]
+        override fun citing(entranceId: UUID, sourceId: UUID) = drafts.values.filter { it.entranceId == entranceId && cites[it.id] == sourceId }
+    }
     private val acts = AssemblyActs(acting, assemblies, mock(), mock(), mock(), mock(), mock(), mock(), mock())
     private val service = NoticeReleases(acts, assemblies, agenda, proposals, aggregates, releases, events, clock)
 
     private fun who(party: UUID) = Asking(Login(issuer, "login-$party"), party)
 
     private fun proposal(text: String) = NoticeDraft(
-        UUID.randomUUID(), entranceId, NOTICE_KIND, "DRAFT_NOTICE", text, sha256Of(text), """{"rules":["PM-GA-004"],"sources":[]}""", "ab".repeat(32), "1.9", "engine-test",
-    ).also { drafts[it.id] = it }
+        UUID.randomUUID(), entranceId, NOTICE_KIND, "DRAFT_NOTICE", text, sha256Of(text), """{"rules":["PM-GA-004"],"sources":[]}""", "ab".repeat(32), "1.9", "engine-test", clock.instant(),
+    ).also { drafts[it.id] = it; cites[it.id] = assembly.id }
 
     @Test
     fun `PM-AI-002 a manager releases a valid draft - the release names who, when, the office and the exact content`() {
@@ -143,6 +147,42 @@ class NoticeReleaseTest {
         val moved = assembly.copy(place = "двора")
         assertThat(noticeLacks(release.content, assembly, items)).isEmpty()
         assertThat(noticeLacks(release.content, moved, items)).containsExactly("мястото на събранието (двора)")
+    }
+
+    @Test
+    fun `PM-AI-002 the drafts are listed with each release's actor, time and content hash`() {
+        val older = proposal(good).copy(proposedAt = clock.instant().minusSeconds(60)).also { drafts[it.id] = it }
+        val newer = proposal(good)
+        val release = service.release(who(manager), entranceId, assembly.id, ReleaseNoticeRequest(older.id, "$good\n2. Разни"))
+        org.mockito.kotlin.whenever(releases.findByAssemblyId(assembly.id)).thenReturn(listOf(release))
+        cites.remove(older.id)   // released for this assembly, so listed though it cites no record of it
+        proposal(good).also { cites[it.id] = UUID.randomUUID() }   // another assembly's draft
+        val listed = service.drafts(who(manager), entranceId, assembly.id)
+        assertThat(listed.map { it.proposalId }).containsExactly(newer.id, older.id)
+        assertThat(listed[0].release).isNull()
+        assertThat(listed[0].passedValidation).isTrue()
+        val shown = listed[1].release!!
+        assertThat(shown.id).isEqualTo(release.id)
+        assertThat(shown.releasedBy).isEqualTo(manager)
+        assertThat(shown.releasedAt).isEqualTo(clock.instant())
+        assertThat(shown.contentHash).isEqualTo(sha256Of("$good\n2. Разни"))
+    }
+
+    @Test
+    fun `PM-AI-010 a draft that failed validation is listed as not releasable`() {
+        val noHour = proposal(good.replace("18:30", "вечерта"))
+        val listed = service.drafts(who(manager), entranceId, assembly.id).single()
+        assertThat(listed.proposalId).isEqualTo(noHour.id)
+        assertThat(listed.passedValidation).isFalse()
+        assertThat(listed.missing).containsExactly("часът на събранието (18:30)")
+        assertThat(listed.release).isNull()
+    }
+
+    @Test
+    fun `another entrance cannot list them`() {
+        proposal(good)
+        assertThatThrownBy { service.drafts(who(manager), UUID.randomUUID(), assembly.id) }.isInstanceOf(ActRefused::class.java)
+        assertThatThrownBy { service.drafts(who(owner), entranceId, assembly.id) }.isInstanceOf(ActRefused::class.java)
     }
 
     private fun lacks(p: NoticeDraft): List<String> =

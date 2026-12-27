@@ -37,6 +37,7 @@ class NoticeReleasePersistenceIT {
 
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var aggregates: JdbcAggregateTemplate
+    @Autowired lateinit var releases: NoticeReleaseRepository
 
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
     private val text = "ПОКАНА: управителят свиква общо събрание на 15.01.2027 от 18:30 ч."
@@ -91,6 +92,7 @@ class NoticeReleasePersistenceIT {
         assertThat(jdbc.queryForObject("SELECT proposed_hash <> content_hash FROM assembly.notice_release WHERE id = ?", Boolean::class.java, edited.id)).isTrue()
         assertThatThrownBy { aggregates.insert(release(entrance, assembly, manager).copy(contentHash = "00".repeat(32))) }
             .hasStackTraceContaining("notice_release_hash_is_the_content")
+        assertThat(releases.findByAssemblyId(assembly).map { it.id }).containsExactly(edited.id)
         for (change in listOf("UPDATE assembly.notice_release SET content = 'x' WHERE id = '${edited.id}'",
             "DELETE FROM assembly.notice_release WHERE id = '${edited.id}'", "TRUNCATE assembly.notice_release CASCADE")) {
             assertThatThrownBy { jdbc.execute(change) }.isInstanceOf(DataAccessException::class.java)
