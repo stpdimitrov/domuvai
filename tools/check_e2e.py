@@ -674,9 +674,25 @@ REFUSED_BY_DESIGN.update({("GET", ABSENT + "/notice-drafts/{proposalId}"): 404, 
                           ("POST", ABSENT + "/agenda/{itemId}/removal"): 404, ("GET", ABSENT + "/protocol-archive"): 404,
                           ("POST", ABSENT + "/protocol-archive"): 404})
 
+# WEB-148 (PM-MNT-006, PM-GOV-012, PM-GOV-013): the compliance calendar, read; an obligation record on a task nothing has
+# (the API's 404), a founding step naming nothing (its 400: the seed founds no association) and the agreement's document
+# with no agreement recorded (its 404) — nothing recorded. All asked with the board's token.
+OBLIGATIONS = "/api/compliance/entrances/{entranceId}/obligations"
+FOUNDING = "/api/compliance/entrances/{entranceId}/founding-filings"
+AGREEMENT = "/api/identity/entrances/{entranceId}/association/document"
+CALLS[("GET", OBLIGATIONS)] = lambda e: (f"/api/compliance/entrances/{e}/obligations", None)
+CALLS[("POST", OBLIGATIONS + "/{taskId}/records")] = lambda e: (f"/api/compliance/entrances/{e}/obligations/{NO_ONE}/records", {})
+CALLS[("POST", FOUNDING)] = lambda e: (f"/api/compliance/entrances/{e}/founding-filings", {})
+CALLS[("POST", AGREEMENT)] = lambda e: (f"/api/identity/entrances/{e}/association/document", {})
+KEPT_BY_THE_BOARD |= {("POST", OBLIGATIONS + "/{taskId}/records"), ("POST", FOUNDING), ("POST", AGREEMENT)}
+MAINTENANCE_READS += [OBLIGATIONS, OBLIGATIONS + "/{taskId}/records", FOUNDING, AGREEMENT]
+REFUSED_BY_DESIGN.update({("POST", OBLIGATIONS + "/{taskId}/records"): 404, ("POST", FOUNDING): 400, ("POST", AGREEMENT): 404})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-148 (PM-MNT-006): the calendar's days follow the clock, so no figure of the seed is named; the form is offered.
+    "/entrance/obligations?entrance={e}": ["Календар на задълженията", "Запиши към задължението"],
     # WEB-147 (PM-GA-004, PM-GA-020): what is posted at the entrance; no figure of the seed depends on it.
     "/entrance/posted-notices?entrance={e}": ["Обявени съобщения", "Покани за общо събрание", "Обявени протоколи"],
     # WEB-146 (PM-DOC-003, PM-DOC-006): the two forms; no figure of the seed depends on either.
