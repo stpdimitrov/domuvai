@@ -73,6 +73,8 @@ class NoticeReleaseTest {
         assertThat(release.content).isEqualTo(good)
         assertThat(release.contentHash).isEqualTo(draft.contentHash).isEqualTo(release.proposedHash)
         assertThat(release.basisHash).isEqualTo(draft.basisHash)
+        assertThat(release.states(assembly, items)).isTrue()                                             // what it states, as the records stood
+        assertThat(release.statedAgenda).isEqualTo("1. Отчет на управителя")
         verify(aggregates).insert(release)
         val raised = argumentCaptor<NoticeReleased>().also { verify(events).publishEvent(it.capture()) }.firstValue
         assertThat(raised.proposalId).isEqualTo(draft.id)
@@ -102,8 +104,10 @@ class NoticeReleaseTest {
     }
 
     @Test
-    fun `PM-AI-010 a draft not in Bulgarian, or naming no convenor, is not a notice`() {
-        val english = proposal("NOTICE: the manager calls a meeting on 15.01.2027 at 18:30, фоайето на вх. А. Agenda: 1. Отчет на управителя")
+    fun `PM-AI-010 a draft not in Bulgarian, or naming no convenor, is not a notice - and an item counts only as its own line`() {
+        val inPassing = proposal(good.replace("\n1. Отчет на управителя", " след Отчет на управителя"))
+        assertThat(lacks(inPassing)).containsExactly("точка 1 от дневния ред (Отчет на управителя)")
+        val english = proposal("NOTICE: the manager calls a meeting on 15.01.2027 at 18:30, фоайето на вх. А. Agenda:\n1. Отчет на управителя")
         assertThat(lacks(english)).containsExactly("кой свиква събранието", "текст на български език")
         val nobody = proposal(good.replace("Управителят свиква", "Свиква се"))
         assertThat(lacks(nobody)).containsExactly("кой свиква събранието")

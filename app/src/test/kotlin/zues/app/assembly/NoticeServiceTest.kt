@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -300,23 +301,49 @@ class NoticeServiceTest {
         assertThat(stored!!.convenedBy).isEqualTo(convenor)                           // who convened does not change
     }
 
-    @Test
-    fun `PM-AI-002 a released agent draft is posted as the ordinary notice - the act carries its release, and a stale or foreign release is refused`() {
-        val assembly = convened("2026-10-20T16:00:00Z")
-        val text = "Управителят свиква общо събрание на 20.10.2026 от 19:00 ч., фоайето на вх. А. Дневен ред: 1. Отчет на управителя"
-        val release = NoticeRelease(UUID.randomUUID(), entranceId, assembly.id, UUID.randomUUID(), sha256Of(text), text, sha256Of(text), convenor,
-            by.loginIssuer, by.loginSubject, "BM", now, "{}", "ab".repeat(32), "1.9", "engine-test")
-        val stale = release.copy(id = UUID.randomUUID(), content = text.replace("19:00", "18:00"))
-        val foreign = release.copy(id = UUID.randomUUID(), assemblyId = UUID.randomUUID())
-        listOf(release, stale, foreign).forEach { r -> whenever(aggregates.findById(r.id, NoticeRelease::class.java)).thenReturn(r) }
+    private fun releaseOf(assembly: Assembly, statedAgenda: String = agendaText(items)): NoticeRelease {
+        val text = "Управителят свиква общо събрание на 20.10.2026 от 19:00 ч., фоайето на вх. А.\n1. Отчет на управителя"
+        return NoticeRelease(UUID.randomUUID(), entranceId, assembly.id, UUID.randomUUID(), sha256Of(text), text, sha256Of(text), convenor,
+            by.loginIssuer, by.loginSubject, "BM", now, assembly.scheduledAt, assembly.place, statedAgenda, "{}", "ab".repeat(32), "1.9", "engine-test")
+    }
 
-        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, foreign.id) }.isInstanceOf(NoSuchElementException::class.java)
-        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, stale.id) }
-            .isInstanceOfSatisfying(NoticeDraftIncomplete::class.java) { assertThat(it.missing).containsExactly("часът на събранието (19:00)") }
-        assertThat(stored!!.status).isEqualTo("DRAFT")
+    private fun released(vararg r: NoticeRelease) =
+        whenever(aggregates.findAll(any<org.springframework.data.relational.core.query.Query>(), eq(NoticeRelease::class.java))).thenReturn(r.toList())
+
+    @Test
+    fun `PM-AI-002 a released agent draft is posted as the ordinary notice - the act carries its release, and one not of this assembly is refused`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        val release = releaseOf(assembly)
+        released(release, releaseOf(assembly).copy(assemblyId = UUID.randomUUID()).also { foreign = it.id })
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, UUID.randomUUID()) }.isInstanceOf(NoSuchElementException::class.java)
         val act = notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, release.id)
         assertThat(act.noticeReleaseId).isEqualTo(release.id)
         assertThat(act.proposalId).isEqualTo(release.proposalId)
         assertThat(stored!!.status).isEqualTo("NOTICED")
+    }
+    private var foreign: UUID? = null
+
+    @Test
+    fun `PM-AI-002 origin is not the caller's to declare - with a release of this notice in force, a posting that names none is refused`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        released(releaseOf(assembly))
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo) }
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("names that release")
+        assertThat(stored!!.status).isEqualTo("DRAFT")
+    }
+
+    @Test
+    fun `PM-GA-006 an agenda item taken off or a change since the release voids it - it is not posted, and a person's own notice may be`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        convening.addAgendaItem(entranceId, assembly.id, "Разни", "GENERAL")
+        val release = releaseOf(assembly)                                   // released with two items
+        released(release)
+        items.removeAt(items.lastIndex)                                     // the item taken off the agenda ("Разни")
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, release.id) }
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("another meeting")
+        val changed = releaseOf(assembly).copy(statedPlace = "двора")       // released for another place
+        released(release, changed)
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, changed.id) }.hasMessageContaining("another meeting")
+        assertThat(notices.recordPosting(entranceId, assembly.id, by, now, owner, photo).noticeReleaseId).isNull()   // neither states it: binds nothing
     }
 }

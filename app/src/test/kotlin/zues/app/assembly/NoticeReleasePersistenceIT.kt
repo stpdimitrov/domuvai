@@ -55,11 +55,11 @@ class NoticeReleasePersistenceIT {
 
     private fun release(entrance: UUID, assembly: UUID, by: UUID, content: String = text) = NoticeRelease(
         UUID.randomUUID(), entrance, assembly, UUID.randomUUID(), sha256Of(text), content, sha256Of(content), by, "https://id.example.test", "login-manager",
-        "BM", now, """{"rules":["PM-GA-004"],"sources":[]}""", "ab".repeat(32), "1.9", "engine-test",
+        "BM", now, now.plus(20, ChronoUnit.DAYS), "фоайето", "1. Отчет", """{"rules":["PM-GA-004"],"sources":[]}""", "ab".repeat(32), "1.9", "engine-test",
     )
 
-    private fun posting(entrance: UUID, assembly: UUID, by: UUID, proposalId: UUID?, releaseId: UUID?) = NoticePosting(
-        UUID.randomUUID(), entrance, assembly, now, by, coSignatory, "3f".repeat(32), now.plus(20, ChronoUnit.DAYS), "фоайето", "1. Отчет", now,
+    private fun posting(entrance: UUID, assembly: UUID, by: UUID, proposalId: UUID?, releaseId: UUID?, agenda: String = "1. Отчет") = NoticePosting(
+        UUID.randomUUID(), entrance, assembly, now, by, coSignatory, "3f".repeat(32), now.plus(20, ChronoUnit.DAYS), "фоайето", agenda, now,
         loginIssuer = "https://id.example.test", loginSubject = "login-manager", proposalId = proposalId, noticeReleaseId = releaseId,
     )
 
@@ -67,13 +67,21 @@ class NoticeReleasePersistenceIT {
     fun `PM-AI-002 an agent-originated notice without its release row is refused by the database`() {
         val (entrance, assembly, manager) = seeded()
         val kept = aggregates.insert(release(entrance, assembly, manager))
-        assertThatThrownBy { aggregates.insert(posting(entrance, assembly, manager, kept.proposalId, null)) }
+        assertThatThrownBy { aggregates.insert(posting(entrance, assembly, manager, kept.proposalId, null, agenda = "1. Друго")) }
             .hasStackTraceContaining("notice_posting_agent_origin_released")
         assertThatThrownBy { aggregates.insert(posting(entrance, assembly, manager, UUID.randomUUID(), kept.id)) }   // another proposal's release
             .hasStackTraceContaining("notice_posting_release_of_its_proposal")
+        val (_, other, _) = seeded()
+        assertThatThrownBy { aggregates.insert(posting(entrance, other, manager, kept.proposalId, kept.id)) }   // another assembly's release
+            .hasStackTraceContaining("notice_posting_release_of_its_proposal")
+        // origin is not the caller's to declare: the notice the release states, posted naming no release
+        assertThatThrownBy { aggregates.insert(posting(entrance, assembly, manager, null, null)) }.hasStackTraceContaining("notice_posting_names_its_release")
+        // the release names an agenda the posting does not state (an item taken off since)
+        assertThatThrownBy { aggregates.insert(posting(entrance, assembly, manager, kept.proposalId, kept.id, agenda = "1. Друго")) }
+            .hasStackTraceContaining("notice_posting_states_its_release")
         val posted = aggregates.insert(posting(entrance, assembly, manager, kept.proposalId, kept.id))
         assertThat(jdbc.queryForObject("SELECT notice_release_id FROM assembly.notice_posting WHERE id = ?", UUID::class.java, posted.id)).isEqualTo(kept.id)
-        aggregates.insert(posting(entrance, assembly, manager, null, null))   // a notice a person wrote names neither
+        aggregates.insert(posting(entrance, assembly, manager, null, null, agenda = "1. Друго"))   // a person's notice of another agenda names neither
     }
 
     @Test

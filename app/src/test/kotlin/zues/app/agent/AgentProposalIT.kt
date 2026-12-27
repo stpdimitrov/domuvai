@@ -80,6 +80,7 @@ class AgentProposalIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var dispatcher: CapabilityDispatcher
     @Autowired lateinit var proposals: Proposals
+    @Autowired lateinit var noticeDrafts: zues.app.assembly.NoticeDrafts
     @Autowired lateinit var log: CapabilityClassLog
     @Autowired lateinit var clock: Clock
     @Autowired lateinit var events: ApplicationEvents
@@ -155,6 +156,20 @@ class AgentProposalIT {
         listOf(EntranceScope.System("test: the policy has no SYSTEM clause for writes"), EntranceScope.Entrances(setOf(a, b))).forEach { scope ->
             assertThatThrownBy { insertAsAgent(scope, a) }.describedAs(scope.toString()).hasStackTraceContaining("row-level security")
         }
+    }
+
+    @Test
+    fun `PM-AI-002 assembly reads a draft notice through the agent's proposals - the exact content and stamp, in the asker's one entrance only`() {
+        val a = entrance(); val b = entrance()
+        val id = (EntranceScope.within(EntranceScope.of(a)) { draft(a) } as Dispatched.Done).proposalId!!
+        val stored = EntranceScope.within(EntranceScope.of(a)) { proposals.find(id) }!!
+        val read = EntranceScope.within(EntranceScope.of(a)) { noticeDrafts.find(id) }!!
+        assertThat(read.content).isEqualTo(stored.content)
+        assertThat(read.contentHash).isEqualTo(stored.contentHash).isEqualTo(sha256Hex(stored.content))
+        assertThat(read.targetKind).isEqualTo(stored.targetKind)
+        assertThat(read.capability).isEqualTo("DRAFT_NOTICE")
+        assertThat(sha256Hex(read.basis)).isEqualTo(stored.basisHash)
+        assertThat(EntranceScope.within(EntranceScope.of(b)) { noticeDrafts.find(id) }).describedAs("B's scope reads none of A's drafts").isNull()
     }
 
     @Test

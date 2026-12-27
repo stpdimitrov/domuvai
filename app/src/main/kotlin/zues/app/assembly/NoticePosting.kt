@@ -4,6 +4,8 @@ import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.conversion.DbActionExecutionException
 import org.springframework.data.relational.core.mapping.Table
+import org.springframework.data.relational.core.query.Criteria
+import org.springframework.data.relational.core.query.Query
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -92,12 +94,19 @@ class NoticeService(
         require(SHA256_HEX.matches(photoHash)) { "the photograph of the posted notice is given by its SHA-256, in lower-case hex (PM-GA-004)" }
         val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
         check(items.isNotEmpty()) { "a notice states the full agenda, and this assembly has none (PM-GA-006)" }
+        // Rule: PM-AI-002 — origin is not the caller's to declare: a release that states this assembly as it stands must be named,
+        // and the one named must state exactly what is posted — moved, or an item added or taken off since, it is another meeting
+        val released = aggregates.findAll(Query.query(Criteria.where("assemblyId").`is`(assemblyId)), NoticeRelease::class.java)
+            .filter { it.entranceId == entranceId }
         val release = releaseId?.let { id ->
-            aggregates.findById(id, NoticeRelease::class.java)?.takeIf { it.entranceId == entranceId && it.assemblyId == assemblyId }
-                ?: throw NoSuchElementException("no release $id of this assembly's notice")
+            released.firstOrNull { it.id == id } ?: throw NoSuchElementException("no release $id of this assembly's notice")
         }
-        // the released text still states this assembly: a change since the release voids it, as it voids a posting (PM-GA-006)
-        release?.let { r -> noticeLacks(r.content, assembly, items).takeIf { it.isNotEmpty() }?.let { throw NoticeDraftIncomplete(it) } }
+        if (release == null) released.firstOrNull { it.states(assembly, items) }?.let {
+            throw IllegalStateException("this notice was released from an agent draft (release ${it.id}): its posting names that release (PM-AI-002)")
+        }
+        check(release?.states(assembly, items) ?: true) {
+            "the release states another meeting: the date, hour, place or agenda changed since it was released (PM-AI-002, PM-GA-006)"
+        }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
         holidayBar(assembly.scheduledAt, assembly.urgent)?.let { throw IllegalArgumentException(it) }     // one scheduled before the bar was built
 

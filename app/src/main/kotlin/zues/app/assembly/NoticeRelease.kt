@@ -65,11 +65,19 @@ data class NoticeRelease(
     val loginSubject: String,
     val roleHeld: String,
     val releasedAt: Instant,
+    /** What the released notice states, as the records stood at the release: a posting of it states exactly this (PM-GA-006). */
+    val statedScheduledAt: Instant,
+    val statedPlace: String,
+    val statedAgenda: String,
     val basis: String,
     val basisHash: String,
     val lawVersion: String,
     val engineVersion: String,
-)
+) {
+    /** Whether this release states the assembly as it stands — the meeting it was released for, not one it was moved to or re-agendaed into. */
+    fun states(assembly: Assembly, items: List<AgendaItem>): Boolean =
+        statedScheduledAt == assembly.scheduledAt && statedPlace == assembly.place && statedAgenda == agendaText(items) && roleHeld == assembly.convenedAs
+}
 
 interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {
     fun existsByProposalId(proposalId: UUID): Boolean
@@ -125,8 +133,10 @@ internal fun noticeLacks(text: String, assembly: Assembly, items: List<AgendaIte
     if (at.format(BG_HOUR) !in text) lacks += "часът на събранието (${at.format(BG_HOUR)})"
     if (assembly.place !in text) lacks += "мястото на събранието (${assembly.place})"
     if (items.isEmpty()) lacks += "дневният ред"
-    items.sortedBy { it.ordinal }.filter { it.text !in text }.forEach { lacks += "точка ${it.ordinal} от дневния ред (${it.text})" }
-    val own = (listOf(assembly.place) + items.map { it.text }).fold(text) { left, quoted -> left.replace(quoted, " ") }
+    val lines = text.lines().map { it.trim() }.toSet()
+    val agendaLines = items.sortedBy { it.ordinal }.map { it to "${it.ordinal}. ${it.text}" }   // as the posting act renders it (agendaText)
+    agendaLines.filter { (_, line) -> line !in lines }.forEach { (it, _) -> lacks += "точка ${it.ordinal} от дневния ред (${it.text})" }
+    val own = listOf(assembly.place).fold(text.lines().filterNot { it.trim() in agendaLines.map { (_, l) -> l } }.joinToString("\n")) { left, quoted -> left.replace(quoted, " ") }
     if (CONVENOR_WORDS[assembly.convenedAs]?.containsMatchIn(own) != true) lacks += "кой свиква събранието"   // not an item's word
     if (LATIN.containsMatchIn(own) || !CYRILLIC.containsMatchIn(own)) lacks += "текст на български език"
     return lacks
@@ -158,7 +168,7 @@ class NoticeReleases(
     @Transactional(readOnly = true)
     fun draft(who: Asking, entranceId: UUID, assemblyId: UUID, proposalId: UUID): NoticeDraftView {
         acts.releaser(who, entranceId, assemblyId)
-        val proposal = offered(entranceId, assemblyId, proposalId, null, locked = false)
+        val (proposal) = offered(entranceId, assemblyId, proposalId, null, locked = false)
         return NoticeDraftView(proposal.id, proposal.content, proposal.contentHash)
     }
 
@@ -168,11 +178,12 @@ class NoticeReleases(
     @Transactional
     fun release(who: Asking, entranceId: UUID, assemblyId: UUID, request: ReleaseNoticeRequest): NoticeRelease {
         val (by, office) = acts.releaser(who, entranceId, assemblyId)
-        val proposal = offered(entranceId, assemblyId, request.proposalId, request.content, locked = true)
+        val (proposal, assembly, items) = offered(entranceId, assemblyId, request.proposalId, request.content, locked = true)
         val content = request.content ?: proposal.content
         val release = NoticeRelease(
             UUID.randomUUID(), entranceId, assemblyId, proposal.id, proposal.contentHash, content, sha256Of(content),
             by.party, by.loginIssuer, by.loginSubject, office.name, clock.instant().truncatedTo(ChronoUnit.MICROS),
+            assembly.scheduledAt, assembly.place, agendaText(items),
             proposal.basis, proposal.basisHash, proposal.lawVersion, proposal.engineVersion,
         )
         check(!releases.existsByProposalId(proposal.id)) { "this draft is already released" }
@@ -181,7 +192,7 @@ class NoticeReleases(
         return release
     }
 
-    private fun offered(entranceId: UUID, assemblyId: UUID, proposalId: UUID, edited: String?, locked: Boolean): NoticeDraft {
+    private fun offered(entranceId: UUID, assemblyId: UUID, proposalId: UUID, edited: String?, locked: Boolean): Triple<NoticeDraft, Assembly, List<AgendaItem>> {
         val assembly = (if (locked) assemblies.lock(assemblyId, entranceId) else assemblies.findById(assemblyId).orElse(null))
             ?.takeIf { it.entranceId == entranceId } ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")
         check(assembly.status == AssemblyStatus.DRAFT.name) { "the notice of this assembly is already posted; it is ${assembly.status}" }
@@ -189,9 +200,10 @@ class NoticeReleases(
             ?: throw NoSuchElementException("no draft $proposalId in entrance $entranceId")
         require(proposal.targetKind == NOTICE_KIND && proposal.capability == DRAFTED_BY) { "draft $proposalId is not a notice" }
         require(edited == null || edited.isNotBlank()) { "an edited notice has text" }
-        val lacks = noticeLacks(edited ?: proposal.content, assembly, agenda.findByAssemblyIdOrderByOrdinal(assemblyId))
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        val lacks = noticeLacks(edited ?: proposal.content, assembly, items)
         if (lacks.isNotEmpty()) throw NoticeDraftIncomplete(lacks)
-        return proposal
+        return Triple(proposal, assembly, items)
     }
 }
 
