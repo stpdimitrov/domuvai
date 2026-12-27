@@ -57,6 +57,8 @@ E2E-01 — the whole chain, checked: the real Next.js server, over the real API,
     citing a decision that is not one is refused by the web, and by the API when posted to it directly (FEE-01), which
     then holds no run for that period. The issue
     call is validated against its 409 (the seeded period is billed) with the board's token, and refused for the controller.
+WEB-155 (PM-FEE-014, ADR-012 §7): `/entrance/intake/golive` shows the seed's covered reproduction as opening real
+billing; a refused recording keeps the form with the API's words, and one recorded through the page is listed.
 
 Expects the entrance tools/seed_demo.py creates, and the build in web/.next (or --next-dir).
 Usage, in CI — a real issuer, the api closed (E2E_PASSWORD, E2E_API_TOKEN, E2E_MANAGER_TOKEN and E2E_PERSON_TOKEN in the environment):
@@ -147,6 +149,8 @@ KEPT_BY_THE_BOARD = {("GET", "/api/money/entrances/{entranceId}/tariff-versions"
                      ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/profile"),
                      ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/dry-run"),
                      ("POST", "/api/intake/entrances/{entranceId}/imports"),
+                     ("GET", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"),    # WEB-155: the go-live records
+                     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"),   # WEB-155: one more recorded
                      ("GET", "/api/intake/imports/{id}"),
                      ("POST", "/api/intake/imports/{id}/commit"),
                      ("POST", "/api/intake/imports/{id}/revert"),
@@ -555,6 +559,10 @@ CALLS = {
         f"/api/intake/entrances/{e}/fee-sheet/profile", {"csv": INTAKE_SHEET}),
     ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/dry-run"): lambda e: (
         f"/api/intake/entrances/{e}/fee-sheet/dry-run", {"csv": INTAKE_SHEET, **INTAKE_RUN}),
+    ("GET", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"): lambda e: (
+        f"/api/intake/entrances/{e}/fee-sheet/reproductions", None),
+    ("POST", "/api/intake/entrances/{entranceId}/fee-sheet/reproductions"): lambda e: (   # not the seeded units' sheet: covers nothing
+        f"/api/intake/entrances/{e}/fee-sheet/reproductions", {"csv": INTAKE_SHEET, **INTAKE_RUN}),
     ("POST", "/api/intake/entrances/{entranceId}/imports"): lambda e: (
         f"/api/intake/entrances/{e}/imports", {"csv": INTAKE_SHEET, **INTAKE_RUN}),
     ("GET", "/api/intake/imports/{id}"): lambda e: (f"/api/intake/imports/{recorded(e, INTAKE_SHEET, INTAKE_RUN)}", None),
@@ -4031,6 +4039,47 @@ def intake_commit(api, web, entrance, path, recorded_page, typed, refused_id):
     return failures
 
 
+def golive_screen(api, web, entrance):
+    """
+    WEB-155 (ADR-012 §7, PM-FEE-014) — `/entrance/intake/golive`: the seed's reproduced sheet opens real billing and is
+    listed by its hash, as the API lists it; a recording with a legal date that is no date is the API's refusal in its
+    words, the form kept; a sheet of other units recorded through the page is added to the list, not reproduced.
+    """
+    path = f"/entrance/intake/golive?entrance={entrance}"
+    of = f"/api/intake/entrances/{entrance}/fee-sheet/reproductions"
+    listed = lambda: json.loads(fetch(api, of, headers=as_board())[1])
+    before = listed()
+    seeded = [r for r in before if r["report"]["reproduced"] and r["covered"]]
+    if not seeded:
+        return [f"{of}: no covered reproduction — the seed records one"]
+    status, page = fetch(web, path)
+    text = visible_text(page)
+    failures = [] if status == 200 else [f"{path}: HTTP {status}"]
+    failures += [f"{path}: does not show {w!r}" for w in ("Реалното начисляване е отворено", seeded[0]["sheetSha256"],
+                 "Възпроизведена: да · обхваща всеки обект: да") if w not in text]
+    if failures:
+        return failures
+    _, _, uploaded = submit_form(web, path, page, 'name="sheet"', {}, files={"sheet": ("fees.csv", INTAKE_SHEET.encode())})
+    _, _, confirmed = submit_form(web, path, uploaded, 'name="sheetName"', {f"field-{i}": f for i, f in enumerate(presets(uploaded))})
+    line = INTAKE_RUN["lines"][0]
+    typed = {"period": INTAKE_RUN["period"], "legalDate": "x", "stream-0": line["stream"], "key-0": line["key"],
+             "per-0": "rate", "amount-0": "2,50", "decision-0": line["decisionId"], "step": "reproduce"}
+    _, _, refused = submit_form(web, path, confirmed, 'name="period"', typed)
+    _, raw = fetch(api, of, {"csv": INTAKE_SHEET, **INTAKE_RUN, "legalDate": "x"}, headers=as_board())
+    words = api_words(raw)
+    failures += [] if words and f"Системата не прие това: {words}" in visible_text(refused) and 'value="2,50"' in refused else [
+        f"{path}: a refused recording does not keep the form and show the API's words {words!r}"]
+    status, _, recorded = submit_form(web, path, refused, 'name="period"', {**typed, "legalDate": INTAKE_RUN["legalDate"]})
+    added = [r for r in listed() if r["id"] not in {b["id"] for b in before}]
+    text = visible_text(recorded)
+    failures += [] if status == 200 and len(added) == 1 and f"Възпроизвеждането е записано: {added[0]['id']}" in text else [
+        f"{path}: the recording through the page is not one new record (HTTP {status}, {len(added)} added)"]
+    status, page = fetch(web, path)
+    failures += [] if added and added[0]["sheetSha256"] in visible_text(page) else [f"{path}: does not list the new record"]
+    print(f"{'ok ' if not failures else 'BAD'} {path}  the seed's reproduction opens billing; one refused, one recorded")
+    return failures
+
+
 def visible_text(page):
     page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
     page = re.sub(r"<(script|style)\b.*?</\1>", " ", page, flags=re.S)
@@ -4169,6 +4218,7 @@ def main():
     failures += compliance_screen(api, web, entrance)
     failures += assembly_screen(api, web, entrance, signed_in=bool(args.user), owner_party=args.owner_party, owner=owner)
     failures += intake_screen(api, web, entrance)
+    failures += golive_screen(api, web, entrance)
     failures += statement_screen(api, web, entrance)
     failures += execution_screen(api, web, entrance)
     failures += binding_decisions_screen(api, web, entrance)
