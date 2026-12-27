@@ -856,11 +856,25 @@ def publish(raw):
     return raw, []
 
 
+def canonical(node):
+    """The same code always writes the same contract: springdoc lists a union's members in no fixed order (#1339), so
+    each `oneOf`/`anyOf` is ordered by its members' own canonical text. A union's order carries no meaning."""
+    if isinstance(node, dict):
+        out = {k: canonical(v) for k, v in node.items()}
+        for key in ('oneOf', 'anyOf'):
+            if isinstance(out.get(key), list):
+                out[key] = sorted(out[key], key=lambda m: json.dumps(m, sort_keys=True, ensure_ascii=False))
+        return out
+    if isinstance(node, list):
+        return [canonical(v) for v in node]
+    return node
+
+
 def main():
     if not RAW.exists():
         print(f'NO RAW SPEC — {RAW} is written by OpenApiContractTest; run ./gradlew test (gate 1/9)')
         return 1
-    spec, problems = publish(json.loads(RAW.read_text()))
+    spec, problems = publish(canonical(json.loads(RAW.read_text())))
     if problems:
         print('CONTRACT FAILURE — the catalogue and the running code disagree:')
         for p in problems: print(f'  {p}')

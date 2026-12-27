@@ -13807,9 +13807,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -13890,9 +13890,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -13973,9 +13973,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -14056,9 +14056,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
-                    } | {
                         [key: string]: string;
+                    } | {
+                        [key: string]: unknown;
                     };
                 };
             };
