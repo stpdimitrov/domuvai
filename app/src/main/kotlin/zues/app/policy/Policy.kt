@@ -198,6 +198,12 @@ enum class Action(val governedBy: String) {
     /** asking the entrance's assistant about its own records — answered only from what the asker may read there, as them */
     ASK_AGENT("PM-AI-006"),
 
+    /** handing one of one's own interactions with the assistant to the entrance's human manager */
+    ESCALATE_TO_MANAGER("PM-AI-011"),
+
+    /** the manager's list of the entrance's escalations from the assistant, every read logged */
+    READ_ESCALATIONS("PM-AI-011"),
+
     /** a firm person's portfolio risk board: one row per entrance they serve, ranked, never a figure merged across entrances (PM-PMC-007/008) */
     READ_RISK_BOARD("PM-PMC-011"),
 }
@@ -298,7 +304,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 49
+        const val MATRIX_VERSION = 51
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -583,6 +589,16 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ASK_AGENT, Role.MB, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.CTL, "PM-AI-006"),
             Permit(Action.ASK_AGENT, Role.CSH, "PM-AI-006"),
+            // the route to the human manager (PM-AI-011): whoever may ask may hand their interaction on; the manager or the board reads the list,
+            // and a firm's staff where the checklist delegates it (the derived PMC_STAFF line below)
+            Permit(Action.ESCALATE_TO_MANAGER, Role.OWN, "PM-AI-011"),
+            Permit(Action.ESCALATE_TO_MANAGER, Role.USR, "PM-AI-011"),
+            Permit(Action.ESCALATE_TO_MANAGER, Role.BM, "PM-AI-011"),
+            Permit(Action.ESCALATE_TO_MANAGER, Role.MB, "PM-AI-011"),
+            Permit(Action.ESCALATE_TO_MANAGER, Role.CTL, "PM-AI-011"),
+            Permit(Action.ESCALATE_TO_MANAGER, Role.CSH, "PM-AI-011"),
+            Permit(Action.READ_ESCALATIONS, Role.BM, "PM-AI-011"),
+            Permit(Action.READ_ESCALATIONS, Role.MB, "PM-AI-011"),   // an entrance run by a board has no BM: the board reads them
             // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
             // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
             Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),

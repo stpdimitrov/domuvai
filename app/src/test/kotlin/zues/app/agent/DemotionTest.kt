@@ -71,15 +71,17 @@ class DemotionTest {
         assertThatThrownBy { DemotionSettings("0.25", "PT0S") }.hasMessageContaining("positive")
     }
 
-    private fun metrics(released: Int, corrected: Int) =
-        CapabilityMetrics(entrance, Capability.ANSWER_GROUNDED_QUESTION, OffModel.identity, clock.instant(), released, corrected)
+    private fun metrics(released: Int, corrected: Int, asked: Int = released, escalated: Int = 0) =
+        CapabilityMetrics(entrance, Capability.ANSWER_GROUNDED_QUESTION, OffModel.identity, clock.instant(), released, corrected, asked, escalated)
 
     @Test
-    fun `PM-AI-014 a draft released unchanged counts as acceptance, an edited one as correction, and escalation is not measured`() {
-        val m = metrics(released = 3, corrected = 1)
+    fun `PM-AI-014 a draft released unchanged counts as acceptance, an edited one as correction, and escalation over every interaction`() {
+        val m = metrics(released = 3, corrected = 1, asked = 5, escalated = 2)
         assertThat(m.acceptance).isEqualTo(Rate.Measured(2, 3))
         assertThat(m.correction).isEqualTo(Rate.Measured(1, 3))
-        assertThat(m.escalation).isEqualTo(Rate.NotMeasured).isNotEqualTo(Rate.Measured(0, 3))
+        assertThat(m.escalation).isEqualTo(Rate.Measured(2, 5)).isNotEqualTo(Rate.NotMeasured)
+        // no demotion on escalation: ADR-016 names no threshold for it
+        assertThat(metrics(released = 4, corrected = 0, asked = 4, escalated = 4).past(BigDecimal.ZERO)).isFalse()
     }
 
     @Test

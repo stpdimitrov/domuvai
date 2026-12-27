@@ -13,8 +13,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit of another entrance is a 403 naming PM-AI-006 before anything is read; a unit the asker may not read is a 403 naming the read's rule; both are kept as evidence. A source the asker may not read on the way is said in the answer and kept. The model is off, so the question is not interpreted: a grounded answer (grounded true means only that records were read) is a fixed template listing the records it cites (sourceIds) and saying it does not interpret the question; nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction */
+        /** Ask the entrance's assistant a question — by an owner, a holder of use, the manager, the board, the controller or the cashier (403 otherwise, naming PM-AI-006), as the sign-in says who is asking: the person it acts for is the token's issuer and subject, never the body. Answered from the entrance's own records only, read through their owners' reads as the asker: the statement of the unit named (unitId), or else of the asker's own units, and the internal rules in force today. A unit of another entrance is a 403 naming PM-AI-006 before anything is read; a unit the asker may not read is a 403 naming the read's rule; both are kept as evidence. A source the asker may not read on the way is said in the answer and kept. The model is off, so the question is not interpreted: a grounded answer (grounded true means only that records were read) is a fixed template listing the records it cites (sourceIds) and saying it does not interpret the question; nothing read is the fixed sentence that it is not in this building's records (grounded false). Every call is kept in agent.interaction. Every answer — and the body of a refusal (403) or failure (500) once kept — names its interactionId and carries the disclosure: that an automated assistant answers, in one fixed wording whose form is unconfirmed, and the route to hand the interaction to the manager */
         post: operations["post_agent_entrances_entranceId_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/entrances/{entranceId}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed */
+        get: operations["get_agent_entrances_entranceId_escalations"];
+        put?: never;
+        /** Hand one of one's own interactions with the assistant to the entrance's human manager, by the interactionId every answer carries in its disclosure — by whoever may ask the assistant there (403 otherwise, naming PM-AI-011), as the sign-in says who is asking. Another person's interaction is a 403 naming PM-AI-006; one not kept in this entrance is a 404. Once per interaction: the first is a 201, the same again writes nothing and is a 200 with the first escalation (created false). An escalated answer is counted in the capability's escalation rate per model version; an escalated refusal or failure is listed, not counted */
+        post: operations["post_agent_entrances_entranceId_escalations"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3881,9 +3899,17 @@ export interface components {
         };
         AgentAnswer: {
             answer: string;
+            disclosure: components["schemas"]["AgentDisclosure"];
             grounded: boolean;
+            /** Format: uuid */
+            interactionId: string;
             ruleIds: string[];
             sourceIds: string[];
+        };
+        AgentDisclosure: {
+            automated: boolean;
+            escalation: components["schemas"]["EscalationRoute"];
+            text: string;
         };
         AllocatedPart: {
             /** Format: int64 */
@@ -5071,6 +5097,35 @@ export interface components {
             id: string;
             label: string;
             managementForm: string;
+        };
+        EscalateRequest: {
+            /** Format: uuid */
+            interactionId?: string;
+        };
+        Escalation: {
+            capability: string;
+            /** Format: date-time */
+            escalatedAt: string;
+            escalatedByIssuer: string;
+            escalatedBySubject: string;
+            /** Format: uuid */
+            escalationId: string;
+            /** Format: uuid */
+            interactionId: string;
+            question?: string;
+        };
+        EscalationRecorded: {
+            created: boolean;
+            /** Format: uuid */
+            escalationId: string;
+            /** Format: uuid */
+            interactionId: string;
+        };
+        EscalationRoute: {
+            /** Format: uuid */
+            interactionId: string;
+            method: string;
+            path: string;
         };
         ExecutionTaskView: {
             /** Format: uuid */
@@ -8142,6 +8197,87 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_agent_entrances_entranceId_escalations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Escalation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_agent_entrances_entranceId_escalations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

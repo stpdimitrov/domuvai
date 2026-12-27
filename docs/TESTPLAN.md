@@ -6,8 +6,8 @@
 |---|---|
 | Rules in catalogue | **233** |
 | Every rule carries an acceptance criterion | yes — all 233 are testable as written |
-| Proved by a test named after the rule | **225** (97%) |
-| Remaining | **8** |
+| Proved by a test named after the rule | **227** (97%) |
+| Remaining | **6** |
 | Proposed slices at ~10 rules each | **5** |
 
 Ordered by the gate each rule serves. A gate is the only thing that can tell us the rules are wrong; everything else is scheduling. Within a gate: MUST before SHOULD, and a rule whose number is unconfirmed comes first — its *mechanism* is testable today, with the number read from configuration while counsel answers.
@@ -35,13 +35,12 @@ Ordered by the gate each rule serves. A gate is the only thing that can tell us 
 
 ## Gate 4 — the risk board is credible
 
-5 rule(s) remaining across 3 slice(s).
+3 rule(s) remaining across 3 slice(s).
 
-### S-G4-01 · `agent` · AI · 2 rule(s) · ⚠ 1 unconfirmed
+### S-G4-01 · `agent` · AI · 1 rule(s)
 
 | Rule | | Test must prove |
 |---|---|---|
-| `PM-AI-011` | MUST ⚠ | Disclosure on first contact per session; a visible escalation control at all times. |
 | `PM-AI-013` | MUST | A building can be switched to local-only inference without losing the deterministic features. |
 
 ### S-G4-02 · `compliance` · REG · 1 rule(s) · ⚠ 1 unconfirmed

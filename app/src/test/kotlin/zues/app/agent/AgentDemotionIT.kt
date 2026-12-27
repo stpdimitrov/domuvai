@@ -154,7 +154,7 @@ class AgentDemotionIT {
         }
         assertThat(metrics.acceptance).isEqualTo(Rate.Measured(2, 2))
         assertThat(metrics.correction).isEqualTo(Rate.Measured(0, 2))
-        assertThat(metrics.escalation).isEqualTo(Rate.NotMeasured)
+        assertThat((metrics.escalation as Rate.Measured).count).isZero()   // nobody handed one to the manager
         assertThat(demotions(a)).isEmpty()
         assertThat(classOf(a)).isEqualTo(CapabilityClass.AUTONOMOUS)
     }
