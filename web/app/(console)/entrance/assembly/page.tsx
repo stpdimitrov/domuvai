@@ -30,7 +30,7 @@ import SittingForm from "./SittingForm";
 import VerifyForm from "./VerifyForm";
 import VoteForm from "./VoteForm";
 import { ActForm } from "@/app/(console)/ActForm";
-import { custodianOf } from "@/lib/assemblyNotices";
+import { custodianOf, draftRow } from "@/lib/assemblyNotices";
 import { archiveProtocol, releaseNotice, removeItem } from "./noticeActions";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import PartyName from "@/app/(console)/PartyName";
@@ -68,6 +68,8 @@ type Shown = {
   archive: Part<Schemas["ProtocolArchiveView"]>;
   /** The agent's notice draft the address names, read on a DRAFT assembly only (PM-AI-010); none asked, none read. */
   draft: Part<Schemas["NoticeDraftView"]> | null;
+  /** The assembly's notice drafts with their releases (PM-AI-002) — read in every state. */
+  drafts: Part<Schemas["ListedNoticeDraft"][]>;
 };
 type Loaded =
   | {
@@ -94,12 +96,13 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
   const asked = assemblyId ?? null;
   const shownFor = async (id: string): Promise<Shown> => {
     const of = { params: { path: { ...path, assemblyId: id } } };
-    const [assembly, quorum, attendance, proxies, deliveries] = await Promise.all([
+    const [assembly, quorum, attendance, proxies, deliveries, drafts] = await Promise.all([
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/quorum", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies", of)),
       reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-deliveries", of)),   // Rule: PM-PMC-018
+      reach(() => api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/notice-drafts", of)),   // Rule: PM-AI-002
     ]);
     const open = assembly?.data?.status === "OPEN" ? assembly.data : undefined;
     const items = open?.agenda ?? [];
@@ -131,7 +134,7 @@ async function load(entranceId: string | undefined, assemblyId: string | undefin
       assembly: part(assembly), quorum: part(quorum), attendance: part(attendance), proxies: part(proxies),
       votes: Object.fromEntries(items.map((i, n) => [i.id, part(votes[n])])),
       decisions: Object.fromEntries(items.map((i, n) => [i.id, part(decisions[n])])),
-      posting: part(posting), units: part(units), deliveries: part(deliveries), archive: part(archive), draft: draft === undefined ? null : part(draft),
+      posting: part(posting), units: part(units), deliveries: part(deliveries), archive: part(archive), draft: draft === undefined ? null : part(draft), drafts: part(drafts),
     };
   };
   const year = Number(sofiaTime(new Date().toISOString()).slice(6, 10));   // the calendar year in Sofia (PM-SYS-004), not this server's
@@ -373,6 +376,8 @@ function Assembly({ shown, entrance, voided, myself, release }: { shown: Shown; 
         </div>
       )}
 
+      <NoticeDrafts drafts={shown.drafts} entrance={entrance} assembly={a.id} draft={a.status === "DRAFT"} />
+
       {(a.status === "DRAFT" || a.status === "NOTICED") && (   // the acts the api allows before the meeting opens; who may do them is the api's (PM-SEC-001)
         <>
           {a.status === "DRAFT" && (   // only a recorded posting act makes it NOTICED (PM-GA-007, PM-SYS-013)
@@ -431,7 +436,7 @@ function Assembly({ shown, entrance, voided, myself, release }: { shown: Shown; 
 }
 
 /**
- * Rule: PM-AI-002, PM-AI-010 — the agent's notice draft, opened by its id: read only, as the api offers it (a draft lacking a
+ * Rule: PM-AI-002, PM-AI-010 — the agent's notice draft, opened from the list: read only, as the api offers it (a draft lacking a
  * mandatory field is refused, in the api's words). A person releases it by the button; nothing releases it by itself. The
  * released notice is then posted by the form below, which names the release.
  */
@@ -440,13 +445,8 @@ function Assembly({ shown, entrance, voided, myself, release }: { shown: Shown; 
 function NoticeDraft({ draft, entrance, assembly, released }: { draft: Shown["draft"]; entrance: string; assembly: string; released?: string }) {
   return (
     <div className="co-card" style={{ marginTop: 12 }}>
+      {!draft && !released && <div className="as-hint">Чернова от асистента се отваря от списъка „Чернови на поканата“ по-горе.</div>}
       {released && <div className="as-note" role="status">Поканата е освободена. Обявете я с формата по-долу — тя ще посочи това освобождаване.</div>}
-      <form method="get" action="/entrance/assembly" className="as-form">
-        <input type="hidden" name="entrance" value={entrance} />
-        <input type="hidden" name="assembly" value={assembly} />
-        <label className="wide">Чернова на поканата от асистента (идентификатор)<input type="text" name="draft" required maxLength={36} /></label>
-        <div className="wide"><button type="submit" className="chip">Покажи черновата</button></div>
-      </form>
       {draft && !draft.ok && <div className="as-refused" role="alert">{unanswered(draft.by, "черновата")}</div>}
       {draft?.ok && (
         <>
@@ -457,6 +457,34 @@ function NoticeDraft({ draft, entrance, assembly, released }: { draft: Shown["dr
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Rule: PM-AI-002 — the assembly's notice drafts as the API lists them, newest first: each one's validation and, once
+ * released, who released it, in which office, when and the hash of the exact text. A draft is opened only while the
+ * assembly is a draft; whether it may be released is the API's.
+ */
+// Rule: PM-AI-002
+function NoticeDrafts({ drafts, entrance, assembly, draft }: { drafts: Shown["drafts"]; entrance: string; assembly: string; draft: boolean }) {
+  return (
+    <>
+      <div style={{ margin: "20px 0 0", ...HEADING }}>Чернови на поканата</div>
+      <div className="co-card as-facts" style={{ marginTop: 12 }}>
+        {!drafts.ok && <div style={FAILED}>{unanswered(drafts.by, "черновите на поканата")}</div>}
+        {drafts.ok && drafts.data.length === 0 && <div style={DIM}>Няма чернови на поканата.</div>}
+        {drafts.ok && drafts.data.map(draftRow).map((d) => (
+          <div key={d.id} data-draft={d.id}>
+            <span className="k">Чернова <span className="mono" title={d.id}>{d.id.slice(0, 8)}</span></span>{d.proposed} · {d.validation}
+            {d.release ? (
+              <> · освободена от <Party id={d.release.by} /> ({word(OFFICE, d.release.role)}) на {d.release.at} · отпечатък <span className="mono">{d.release.hash}</span>
+                {d.release.hash !== d.release.proposedHash && <> · освободеният текст се различава от предложения (<span className="mono">{d.release.proposedHash}</span>)</>}</>
+            ) : " · не е освободена"}
+            {draft && <> · <Link href={`/entrance/assembly?entrance=${entrance}&assembly=${assembly}&draft=${d.id}`}>отвори</Link></>}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

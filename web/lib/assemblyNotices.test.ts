@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ANNOUNCED, archiveOf, custodianOf, protocolTitle, releaseOf, removalOf } from "./assemblyNotices.ts";
+import { ANNOUNCED, archiveOf, custodianOf, draftRow, protocolTitle, releaseOf, removalOf } from "./assemblyNotices.ts";
 import { refused, undone } from "./refusal.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -92,4 +92,19 @@ test("PM-GA-020 a posted protocol is listed with its day, place and each decisio
 
 test("PM-SYS-004 no screen here computes a date or a deadline: the API's are shown", () => {
   for (const source of [posted, actions, read("./assemblyNotices.ts")]) assert.doesNotMatch(source, /new Date\(|Date\.now|setDate|\+ ?30|\+ ?7\b/);
+});
+
+test("PM-AI-002 the drafts are listed with their releases", () => {
+  const listed = { proposalId: "p1", proposedAt: "2026-12-01T10:00:00Z", passedValidation: false, missing: ["часът на събранието"] };
+  const open = draftRow(listed);
+  assert.equal(open.validation, "не минава проверката: часът на събранието");
+  assert.equal(open.release, null);
+  const release = { id: "r", proposalId: "p1", proposedHash: "aa", contentHash: "bb", releasedBy: "u", roleHeld: "BM", releasedAt: "2026-12-02T10:00:00Z" };
+  const done = draftRow({ ...listed, passedValidation: true, missing: [], release });
+  assert.equal(done.validation, "минава проверката");
+  assert.deepEqual(done.release, { by: "u", role: "BM", at: "02.12.2026 12:00", hash: "bb", proposedHash: "aa" });
+  assert.match(page, /assemblyId\}\/notice-drafts", of\)/);
+  assert.match(page, /drafts\.data\.map\(draftRow\)/);
+  assert.match(page, /unanswered\(drafts\.by, "черновите на поканата"\)/);
+  assert.doesNotMatch(page, /name="draft"/);   // opened from the list, never an id typed by hand
 });
