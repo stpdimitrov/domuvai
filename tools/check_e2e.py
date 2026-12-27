@@ -202,7 +202,7 @@ REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
                      ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/warning"): 404,     # WEB-99: nothing recorded
                      ("POST", "/api/assembly/entrances/{entranceId}/decisions/{decisionId}/expulsion/filing"): 404,      # WEB-99: nothing recorded
                      ("POST", "/api/money/entrances/{entranceId}/tariff-versions"): 400,   # a decision nothing passed: refused, nothing recorded; tariff_record records one through the page
-                     ("POST", "/api/money/entrances/{entranceId}/charge-runs"): 409,   # September is seeded as billed: a bill is not reissued
+                     ("POST", "/api/money/entrances/{entranceId}/charge-runs"): 409,   # September is seeded as billed: a bill is not reissued (the go-live gate is open, seed_demo.py)
                      ("GET", "/api/money/entrances/{entranceId}/budgets/{year}/vs-actual"): 404,   # no budget is seeded: budget_screen checks the page says so (WEB-76)
                      ("GET", "/api/money/entrances/{entranceId}/annual-accounts/{year}"): 404,     # no accounts are approved in the seed either (WEB-76)
                      ("POST", "/api/money/entrances/{entranceId}/budgets"): 400,          # a decision nothing passed: refused, nothing recorded (WEB-76)

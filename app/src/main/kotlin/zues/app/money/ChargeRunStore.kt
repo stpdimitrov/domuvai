@@ -4,6 +4,9 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.identity_org.Deployment
+import zues.app.identity_org.DeploymentMode
+import zues.app.intake.GoLiveGate
 import zues.app.registry.UnitForCharging
 import zues.law.AllocationKey
 import java.math.BigDecimal
@@ -25,11 +28,18 @@ data class ChargeRunPersisted(val chargeRunId: UUID, val entranceId: UUID, val p
 /** A run already exists for this entrance and period (PM-FEE-015: bills are not reissued). */
 class ChargeRunAlreadyIssued(message: String) : RuntimeException(message)
 
+/** The entrance's fee sheet has not reproduced to the cent, so a firm does not bill it yet (ADR-012 §7). */
+class NotReproducedYet : RuntimeException(
+    "no real charge run until a fee sheet of this entrance has reproduced to the cent through the dry-run " +
+        "(ADR-012 §7, PM-FEE-014): record the reproduction, then issue",
+)
+
 /**
  * Issues a charge run: compute it from registry units, then store the header and its lines as
  * immutable rows carrying the basis that produced them (PM-FEE-014). The whole issue is one
  * transaction. A period is billed once — a second attempt is refused (PM-FEE-015), never a
- * silent second bill.
+ * silent second bill. In a PROFESSIONAL deployment nothing is billed before the entrance's sheet has reproduced
+ * (ADR-012 §7); a SELF_MANAGED owner-manager has no firm's sheet to reproduce and is not gated. Previews never pass here.
  */
 @Service
 class ChargeRunStore(
@@ -37,10 +47,14 @@ class ChargeRunStore(
     private val chargeRuns: ChargeRunRepository,
     private val aggregates: JdbcAggregateTemplate,
     private val events: ApplicationEventPublisher,
+    private val goLive: GoLiveGate,
+    private val deployment: Deployment,
 ) {
     // Rule: PM-FEE-012
     @Transactional
     fun issue(entranceId: UUID, request: StoredChargeRunRequest, by: PostingActor): ChargeRunIssued {
+        // Rule: PM-FEE-014 — ADR-012 §7: a firm bills nothing for real until the sheet reproduces
+        if (deployment.mode == DeploymentMode.PROFESSIONAL && !goLive.reproducedFor(entranceId)) throw NotReproducedYet()
         if (chargeRuns.existsByEntranceIdAndPeriod(entranceId, request.period)) {
             throw ChargeRunAlreadyIssued("entrance $entranceId already has a charge run for ${request.period}")
         }

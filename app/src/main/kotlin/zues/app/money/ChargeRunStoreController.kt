@@ -46,4 +46,10 @@ class ChargeRunStoreController(private val store: ChargeRunStore, private val ac
     @ExceptionHandler(ChargeRunAlreadyIssued::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun onDuplicate(e: ChargeRunAlreadyIssued): Map<String, String> = mapOf("error" to (e.message ?: "already issued"))
+
+    /** A professional deployment's entrance whose fee sheet has not reproduced (ADR-012 §7). */
+    // Rule: PM-FEE-014
+    @ExceptionHandler(NotReproducedYet::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onNotReproduced(e: NotReproducedYet): Map<String, String> = mapOf("error" to e.message!!)
 }

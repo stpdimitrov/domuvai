@@ -2480,7 +2480,7 @@ export interface paths {
         /** The periods the entrance has a charge run issued for, the newest first: each run's header, no amount and no person; for the manager, the board and the controller */
         get: operations["get_money_entrances_entranceId_charge_runs"];
         put?: never;
-        /** Issue a charge run — stored with its basis, meter readings included, never altered afterwards */
+        /** Issue a charge run — stored with its basis, meter readings included, never altered afterwards. A period already billed is a 409; so is, in a professional deployment, an entrance no fee sheet of which has reproduced to the cent through the dry-run (ADR-012 §7) — previews are never gated */
         post: operations["post_money_entrances_entranceId_charge_runs"];
         delete?: never;
         options?: never;

@@ -13,6 +13,8 @@ import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import zues.app.identity_org.Deployment
+import zues.app.intake.GoLiveGate
 import zues.app.registry.UnitForCharging
 import zues.charges.ConsumptionLine
 import zues.charges.PropertyUnit
@@ -32,8 +34,21 @@ class ChargeRunStoreTest {
     private val chargeRuns: ChargeRunRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
     private val events: ApplicationEventPublisher = mock()
-    private val store = ChargeRunStore(runs, chargeRuns, aggregates, events)
+    private val store = ChargeRunStore(runs, chargeRuns, aggregates, events, mock(), Deployment.SELF_MANAGED)
     private fun version(decisionId: String = "GA-2026-1") = TariffVersionView(UUID.randomUUID(), decisionId, "2026-01", null, emptyList(), emptyList())
+
+    @Test
+    fun `PM-FEE-014 a self-managed entrance is not gated`() {
+        val entranceId = UUID.randomUUID()
+        val goLive: GoLiveGate = mock()                                       // answers false: no sheet has reproduced
+        val store = ChargeRunStore(runs, chargeRuns, aggregates, events, goLive, Deployment.SELF_MANAGED)
+        val request = StoredChargeRunRequest("2026-05", "2026-05-01")
+        whenever(chargeRuns.existsByEntranceIdAndPeriod(entranceId, "2026-05")).thenReturn(true)
+
+        // it gets past the gate, to the next refusal there is
+        assertThatThrownBy { store.issue(entranceId, request, aKeeper) }.isInstanceOf(ChargeRunAlreadyIssued::class.java)
+        verifyNoInteractions(goLive)
+    }
 
     @Test
     fun `PM-FEE-017 a run is not issued while a meter is unread — the period would stay unbilled for good`() {
