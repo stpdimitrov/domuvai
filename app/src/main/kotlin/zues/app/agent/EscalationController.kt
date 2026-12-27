@@ -40,7 +40,7 @@ data class Escalation(
  * The route to the human manager (PM-AI-011 ⚠, ADR-016 §2.10). The asker — the sign-in, never the body — hands one of
  * their own interactions on; the entrance's derived manager (BM, or a firm's staff where the checklist delegates it)
  * lists them, and every read is kept (PM-SEC-004). Both through the policy's matrix (ADR-002). The scope is the path's.
- * TODO(legal): PM-AI-011 — the rule's source and the form are unconfirmed; no notice is delivered yet (#1236).
+ * TODO(legal): PM-AI-011 — the rule's source and the form are unconfirmed; no notice is delivered yet (#1308).
  */
 @RestController
 @RequestMapping("/api/agent/entrances/{entranceId}/escalations")

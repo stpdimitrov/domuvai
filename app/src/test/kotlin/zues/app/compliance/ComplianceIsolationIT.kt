@@ -112,6 +112,14 @@ class ComplianceIsolationIT {
                 "VALUES (?, ?, ?, 'BM', ?, now(), 'x', repeat('0', 64), 'x', 'x')",
             UUID.randomUUID(), entrance, task, manager,
         )
+        val notice = UUID.randomUUID()
+        jdbc.update(
+            "INSERT INTO compliance.demotion_notice (id, class_log_id, entrance_id, capability, previous_class, new_class, demoted_on, model_provider, model_id, " +
+                "model_version, released, corrected, correction_threshold, measured_over, basis, basis_hash, law_version, engine_version, created_at) " +
+                "VALUES (?, ?, ?, 'DISPLAY_TALLY', 'AUTONOMOUS', 'HUMAN_RELEASE', ?, 'x', 'x', 'x', 1, 1, 'x', 'x', 'x', repeat('0', 64), 'x', 'x', now())",
+            notice, UUID.randomUUID(), entrance, today,
+        )
+        jdbc.update("INSERT INTO compliance.demotion_notice_seen (notice_id, entrance_id, seen_by_issuer, seen_by_subject, role, seen_at) VALUES (?, ?, 'i', 's', 'BM', now())", notice, entrance)
         repeat(200) {
             if (jdbc.queryForObject("SELECT count(*) FROM compliance.precondition_deviation WHERE id = ?", Long::class.java, taken.deviationId)!! > 0) return Entrance(entrance, task)
             Thread.sleep(50)
@@ -141,6 +149,7 @@ class ComplianceIsolationIT {
             "compliance.task", "compliance.registry_filing", "compliance.precondition_deviation", "compliance.statutory_task",
             "compliance.filing_acknowledgement", "compliance.filing_contact_read", "compliance.cashbox_report",
             "compliance.founding_filing", "compliance.obligation_record", "compliance.filing_lodged",
+            "compliance.demotion_notice", "compliance.demotion_notice_seen",
         )
         assertThat(bare).describedAs("no entrance_id, and not reached through a parent: the night's record only").containsExactly("sweep_run")
 

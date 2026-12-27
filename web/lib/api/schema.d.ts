@@ -886,6 +886,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's notices that an assistant capability was demoted, oldest first: the capability, the class before and after, the day, the releases corrected over the window and the threshold passed, the basis with its hash and versions, and when the asker marked it seen — for whoever may read the entrance's escalations: the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011). Not a legal obligation: no due date, on no calendar. No email or SMS is sent */
+        get: operations["get_compliance_entrances_entranceId_notices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/notices/{noticeId}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one demotion notice seen, by whoever may read it (403 otherwise; 404 for a notice not of this entrance): a 201 the first time, a 200 after, when the first mark stands. A row is added beside the notice, which is never edited */
+        post: operations["post_compliance_entrances_entranceId_notices_noticeId_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/obligations": {
         parameters: {
             query?: never;
@@ -4959,6 +4993,32 @@ export interface components {
         DelegationMark: {
             forParts: string;
             readonly majorityRuleId?: string;
+        };
+        DemotionNotice: {
+            basis: string;
+            basisHash: string;
+            capability: string;
+            /** Format: int32 */
+            corrected: number;
+            correctionThreshold: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date */
+            demotedOn: string;
+            engineVersion: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            modelId: string;
+            modelProvider: string;
+            modelVersion: string;
+            newClass: string;
+            previousClass: string;
+            /** Format: int32 */
+            released: number;
+            /** Format: date-time */
+            seenAt?: string;
+            window: string;
         };
         DeploymentView: {
             features: "PROFESSIONAL_MANAGER"[];
@@ -12593,6 +12653,51 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemotionNotice"][];
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_notices_noticeId_seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                noticeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemotionNotice"];
                 };
             };
         };

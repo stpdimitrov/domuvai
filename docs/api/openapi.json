@@ -3826,6 +3826,90 @@
         ],
         "type": "object"
       },
+      "DemotionNotice": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "corrected": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "correctionThreshold": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "demotedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "modelProvider": {
+            "type": "string"
+          },
+          "modelVersion": {
+            "type": "string"
+          },
+          "newClass": {
+            "type": "string"
+          },
+          "previousClass": {
+            "type": "string"
+          },
+          "released": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seenAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "capability",
+          "corrected",
+          "correctionThreshold",
+          "createdAt",
+          "demotedOn",
+          "engineVersion",
+          "id",
+          "lawVersion",
+          "modelId",
+          "modelProvider",
+          "modelVersion",
+          "newClass",
+          "previousClass",
+          "released",
+          "window"
+        ],
+        "type": "object"
+      },
       "DeploymentView": {
         "properties": {
           "features": {
@@ -21104,6 +21188,90 @@
           "PM-GA-001",
           "PM-GOV-008",
           "PM-LAW-006"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/notices": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_notices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DemotionNotice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "The entrance's notices that an assistant capability was demoted, oldest first: the capability, the class before and after, the day, the releases corrected over the window and the threshold passed, the basis with its hash and versions, and when the asker marked it seen — for whoever may read the entrance's escalations: the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011). Not a legal obligation: no due date, on no calendar. No email or SMS is sent",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-AI-014",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/notices/{noticeId}/seen": {
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_notices_noticeId_seen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "noticeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemotionNotice"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Mark one demotion notice seen, by whoever may read it (403 otherwise; 404 for a notice not of this entrance): a 201 the first time, a 200 after, when the first mark stands. A row is added beside the notice, which is never edited",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-AI-014",
+          "PM-SEC-004"
         ]
       }
     },

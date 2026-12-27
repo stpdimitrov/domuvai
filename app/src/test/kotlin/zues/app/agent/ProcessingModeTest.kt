@@ -1,5 +1,8 @@
 package zues.app.agent
 
+import com.tngtech.archunit.base.DescribedPredicate.not
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
@@ -110,9 +113,13 @@ class ProcessingModeTest {
         val each = ProcessingMode.entries.associateWith { mode -> ask(Echo(mode.admits()), mode).let { deterministic() } }
         assertThat(each.values.distinct()).hasSize(1)
         assertThat(each.getValue(ProcessingMode.LOCAL_ONLY)).isEqualTo(each.getValue(ProcessingMode.OFF))
-        // and nothing deterministic can depend on the mode: no class outside the agent reaches the agent
+        // and nothing deterministic can depend on the mode: no class outside the agent reaches the agent.
+        // PM-AI-013, PR 1307: the one exception is the published event record CapabilityDemoted, which compliance consumes
+        // for the owner's notice (PM-AI-014). It carries no processing mode and no other agent type.
         val all = ClassFileImporter().withImportOption(ImportOption.DoNotIncludeTests()).importPackages("zues")
-        noClasses().that().resideOutsideOfPackage("zues.app.agent..").should().dependOnClassesThat().resideInAPackage("zues.app.agent..")
+        noClasses().that().resideOutsideOfPackage("zues.app.agent..").should().dependOnClassesThat(
+            resideInAPackage("zues.app.agent..").and(not(equivalentTo(CapabilityDemoted::class.java))),
+        )
             .because("PM-AI-013: charges, deadlines and tallies run identically in every processing mode").check(all)
     }
 

@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -96,8 +95,8 @@ data class CapabilityMetrics(
 /**
  * The one-way demotion (PM-AI-014, ADR-016 §2.8): an AUTONOMOUS capability whose correction rate, for the model in use
  * now, passed the threshold within the window is recorded HUMAN_RELEASE in agent.capability_class_log from today in
- * Sofia, and [CapabilityDemoted] is raised in the same transaction — the outbox. No consumer yet turns it into a notice
- * the owner sees (#1236). Promotion back is a code change: AUTONOMOUS is never recorded. Run after each recorded release; a capability already not AUTONOMOUS is left alone, so a second run
+ * Sofia, and [CapabilityDemoted] is raised in the same transaction — the outbox. Compliance turns it into the notice the
+ * entrance's holder reads. Promotion back is a code change: AUTONOMOUS is never recorded. Run after each recorded release; a capability already not AUTONOMOUS is left alone, so a second run
  * writes nothing.
  */
 @Component
@@ -160,7 +159,7 @@ class CapabilityDemotion(
                 jdbc.sql("SET LOCAL ROLE ${EntranceScope.current().role}").update()
                 events.publishEvent(
                     CapabilityDemoted(
-                        row, entranceId, capability, CapabilityClass.HUMAN_RELEASE, today, metrics.model.provider, metrics.model.modelId,
+                        row, entranceId, capability.name, CapabilityClass.HUMAN_RELEASE.name, today, metrics.model.provider, metrics.model.modelId,
                         metrics.model.version, metrics.released, metrics.corrected, threshold.toPlainString(), window.toString(), ENGINE_VERSION,
                     ),
                 )
@@ -180,24 +179,5 @@ class CapabilityDemotion(
         /** The demotion is the system's own act, not a person's: the row names it so. */
         const val DEMOTED_BY_ISSUER = "urn:domuvai:agent"
         const val DEMOTED_BY_SUBJECT = "demotion:PM-AI-014"
-    }
-}
-
-/**
- * Consumes [CapabilityDemoted] from the outbox, as registry's notifications do: the listener is what makes the event
- * durable until delivered. It only logs: the owner-facing notice is not built yet (#1236), so the owner is not notified.
- */
-@Component
-class DemotionNotifications {
-    private val log = LoggerFactory.getLogger(DemotionNotifications::class.java)
-
-    // Rule: PM-AI-014
-    @ApplicationModuleListener
-    fun on(event: CapabilityDemoted) {
-        log.warn(
-            "capability {} demoted to {} in entrance {} from {}: {} of {} releases corrected (model {}/{}/{}), past {}",
-            event.capability, event.cls, event.entranceId, event.inForceFrom, event.corrected, event.released,
-            event.modelProvider, event.modelId, event.modelVersion, event.correctionThreshold,
-        )
     }
 }
