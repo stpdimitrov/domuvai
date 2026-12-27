@@ -78,7 +78,7 @@ class Keyring(
         val dek = ByteArray(DEK_BYTES).also(random::nextBytes)
         val wrapped = try { kms.wrap(keyId, dek, KeyringRow.context(entranceId, 1)) } finally { dek.fill(0) }
         val added = jdbc.update(
-            "INSERT INTO app.entrance_key (entrance_id, key_version, kms_key_id, wrapped_dek, algorithm, created_at, engine_version) " +
+            "INSERT INTO app.entrance_key (entrance_id, key_version, kms_key_id, wrapped_dek, algorithm, created_at, software_version) " +
                 "VALUES (?, 1, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             entranceId, keyId, wrapped, ALGORITHM, Timestamp.from(clock.instant()), ENGINE_VERSION,
         )

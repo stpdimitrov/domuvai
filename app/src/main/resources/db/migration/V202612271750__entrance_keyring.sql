@@ -10,7 +10,8 @@ CREATE TABLE app.entrance_key (
   wrapped_dek    bytea NOT NULL CHECK (octet_length(wrapped_dek) > 32 AND octet_length(wrapped_dek) <= 8192),
   algorithm      text NOT NULL CHECK (algorithm = 'AES-256-GCM'),
   created_at     timestamptz NOT NULL,
-  engine_version text NOT NULL CHECK (engine_version <> ''),
+  -- the build that wrote the key: no computed basis here, so not PM-SYS-010's engine_version
+  software_version text NOT NULL CHECK (software_version <> ''),
   PRIMARY KEY (entrance_id, key_version)
 );
 

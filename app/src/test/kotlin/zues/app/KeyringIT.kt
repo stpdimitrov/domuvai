@@ -99,7 +99,7 @@ class KeyringIT {
         val a = UUID.randomUUID()
         EntranceScope.within(EntranceScope.of(a)) { registry.registerEntrance(RegisterEntrance("ул. Първа 1", "А", "GA"), a) }
         val b = keyless()
-        sql { c -> c.createStatement().use { it.execute("INSERT INTO app.entrance_key SELECT '$b', key_version, kms_key_id, wrapped_dek, algorithm, created_at, engine_version FROM app.entrance_key WHERE entrance_id = '$a'") } }
+        sql { c -> c.createStatement().use { it.execute("INSERT INTO app.entrance_key SELECT '$b', key_version, kms_key_id, wrapped_dek, algorithm, created_at, software_version FROM app.entrance_key WHERE entrance_id = '$a'") } }
         try {
             assertThrows<javax.crypto.AEADBadTagException> { EntranceScope.within(EntranceScope.of(b)) { keyring.dek(b) } }
             val cause = generateSequence(start()) { it.cause }.last()
