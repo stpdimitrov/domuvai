@@ -57,6 +57,7 @@ private val DOCUMENTS = ObjectMapper()
  * The party's current contact document as JSON text, opened through the field cipher under [entranceId], the party's own
  * entrance (PM-SEC-010): the sealed value when there is one, else the plaintext of a row not yet sealed, else none (`{}`).
  */
+// Rule: PM-SEC-010
 internal fun currentContact(cipher: FieldCipher, entranceId: UUID, plain: String?, sealed: ByteArray?): String =
     sealed?.let { cipher.open(entranceId, PARTY_CONTACT, it) } ?: plain ?: "{}"
 
@@ -203,6 +204,7 @@ class ContactEntriesToSeal(private val jdbc: JdbcTemplate, private val cipher: F
 }
 
 /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+// Rule: PM-SEC-010
 private fun sealedAndOpened(cipher: FieldCipher, entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
     check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
 }
@@ -228,7 +230,10 @@ class PartyContactToSeal(private val jdbc: JdbcTemplate, private val cipher: Fie
             { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
         )
         val (keyed, unkeyed) = plain.partition { it.entranceId != null }
-        if (unkeyed.isNotEmpty()) log.warn("cipher: {} party contact(s) left in plaintext, no entrance to seal under: {} (PM-SEC-010)", unkeyed.size, unkeyed.map { it.id })
+        if (unkeyed.isNotEmpty()) log.warn(
+            "cipher: {} party contact(s) stay in plaintext, no entrance to seal under: {} — tie each party to its entrance, then run the command again (PM-SEC-010)",
+            unkeyed.size, unkeyed.map { it.id },
+        )
         return keyed.sumOf { row ->
             val updated = jdbc.update(
                 "UPDATE registry.party SET contact = NULL, contact_sealed = ? WHERE id = ? AND entrance_id = ? AND contact_sealed IS NULL",
