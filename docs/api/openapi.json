@@ -12150,6 +12150,12 @@
           "basisHash": {
             "type": "string"
           },
+          "coverage": {
+            "$ref": "#/components/schemas/SheetCoverage"
+          },
+          "covered": {
+            "type": "boolean"
+          },
           "engineVersion": {
             "type": "string"
           },
@@ -12187,6 +12193,7 @@
         },
         "required": [
           "basisHash",
+          "covered",
           "engineVersion",
           "entranceId",
           "id",
@@ -12786,6 +12793,42 @@
           "facilityId",
           "name",
           "recordedAt"
+        ],
+        "type": "object"
+      },
+      "SheetCoverage": {
+        "properties": {
+          "covered": {
+            "type": "boolean"
+          },
+          "missingUnits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "repeatedUnits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unknownUnits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zeroTotal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "covered",
+          "missingUnits",
+          "repeatedUnits",
+          "unknownUnits",
+          "zeroTotal"
         ],
         "type": "object"
       },

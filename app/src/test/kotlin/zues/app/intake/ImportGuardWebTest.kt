@@ -142,7 +142,7 @@ class ImportGuardWebTest {
     fun `PM-FEE-014 the manager records a reproduction under their own party, whatever the body says`() {
         val report = DryRunReport(0, 0, 0, emptyList(), listOf("no rows to reproduce"), false)
         whenever(reproductions.record(any(), any(), anyOrNull()))
-            .thenReturn(ReproductionRecord(UUID.randomUUID(), entrance, "0".repeat(64), "2026-05", "2026-05-01", report, manager, Instant.now(), "0".repeat(64), "1.9", "0"))
+            .thenReturn(ReproductionRecord(UUID.randomUUID(), entrance, "0".repeat(64), "2026-05", "2026-05-01", report, manager, Instant.now(), "0".repeat(64), "1.9", "0", false, null))
         whenever(reproductions.list(any())).thenReturn(emptyList())
         mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").by("login-manager", manager).content(sheet)).andExpect(status().isCreated)
         verify(reproductions).record(eq(entrance), any(), eq(manager))

@@ -7623,6 +7623,8 @@ export interface components {
         };
         ReproductionRecord: {
             basisHash: string;
+            coverage?: components["schemas"]["SheetCoverage"];
+            covered: boolean;
             engineVersion: string;
             /** Format: uuid */
             entranceId: string;
@@ -7820,6 +7822,13 @@ export interface components {
             name: string;
             /** Format: date-time */
             recordedAt: string;
+        };
+        SheetCoverage: {
+            covered: boolean;
+            missingUnits: string[];
+            repeatedUnits: string[];
+            unknownUnits: string[];
+            zeroTotal: boolean;
         };
         SignHandoverRequest: {
             /** @enum {string} */
