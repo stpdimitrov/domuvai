@@ -23,7 +23,7 @@ import java.util.UUID
 class EntranceRegistrationTest {
 
     private val aggregates: JdbcAggregateTemplate = mock()
-    private val service = RegistryService(aggregates, mock(), mock(), mock(), mock(), mock(), mock(), Clock.systemUTC())
+    private val service = RegistryService(aggregates, mock(), mock(), mock(), mock(), mock(), mock(), Clock.systemUTC(), mock())
     private val condominiumId = UUID.randomUUID()
 
     @BeforeEach

@@ -33,3 +33,7 @@ docs/TESTPLAN.md
 
 # Per-session slice contracts and PR bodies (zues-slice §2 --body-file): scratch, never committed
 .slice/
+
+# The local KMS's key file (PM-SEC-010, ADR-017 §2.3): it refuses a path inside a repository; never commit one anyway.
+local-kms/
+*.kms
