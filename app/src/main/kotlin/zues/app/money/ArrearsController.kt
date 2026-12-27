@@ -42,13 +42,13 @@ class ArrearsController(
 
     /**
      * The unit's arrears split at each change of its owners (Rule: PM-DEBT-012): one block per owner period, each with
-     * what accrued while those owners held the unit — a transfer leaves the earlier debt with the earlier owners. Read
-     * as the unit's arrears are (Rule: PM-SEC-002); no `on` asks for the legal today (Rule: PM-SYS-004).
+     * what accrued while those owners held the unit — a transfer leaves the earlier debt with the earlier owners. It names
+     * the owners, so it is read as the unit's debts by owner are — not by an occupant (Rule: PM-SEC-002); no `on` asks for the legal today (Rule: PM-SYS-004).
      */
     // Rule: PM-DEBT-012, PM-SEC-002
     @GetMapping("/units/{unitId}/arrears-by-owner")
     fun arrearsByOwner(@PathVariable unitId: UUID, @RequestParam(required = false) on: String?, signedIn: JwtAuthenticationToken?): ArrearsByOwner {
-        access.unitCharges(unitId, who.of(signedIn))
+        access.unitOwnerDebts(unitId, who.of(signedIn))
         return byOwner.forUnit(unitId, on?.let { runCatching { LocalDate.parse(it) }.getOrElse { _ -> throw IllegalArgumentException("on must be an ISO date (YYYY-MM-DD): $on") } })
     }
 

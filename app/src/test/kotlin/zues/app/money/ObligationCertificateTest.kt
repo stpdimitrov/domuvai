@@ -125,7 +125,8 @@ class ObligationCertificateTest {
         }
         assertThat(access.certificateReader(unitId, person(Role.OWN))).isEqualTo("PM-SEC-002")
         assertThat(access.certificateReader(unitId, person(Role.CTL))).isEqualTo("PM-GOV-008")
-        assertThatThrownBy { access.certificateReader(unitId, person(Role.USR)) }.isInstanceOf(MoneyReadForbidden::class.java)
+        for (other in listOf(Role.USR, Role.OCC))                                 // the occupant reads the unit's charges, not who its certificates name
+            assertThatThrownBy { access.certificateReader(unitId, person(other)) }.describedAs("$other").isInstanceOf(MoneyReadForbidden::class.java)
         assertThat(MoneyAccess(policy, units, clock, mode = "off").certifier(entranceId, Asking(null, null))).isEqualTo(SIGN_IN_OFF)
     }
 }

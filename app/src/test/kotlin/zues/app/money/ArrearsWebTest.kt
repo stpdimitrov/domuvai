@@ -84,10 +84,10 @@ class ArrearsWebTest {
     }
 
     @Test
-    fun `PM-DEBT-012 a reader refused the unit's charges is told nothing of its arrears by owner, and a malformed day is a 400`() {
+    fun `PM-DEBT-012 a reader refused the unit's debts by owner is told nothing of them, and a malformed day is a 400`() {
         val asking = Asking(null, null)
         whenever(whoAsks.of(null)).thenReturn(asking)
-        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitCharges(unitId, asking)
+        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitOwnerDebts(unitId, asking)
         mvc.perform(get("/api/money/units/$unitId/arrears-by-owner").param("on", "2026-06-01"))
             .andExpect(status().isForbidden)
         verifyNoInteractions(byOwner)

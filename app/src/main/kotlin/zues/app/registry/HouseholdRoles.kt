@@ -1,0 +1,32 @@
+package zues.app.registry
+
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import zues.app.policy.Asking
+import zues.app.policy.Held
+import zues.app.policy.Role
+import zues.app.policy.RoleSource
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * The occupant's role from the book's household (ADR-002): a party the book records as a member of a unit's household
+ * (Rule: PM-BOOK-002) is an occupant of that unit — of it alone — on the days they live there, from the first day up to
+ * and not including the day they left. Derived from the household entry, never copied beside it. A member entered with
+ * no party, and a temporary occupant (no party either), name nobody a login can be: they hold nothing. A title the same
+ * party holds is [TitleRoles]'s to answer, and stays as it is.
+ */
+@Service
+class HouseholdRoles(private val household: HouseholdMemberRepository) : RoleSource {
+
+    // Rule: PM-SEC-001
+    // Rule: PM-BOOK-002
+    @Transactional(readOnly = true)
+    override fun held(who: Asking, entranceId: UUID, asAt: LocalDate): Set<Held> {
+        val party = who.party ?: return emptySet()
+        val units = household.findByEntranceId(entranceId)
+            .filter { it.partyId == party && it.entranceId == entranceId && it.validFrom <= asAt && (it.validTo == null || asAt < it.validTo) }
+            .mapTo(mutableSetOf()) { it.unitId }
+        return if (units.isEmpty()) emptySet() else setOf(Held(Role.OCC, entranceId, units))
+    }
+}

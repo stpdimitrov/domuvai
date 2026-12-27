@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            45 to listOf(
+            46 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -70,9 +70,14 @@ class PolicyTest {
                 "KEEP_REGISTER CTL PM-GA-012",
                 "KEEP_REGISTER OWN PM-GA-012",
                 "READ_UNIT_CHARGES OWN PM-SEC-002 own unit",
+                "READ_UNIT_CHARGES OCC PM-SEC-002 own unit",
                 "READ_UNIT_CHARGES BM PM-DEBT-007",
                 "READ_UNIT_CHARGES MB PM-DEBT-007",
                 "READ_UNIT_CHARGES CTL PM-GOV-008",
+                "READ_UNIT_OWNER_DEBTS OWN PM-SEC-002 own unit",
+                "READ_UNIT_OWNER_DEBTS BM PM-DEBT-007",
+                "READ_UNIT_OWNER_DEBTS MB PM-DEBT-007",
+                "READ_UNIT_OWNER_DEBTS CTL PM-GOV-008",
                 "READ_ENTRANCE_ARREARS BM PM-DEBT-003",
                 "READ_ENTRANCE_ARREARS MB PM-DEBT-003",
                 "READ_ENTRANCE_ARREARS CTL PM-GOV-008",
@@ -200,7 +205,7 @@ class PolicyTest {
                 "EXPORT_ZMDT_STATEMENT MUN PM-REG-006",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
-                "READ_UNIT_CHARGES", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
+                "READ_UNIT_CHARGES", "READ_UNIT_OWNER_DEBTS", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
                 "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
@@ -243,6 +248,22 @@ class PolicyTest {
             assertThat(decision.role).isEqualTo(if (named) role else null)
             assertThat(decision.matrixVersion).isEqualTo(Policy.MATRIX_VERSION)
         }
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant reads their own unit's charges and nothing else — no other unit's, no book, fund, assembly or vote`() {
+        val occupant = holder(Role.OCC, setOf(flat1))
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat2), day).allowed).describedAs("another unit").isFalse()
+        assertThat(policy.decide(occupant, Action.READ_UNIT_OWNER_DEBTS, Resource.OfUnit(entrance, flat1), day).allowed).describedAs("its debts by owner name persons").isFalse()
+        assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(another, flat1), day).allowed).describedAs("another entrance").isFalse()
+        for (action in Action.entries - Action.READ_UNIT_CHARGES)
+            for (resource in listOf(Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
+                assertThat(policy.decide(occupant, action, resource, day).allowed).describedAs("$action $resource").isFalse()
+        // the stay over, the role is over
+        val leftYesterday = person().also { holds(it, Role.OCC, setOf(flat1), until = day) }
+        assertThat(policy.decide(leftYesterday, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day).allowed).isFalse()
+        assertThat(policy.decide(leftYesterday, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day.minusDays(1)).allowed).isTrue()
     }
 
     @Test
@@ -652,6 +673,7 @@ class PolicyTest {
             Action.READ_FUND to "PM-GOV-008",               // the fund, its accounts, the income and expense book
             Action.READ_FUND_PARTIES to "PM-GOV-008",       // who those records name
             Action.READ_UNIT_CHARGES to "PM-GOV-008",
+            Action.READ_UNIT_OWNER_DEBTS to "PM-GOV-008",
             Action.READ_ENTRANCE_ARREARS to "PM-GOV-008",
             Action.READ_DEVIATIONS to "PM-GOV-008",         // the gate the cashbox reports are read by
             Action.FILE_CASHBOX_REPORT to "PM-GOV-007",     // the audit's report
@@ -665,7 +687,7 @@ class PolicyTest {
         val controller = holder(Role.CTL)
         val assignedByTheFirm = holder(Role.CTL).also { holds(it, Role.PMC_STAFF) }
         for (who in listOf(controller, assignedByTheFirm)) for ((action, rule) in records) {
-            val resource = if (action == Action.READ_UNIT_CHARGES) Resource.OfUnit(entrance, flat1) else Resource.OfEntrance(entrance)
+            val resource = if (action == Action.READ_UNIT_CHARGES || action == Action.READ_UNIT_OWNER_DEBTS) Resource.OfUnit(entrance, flat1) else Resource.OfEntrance(entrance)
             assertThat(policy.decide(who, action, resource, day)).describedAs("$action").isEqualTo(Decision(true, rule, Role.CTL, Policy.MATRIX_VERSION))
             assertThat(policy.decide(who, action, Resource.OfEntrance(another), day).allowed).describedAs("$action in another entrance").isFalse()
         }
