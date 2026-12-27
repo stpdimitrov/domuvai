@@ -5,6 +5,8 @@ import { entranceAt, reach } from "@/lib/console";
 import { sofiaToday } from "@/lib/payment";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import { HouseholdForm, LeavingForm } from "./HouseholdForm";
+import { born } from "./birth";
+import { ActForm } from "@/app/(console)/ActForm";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
 export const metadata: Metadata = { title: "Живущи в обектите — Етаж" };
@@ -42,6 +44,15 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
           {listed && !listed.data && <div className="as-refused" role="alert" style={{ margin: "16px 24px" }}>{unansweredBy(listed, "обектите на входа")}</div>}
           <HouseholdForm entrance={view.entrance.id} units={units} />
           <LeavingForm entrance={view.entrance.id} units={units} today={sofiaToday()} />
+          <div style={BODY}>
+            <ActForm act={born} hidden={{ entrance: view.entrance.id }} title="Месец на раждане на живущ" button="Впиши месеца на раждане"
+              hint="Само месец и година. Дали детето се брои за таксите решава системата. Нов запис поправя предишния."
+              fields={[
+                { name: "unit", label: "Обект", options: units.map((u) => ({ value: u.id, label: u.designation })) },
+                { name: "resident", label: "Номер на живущия (дава се при вписването)" },
+                { name: "bornIn", label: "Месец на раждане", type: "month" },
+              ]} />
+          </div>
           <div style={BODY} className="as-hint">
             Вписаното се чете в <Link href={`/entrance/book?entrance=${view.entrance.id}`}>книгата</Link> — с цел на четенето.
           </div>

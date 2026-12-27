@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { api } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
+import ValidationReport from "../ValidationReport";
 import { docLabel, SOURCE, STAGE } from "@/lib/compliance";
 import { options } from "@/lib/maintenance";
 import { dayOf } from "@/lib/registers";
@@ -40,7 +41,7 @@ export default async function EnergyPage({ searchParams }: { searchParams: Promi
           <div><span className="k">Източник</span>{SOURCE[p.source]}</div>
           <div><span className="k">Кандидат</span>{p.applicant.name}, БУЛСТАТ {p.applicant.bulstatCode}</div>
           <div><span className="k">Етап</span>{STAGE[p.stage]}</div>
-          <ol>{p.stages.map((s) => <li key={s.stage}>{STAGE[s.stage]} — {dayOf(s.on)}: {s.documentIds.map(label).join("; ")}{s.note ? ` (${s.note})` : ""}</li>)}</ol>
+          <ol>{p.stages.map((s) => <li key={s.stage}>{STAGE[s.stage]} — {dayOf(s.on)}: {s.documentIds.map((id, i) => <span key={id}>{i > 0 && "; "}{label(id)}<ValidationReport entrance={entranceId} doc={stored?.data?.find((d) => d.id === id)} /></span>)}{s.note ? ` (${s.note})` : ""}</li>)}</ol>
           {p.stage !== "MONITORING" && <ActForm act={recordStage} hidden={{ entrance: entranceId, programme: p.programmeId }} title="Следващ етап" button="Впиши етапа"
             fields={[
               { name: "stage", label: "Етап", options: options(STAGE).filter((o) => !p.stages.some((s) => s.stage === o.value)) },

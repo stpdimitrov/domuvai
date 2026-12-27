@@ -4,6 +4,7 @@ import { entrances } from "@/lib/console";
 import { unanswered } from "@/lib/refusal";
 import { consoleEntrance } from "@/lib/registry";
 import { EntranceForm, PartyForm } from "./RegistryForms";
+import Unattached from "./Unattached";
 
 export const metadata: Metadata = { title: "Регистрации — Етаж" };
 
@@ -31,6 +32,7 @@ export default async function RegistryPage({ searchParams }: { searchParams: Pro
       </div>
       <EntranceForm />
       <PartyForm entrances={choices} unpicked={unpicked} at={at} />
+      <Unattached />
     </>
   );
 }

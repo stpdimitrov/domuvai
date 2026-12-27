@@ -10,6 +10,7 @@ import { unanswered, unansweredBy } from "@/lib/refusal";
 import { signings } from "../signings";
 import HandoverForm from "./HandoverForm";
 import Signatures from "./Signatures";
+import PaperAct from "./PaperAct";
 import PartyPicker from "../../PartyPicker";
 import NoEntrance from "@/app/(console)/NoEntrance";
 
@@ -43,9 +44,12 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
       statementId
         ? api.GET("/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/signatures", { params: { path: { entranceId: view.entrance.id, statementId } } })
         : Promise.resolve(null),
+      statementId
+        ? api.GET("/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act", { params: { path: { entranceId: view.entrance.id, statementId } } })
+        : Promise.resolve(null),
     ]))
     : null;
-  const [list, opened, sides] = loaded ?? [null, null, null];
+  const [list, opened, sides, paper] = loaded ?? [null, null, null, null];
   // Rule: PM-FUND-010 — each statement's signing as the API records it, the same line as the fund overview's (WEB-109)
   const signing = view.kind === "ok" && list?.data ? await signings(view.entrance.id, list.data.map((h) => h.id)) : {};
   const link = (id: string) => `/entrance/fund/handover?entrance=${view.kind === "ok" ? view.entrance.id : ""}&statement=${id}`;
@@ -67,6 +71,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
           {opened && !opened.data && <div className="as-refused" role="alert" style={BODY}>{unansweredBy(opened, "отчета")}</div>}
           {opened?.data && <Opened view={opened.data} line={signing[opened.data.id]} />}
           {opened?.data && statementId && <Signatures answer={sides} entrance={view.entrance.id} statement={statementId} />}
+          {opened?.data && statementId && <PaperAct answer={paper} entrance={view.entrance.id} statement={statementId} basisHash={opened.data.basisHash} />}
           <PartyPicker id="parties-handover" entrance={view.entrance.id} source="mandates" dayField="handoverOn" margin="16px 24px 0" />
           <HandoverForm entrance={view.entrance.id} today={sofiaToday()} mintedKey={randomUUID()} parties="parties-handover" />
           <div style={BODY}>
