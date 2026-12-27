@@ -1,0 +1,84 @@
+/**
+ * The assistant's escalations and the entrance's processing mode (Rules: PM-AI-011, PM-AI-013), as the agent module's
+ * endpoints serve them. The web only words the answers: which mode is in force, and what may be recorded, is the API's.
+ * Pure, so it is tested on Node's own runner.
+ */
+import type { components } from "./api/schema";
+import { dayOf } from "./registers.ts";
+import { sofiaTime } from "./sofia.ts";
+
+type Escalation = components["schemas"]["Escalation"];
+type View = components["schemas"]["ProcessingModeView"];
+type Mode = View["inForce"];
+type Body = components["schemas"]["SetProcessingMode"];
+
+export const MODE: Record<Mode, string> = {
+  OFF: "Изключен",
+  LOCAL_ONLY: "Само локален модел",
+  EXTERNAL_EU: "Външен доставчик в ЕС",
+};
+
+export const MODE_MEANS: Record<Mode, string> = {
+  OFF: "Асистентът не отговаря на нищо. Това е режимът по подразбиране, докато не се запише друг.",
+  LOCAL_ONLY: "Въпросите се обработват само от модел на собствени сървъри; лични данни не отиват при външен доставчик.",
+  EXTERNAL_EU: "Въпросите отиват при външен доставчик в ЕС, с минимизирани лични данни и действащо споразумение за обработване.",
+};
+
+const CAPABILITY: Record<string, string> = {
+  ANSWER_GROUNDED_QUESTION: "Отговор на въпрос",
+  EXPLAIN_COMPUTED_FIGURE: "Обяснение на изчислена сума",
+  DISPLAY_TALLY: "Показване на преброяване",
+  DRAFT_NOTICE: "Проект на покана",
+  DRAFT_MINUTES: "Проект на протокол",
+  DRAFT_DEBTOR_LETTER: "Проект на писмо до длъжник",
+  DRAFT_POSTING: "Проект на счетоводна операция",
+  DRAFT_TASK_TEXT: "Проект на задача",
+  DRAFT_RULE_AMENDMENT: "Проект за изменение на правило",
+};
+
+const ROLE: Record<string, string> = { BM: "Управител", MB: "Управителен съвет", PMC_STAFF: "Служител на фирмата" };
+
+export type EscalationRow = { id: string; at: string; capability: string; question: string };
+
+/** The open hand-offs in the API's order (oldest first). The question is shown as returned; no answer text exists here. */
+// Rule: PM-AI-011
+export function escalationRows(list: Escalation[]): EscalationRow[] {
+  return list.map((e) => ({
+    id: e.escalationId,
+    at: sofiaTime(e.escalatedAt),
+    capability: CAPABILITY[e.capability] ?? e.capability,
+    question: e.question ?? "Въпросът не е запазен.",
+  }));
+}
+
+/** The mode in force, what it means, and the dated records, newest last as the API lists them. */
+// Rule: PM-AI-013
+export function modeState(view: View) {
+  return {
+    on: dayOf(view.on),
+    inForce: MODE[view.inForce],
+    means: MODE_MEANS[view.inForce],
+    // recorded and in force differ only when the external mode lacks its agreement that day
+    lapsed: view.recorded && view.recorded !== view.inForce
+      ? `Записан е режим „${MODE[view.recorded]}“, но днес той не действа — липсва действащо споразумение за обработване.`
+      : undefined,
+    history: view.history.map((r) => ({
+      id: r.id,
+      mode: MODE[r.mode],
+      from: dayOf(r.inForceFrom),
+      by: ROLE[r.role] ?? r.role,
+      at: sofiaTime(r.recordedAt),
+      reason: r.reason,
+    })),
+  };
+}
+
+/** The form as the API takes it. The day is the API's: today in Sofia. */
+// Rule: PM-AI-013
+export function modeOf(input: Record<string, string>): Body | { refused: string } {
+  const mode = input.mode as Mode;
+  const reason = (input.reason ?? "").trim();
+  if (!(mode in MODE)) return { refused: "Изберете режим." };
+  if (!reason || reason.length > 500) return { refused: "Напишете основание до 500 знака." };
+  return { mode, reason };
+}
