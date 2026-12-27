@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -22,8 +23,11 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
+import zues.app.assembly.RemissionMark
+import zues.app.assembly.RemittedUnit
 import zues.app.assembly.SpendingMark
 import zues.app.assembly.SpendingPurpose
 import zues.app.identity_org.Logins
@@ -68,6 +72,7 @@ class MoneyAccessIT {
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var bgn: HistoricBgnService
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
@@ -273,6 +278,45 @@ class MoneyAccessIT {
             .andExpect(jsonPath("$.lines.length()").value(2)).andExpect(jsonPath("$.balanceMinor").value(5_000))     // 6 000 + 6 000 − 7 000
         mvc.perform(get("/api/money/units/$flat1/arrears").param("asOf", "2026-08-01").by("mid-owner")).andExpect(status().isOk)
         for (any in listOf(before, forMay, forJuly)) mvc.perform(payment(any).by("mid-owner")).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant is shown no lev record, remission or advance payment of a debt older than their stay — its owner is`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 16", "А", "GA")).entranceId
+        val (flat1, _) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
+        ownership.assignTitle(entrance, flat1, AssignTitle(person("Иван Петров", "old-owner", entrance), "OWN", validFrom = "2020-01-01"))
+        jdbc.update(
+            "INSERT INTO registry.household_member (id, entrance_id, unit_id, party_id, is_child_under_6, valid_from) VALUES (?, ?, ?, ?, false, ?)",
+            UUID.randomUUID(), entrance, flat1, person("Мария Петрова", "old-occupant", entrance), LocalDate.parse("2026-06-15"),
+        )
+        val advance = json.readTree(
+            mvc.perform(
+                post("/api/money/entrances/$entrance/payments").header("Idempotency-Key", "old-1").contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"unitId":"$flat1","amountMinor":1000,"valueDate":"2026-06-01","receivedInto":"CASH"}"""),
+            ).andExpect(status().isCreated).andReturn().response.contentAsString,
+        ).get("paymentId").asText()                                                              // nothing owed yet: an advance alone, before the stay
+        EntranceScope.within(EntranceScope.of(entrance)) {                                      // a lev opening debt of 2025 (PM-FEE-016)
+            bgn.post(entrance, LocalDate.parse("2025-12-01"), listOf(BgnLeg(Ledger.RECEIVABLE, flat1, 100_000), BgnLeg("INCOME:MANAGEMENT", null, -100_000)), PostingActor.SYSTEM)
+        }
+        mvc.perform(
+            post("/api/money/entrances/$entrance/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
+                json.writeValueAsString(tariffs.adopted(entrance, "2026-07", "2026-07-01", lines = listOf(AdoptedLine("MAINTENANCE", "BY_IDEAL_PARTS", totalMinor = 10_000)))),
+            ),
+        ).andExpect(status().isCreated)
+        whenever(decisions.remission(eq(entrance), eq("GA-9"))).thenReturn(RemissionMark(listOf(RemittedUnit(flat1)), "GA-9"))
+        mvc.perform(
+            post("/api/money/entrances/$entrance/remissions").header("Idempotency-Key", "old-r").contentType(MediaType.APPLICATION_JSON)
+                .content("""{"unitId":"$flat1","amountMinor":1000,"valueDate":"2026-07-05","decisionId":"GA-9"}"""),
+        ).andExpect(status().isCreated)                                                         // dated in the stay, remits the 2025 debt first
+        val statement = get("/api/money/units/$flat1/statement")
+        val payment = get("/api/money/entrances/$entrance/payments/$advance")
+
+        mvc.perform(statement.by("old-occupant")).andExpect(status().isOk).andExpect(jsonPath("$.lines.length()").value(1))
+            .andExpect(jsonPath("$.bgnHistory.length()").value(0)).andExpect(jsonPath("$.remissions.length()").value(0))
+        mvc.perform(payment.by("old-occupant")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+        mvc.perform(statement.by("old-owner")).andExpect(status().isOk).andExpect(jsonPath("$.lines.length()").value(1))
+            .andExpect(jsonPath("$.bgnHistory.length()").value(1)).andExpect(jsonPath("$.remissions.length()").value(1))
+        mvc.perform(payment.by("old-owner")).andExpect(status().isOk)
     }
 
     @Test
