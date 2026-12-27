@@ -18,6 +18,7 @@ import { documentsOf } from "../documents";
 import { fileStep, generateAgreement } from "./associationActions";
 import { bulstatLine, contractShown, insuranceShown, renewalNote } from "@/lib/firmRecords";
 import { endAccess, grantAccess } from "./municipalActions";
+import { endable, grantLine } from "@/lib/municipalAccess";
 
 export const metadata: Metadata = { title: "Мандати и входове — Етаж" };
 
@@ -45,6 +46,7 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * and no automatic renewal (Rule: PM-PMC-006) — the register entry's renewal (WEB-124, Rule: PM-PMC-002) — and the manager's liability insurance, its standing as the API judges it,
  * and the form that records a policy (Rule: PM-PMC-003).
  * WEB-149: the municipality's access is granted and ended here (Rule: PM-SEC-001).
+ * WEB-151: its accesses are listed as the API reads them, and one is ended by choosing it from them (Rule: PM-SEC-001).
  */
 // Rule: PM-GOV-012, PM-SYS-003, PM-REG-005, PM-PMC-006, PM-PMC-002, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
 export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; filed?: string; document?: string; stored?: string }> }) {
@@ -52,6 +54,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
+  const accesses = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/municipal-access", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const pro = await isProfessional();
   const firm = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/pm-registration", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const term = view.kind === "ok" && pro ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/firm-contract", { params: { path: { entranceId: view.entrance.id } } })) : null;
@@ -158,13 +161,20 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
           {pro && <RegisterForm entrance={view.entrance.id} mandate={firm?.data?.mandateId} />}
           <TieForm />
           <UntieForm />
-          {/* Rule: PM-SEC-001 — the municipality's read-only access; the API serves no list of accesses */}
+          {/* Rule: PM-SEC-001 — the municipality's read-only access */}
           <div style={BODY}>
+            <div className="acct-title">Достъпи на общината</div>
+            {!accesses && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+            {accesses && !accesses.data && <div className="as-refused" role="alert">{unansweredBy(accesses, "достъпите на общината")}</div>}
+            {accesses?.data?.length === 0 && <div>Няма вписан достъп.</div>}
+            <ul>
+              {accesses?.data?.map((g) => <li key={g.accessId} data-access={g.accessId}>лице <code>{g.partyId}</code> · {grantLine(g)}</li>)}
+            </ul>
             <ActForm act={grantAccess} hidden={{ entrance: view.entrance.id }} title="Достъп на общината" button="Впиши достъпа"
               hint="Общината вижда само приетата справка по ЗМДТ. Лицето се регистрира в „Регистър на входове и лица“."
               fields={[{ name: "party", label: "Номер на лицето на общината" }, { name: "validFrom", label: "От (първи ден)", type: "date" }, { name: "lastDay", label: "До (последен ден, ако има)", type: "date" }]} />
             <ActForm act={endAccess} hidden={{ entrance: view.entrance.id }} title="Приключване на достъпа на общината" button="Приключи достъпа"
-              fields={[{ name: "access", label: "Номер на достъпа" }, { name: "lastDay", label: "Последен ден", type: "date" }]} />
+              fields={[{ name: "access", label: "Достъп", options: endable(accesses?.data ?? []) }, { name: "lastDay", label: "Последен ден", type: "date" }]} />
           </div>
           {pro && (
             <div style={BODY}>

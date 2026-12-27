@@ -35,6 +35,19 @@ export function useOf(input: Input): Schemas["RecordCommonIncomeUse"] | Refused 
   return { amountMinor, valueDate: text(input, "valueDate"), paidFrom: text(input, "paidFrom"), decisionId: decisionOf(input), purpose: text(input, "purpose") };
 }
 
+const day = (iso: string) => iso.split("-").reverse().join(".");
+const word = (words: Record<string, string>, key: string) => words[key] ?? key;
+
+/** One listed income or use, as the API returns it; `decision` is its label where the assembly's read names it, else its id stands. */
+// Rule: PM-FEE-020
+export function entryLine(e: Schemas["CommonIncomeEntry"], decision = e.decisionId) {
+  const income = e.type === "INCOME";
+  return [
+    day(e.valueDate), income ? "Приход" : "Разход", eur(e.amountMinor), e.kind && word(KIND, e.kind),
+    `${income ? "постъпил в" : "платен от"}: ${word(INTO, e.account)}`, e.contractRef && `договор ${e.contractRef}`, e.purpose, decision && `решение: ${decision}`,
+  ].filter(Boolean).join(" · ");
+}
+
 /** What the API answered, in words: its amount and what of the common parts' income stands unspent. */
 // Rule: PM-FEE-020
 export const recordedWords = (what: string, view: Schemas["CommonIncomeView"]) =>
