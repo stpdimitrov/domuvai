@@ -189,6 +189,7 @@ INTAKE_REPRO_RUN = {"period": "2026-09", "legalDate": "2026-09-01",
 # The answer a CALLS entry is validated against when the call is refused by design: a revert needs a committed import,
 # and the seeded entrance's book already holds its units, so no import of the check's commits (WEB-37).
 REFUSED_BY_DESIGN = {("POST", "/api/intake/imports/{id}/revert"): 409,
+                     ("POST", "/api/agent/entrances/{entranceId}/processing-mode"): 400,   # WEB-137: no mode named — refused before anything is recorded
                      ("GET", "/api/compliance/risk-board"): 403,   # WEB-136: the check's login holds no PMC_STAFF with READ_RISK_BOARD delegated (PM-PMC-005)
                      ("POST", "/api/registry/entrances/{entranceId}/zmdt-statements"): 400,            # WEB-114: no such decision — nothing stored
                      ("POST", "/api/registry/entrances/{entranceId}/container-applications"): 400,     # WEB-114: the same
@@ -565,6 +566,13 @@ CALLS = {
         f"/api/money/entrances/{e}/fund/disbursements/{seeded(e, 'CANCELLED')}/cancel",
         {"reason": "e2e: cancelled once"}, {"Idempotency-Key": str(uuid.uuid4())}),
 }
+# WEB-137 (PM-AI-011, PM-AI-013): the assistant's two screens. The escalations are the manager's and the board's (KEPT_BY_THE_BOARD);
+# the POST names no mode, the API's 400, so the seeded entrance stays OFF.
+AGENT = "/api/agent/entrances/{entranceId}"
+AGENT_READS = [AGENT + "/escalations", AGENT + "/processing-mode"]
+CALLS.update({("GET", path): lambda e, path=path: (path.replace("{entranceId}", str(e)), None) for path in AGENT_READS})
+CALLS[("POST", AGENT + "/processing-mode")] = lambda e: (f"/api/agent/entrances/{e}/processing-mode", {})
+KEPT_BY_THE_BOARD |= {("GET", AGENT + "/escalations")}
 CALLS.update({("GET", path): maintenance_call(path, None) for path in MAINTENANCE_READS})
 CALLS.update({("POST", path): maintenance_call(path, {"decisionId": "e2e-none", "urgency": "ROUTINE", "workClass": "USEFUL"}
                                                if "{" in path.replace("{entranceId}", "") else {}) for path in MAINTENANCE_WRITES})
@@ -3922,7 +3930,7 @@ def main():
         sent = sent[0] if sent else {}
         if path in ("/api/identity/me", "/api/identity/entrances/{entranceId}/mandates", "/api/identity/entrances/{entranceId}/internal-rules", "/api/identity/entrances/{entranceId}/internal-rules/standing",
                     "/api/identity/entrances/{entranceId}/mandates/pm-registration", "/api/identity/entrances/{entranceId}/association",
-                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES) and api not in CARRIED:
+                    "/api/identity/entrances/{entranceId}/mandates/firm-contract", *BOOK_READS, *MAINTENANCE_READS, *MAINTENANCE_WRITES, *AGENT_READS) and api not in CARRIED:
             print(f"—   {method:4} {path}  NOT checked: it answers only a request with a token, and this run has none")
             continue
         if (method, path) in NEVER_RUN:                 # irreversible: asked with the controller's token only, never run (PM-BOOK-010, PM-SEC-001)
