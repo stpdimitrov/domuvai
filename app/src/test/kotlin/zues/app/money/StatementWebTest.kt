@@ -13,6 +13,7 @@ import java.math.BigDecimal
 import java.util.UUID
 
 @WebMvcTest(StatementController::class)
+@org.springframework.context.annotation.Import(StatementReading::class)
 class StatementWebTest {
 
     @Autowired lateinit var mvc: MockMvc
@@ -23,6 +24,9 @@ class StatementWebTest {
 
     private val unitId = UUID.randomUUID()
     private val lineId = UUID.randomUUID()
+
+    @org.junit.jupiter.api.BeforeEach
+    fun asker() { whenever(whoAsks.of(org.mockito.kotlin.anyOrNull())).thenReturn(zues.app.policy.Asking(null, UUID.randomUUID())) }
 
     @Test
     fun `GET statement returns the balance and itemised lines`() {
