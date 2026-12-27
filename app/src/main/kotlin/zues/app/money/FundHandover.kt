@@ -255,6 +255,8 @@ class FundHandoverService(
         fun unreadable(e: Throwable) = StatementTampered("handover statement ${row.id} cannot be read back as issued: ${e.message}")
         val stored = runCatching { json.readTree(row.basis.json) as ObjectNode }.getOrElse { throw unreadable(it) }
         val sealed = stored.remove("holderNameSealed")?.asText()
+        // a basis carries one of the two: a plaintext name added beside the sealed one would else be dropped unnoticed
+        if (sealed != null && stored.has("holderName")) throw StatementTampered("handover statement ${row.id} carries the holder's name twice")
         // outside runCatching: a key that will not open says so itself, it is not a changed statement
         if (sealed != null) {
             val bytes = runCatching { Base64.getDecoder().decode(sealed) }.getOrElse { throw unreadable(it) }

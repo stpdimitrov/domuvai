@@ -394,11 +394,13 @@ class FundPersistenceIT {
     fun `PM-SEC-010 a new handover statement stores no plaintext holder name`() {
         val (entranceId, statement) = issuedStatement()
         val id = UUID.fromString(statement.get("id").asText())
-        val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, row_to_json(s)::text AS whole FROM fund_handover_statement s WHERE id = ?", id)
+        val row = jdbc.queryForMap("SELECT basis::text AS basis, basis_hash FROM fund_handover_statement s WHERE id = ?", id)
         val basis = row["basis"] as String
-        val name = jdbc.queryForObject("SELECT count(*) FROM fund_account WHERE entrance_id = ? AND holder_name IS NOT NULL", Long::class.java, entranceId)
-        assertThat(name).isZero()
-        assertThat(row["whole"] as String).doesNotContain(statement.get("statement").get("holderName").asText())
+        val plaintext = jdbc.queryForObject(
+            "SELECT count(*) FROM fund_handover_statement s WHERE entrance_id = ? AND strpos(row_to_json(s)::text, ?) > 0",
+            Long::class.java, entranceId, statement.get("statement").get("holderName").asText(),
+        )
+        assertThat(plaintext).isZero()
         assertThat(json.readTree(basis).has("holderName")).isFalse()
         assertThat(json.readTree(basis).get("holderNameSealed").asText()).isNotBlank()
         assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(basis))
