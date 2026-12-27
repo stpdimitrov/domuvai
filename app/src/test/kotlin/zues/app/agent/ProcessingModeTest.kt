@@ -24,6 +24,7 @@ import zues.app.assembly.VoteChoice
 import zues.app.assembly.tally
 import zues.app.compliance.DataCategory
 import zues.app.compliance.Register
+import zues.app.identity_org.Deployment
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Decision
@@ -79,9 +80,14 @@ class ProcessingModeTest {
         }
     }
 
+    /** The echo adapter's provider's agreement, in force from long before today. */
+    private val echoAgreement = ProviderAgreement(
+        UUID.randomUUID(), "test", Locality.EXTERNAL_EU, "DPA-1", "a".repeat(64), LocalDate.parse("2026-01-01"), null, "iss", "admin", Instant.EPOCH,
+    )
+
     private fun dispatcher(port: ModelPort, mode: ProcessingMode?, handler: CapabilityHandler = echoing) = CapabilityDispatcher(
         listOf(handler), { _, _, _ -> null }, clock, { _, _ -> UUID.randomUUID() }, { true }, { logged += it; UUID.randomUUID() }, port, { it() },
-        DemotionTest.SET, modes = { _, on -> asked += on; mode ?: ProcessingMode.OFF },
+        DemotionTest.SET, modes = { _, on -> asked += on; mode ?: ProcessingMode.OFF }, providers = { listOf(echoAgreement) },
     )
 
     private fun ask(port: ModelPort, mode: ProcessingMode?) =
@@ -113,7 +119,7 @@ class ProcessingModeTest {
     @Test
     fun `PM-AI-013 an entrance with no processing mode is OFF and no port is called`() {
         val log: ProcessingModeLog = mock()
-        val modes = ProcessingModes(log, { _, _ -> true }, mock(), clock)
+        val modes = ProcessingModes(log, { _, _ -> true }, { listOf(echoAgreement) }, Deployment.PROFESSIONAL, mock(), clock)
         assertThat(modes.inForce(entrance, today)).isEqualTo(ProcessingMode.OFF)
         val local = Echo(Locality.LOCAL)
         assertThat(ask(local, null)).isEqualTo(Dispatched.Refused(CapabilityClass.AUTONOMOUS, listOf("PM-AI-005"), "no output: that is not in this building's records", NOT_IN_RECORDS))
@@ -162,7 +168,8 @@ class ProcessingModeTest {
         val policy: Policy = mock()
         val manager = Asking(Login("https://id.example.test/realms/domuvai", "manager"), UUID.randomUUID())
         whenever(policy.decide(manager, Action.SET_PROCESSING_MODE, Resource.OfEntrance(entrance), today)).thenReturn(Decision(true, "PM-AI-013", Role.BM, Policy.MATRIX_VERSION))
-        val modes = ProcessingModes(log, { _, _ -> false }, policy, clock)
+        val modes = ProcessingModes(log, { _, _ -> false }, { listOf(echoAgreement) }, Deployment.PROFESSIONAL, policy, clock)
+        whenever(log.record(any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID())
         assertThatThrownBy { modes.record(manager, entrance, ProcessingMode.EXTERNAL_EU, "доставчик в ЕС") }
             .isInstanceOf(ProcessingModeRefused::class.java).hasMessageContaining("processing agreement")
         verify(log, never()).record(any(), eq(ProcessingMode.EXTERNAL_EU), any(), any(), any(), any())
@@ -171,7 +178,7 @@ class ProcessingModeTest {
         // a recorded EXTERNAL_EU whose agreement is no longer on file resolves to OFF
         whenever(log.recorded(entrance, today)).thenReturn(ProcessingMode.EXTERNAL_EU)
         assertThat(modes.inForce(entrance, today)).isEqualTo(ProcessingMode.OFF)
-        assertThat(ProcessingModes(log, { _, _ -> true }, policy, clock).inForce(entrance, today)).isEqualTo(ProcessingMode.EXTERNAL_EU)
+        assertThat(ProcessingModes(log, { _, _ -> true }, { listOf(echoAgreement) }, Deployment.PROFESSIONAL, policy, clock).inForce(entrance, today)).isEqualTo(ProcessingMode.EXTERNAL_EU)
         // anybody the matrix does not let record it is refused
         val stranger = Asking(Login("https://id.example.test/realms/domuvai", "stranger"), UUID.randomUUID())
         whenever(policy.decide(stranger, Action.SET_PROCESSING_MODE, Resource.OfEntrance(entrance), today)).thenReturn(Decision(false, "PM-AI-013", null, Policy.MATRIX_VERSION))

@@ -10,8 +10,15 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+
+/** One recorded processing mode of an entrance, as kept. */
+data class RecordedMode(
+    val id: UUID, val mode: ProcessingMode, val inForceFrom: LocalDate, val reason: String,
+    val byIssuer: String, val bySubject: String, val role: String, val recordedAt: Instant,
+)
 
 /**
  * agent.processing_mode_log (migration V202612270723) — the entrance's dated processing mode, written and read as
@@ -46,5 +53,18 @@ class ProcessingModeLog(private val jdbc: JdbcClient, transactions: PlatformTran
             """SELECT mode FROM agent.processing_mode_log WHERE entrance_id = ? AND in_force_from <= ?
                ORDER BY in_force_from DESC, seq DESC LIMIT 1""",
         ).params(entranceId, on).query(String::class.java).optional().map { ProcessingMode.valueOf(it) }.orElse(null)
+    }
+
+    /** Every record of the entrance, in the order recorded. */
+    // Rule: PM-AI-013, PM-SEC-004
+    fun history(entranceId: UUID): List<RecordedMode> = asAgent {
+        jdbc.sql(
+            "SELECT id, mode, in_force_from, reason, by_issuer, by_subject, role, recorded_at FROM agent.processing_mode_log WHERE entrance_id = ? ORDER BY seq",
+        ).params(entranceId).query { rs, _ ->
+            RecordedMode(
+                rs.getObject("id", UUID::class.java), ProcessingMode.valueOf(rs.getString("mode")), rs.getObject("in_force_from", LocalDate::class.java),
+                rs.getString("reason"), rs.getString("by_issuer"), rs.getString("by_subject"), rs.getString("role"), rs.getTimestamp("recorded_at").toInstant(),
+            )
+        }.list()
     }
 }

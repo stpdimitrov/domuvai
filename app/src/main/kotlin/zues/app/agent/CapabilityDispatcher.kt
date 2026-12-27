@@ -42,16 +42,17 @@ class CapabilityDispatcher(
     private val demotion: DemotionSettings,
     private val guard: OutputGuard = OutputGuard(),
     private val modes: ProcessingModesInForce = ProcessingModesInForce { _, _ -> ProcessingMode.OFF },
+    private val providers: ProviderAgreementsInForce = ProviderAgreementsInForce { emptyList() },
 ) {
 
     @Autowired
     constructor(
         handlers: ObjectProvider<CapabilityHandler>, classes: CapabilityClassesInForce, clock: Clock, proposals: ProposalWriter,
         catalogue: RuleCatalogue, interactions: InteractionWriter, port: ObjectProvider<ModelPort>, transactions: PlatformTransactionManager,
-        demotion: DemotionSettings, modes: ProcessingModesInForce,
+        demotion: DemotionSettings, modes: ProcessingModesInForce, providers: ProviderAgreementsInForce,
     ) : this(
         handlers.orderedStream().toList(), classes, clock, proposals, catalogue, interactions, port.getIfAvailable { OffModel },
-        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } }, demotion, modes = modes,
+        TransactionTemplate(transactions).let { tx -> Atomically { work -> tx.execute { work() }!! } }, demotion, modes = modes, providers = providers,
     )
 
     private val handlers: Map<Capability, CapabilityHandler>
@@ -82,7 +83,7 @@ class CapabilityDispatcher(
      * One dispatch's evidence as it happens: what the handler retrieved, sent and was sent back, what it produced, the
      * guard's finding. The model is reached only as the entrance's [mode] admits, and only with the prompt minimised.
      */
-    private class Trace(private val port: ModelPort, private val mode: ProcessingMode) : AgentCall {
+    private class Trace(private val port: ModelPort, private val mode: ProcessingMode, private val covered: () -> Boolean) : AgentCall {
         var retrieved: List<UUID> = emptyList()
         var prompt: String? = null
         var reply: String? = null
@@ -115,6 +116,12 @@ class CapabilityDispatcher(
                 refused = "processing mode $mode admits only a ${admitted.name.lowercase()} model, not ${port.identity.provider} (${port.locality ?: "unmarked"})"
                 return null
             }
+            // Rule: PM-AI-013 — an external adapter only under its own provider's processing agreement in force today:
+            // a lapsed or missing one is a refusal, never a call
+            if (admitted == Locality.EXTERNAL_EU && !covered()) {
+                refused = "no processing agreement with ${port.identity.provider} is in force today"
+                return null
+            }
             called = true
             return port.complete(this.prompt!!).also { reply = it }?.let(m::refill)
         }
@@ -143,7 +150,10 @@ class CapabilityDispatcher(
     // Rule: PM-AI-007, PM-AI-011
     fun kept(request: CapabilityRequest): Kept {
         val cls = classInForce(request.entranceId, request.capability)
-        val trace = Trace(port, modes.inForce(request.entranceId, LocalDate.parse(toSofiaDate(clock.instant()))))
+        val today = LocalDate.parse(toSofiaDate(clock.instant()))
+        val trace = Trace(port, modes.inForce(request.entranceId, today)) {
+            providers.inForce(today).any { it.locality == Locality.EXTERNAL_EU && it.provider == port.identity.provider }
+        }
         val scope = EntranceScope.current()
         if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) {
             // refused before any handler ran (PM-AI-006): a row with no content, which the policy admits in any scope

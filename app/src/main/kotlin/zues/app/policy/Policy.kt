@@ -209,6 +209,15 @@ enum class Action(val governedBy: String) {
 
     /** recording where the entrance's personal data may meet a model: an external EU provider, a local model only, or none */
     SET_PROCESSING_MODE("PM-AI-013"),
+
+    /** reading the entrance's processing mode in force and its dated history */
+    READ_PROCESSING_MODE("PM-AI-013"),
+
+    /** recording a model provider's processing agreement (GDPR art. 28): the deployment's, never an entrance's */
+    RECORD_PROVIDER_AGREEMENT("PM-AI-013"),
+
+    /** reading the deployment's record of its model providers' processing agreements */
+    READ_PROVIDER_AGREEMENTS("PM-AI-013"),
 }
 
 /**
@@ -307,7 +316,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 52
+        const val MATRIX_VERSION = 53
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -402,6 +411,8 @@ class Policy(private val sources: List<RoleSource>) {
             Action.RECORD_STAFF_ASSIGNMENT to Resource.OfEntrance::class.java,
             Action.KEEP_FIRM_LEDGER to Resource.Deployment::class.java,
             Action.RECORD_PAPER_HANDOVER to Resource.OfEntrance::class.java,
+            Action.RECORD_PROVIDER_AGREEMENT to Resource.Deployment::class.java,
+            Action.READ_PROVIDER_AGREEMENTS to Resource.Deployment::class.java,
         )
 
         // Rule: PM-PMC-005
@@ -605,6 +616,12 @@ class Policy(private val sources: List<RoleSource>) {
             // the entrance's processing mode (PM-AI-013): its manager or board, and a firm's staff where the checklist delegates it
             Permit(Action.SET_PROCESSING_MODE, Role.BM, "PM-AI-013"),
             Permit(Action.SET_PROCESSING_MODE, Role.MB, "PM-AI-013"),
+            Permit(Action.READ_PROCESSING_MODE, Role.BM, "PM-AI-013"),
+            Permit(Action.READ_PROCESSING_MODE, Role.MB, "PM-AI-013"),
+            Permit(Action.READ_PROCESSING_MODE, Role.CTL, "PM-AI-013"),   // the controller reads everything and writes nothing (PM-GOV-008)
+            // the model provider's processing agreement: a fact of the deployment its administrator records and reads, no entrance's book (ADR-002, 2026-10-10)
+            Permit(Action.RECORD_PROVIDER_AGREEMENT, Role.SYS_ADMIN, "PM-AI-013"),
+            Permit(Action.READ_PROVIDER_AGREEMENTS, Role.SYS_ADMIN, "PM-AI-013"),
             // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
             // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
             Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),

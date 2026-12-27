@@ -98,7 +98,7 @@ class AgentProcessingModeIT {
         within(a) { log.record(a, ProcessingMode.OFF, today, "изключен", by, "BM") }   // the later of one day's rows stands
         assertThat(within(a) { modes.inForce(a, today) }).isEqualTo(ProcessingMode.OFF)
         assertThatThrownBy { jdbc.update("UPDATE agent.processing_mode_log SET mode = 'EXTERNAL_EU' WHERE entrance_id = ?", a) }.hasMessageContaining("none is changed")
-        // EXTERNAL_EU recorded straight into the log still resolves OFF without the agreement on file (a self-managed deployment has none)
+        // EXTERNAL_EU recorded straight into the log still resolves OFF with no provider agreement in force (none is recorded here)
         within(a) { log.record(a, ProcessingMode.EXTERNAL_EU, today, "доставчик в ЕС", by, "BM") }
         assertThat(within(a) { modes.inForce(a, today) }).isEqualTo(ProcessingMode.OFF)
     }

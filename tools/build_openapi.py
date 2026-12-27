@@ -715,6 +715,23 @@ RUNNING = {
    ("The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, "
     "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
+ ('post', '/api/agent/entrances/{entranceId}/processing-mode'):
+   ("Record where the entrance's personal data may meet a model — EXTERNAL_EU, LOCAL_ONLY or OFF — in force from today in Sofia, with a reason, by the manager or the board, "
+    "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-013), as the sign-in says who is asking. EXTERNAL_EU needs a model provider's "
+    "processing agreement in force today (409 naming PM-AI-013) and, in a professional deployment, the firm's agreement with the condominium on file (409 naming PM-SEC-006). Added only",
+    ['PM-AI-013', 'PM-SEC-006', 'PM-SEC-004']),
+ ('get', '/api/agent/entrances/{entranceId}/processing-mode'):
+   ("The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, "
+    "and every record in order: the role it was recorded in (never the login), from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise)",
+    ['PM-AI-013', 'PM-SEC-004']),
+ ('post', '/api/agent/provider-agreements'):
+   ("Record a model provider's processing agreement (GDPR art. 28) for the deployment — the provider, its locality (EXTERNAL_EU or LOCAL), the agreement's reference, the SHA-256 "
+    "of the signed document, and its validity from validFrom to validTo (exclusive; none is open; validTo equal to validFrom withdraws it) — by the deployment's administrator only (403 otherwise). Added only: an agreement "
+    "that ends is a new record with its end, and a provider stands as its latest record from on or before a day, so a record dated before the provider's latest is refused (409 naming PM-AI-013). No provider is chosen by the platform",
+    ['PM-AI-013', 'PM-SEC-004']),
+ ('get', '/api/agent/provider-agreements'):
+   ("Every model provider's processing agreement the deployment recorded, in the order recorded — for the deployment's administrator only (403 otherwise)",
+    ['PM-AI-013']),
  # ---- intake
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/profile'):
    ("Profile a sheet's columns — propose a mapping onto the domain fields, to confirm — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
