@@ -11,6 +11,7 @@ import zues.app.policy.Resource
 import zues.app.policy.Role
 import zues.app.policy.RoleSource
 import zues.law.DelegableAct
+import zues.law.NOT_DELEGABLE
 import zues.law.delegableActsOn
 import java.time.LocalDate
 import java.util.UUID
@@ -30,7 +31,7 @@ class DelegatedPowersTest {
     private val assigned = StaffAssignment(UUID.randomUUID(), a, inA.id, firm, officer, day("2026-02-01"), null, "Заповед № 7", null)
     private val alsoInB = assigned.copy(id = UUID.randomUUID(), entranceId = b, mandateId = inB.id)
 
-    /** A test-only delegable act, from a day — the law module's own list holds none. */
+    /** A test-only delegable act, from a day before the law's own list holds any. */
     private val testOnly = listOf(DelegableAct("READ_FUND", "2026-01-01", "test only"))
 
     private fun policy(lists: List<DelegatedPowers>, delegable: (LocalDate) -> Set<String>) = Policy(
@@ -60,14 +61,34 @@ class DelegatedPowersTest {
     }
 
     @Test
-    fun `PM-PMC-017 with the law's own list nothing is delegable — staff are refused everything, whatever a checklist says`() {
-        assertThat(delegableActsOn("2026-06-01")).isEmpty()
-        assertThat(delegableActsOn("9999-12-31")).isEmpty()
+    fun `PM-PMC-017 a board power is delegable and a claim against third parties is not`() {
+        // the law's own list, from the catalogue's legal baseline: a board power — the fund — and the firm's risk board are delegable
+        assertThat(delegableActsOn("2026-09-03")).contains("READ_FUND", "READ_RISK_BOARD", "CONVENE_ASSEMBLY")
+        assertThat(delegableActsOn("2026-09-02")).describedAs("before the baseline").isEmpty()
+        // keeping the accounts issues the чл. 410 packet — a claim against third parties, so it is held back with its ground
+        assertThat(delegableActsOn("9999-12-31")).doesNotContain("KEEP_ACCOUNTS")
+        assertThat(NOT_DELEGABLE["KEEP_ACCOUNTS"]).contains("claim against third parties")
+
+        // every act a firm's staff line names is classified exactly once: delegable, or held back with its ground
+        val staffLines = Policy.MATRIX.filter { it.role == Role.PMC_STAFF }.map { it.action.name }.toSet()
+        val delegable = delegableActsOn("9999-12-31")
+        assertThat(delegable intersect NOT_DELEGABLE.keys).isEmpty()
+        assertThat(delegable + NOT_DELEGABLE.keys).isEqualTo(staffLines)
+
+        // as wired: a checklist naming everything gives staff the delegable acts only — never the claim, nor the administrator's acts
         val everything = Action.entries.map { it.name }.toTypedArray()
-        val policy = policy(listOf(checklist(inA, "2026-03-01", *everything))) { delegableActsOn(it.toString()) }
-        for (action in Action.entries) for (resource in listOf(Resource.Deployment, Resource.OfEntrance(a)))
-            assertThat(policy.decide(asker, action, resource, day("2026-06-01")).allowed).describedAs("$action $resource").isFalse()
-        // a test-only act delegable from a later day is not delegable before it
+        val policy = policy(listOf(checklist(inA, "2026-09-03", *everything))) { delegableActsOn(it.toString()) }
+        val fund = Resource.OfEntrance(a)
+        assertThat(policy.decide(asker, Action.READ_FUND, fund, day("2026-10-01")).allowed).isTrue()
+        assertThat(policy.decide(asker, Action.READ_RISK_BOARD, fund, day("2026-10-01"))).isEqualTo(Decision(true, "PM-PMC-011", Role.PMC_STAFF, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(asker, Action.KEEP_ACCOUNTS, fund, day("2026-10-01")).allowed).describedAs("the claim stays with the chair").isFalse()
+        for (action in Action.entries.filter { it.name !in delegable }) for (resource in listOf(Resource.Deployment, fund))
+            assertThat(policy.decide(asker, action, resource, day("2026-10-01")).allowed).describedAs("$action $resource").isFalse()
+        assertThat(policy.decide(asker, Action.READ_FUND, fund, day("2026-09-02")).allowed).describedAs("before the checklist").isFalse()
+    }
+
+    @Test
+    fun `PM-PMC-017 an act delegable from a later day is not delegable before it`() {
         val later = listOf(DelegableAct("READ_FUND", "2026-07-01", "test only"))
         val dated = policy(listOf(checklist(inA, "2026-03-01", "READ_FUND"))) { delegableActsOn(it.toString(), later) }
         assertThat(dated.decide(asker, Action.READ_FUND, Resource.OfEntrance(a), day("2026-06-30")).allowed).isFalse()

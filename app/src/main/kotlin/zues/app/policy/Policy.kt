@@ -373,8 +373,8 @@ class Policy(private val sources: List<RoleSource>) {
          * PMC_STAFF is derived from an assignment in force under a firm's mandate in force. A firm's staff may do what
          * the sole manager may — the executive powers the assembly delegates to a firm (PM-PMC-004) — and of that only
          * what the contract's checklist in force that day delegates, of the acts the law module marks delegable
-         * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. None is
-         * delegable until counsel answers, so a firm's staff may still do nothing (#957). An entrance's work orders: raised,
+         * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. The law's list
+         * is the recommended answer to #957, released without legal sign-off; keeping the accounts stays with the chair. An entrance's work orders: raised,
          * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
          * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
          * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008

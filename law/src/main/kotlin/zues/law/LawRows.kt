@@ -81,7 +81,18 @@ internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-
         owner = "Stoyan",
         ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
     ),
-)
+) + DELEGABLE_ACTS.map {
+    // PM-PMC-017 — each delegable act, released with the recommended answer to #957 (row 1.2), never counsel's approval.
+    LawRowSignOff(
+        "DELEGABLE", "${it.code}|${it.inForceFrom}",
+        null, null, null,
+        listOf(GazetteSource("ЗУЕС", "ДВ бр. 82/2023", "чл. 19 ал. 8; чл. 11 ал. 1 т. 11 б. „а“; чл. 23 ал. 3 и 4")),
+        "$NO_SIGN_OFF $DELEGATION_SOURCE. Issue #957 is answered by recommendation, not by counsel; PM-PMC-017 stays unverified.",
+        SignOff.RELEASED_WITHOUT_SIGN_OFF,
+        owner = "Stoyan",
+        ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
+    )
+}
 
 /** Rule: PM-LAW-006 — the sign-off state of a live row: approved, historical, or null when the gate refuses it. */
 fun lawRowSignOff(row: LawRow, historical: Set<String>, signOffs: List<LawRowSignOff> = LAW_ROW_SIGN_OFFS): SignOff? {
