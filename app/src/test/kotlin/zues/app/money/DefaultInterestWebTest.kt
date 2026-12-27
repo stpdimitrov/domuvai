@@ -59,7 +59,7 @@ class DefaultInterestWebTest {
     fun `PM-SEC-002 a refused reader is a 403 and nothing is computed`() {
         val asking = Asking(null, null)
         whenever(whoAsks.of(null)).thenReturn(asking)
-        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitCharges(unitId, asking)
+        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitArrears(unitId, asking)
         mvc.perform(get("/api/money/units/$unitId/default-interest")).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.rule").value("PM-SEC-002"))
         verifyNoInteractions(interest)

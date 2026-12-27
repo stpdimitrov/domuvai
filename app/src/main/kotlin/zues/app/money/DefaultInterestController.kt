@@ -25,7 +25,7 @@ class DefaultInterestController(private val interest: DefaultInterestService, pr
     // Rule: PM-DEBT-006, PM-SEC-002
     @GetMapping("/units/{unitId}/default-interest")
     fun forUnit(@PathVariable unitId: UUID, @RequestParam(required = false) on: String?, signedIn: JwtAuthenticationToken?): UnitDefaultInterest {
-        access.unitCharges(unitId, who.of(signedIn))
+        access.unitArrears(unitId, who.of(signedIn))
         val day = on?.let { runCatching { LocalDate.parse(it) }.getOrElse { _ -> throw IllegalArgumentException("on must be an ISO date (YYYY-MM-DD): $on") } }
         return interest.forUnit(unitId, day)
     }

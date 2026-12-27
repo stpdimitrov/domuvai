@@ -21,7 +21,7 @@ export default async function MyStatement({ params }: { params: Promise<{ unitId
     <>
       {back}
       <h1>Моята сметка</h1>
-      <p className="amount">{owes(r.data.balanceMinor)}</p>
+      {r.data.balanceMinor != null && <p className="amount">{owes(r.data.balanceMinor)}</p>}
       {periods.length === 0 && <p>{emptyStatement}</p>}
       {periods.map((p) => (
         <section key={p.period} className="period">

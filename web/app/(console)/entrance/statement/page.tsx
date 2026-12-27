@@ -99,7 +99,7 @@ function Statement({ statement, at }: { statement: Schemas["UnitStatement"]; at:
   const periods = byPeriod(statement.lines);
   return (
     <div style={BOX} role="region" aria-label="Извлечение">
-      <div className="acct-title">Извлечение · салдо {eur(statement.balanceMinor)}</div>
+      <div className="acct-title">Извлечение{statement.balanceMinor != null && <> · салдо {eur(statement.balanceMinor)}</>}</div>
       {periods.length === 0 && <div>Няма начисления за обекта.</div>}
       {periods.length > 0 && (
         <div style={{ ...ROW, fontWeight: 500 }}>

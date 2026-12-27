@@ -1,6 +1,7 @@
 package zues.app.money
 
 import org.springframework.data.annotation.Id
+import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import zues.app.policy.Login
@@ -53,6 +54,14 @@ data class PostingActor(val issuer: String, val subject: String) {
 interface PostingRepository : ListCrudRepository<PostingRow, UUID> {
     fun findByJournalId(journalId: UUID): List<PostingRow>
     fun findByUnitIdAndAccount(unitId: UUID, account: String): List<PostingRow>
+
+    /** The unit's postings to [account] that are, or settle, a debt dated from [since] on (Rule: PM-SEC-002). */
+    @Query("SELECT * FROM posting WHERE unit_id = :unitId AND account = :account AND COALESCE(settles_value_date, value_date) >= :since")
+    fun findSettlingFrom(unitId: UUID, account: String, since: LocalDate): List<PostingRow>
+
+    /** The journals with a posting to the unit's [account] that is, or settles, a debt dated before [since] (Rule: PM-SEC-002). */
+    @Query("SELECT DISTINCT journal_id FROM posting WHERE unit_id = :unitId AND account = :account AND COALESCE(settles_value_date, value_date) < :since")
+    fun journalsSettlingBefore(unitId: UUID, account: String, since: LocalDate): List<UUID>
     fun findByEntranceIdAndAccount(entranceId: UUID, account: String): List<PostingRow>
 
     /** The entrance's postings dated from [from] to [to], both included. */

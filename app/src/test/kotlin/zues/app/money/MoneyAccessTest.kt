@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import zues.app.policy.Asking
@@ -12,6 +13,7 @@ import zues.app.policy.Login
 import zues.app.policy.Policy
 import zues.app.policy.Role
 import zues.app.policy.RoleSource
+import zues.app.registry.HouseholdRoles
 import zues.app.registry.Units
 import java.time.Clock
 import java.time.LocalDate
@@ -26,11 +28,13 @@ class MoneyAccessTest {
     private val held = mutableMapOf<UUID, Set<Held>>()
     private val policy = Policy(listOf(RoleSource { who, entranceId, _ -> held[who.party].orEmpty().filter { it.entranceId == entranceId }.toSet() }))
     private val units: Units = mock()
-    private val access = MoneyAccess(policy, units, Clock.systemUTC())
-    private val open = MoneyAccess(policy, units, Clock.systemUTC(), mode = "off")
+    private val household: HouseholdRoles = mock()
+    private val access = MoneyAccess(policy, units, Clock.systemUTC(), household)
+    private val open = MoneyAccess(policy, units, Clock.systemUTC(), mock(), mode = "off")
 
     init {
         listOf(flat1, flat2).forEach { unit -> whenever(units.entranceOf(unit)).thenReturn(entrance) }   // the registry's entrance; nothing is posted
+        whenever(household.stayBegan(any(), any(), any(), any())).thenReturn(LocalDate.parse("2020-01-01"))   // an occupant's stay, as the book records it
     }
 
     private fun person(vararg roles: Held): Asking {
@@ -47,6 +51,23 @@ class MoneyAccessTest {
         val owner = person(Held(Role.OWN, entrance, setOf(flat1)))
         assertThatCode { access.unitCharges(flat1, owner) }.doesNotThrowAnyException()
         refusedBy("PM-SEC-002") { access.unitCharges(flat2, owner) }
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant reads the unit's charges from their stay's first day and no total — an occupant who owns or keeps it reads all`() {
+        val movedIn = LocalDate.parse("2026-06-15")
+        whenever(household.stayBegan(any(), any(), any(), any())).thenReturn(movedIn)
+        val occupant = person(Held(Role.OCC, entrance, setOf(flat1)))
+        assertThat(access.unitCharges(flat1, occupant)).isEqualTo(movedIn)
+        refusedBy("PM-SEC-002") { access.unitArrears(flat1, occupant) }        // a total over the unit's debts: refused, the stricter reading
+        refusedBy("PM-SEC-002") { access.unitCharges(flat2, occupant) }
+        for (also in listOf(Held(Role.OWN, entrance, setOf(flat1)), Held(Role.BM, entrance), Held(Role.CTL, entrance))) {
+            val both = person(Held(Role.OCC, entrance, setOf(flat1)), also)
+            assertThat(access.unitCharges(flat1, both)).describedAs("${also.role}").isNull()
+            assertThatCode { access.unitArrears(flat1, both) }.describedAs("${also.role}").doesNotThrowAnyException()
+        }
+        whenever(household.stayBegan(any(), any(), any(), any())).thenReturn(null)   // the book no longer has them living there
+        refusedBy("PM-SEC-002") { access.unitCharges(flat1, occupant) }
     }
 
     @Test
