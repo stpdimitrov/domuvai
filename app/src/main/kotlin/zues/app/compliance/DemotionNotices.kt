@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import zues.app.EntranceScope
-import zues.app.agent.Capability
 import zues.app.agent.CapabilityClass
 import zues.app.agent.CapabilityDemoted
 import zues.app.identity_org.WhoAsks
@@ -139,7 +138,7 @@ class DemotionNotices(
     private fun now() = Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS))
 
     private fun notice(rs: ResultSet) = DemotionNotice(
-        rs.getObject("id", UUID::class.java), Capability.valueOf(rs.getString("capability")).name, rs.getString("previous_class"),
+        rs.getObject("id", UUID::class.java), rs.getString("capability"), rs.getString("previous_class"),
         rs.getString("new_class"), rs.getObject("demoted_on", LocalDate::class.java), rs.getString("model_provider"),
         rs.getString("model_id"), rs.getString("model_version"), rs.getInt("released"), rs.getInt("corrected"),
         rs.getString("correction_threshold"), rs.getString("measured_over"), rs.getString("basis"), rs.getString("basis_hash"),
