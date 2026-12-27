@@ -84,4 +84,12 @@ class DataAgreementTest {
         assertThat(on("2027-02-01").let { it.mandateId to it.items }).isEqualTo(null to emptyList<OnboardingItem>())
         assertThat(service.onboarding(stranger, entrance, null)).isInstanceOf(MandateAnswer.Refused::class.java)
     }
+
+    @Test
+    fun `PM-SEC-006 the processing agreement is on file only with the role and the agreement both recorded by that day, and never without a firm`() {
+        whenever(mandates.ofEntrance(entrance)).thenReturn(listOf(firms))
+        whenever(store.ofMandate(entrance, firm)).thenReturn(listOf(agreement(DataRole.PROCESSOR, null), agreement(DataRole.PROCESSOR, document, "2026-03-19T22:30:00Z")))
+        assertThat(listOf("2026-03-19", "2026-03-20", "2027-02-01").map { service.onFile(entrance, day(it)) }).containsExactly(false, true, false)
+        assertThat(DataAgreements(store, mandates, policy, acts, clock, Deployment.SELF_MANAGED).onFile(entrance, day("2026-03-20"))).isFalse()
+    }
 }

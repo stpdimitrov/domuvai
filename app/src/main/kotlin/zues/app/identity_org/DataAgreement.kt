@@ -50,6 +50,15 @@ fun dataAgreementItem(latest: DataAgreement?): OnboardingItem {
 
 const val DATA_AGREEMENT_ITEM = "DATA_AGREEMENT"
 
+/**
+ * Whether the entrance's processing agreement is on file on a day (PM-SEC-006): the firm's mandate in force then, with
+ * its data role and agreement both recorded by that day. Read by the agent before personal data may leave for an
+ * external model (PM-AI-013). No firm's mandate — a self-managed deployment included — and none is on file.
+ */
+fun interface ProcessingAgreements {
+    fun onFile(entranceId: UUID, on: LocalDate): Boolean
+}
+
 /** This module's own table of data agreements, added to and read. [DataAgreements] is its only writer. */
 @Repository
 class DataAgreementStore(private val jdbc: JdbcClient) {
@@ -87,7 +96,7 @@ class DataAgreements(
     private val acts: MandateActLog,
     private val clock: Clock,
     private val deployment: Deployment = Deployment.SELF_MANAGED,
-) {
+) : ProcessingAgreements {
 
     // Rule: PM-SEC-006
     // Rule: PM-PMC-014
@@ -123,11 +132,20 @@ class DataAgreements(
         val decision = policy.decide(by, Action.READ_MANDATES, Resource.OfEntrance(entranceId), today)
         if (!decision.allowed) return MandateAnswer.Refused(decision.ruleId)
         val day = on ?: today
-        if (!deployment.has(DeploymentFeature.PROFESSIONAL_MANAGER)) return MandateAnswer.Done(FirmOnboarding(day))
+        val (firm, latest) = firmsAgreement(entranceId, day) ?: return MandateAnswer.Done(FirmOnboarding(day))
+        return MandateAnswer.Done(FirmOnboarding(day, firm, listOf(dataAgreementItem(latest))))
+    }
+
+    // Rule: PM-SEC-006, PM-AI-013
+    override fun onFile(entranceId: UUID, on: LocalDate): Boolean =
+        firmsAgreement(entranceId, on)?.let { (_, latest) -> !dataAgreementItem(latest).open } ?: false
+
+    /** The firm's mandate in force on [day] and its data agreement as the last record made by then stands; no firm, null. */
+    private fun firmsAgreement(entranceId: UUID, day: LocalDate): Pair<UUID, DataAgreement?>? {
+        if (!deployment.has(DeploymentFeature.PROFESSIONAL_MANAGER)) return null
         val all = mandates.ofEntrance(entranceId)
-        val firm = all.filter { it.body == FIRM && it.inForceOn(day, all) }.maxByOrNull { it.validFrom } ?: return MandateAnswer.Done(FirmOnboarding(day))
-        val latest = agreements.ofMandate(entranceId, firm.id).lastOrNull { !LocalDate.parse(toSofiaDate(it.recordedAt)).isAfter(day) }
-        return MandateAnswer.Done(FirmOnboarding(day, firm.id, listOf(dataAgreementItem(latest))))
+        val firm = all.filter { it.body == FIRM && it.inForceOn(day, all) }.maxByOrNull { it.validFrom } ?: return null
+        return firm.id to agreements.ofMandate(entranceId, firm.id).lastOrNull { !LocalDate.parse(toSofiaDate(it.recordedAt)).isAfter(day) }
     }
 
     private companion object {

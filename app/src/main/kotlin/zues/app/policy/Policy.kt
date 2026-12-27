@@ -206,6 +206,9 @@ enum class Action(val governedBy: String) {
 
     /** a firm person's portfolio risk board: one row per entrance they serve, ranked, never a figure merged across entrances (PM-PMC-007/008) */
     READ_RISK_BOARD("PM-PMC-011"),
+
+    /** recording where the entrance's personal data may meet a model: an external EU provider, a local model only, or none */
+    SET_PROCESSING_MODE("PM-AI-013"),
 }
 
 /**
@@ -304,7 +307,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 51
+        const val MATRIX_VERSION = 52
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -599,6 +602,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ESCALATE_TO_MANAGER, Role.CSH, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.BM, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.MB, "PM-AI-011"),   // an entrance run by a board has no BM: the board reads them
+            // the entrance's processing mode (PM-AI-013): its manager or board, and a firm's staff where the checklist delegates it
+            Permit(Action.SET_PROCESSING_MODE, Role.BM, "PM-AI-013"),
+            Permit(Action.SET_PROCESSING_MODE, Role.MB, "PM-AI-013"),
             // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
             // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
             Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),
