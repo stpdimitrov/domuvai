@@ -11,11 +11,9 @@
   "payload": {
     "proposal_id": "de69b1a2-8ba7-53f0-9862-feb7241ae455",
     "capability": "example",
-    "classification": "example",
-    "grounding_source_ids": [
-      "de69b1a2-8ba7-53f0-9862-feb7241ae455"
-    ],
-    "model_version": "example",
-    "catalogue_version": "example"
+    "target_kind": "example",
+    "content_hash": "example",
+    "basis_hash": "example",
+    "engine_version": "example"
   }
 }
