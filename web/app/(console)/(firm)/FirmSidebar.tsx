@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 
 // The firm-level navigation; `#` items are placeholders activated as each screen lands. `count` / `due` badges show
 // a figure only once an API serves it — the design's sample figures are gone (WEB-13).
-const NAV: { label: string; href: string; count?: string; due?: string }[] = [
+const NAV: { label: string; href: string; count?: string; due?: string; firmOnly?: boolean }[] = [
   { label: "Портфейл", href: "/portfolio" },
+  { label: "Рискове по входове", href: "/risk-board", firmOnly: true },   // Rule: PM-PMC-011, PM-PMC-014
   { label: "Задължения", href: "/debts" },
   { label: "Начисления", href: "#" },
   { label: "Календар на сроковете", href: "#" },
@@ -17,7 +18,7 @@ const NAV: { label: string; href: string; count?: string; due?: string }[] = [
   { label: "Екип", href: "#" },
 ];
 
-export default function FirmSidebar() {
+export default function FirmSidebar({ professional }: { professional: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -32,7 +33,7 @@ export default function FirmSidebar() {
       </div>
 
       <div className="sidebar-section">Фирма</div>
-      {NAV.map((item) => {
+      {NAV.filter((item) => professional || !item.firmOnly).map((item) => {
         const active = item.href !== "#" && pathname === item.href;
         return (
           <Link key={item.label} href={item.href} className={`nav-item${active ? " active" : ""}`}>

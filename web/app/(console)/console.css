@@ -994,3 +994,19 @@ a.chip {
   .paper { border: none !important; break-after: page; }
   .paper:last-of-type { break-after: auto; }
 }
+
+/* the firm's risk board (WEB-136, PM-PMC-011): a row is as tall as its detail lines */
+.rb-grid {
+  display: grid;
+  grid-template-columns: 36px minmax(200px, 1fr) 170px 210px 170px 110px;
+  column-gap: 14px;
+  align-items: center;
+  padding: 0 16px;
+  min-width: 960px;
+}
+.rb-grid.pf-row {
+  height: auto;
+  min-height: 36px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
