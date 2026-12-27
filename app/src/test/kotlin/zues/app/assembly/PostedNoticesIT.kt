@@ -115,13 +115,13 @@ class PostedNoticesIT {
         assertThat(invitation.get("place").asText()).isEqualTo("фоайето")
         assertThat(invitation.get("agenda").asText()).contains("Ремонт на покрива")
         val protocol = notices.get("protocols").single()
-        assertThat(protocol.fieldNames().asSequence().toSet()).containsExactlyInAnyOrder("assemblyId", "postedOn", "place", "decisions")
+        assertThat(protocol.fieldNames().asSequence().toSet()).containsExactlyInAnyOrder("assemblyId", "postedOn", "place", "decisions")   // a paper protocol's id and reference, null here, are left out
         assertThat(protocol.get("postedOn").asText()).isEqualTo("$today")
         assertThat(protocol.get("place").asText()).isEqualTo("таблото до асансьора")
         val decision = protocol.get("decisions").single()
-        assertThat(decision.fieldNames().asSequence().toSet()).isSubsetOf("ordinal", "text", "adopted", "takenOn", "statedTerm").contains("ordinal", "text", "adopted", "takenOn")   // a null term is left out
+        assertThat(decision.fieldNames().asSequence().toSet()).isSubsetOf("ordinal", "text", "status", "takenOn", "statedTerm", "mergedAfterPosting").contains("ordinal", "text", "status", "takenOn", "mergedAfterPosting")   // a null term is left out
         assertThat(decision.get("text").asText()).isEqualTo("Ремонт на покрива")
-        assertThat(decision.get("adopted").asBoolean()).isTrue()
+        assertThat(decision.get("status").asText()).isEqualTo("ADOPTED")
         // nobody is named, no id of a person, no ideal part, no tally
         assertThat(body).doesNotContain("$ana").doesNotContain("$manager").doesNotContain("$occupant")
             .doesNotContain("Ана Колева").doesNotContain("Иван Петров").doesNotContain("100.0000").doesNotContain("photoHash").doesNotContain("tally")
@@ -132,6 +132,6 @@ class PostedNoticesIT {
         read(o, base).andExpect(status().isForbidden)
         read(o, "$base/attendance").andExpect(status().isForbidden)
         // an owner reads them too: the read is not the occupant's alone
-        read("login-$ana", "/api/assembly/entrances/$entranceId/posted-notices").andExpect(status().isOk).andExpect(jsonPath("$.protocols[0].decisions[0].adopted").value(true))
+        read("login-$ana", "/api/assembly/entrances/$entranceId/posted-notices").andExpect(status().isOk).andExpect(jsonPath("$.protocols[0].decisions[0].status").value("ADOPTED"))
     }
 }

@@ -33,7 +33,9 @@ class PostedNoticesTest {
     private val decisions = mock<DecisionRepository>()
     private val merged = mock<MergedDecisionRepository>()
     private val agenda = mock<AgendaItemRepository>()
-    private val posted = PostedNotices(AssemblyReads(Policy(listOf(roles)), clock), assemblies, notices, protocols, decisions, merged, agenda)
+    private val paper = mock<PaperDecisionRepository>()
+    private val paperPostings = mock<PaperProtocolPostingRepository>()
+    private val posted = PostedNotices(AssemblyReads(Policy(listOf(roles)), clock), assemblies, notices, protocols, decisions, merged, agenda, paper, paperPostings)
 
     private fun assembly(noticeId: UUID?) = Assembly(
         UUID.randomUUID(), entrance, UUID.randomUUID(), "BM", Instant.parse("2027-01-10T16:00:00Z"), "фоайето", "IN_PERSON",
@@ -66,31 +68,93 @@ class PostedNoticesTest {
         assertThat(view.protocols).isEmpty()
     }
 
+    private fun merge(outcome: String, on: String) = mock<MergedDecision>().also {
+        whenever(it.outcome).thenReturn(outcome)
+        whenever(it.mergedAt).thenReturn(Instant.parse("${on}T10:00:00Z"))
+    }
+
     @Test
-    fun `PM-GA-020 a posted protocol announces the assembly's decisions in agenda order, an absentee merge's outcome in place of the sitting's`() {
+    fun `PM-GA-020 a posted protocol announces the decisions taken by its day in agenda order — none taken after it`() {
         val a = assembly(null)
         whenever(assemblies.findByEntranceIdOrderByScheduledAtDescIdAsc(entrance)).thenReturn(listOf(a))
         val roof = item(a, 1, "Ремонт на покрива")
         val lift = item(a, 2, "Подмяна на асансьора")
-        whenever(agenda.findByAssemblyIdOrderByOrdinal(a.id)).thenReturn(listOf(roof, lift))
+        val late = item(a, 3, "Закрито след поставянето")
+        whenever(agenda.findByAssemblyIdOrderByOrdinal(a.id)).thenReturn(listOf(roof, lift, late))
         val onRoof = decision(a, roof, "PASSED")
-        val onLift = decision(a, lift, "PASSED").copy(statedTerm = LocalDate.parse("2027-03-01"))
-        whenever(decisions.findByAssemblyId(a.id)).thenReturn(listOf(onLift, onRoof))
-        val merge = mock<MergedDecision>().also { whenever(it.outcome).thenReturn("NOT_PASSED") }
-        whenever(merged.findBySupersedes(onLift.id)).thenReturn(merge)
+        val onLift = decision(a, lift, "NOT_PASSED").copy(statedTerm = LocalDate.parse("2027-03-01"))
+        val after = decision(a, late, "PASSED").copy(decidedAt = Instant.parse("2026-12-22T10:00:00Z"))   // closed the day after the posting
+        whenever(decisions.findByAssemblyId(a.id)).thenReturn(listOf(onLift, after, onRoof))
         whenever(protocols.findByAssemblyId(a.id)).thenReturn(
-            ProtocolPosting(UUID.randomUUID(), entrance, a.id, LocalDate.parse("2026-12-21"), UUID.randomUUID(), "iss", "sub", Instant.now(), place = "таблото"),
+            ProtocolPosting(UUID.randomUUID(), entrance, a.id, LocalDate.parse("2026-12-21"), UUID.randomUUID(), "iss", "sub", Instant.parse("2026-12-21T12:00:00Z"), place = "таблото"),
         )
 
-        val protocol = posted.of(occupant, entrance).protocols.single()
-
-        assertThat(protocol).isEqualTo(
+        assertThat(posted.of(occupant, entrance).protocols.single()).isEqualTo(
             PostedProtocol(
-                a.id, LocalDate.parse("2026-12-21"), "таблото",
+                a.id, null, null, LocalDate.parse("2026-12-21"), "таблото",
                 listOf(
-                    AnnouncedDecision(1, "Ремонт на покрива", adopted = true, LocalDate.parse("2026-12-20"), null),
-                    AnnouncedDecision(2, "Подмяна на асансьора", adopted = false, LocalDate.parse("2026-12-20"), LocalDate.parse("2027-03-01")),
+                    AnnouncedDecision(1, "Ремонт на покрива", AnnouncedStatus.ADOPTED, LocalDate.parse("2026-12-20"), null),
+                    AnnouncedDecision(2, "Подмяна на асансьора", AnnouncedStatus.REJECTED, LocalDate.parse("2026-12-20"), LocalDate.parse("2027-03-01")),
                 ),
+            ),
+        )
+    }
+
+    @Test
+    fun `PM-VOTE-013 an announced decision awaiting its absentee merge is PROVISIONAL — a merge after the posting sets it, and says it came later`() {
+        val a = assembly(null)
+        whenever(assemblies.findByEntranceIdOrderByScheduledAtDescIdAsc(entrance)).thenReturn(listOf(a))
+        val unmerged = item(a, 1, "Ремонт на покрива")
+        val mergedLate = item(a, 2, "Подмяна на асансьора")
+        val mergedEarly = item(a, 3, "Боядисване на входа")
+        whenever(agenda.findByAssemblyIdOrderByOrdinal(a.id)).thenReturn(listOf(unmerged, mergedLate, mergedEarly))
+        val d1 = decision(a, unmerged, "PASSED").copy(absenteeHeld = true)
+        val d2 = decision(a, mergedLate, "PASSED").copy(absenteeHeld = true)
+        val d3 = decision(a, mergedEarly, "NOT_PASSED").copy(absenteeHeld = true)
+        whenever(decisions.findByAssemblyId(a.id)).thenReturn(listOf(d1, d2, d3))
+        val turned = merge("NOT_PASSED", "2026-12-28")
+        whenever(merged.findBySupersedes(d2.id)).thenReturn(turned)
+        val early = merge("PASSED", "2026-12-28")
+        whenever(merged.findBySupersedes(d3.id)).thenReturn(early)
+        whenever(protocols.findByAssemblyId(a.id)).thenReturn(
+            ProtocolPosting(UUID.randomUUID(), entrance, a.id, LocalDate.parse("2027-01-05"), UUID.randomUUID(), "iss", "sub", Instant.parse("2027-01-05T12:00:00Z"), place = "таблото"),
+        )
+        whenever(merged.findBySupersedes(d3.id)).thenReturn(early)
+
+        val announced = posted.of(occupant, entrance).protocols.single().decisions
+        assertThat(announced.map { Triple(it.ordinal, it.status, it.mergedAfterPosting) }).containsExactly(
+            Triple(1, AnnouncedStatus.PROVISIONAL, false),
+            Triple(2, AnnouncedStatus.REJECTED, false),
+            Triple(3, AnnouncedStatus.ADOPTED, false),
+        )
+        // the same, posted before the merge: the merge's outcome stands, marked as come after the posting
+        whenever(protocols.findByAssemblyId(a.id)).thenReturn(
+            ProtocolPosting(UUID.randomUUID(), entrance, a.id, LocalDate.parse("2026-12-21"), UUID.randomUUID(), "iss", "sub", Instant.parse("2026-12-21T12:00:00Z"), place = "таблото"),
+        )
+        assertThat(posted.of(occupant, entrance).protocols.single().decisions.map { it.status to it.mergedAfterPosting }).containsExactly(
+            AnnouncedStatus.PROVISIONAL to false, AnnouncedStatus.REJECTED to true, AnnouncedStatus.ADOPTED to true,
+        )
+    }
+
+    @Test
+    fun `PM-GA-020 a paper decision's posted protocol is on the board as its latest correction stands — the corrected record is not`() {
+        whenever(assemblies.findByEntranceIdOrderByScheduledAtDescIdAsc(entrance)).thenReturn(emptyList())
+        fun record(text: String, supersedes: UUID? = null) = PaperDecision(
+            UUID.randomUUID(), entrance, text, LocalDate.parse("2024-05-10"), "Протокол 3/2024", "шкафът", "Иван Петров", "basis", "f".repeat(64),
+            "law", "engine", null, null, Instant.parse("2026-11-01T10:00:00Z"), supersedes = supersedes, statedTerm = LocalDate.parse("2024-06-30"),
+        )
+        val wrong = record("Ремонт на покрива за 1000 лв.")
+        val right = record("Ремонт на покрива за 10000 лв.", supersedes = wrong.id)
+        whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(right, wrong))
+        fun postingOf(d: PaperDecision, on: String) =
+            PaperProtocolPosting(UUID.randomUUID(), entrance, d.id, LocalDate.parse(on), "таблото", UUID.randomUUID(), "iss", "sub", Instant.parse("2026-11-02T10:00:00Z"), UUID.randomUUID())
+        whenever(paperPostings.findByPaperDecisionId(wrong.id)).thenReturn(postingOf(wrong, "2026-11-01"))
+        whenever(paperPostings.findByPaperDecisionId(right.id)).thenReturn(postingOf(right, "2026-11-02"))
+
+        assertThat(posted.of(occupant, entrance).protocols).containsExactly(
+            PostedProtocol(
+                null, right.id, "Протокол 3/2024", LocalDate.parse("2026-11-02"), "таблото",
+                listOf(AnnouncedDecision(1, "Ремонт на покрива за 10000 лв.", AnnouncedStatus.ADOPTED, LocalDate.parse("2024-05-10"), LocalDate.parse("2024-06-30"))),
             ),
         )
     }

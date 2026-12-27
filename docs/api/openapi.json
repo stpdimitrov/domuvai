@@ -567,7 +567,7 @@
       },
       "AnnouncedDecision": {
         "properties": {
-          "adopted": {
+          "mergedAfterPosting": {
             "type": "boolean"
           },
           "ordinal": {
@@ -576,6 +576,15 @@
           },
           "statedTerm": {
             "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PROVISIONAL",
+              "ADOPTED",
+              "REJECTED",
+              "ANNULLED"
+            ],
             "type": "string"
           },
           "takenOn": {
@@ -587,8 +596,9 @@
           }
         },
         "required": [
-          "adopted",
+          "mergedAfterPosting",
           "ordinal",
+          "status",
           "takenOn",
           "text"
         ],
@@ -8825,16 +8835,22 @@
             },
             "type": "array"
           },
+          "paperDecisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "place": {
             "type": "string"
           },
           "postedOn": {
             "format": "date",
             "type": "string"
+          },
+          "protocolRef": {
+            "type": "string"
           }
         },
         "required": [
-          "assemblyId",
           "decisions",
           "postedOn"
         ],
@@ -18902,7 +18918,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "What the law has posted at the entrance for everyone who lives there, newest assembly first: each assembly's invitation in force as posted (the day it was posted, the date and hour, place and full agenda it stated — a voided notice is not listed), and each protocol posting entered (its day, its place, and the decisions it announced: agenda order, text, adopted or not — an absentee merge's outcome once merged — the day taken and the term stated). No register, proxy, vote, tally, name, party id or ideal part. For the entrance's owners, users, occupants, manager, board, controller and cashier, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001",
+        "summary": "What the law has posted at the entrance for everyone who lives there, newest assembly first: each assembly's invitation in force as posted (the day it was posted, the date and hour, place and full agenda it stated — a voided notice is not listed), and each protocol posting entered, newest first — an assembly's, or a paper decision's as its latest correction stands, with the paper protocol's reference (its day, its place, and the decisions it announced, those taken by that day only: agenda order, text, status — PROVISIONAL while absentee ballots await their merge, else ADOPTED, REJECTED or ANNULLED on the merge's outcome once merged, with mergedAfterPosting where the merge came after the posting day — the day taken and the term stated). No register, proxy, vote, tally, name, party id or ideal part. For the entrance's owners, users, occupants, manager, board, controller and cashier, as the sign-in says who is asking; anybody else is a 403 naming PM-SEC-001",
         "tags": [
           "assembly"
         ],
@@ -18911,6 +18927,7 @@
           "PM-SEC-002",
           "PM-GA-004",
           "PM-GA-006",
+          "PM-GA-017",
           "PM-GA-020",
           "PM-VOTE-013"
         ]
