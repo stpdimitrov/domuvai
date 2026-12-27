@@ -22934,13 +22934,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -23052,13 +23052,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -23173,13 +23173,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
@@ -23292,13 +23292,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "additionalProperties": {},
-                      "type": "object"
-                    },
-                    {
                       "additionalProperties": {
                         "type": "string"
                       },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
                       "type": "object"
                     }
                   ]
