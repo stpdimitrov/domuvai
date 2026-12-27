@@ -9,6 +9,7 @@ const NAV: { label: string; href: string; count?: string; due?: string; firmOnly
   { label: "Портфейл", href: "/portfolio" },
   { label: "Рискове по входове", href: "/risk-board", firmOnly: true },   // Rule: PM-PMC-011, PM-PMC-014
   { label: "Задължения", href: "/debts" },
+  { label: "Фактури на фирмата", href: "/invoices", firmOnly: true },   // Rule: PM-PMC-009, PM-PMC-014
   { label: "Начисления", href: "#" },
   { label: "Календар на сроковете", href: "#" },
   { label: "Доставчици", href: "#" },
