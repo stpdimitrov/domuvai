@@ -256,4 +256,17 @@ class ProcessingRegisterTest {
             .contains("registry.party.id_value_sealed is sealed or indexed, and the register marks no registry.party.id_value",
                 "registry.party.id_value_index is sealed or indexed, and the register marks no registry.party.id_value")
     }
+
+    @Test
+    fun `PM-SEC-005 the temporary occupant's name and the officer's name are in the register and sealed`() {
+        val fields = listOf("registry.temporary_occupant.display_name", "registry.book_disclosure.officer_name")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds each table's sealed write, and fires when it gives the plaintext column a value
+        fields.forEach { field ->
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) -> text.replace("${column}_sealed, stay_from", "$column, stay_from").replace("${column}_sealed, officer_position", "$column, officer_position") }
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
 }

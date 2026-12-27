@@ -120,4 +120,26 @@ class ContactEntriesToSealTest {
             .noneMatch { field -> listOf("contact", "fullname", "full_name", "name", "idvalue", "id_value").any { field.startsWith(it) } }
         assertThat(Party::class.java.getAnnotation(org.springframework.data.relational.core.mapping.Table::class.java).value).isEqualTo("party")
     }
+
+    @Test
+    fun `PM-SEC-010 a temporary occupant or a disclosure the table lets no change through stops the sealing command`() {
+        val id = UUID.randomUUID()
+        val row = mock<ResultSet> {
+            on { getObject(1, UUID::class.java) } doReturn id
+            on { getObject(2, UUID::class.java) } doReturn UUID.randomUUID()
+            on { getString(3) } doReturn "Анна Петрова"
+        }
+        val jdbc = mock<JdbcTemplate>()
+        whenever(jdbc.query(any<String>(), any<RowMapper<Any>>())).thenAnswer { listOf(it.getArgument<RowMapper<Any>>(1).mapRow(row, 0)) }
+        // jdbc.update answers 0: the trigger let nothing through
+        val cipher = mock<FieldCipher> {
+            on { seal(any(), any(), any()) } doReturn byteArrayOf(1, 2, 3)
+            on { open(any(), any(), any()) } doReturn "Анна Петрова"
+        }
+        listOf(TemporaryOccupantsToSeal(jdbc, cipher), DisclosureOfficersToSeal(jdbc, cipher)).forEach { sealing ->
+            assertThatThrownBy { sealing.sealExisting() }
+                .isInstanceOf(IllegalStateException::class.java).hasMessageContaining(id.toString())
+                .hasMessageNotContaining("Анна").hasMessageNotContaining("Петрова")
+        }
+    }
 }
