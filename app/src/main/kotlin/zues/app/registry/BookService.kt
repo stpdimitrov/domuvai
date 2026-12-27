@@ -18,7 +18,7 @@ class BookService(
     private val household: HouseholdMemberRepository,
     private val absences: AbsenceDeclarationRepository,
     private val entrances: EntranceRepository,
-    private val partyRepository: PartyRepository,
+    private val identities: PartyIdentities,
     private val ownerUserRights: OwnerUserRightsRepository,
     private val temporaryOccupants: TemporaryOccupantRepository,
 ) {
@@ -31,7 +31,7 @@ class BookService(
         // Rule: PM-BOOK-002 — the agreed owner–user rights in force on the book's date
         val rights = OwnerUserRightsInForce.on(ownerUserRights.findByEntranceId(entranceId), on)
         val named = residents.mapNotNull { it.partyId } + rights.flatMap { listOf(it.ownerPartyId, it.userPartyId) }
-        val nameById = partyRepository.findAllById(named.distinct()).associate { it.id to it.fullName }
+        val nameById = identities.names(named)
         val rightsByUnit = rights.groupBy { it.unitId }
         // Rule: PM-BOOK-002 — the temporary occupants on record on the book's date, by display name only (PM-BOOK-011)
         val occupantsByUnit = TemporaryOccupantsOnRecord.on(temporaryOccupants.findByEntranceId(entranceId), on).groupBy { it.unitId }

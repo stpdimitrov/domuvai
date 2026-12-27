@@ -54,16 +54,16 @@ class OwnershipService(
     private val titles: TitleRepository,
     private val units: PropertyUnitRepository,
     private val clock: Clock,
+    private val identities: PartyIdentities,
 ) {
     // Rule: PM-ORG-001 — a party is registered in one entrance, and only that entrance's book may name it (ADR-005)
+    // Rule: PM-SEC-010 — its name and identity number are stored sealed, under that entrance's key
     @Transactional
     fun registerParty(command: RegisterParty): UUID {
         require(command.fullName.isNotBlank()) { "fullName must not be blank" }
         command.idType?.let { enumValueOf<IdType>(it) }   // unknown id type -> 400
         if (!aggregates.existsById(command.entranceId, Entrance::class.java)) throw NoSuchElementException("no entrance ${command.entranceId}")
-        return aggregates.insert(
-            Party(UUID.randomUUID(), command.fullName, command.idType, command.idValue, entranceId = command.entranceId),
-        ).id
+        return identities.register(NewParty(UUID.randomUUID(), command.entranceId, command.fullName, command.idType, command.idValue))
     }
 
     // Rule: PM-ORG-001
@@ -104,7 +104,7 @@ class OwnershipService(
     @Transactional(readOnly = true)
     fun ownersAsOf(entranceId: UUID, on: LocalDate): List<OwnerView> {
         val current = titles.findByEntranceId(entranceId).filter { inForce(it.validFrom, it.validTo, on) }
-        val nameById = parties.findAllById(current.map { it.partyId }.distinct()).associate { it.id to it.fullName }
+        val nameById = identities.names(current.map { it.partyId })
         return current.map { OwnerView(it.unitId, it.partyId, nameById[it.partyId] ?: "?", it.titleRole, it.share) }
     }
 

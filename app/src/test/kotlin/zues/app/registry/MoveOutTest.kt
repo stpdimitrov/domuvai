@@ -28,7 +28,7 @@ class MoveOutTest {
     private val aggregates: JdbcAggregateTemplate = mock()
     private val household: HouseholdMemberRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-09-28T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 29 September in Sofia
-    private val registry = RegistryService(aggregates, mock(), mock(), household, mock(), mock(), mock(), lateNight, mock())
+    private val registry = RegistryService(aggregates, mock(), mock(), household, mock(), mock(), mock(), lateNight, mock(), NamedParties())
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()

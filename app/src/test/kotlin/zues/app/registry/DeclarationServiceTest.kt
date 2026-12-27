@@ -33,11 +33,11 @@ class DeclarationServiceTest {
     private val titles: TitleRepository = mock()
     private val parties: PartyRepository = mock()
     private val clock = Clock.fixed(Instant.parse("2026-06-10T09:00:00Z"), ZoneOffset.UTC)
-    private val service = DeclarationService(aggregates, declarations, decisions, units, titles, parties, clock)
+    private val owner = Party(UUID.randomUUID(), null)
+    private val service = DeclarationService(aggregates, declarations, decisions, units, titles, parties, clock, NamedParties(owner.id to "Мария Георгиева"))
 
     private val entranceId = UUID.randomUUID()
     private val unit = PropertyUnit(UUID.randomUUID(), entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)
-    private val owner = Party(UUID.randomUUID(), "Мария Георгиева", null, null)
 
     private fun owns(from: String) =
         Title(UUID.randomUUID(), entranceId, unit.id, owner.id, "OWN", BigDecimal.ONE, LocalDate.parse(from), null)
@@ -55,7 +55,6 @@ class DeclarationServiceTest {
         whenever(titles.findByEntranceId(entranceId)).thenReturn(listOf(title))
         whenever(declarations.findByEntranceId(entranceId)).thenReturn(filings.toList())
         whenever(units.findByEntranceId(entranceId)).thenReturn(listOf(unit))
-        whenever(parties.findAllById(any())).thenReturn(listOf(owner))
     }
 
     private fun overdueOn(day: String) = service.overdue(entranceId, LocalDate.parse(day))
@@ -103,7 +102,7 @@ class DeclarationServiceTest {
     @Test
     fun `PM-SYS-004 a filing just after midnight in Sofia is dated the Sofia day, not the UTC one`() {
         val lateNight = DeclarationService(
-            aggregates, declarations, decisions, units, titles, parties, Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC),
+            aggregates, declarations, decisions, units, titles, parties, Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC), NamedParties(),
         )                                                       // 00:30 on 17 June in Sofia (UTC+3 in summer)
         whenever(units.findById(unit.id)).thenReturn(Optional.of(unit))
         whenever(parties.existsById(owner.id)).thenReturn(true)

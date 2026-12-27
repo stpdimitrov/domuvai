@@ -104,6 +104,7 @@ class RegistryService(
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
     private val keys: EntranceKeys,
+    private val identities: PartyIdentities,
 ) : RegisteredEntrances {
     /** Every entrance the scope sees — at start, in a SYSTEM scope, all of them (the keyring's assertion 4, ADR-017 §2.4). */
     override fun ids(): List<UUID> = entrances.findAll().map { it.id }
@@ -247,7 +248,8 @@ class RegistryService(
                 )
             }
             row.ownerName?.let { name ->
-                val partyId = aggregates.insert(Party(UUID.randomUUID(), name, idType = null, idValue = null, importId = importId, entranceId = entranceId)).id
+                // Rule: PM-SEC-010 — the owner's name is stored sealed, under the entrance's key
+                val partyId = identities.register(NewParty(UUID.randomUUID(), entranceId, name, importId = importId))
                 aggregates.insert(
                     Title(
                         id = UUID.randomUUID(), entranceId = entranceId, unitId = unitId, partyId = partyId,

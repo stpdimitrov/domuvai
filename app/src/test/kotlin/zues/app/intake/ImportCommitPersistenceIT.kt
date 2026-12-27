@@ -70,6 +70,7 @@ class ImportCommitPersistenceIT {
     @Autowired lateinit var household: HouseholdMemberRepository
     @Autowired lateinit var titles: TitleRepository
     @Autowired lateinit var parties: PartyRepository
+    @Autowired lateinit var identities: zues.app.registry.PartyIdentities
     @Autowired lateinit var savepoint: zues.app.registry.ImportSavepoint
     @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
@@ -275,8 +276,8 @@ class ImportCommitPersistenceIT {
         assertThat(units.findByImportId(importId).first { it.designation == "об. 1" }.areaM2).isEqualByComparingTo("72.50")
         assertThat(household.findByImportId(importId)).hasSize(3).filteredOn { it.isChildUnder6 }.hasSize(1)
         val owner = parties.findByImportId(importId).single()
-        assertThat(owner.fullName).isEqualTo("Иван Петров")
-        assertThat(owner.idValue).isNull()
+        assertThat(identities.names(listOf(owner.id))).isEqualTo(mapOf(owner.id to "Иван Петров"))
+        assertThat(jdbc.queryForObject("SELECT full_name IS NULL AND id_value IS NULL AND id_value_sealed IS NULL FROM registry.party WHERE id = ?", Boolean::class.java, owner.id)).isTrue()
         assertThat(titles.findByImportId(importId).single().partyId).isEqualTo(owner.id)
 
         registry.revertImport(importId)            // the foreign keys refuse this if the units go first

@@ -28,7 +28,8 @@ class OwnershipServiceTest {
     private val titles: TitleRepository = mock()
     private val units: PropertyUnitRepository = mock()
     private val clock = Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC)
-    private val service = OwnershipService(aggregates, parties, titles, units, clock)
+    private val identities = NamedParties()
+    private val service = OwnershipService(aggregates, parties, titles, units, clock, identities)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -38,7 +39,7 @@ class OwnershipServiceTest {
         whenever(units.findById(unitId)).thenReturn(
             Optional.of(PropertyUnit(unitId, entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)),
         )
-        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, "Иван Петров", null, null, entranceId = entranceId)))
+        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, null, entranceId = entranceId)))
     }
 
     private fun unit(parts: String) = PropertyUnit(UUID.randomUUID(), entranceId, "об.", "FLAT", null, BigDecimal(parts), false)
@@ -87,12 +88,11 @@ class OwnershipServiceTest {
 
     @Test
     fun `PM-BOOK-002 a party is registered with its name, in its entrance`() {
-        val captor = argumentCaptor<Party>()
         whenever(aggregates.existsById(entranceId, Entrance::class.java)).thenReturn(true)
-        whenever(aggregates.insert(captor.capture())).thenAnswer { it.getArgument<Party>(0) }
-        service.registerParty(RegisterParty(entranceId, "Иван Петров", "EGN", "7501010010"))
-        assertThat(captor.firstValue.fullName).isEqualTo("Иван Петров")
-        assertThat(captor.firstValue.entranceId).isEqualTo(entranceId)
+        val id = service.registerParty(RegisterParty(entranceId, "Иван Петров", "EGN", "7501010010"))
+        assertThat(identities.registered.single().id).isEqualTo(id)
+        assertThat(identities.registered.single().fullName).isEqualTo("Иван Петров")
+        assertThat(identities.registered.single().entranceId).isEqualTo(entranceId)
     }
 
     @Test
@@ -122,7 +122,7 @@ class OwnershipServiceTest {
             Optional.of(PropertyUnit(unitId, entranceId, "ап. 1", "FLAT", null, BigDecimal("100.0000"), false)),
         )
         val stranger = UUID.randomUUID()
-        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, "Иван Петров", null, null, entranceId = UUID.randomUUID())))
+        whenever(parties.findById(partyId)).thenReturn(Optional.of(Party(partyId, null, entranceId = UUID.randomUUID())))
         whenever(parties.findById(stranger)).thenReturn(Optional.empty())
         val elsewhere = runCatching { service.assignTitle(entranceId, unitId, AssignTitle(partyId, "OWN")) }.exceptionOrNull()
         val unknown = runCatching { service.assignTitle(entranceId, unitId, AssignTitle(stranger, "OWN")) }.exceptionOrNull()
@@ -143,9 +143,7 @@ class OwnershipServiceTest {
                     LocalDate.of(2026, 6, 1), null),
             ),
         )
-        whenever(parties.findAllById(any())).thenReturn(
-            listOf(Party(oldOwner, "Old Owner", null, null), Party(newOwner, "New Owner", null, null)),
-        )
+        identities.name(oldOwner, "Old Owner").name(newOwner, "New Owner")
         assertThat(service.ownersAsOf(entranceId, LocalDate.of(2026, 5, 1)).single().partyName).isEqualTo("Old Owner")
         assertThat(service.ownersAsOf(entranceId, LocalDate.of(2026, 7, 1)).single().partyName).isEqualTo("New Owner")
     }
@@ -157,7 +155,7 @@ class OwnershipServiceTest {
         whenever(titles.findByEntranceId(entranceId)).thenReturn(
             listOf(Title(titleId, entranceId, unitId, partyId, "OWN", BigDecimal("1.000000"), LocalDate.of(2026, 1, 1), null)),
         )
-        whenever(parties.findAllById(any())).thenReturn(listOf(Party(partyId, "Иван Петров", "EGN", egn)))
+        identities.name(partyId, "Иван Петров")
         val owner = service.ownersAsOf(entranceId, LocalDate.of(2026, 5, 1)).single()
         assertThat(owner.partyId).isEqualTo(partyId).isNotEqualTo(titleId).isNotEqualTo(unitId)
         assertThat(owner.partyName).isEqualTo("Иван Петров")

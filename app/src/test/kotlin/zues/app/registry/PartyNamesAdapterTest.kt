@@ -31,16 +31,16 @@ import java.util.UUID
 class PartyNamesAdapterTest {
 
     private val entrances: EntranceRepository = mock()
-    private val parties: PartyRepository = mock()
     private val aggregates: JdbcAggregateTemplate = mock()
     private val policy: Policy = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val today = LocalDate.parse("2026-06-01")
-    private fun adapter(mode: String = "") = PartyNamesAdapter(BookAccessService(mock(), entrances, parties, mock(), aggregates, policy, clock, mode))
+    private fun adapter(mode: String = "") = PartyNamesAdapter(BookAccessService(mock(), entrances, identities, mock(), aggregates, policy, clock, mode))
 
     private val entranceId = UUID.randomUUID()
-    private val ivan = Party(UUID.randomUUID(), "Иван Петров", "EGN", "7501020018")
+    private val ivan = NewParty(UUID.randomUUID(), entranceId, "Иван Петров", "EGN", "7501020018")
+    private val identities = NamedParties().apply { register(ivan) }
     private val reader = Asking(Login("https://id.example.test/realms/domuvai", "login-controller"), UUID.randomUUID())
     private val purpose = "the entrance's mandates, named"
     private val written = mutableListOf<BookAccessRow>()
@@ -48,7 +48,6 @@ class PartyNamesAdapterTest {
     @BeforeEach
     fun registered() {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
-        whenever(parties.findAllById(any<Iterable<UUID>>())).thenReturn(listOf(ivan))
         whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
@@ -81,7 +80,7 @@ class PartyNamesAdapterTest {
         decides(false)
         assertThat(adapter().named(entranceId, reader, listOf(ivan.id), purpose)).isNull()
         assertThat(written).isEmpty()
-        verify(parties).findAllById(any<Iterable<UUID>>())                                // only the served read looked a name up
+        assertThat(identities.lookedUp).isEqualTo(1)                                     // only the served read looked a name up
     }
 
     @Test
@@ -96,7 +95,7 @@ class PartyNamesAdapterTest {
     fun `PM-BOOK-011 a name beside an id is the name only — the identity number the registry keeps is not in the answer`() {
         decides(true)
         val answer = adapter().named(entranceId, reader, listOf(ivan.id), purpose)!!
-        assertThat(answer.values.joinToString()).doesNotContain(ivan.idValue)
+        assertThat(answer.values.joinToString()).doesNotContain(ivan.idValue!!)
     }
 
     @Test
