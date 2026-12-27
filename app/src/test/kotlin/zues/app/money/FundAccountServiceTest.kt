@@ -10,7 +10,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.identity_org.MandateStanding
 import zues.app.identity_org.Standing
 import zues.app.identity_org.StandingKind
@@ -23,18 +22,17 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 /**
- * The fund-account service with the repository and the aggregate template mocked — no Spring, no
+ * The fund-account service with the repository mocked — no Spring, no
  * database. Proves the validation and the no-commingling guards run in the gate pack locally; the
  * table's own constraints are proved end to end by the Docker-gated IT.
  */
 class FundAccountServiceTest {
 
-    private val aggregates: JdbcAggregateTemplate = mock()
     private val accounts: FundAccountRepository = mock()
     private val standing: MandateStanding = mock()
     // Past midnight in Sofia, and still the day before in UTC.
     private val clock = Clock.fixed(Instant.parse("2026-08-31T21:30:00Z"), ZoneOffset.UTC)
-    private val service = FundAccountService(aggregates, accounts, standing, clock)
+    private val service = FundAccountService(accounts, standing, clock)
 
     private val entranceId = UUID.randomUUID()
     private val iban = "BG80BNBG96611020345678"
@@ -56,7 +54,7 @@ class FundAccountServiceTest {
 
     private fun stored(command: RegisterFundAccount): FundAccountRow {
         val captor = argumentCaptor<FundAccountRow>()
-        whenever(aggregates.insert(captor.capture())).thenAnswer { it.getArgument<FundAccountRow>(0) }
+        whenever(accounts.insert(captor.capture())).thenAnswer { it.getArgument<FundAccountRow>(0) }
         service.register(entranceId, command)
         return captor.firstValue
     }
@@ -64,12 +62,12 @@ class FundAccountServiceTest {
     private fun assertRefusedByName(command: RegisterFundAccount) {
         assertThatThrownBy { service.register(entranceId, command) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FUND-004")
-        verify(aggregates, never()).insert(any<FundAccountRow>())
+        verify(accounts, never()).insert(any<FundAccountRow>())
     }
 
     @Test
     fun `PM-FUND-001 a repair-and-renewal account is registered with a normalised IBAN`() {
-        whenever(aggregates.insert(any<FundAccountRow>())).thenAnswer { it.getArgument<FundAccountRow>(0) }
+        whenever(accounts.insert(any<FundAccountRow>())).thenAnswer { it.getArgument<FundAccountRow>(0) }
         val result = service.register(entranceId, command(iban = "bg80 bnbg 9661 1020 3456 78"))
         assertThat(result.iban).isEqualTo(iban)                 // spaces stripped, upper-cased
         assertThat(result.purpose).isEqualTo("REPAIR_RENEWAL")
@@ -105,7 +103,7 @@ class FundAccountServiceTest {
     @Test
     fun `PM-FUND-004 the holder is linked to a book party when one is given`() {
         val captor = argumentCaptor<FundAccountRow>()
-        whenever(aggregates.insert(captor.capture())).thenAnswer { it.getArgument<FundAccountRow>(0) }
+        whenever(accounts.insert(captor.capture())).thenAnswer { it.getArgument<FundAccountRow>(0) }
         val party = UUID.randomUUID()
         service.register(entranceId, command(holderPartyId = party.toString()))
         assertThat(captor.firstValue.holderParty).isEqualTo(party)
@@ -198,7 +196,7 @@ class FundAccountServiceTest {
         assertThatThrownBy { service.register(entranceId, command(holderKind = "MANAGER", holderPartyId = holder.toString())) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("чл. 50 ал. 3").hasMessageContaining("condominium").hasMessageContaining("PM-FUND-004")
-        verify(aggregates, never()).insert(any<FundAccountRow>())
+        verify(accounts, never()).insert(any<FundAccountRow>())
         assertThat(stored(command(purpose = "OPERATING", holderKind = "MANAGER")).holderKind).isEqualTo("MANAGER")   // the operating account is not the fund's
     }
 

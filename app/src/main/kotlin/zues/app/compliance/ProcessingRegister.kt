@@ -194,12 +194,13 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
         "registry.party.full_name", "registry.party.id_value",
         "registry.temporary_occupant.display_name", "registry.book_disclosure.officer_name",
+        "money.fund_account.holder_name",
     )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
