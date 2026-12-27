@@ -5250,6 +5250,35 @@
         ],
         "type": "object"
       },
+      "FoundingFilingsOnDay": {
+        "properties": {
+          "nextDueBasis": {
+            "type": "string"
+          },
+          "nextDueOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "nextStep": {
+            "enum": [
+              "REGISTER_FILED",
+              "CERTIFICATE_RECEIVED",
+              "BULSTAT_APPLIED"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FoundingFiling"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
       "FundAccountRegistered": {
         "properties": {
           "entranceId": {
@@ -20749,6 +20778,66 @@
       }
     },
     "/api/compliance/entrances/{entranceId}/founding-filings": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_founding_filings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundingFilingsOnDay"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The steps of the owners' association's filing recorded so far, in order, each as stored with its date, evidence document and basis, and the next step with its due day — from the term in law for the day it counts from; no due day for the certificate, which the authority issues; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-GOV-012",
+          "PM-SEC-001"
+        ]
+      },
       "post": {
         "operationId": "post_compliance_entrances_entranceId_founding_filings",
         "parameters": [

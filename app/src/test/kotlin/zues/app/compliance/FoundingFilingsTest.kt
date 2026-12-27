@@ -16,6 +16,9 @@ import zues.app.policy.Held
 import zues.app.policy.Policy
 import zues.app.policy.Role
 import zues.app.policy.RoleSource
+import zues.law.FOUNDING_FILING_TERM_DAYS
+import zues.law.constantInForce
+import zues.law.statutoryDeadline
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -40,10 +43,14 @@ class FoundingFilingsTest {
     private val associations = mock<AssociationReading>()
     private val documents = mock<Documents>()
     private val aggregates = mock<JdbcAggregateTemplate>()
-    private val policy = Policy(listOf(RoleSource { who, entranceId, _ -> if (who.party == manager.party) setOf(Held(Role.BM, entranceId)) else setOf(Held(Role.OWN, entranceId)) }))
+    private val policy = Policy(listOf(RoleSource { who, entranceId, _ -> when {
+        who.party != manager.party -> setOf(Held(Role.OWN, entranceId))
+        entranceId == entrance -> setOf(Held(Role.BM, entranceId))
+        else -> emptySet()
+    } }))
 
     init {
-        whenever(repository.findByEntranceId(any())).thenAnswer { records.toList() }
+        whenever(repository.findByEntranceId(any())).thenAnswer { a -> records.filter { it.entranceId == a.arguments[0] } }
         whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.ruleId == a.arguments[1] } }
         whenever(met.findAllById(any())).thenAnswer { a -> val ids = (a.arguments[0] as Iterable<*>).toSet(); metRows.filter { it.taskId in ids } }
         whenever(associations.foundedBy(any(), any())).thenReturn(association)
@@ -102,5 +109,42 @@ class FoundingFilingsTest {
     fun `PM-GOV-012 only the manager or the board records a step`() {
         assertThatThrownBy { filings.record(entrance, RecordFoundingStep(FoundingStep.REGISTER_FILED, LocalDate.parse("2026-11-10"), document), owner) }
             .isInstanceOf(FoundingStepForbidden::class.java)
+    }
+
+    @Test
+    fun `PM-GOV-012 the recorded steps and the next step's due date are read back`() {
+        record(FoundingStep.REGISTER_FILED, "2026-11-10")
+        assertThat(filings.of(entrance, manager).nextStep).isEqualTo(FoundingStep.CERTIFICATE_RECEIVED)
+        assertThat(filings.of(entrance, manager).nextDueOn).isNull()
+
+        record(FoundingStep.CERTIFICATE_RECEIVED, "2026-11-12")
+        val read = filings.of(entrance, manager)
+        assertThat(read.steps).containsExactlyElementsOf(records)
+        assertThat(read.nextStep).isEqualTo(FoundingStep.BULSTAT_APPLIED)
+        assertThat(read.nextDueOn).isEqualTo(stored.last().dueOn)
+        assertThat(read.nextDueBasis).isEqualTo(stored.last().basis)
+
+        record(FoundingStep.BULSTAT_APPLIED, "2026-11-18")
+        assertThat(filings.of(entrance, manager).steps.map { it.step }).containsExactly(*FoundingStep.entries.toTypedArray())
+        assertThat(filings.of(entrance, manager).nextStep).isNull()
+    }
+
+    @Test
+    fun `PM-GOV-012 the due date comes from the law module`() {
+        val term = constantInForce(FOUNDING_FILING_TERM_DAYS, association.agreedOn.toString())!!
+        val read = filings.of(entrance, manager)
+        assertThat(read.nextStep).isEqualTo(FoundingStep.REGISTER_FILED)
+        assertThat(read.nextDueOn).isEqualTo(
+            LocalDate.parse(statutoryDeadline(association.agreedOn.toString(), term.value.toInt(), association.agreedOn.toString())),
+        )
+        assertThat(read.nextDueBasis).contains(term.code, "unconfirmed")
+        assertThat(stored).isEmpty()                                                          // a read raises nothing
+    }
+
+    @Test
+    fun `PM-GOV-012 another entrance cannot read them`() {
+        record(FoundingStep.REGISTER_FILED, "2026-11-10")
+        assertThatThrownBy { filings.of(UUID.randomUUID(), manager) }.isInstanceOf(FoundingStepForbidden::class.java)
+        assertThatThrownBy { filings.of(entrance, owner) }.isInstanceOf(FoundingStepForbidden::class.java)
     }
 }

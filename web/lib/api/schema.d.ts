@@ -841,7 +841,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The steps of the owners' association's filing recorded so far, in order, each as stored with its date, evidence document and basis, and the next step with its due day — from the term in law for the day it counts from; no due day for the certificate, which the authority issues; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_founding_filings"];
         put?: never;
         /** Record, with its evidence document, a step of the owners' association's filing after its founding meeting: the filing for entry in the municipal register, the receipt of the registration certificate (which raises the BULSTAT application task) or the BULSTAT application; each once, in that order, dated no later than today in Sofia; the step's task is met on that day. For the manager and the board (403 to anyone else), 400 for an incomplete or out-of-order step */
         post: operations["post_compliance_entrances_entranceId_founding_filings"];
@@ -5397,6 +5398,14 @@ export interface components {
             recordedBy: string;
             /** @enum {string} */
             step: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
+        };
+        FoundingFilingsOnDay: {
+            nextDueBasis?: string;
+            /** Format: date */
+            nextDueOn?: string;
+            /** @enum {string} */
+            nextStep?: "REGISTER_FILED" | "CERTIFICATE_RECEIVED" | "BULSTAT_APPLIED";
+            steps: components["schemas"]["FoundingFiling"][];
         };
         FundAccountRegistered: {
             /** Format: uuid */
@@ -12348,6 +12357,50 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_founding_filings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundingFilingsOnDay"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
