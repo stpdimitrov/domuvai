@@ -39,6 +39,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/entrances/{entranceId}/processing-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: who recorded it, in which role, from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise) */
+        get: operations["get_agent_entrances_entranceId_processing_mode"];
+        put?: never;
+        /** Record where the entrance's personal data may meet a model — EXTERNAL_EU, LOCAL_ONLY or OFF — in force from today in Sofia, with a reason, by the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-013), as the sign-in says who is asking. EXTERNAL_EU needs a model provider's processing agreement in force today (409 naming PM-AI-013) and, in a professional deployment, the firm's agreement with the condominium on file (409 naming PM-SEC-006). Added only */
+        post: operations["post_agent_entrances_entranceId_processing_mode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/provider-agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every model provider's processing agreement the deployment recorded, in the order recorded — for the deployment's administrator only (403 otherwise) */
+        get: operations["get_agent_provider_agreements"];
+        put?: never;
+        /** Record a model provider's processing agreement (GDPR art. 28) for the deployment — the provider, its locality (EXTERNAL_EU or LOCAL), the agreement's reference, the SHA-256 of the signed document, and its validity from validFrom to validTo (exclusive; none is open) — by the deployment's administrator only (403 otherwise). Added only: an agreement that ends is a new record with its end, and a provider stands as its latest record from on or before a day. No provider is chosen by the platform */
+        post: operations["post_agent_provider_agreements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies": {
         parameters: {
             query?: never;
@@ -6568,6 +6604,23 @@ export interface components {
             /** Format: int64 */
             fundEstimateMinor?: number;
         };
+        ProcessingModeRecorded: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            inForceFrom: string;
+            /** @enum {string} */
+            mode: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+        };
+        ProcessingModeView: {
+            history: components["schemas"]["RecordedMode"][];
+            /** @enum {string} */
+            inForce: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+            /** Format: date */
+            on: string;
+            /** @enum {string} */
+            recorded?: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+        };
         ProcessingRegister: {
             basisQuestion: string;
             /** Format: uuid */
@@ -6635,6 +6688,34 @@ export interface components {
             /** Format: date-time */
             signedAt: string;
             signedHash: string;
+        };
+        ProviderAgreement: {
+            agreementRef: string;
+            documentHash: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            locality: "LOCAL" | "EXTERNAL_EU";
+            provider: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByIssuer: string;
+            recordedBySubject: string;
+            /** Format: date */
+            validFrom: string;
+            /** Format: date */
+            validTo?: string;
+        };
+        ProviderAgreementRequest: {
+            agreementRef?: string;
+            documentHash?: string;
+            /** @enum {string} */
+            locality?: "LOCAL" | "EXTERNAL_EU";
+            provider?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
         };
         ProxyRefused: {
             error: string;
@@ -7162,6 +7243,20 @@ export interface components {
             /** Format: uuid */
             ownerPartyId: string;
         };
+        RecordedMode: {
+            byIssuer: string;
+            bySubject: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            inForceFrom: string;
+            /** @enum {string} */
+            mode: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+            reason: string;
+            /** Format: date-time */
+            recordedAt: string;
+            role: string;
+        };
         RegisterAbsencesRequest: {
             absences: components["schemas"]["NewAbsenceRequest"][];
         };
@@ -7502,6 +7597,11 @@ export interface components {
             /** Format: uuid */
             mandateId: string;
             tier: string;
+        };
+        SetProcessingMode: {
+            /** @enum {string} */
+            mode?: "EXTERNAL_EU" | "LOCAL_ONLY" | "OFF";
+            reason?: string;
         };
         SetRemuneration: {
             /** Format: int64 */
@@ -8274,6 +8374,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EscalationRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_agent_entrances_entranceId_processing_mode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingModeView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_agent_entrances_entranceId_processing_mode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProcessingMode"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingModeRecorded"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_agent_provider_agreements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderAgreement"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_agent_provider_agreements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderAgreementRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderAgreement"];
                 };
             };
             /** @description Bad Request */

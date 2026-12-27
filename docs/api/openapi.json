@@ -9183,6 +9183,68 @@
         },
         "type": "object"
       },
+      "ProcessingModeRecorded": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inForceFrom",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "ProcessingModeView": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedMode"
+            },
+            "type": "array"
+          },
+          "inForce": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "recorded": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "history",
+          "inForce",
+          "on"
+        ],
+        "type": "object"
+      },
       "ProcessingRegister": {
         "properties": {
           "basisQuestion": {
@@ -9448,6 +9510,89 @@
           "signedAt",
           "signedHash"
         ],
+        "type": "object"
+      },
+      "ProviderAgreement": {
+        "properties": {
+          "agreementRef": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "locality": {
+            "enum": [
+              "LOCAL",
+              "EXTERNAL_EU"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedByIssuer": {
+            "type": "string"
+          },
+          "recordedBySubject": {
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreementRef",
+          "documentHash",
+          "id",
+          "locality",
+          "provider",
+          "recordedAt",
+          "recordedByIssuer",
+          "recordedBySubject",
+          "validFrom"
+        ],
+        "type": "object"
+      },
+      "ProviderAgreementRequest": {
+        "properties": {
+          "agreementRef": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string"
+          },
+          "locality": {
+            "enum": [
+              "LOCAL",
+              "EXTERNAL_EU"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "validTo": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ProxyRefused": {
@@ -10972,6 +11117,53 @@
         ],
         "type": "object"
       },
+      "RecordedMode": {
+        "properties": {
+          "byIssuer": {
+            "type": "string"
+          },
+          "bySubject": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inForceFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "byIssuer",
+          "bySubject",
+          "id",
+          "inForceFrom",
+          "mode",
+          "reason",
+          "recordedAt",
+          "role"
+        ],
+        "type": "object"
+      },
       "RegisterAbsencesRequest": {
         "properties": {
           "absences": {
@@ -12085,6 +12277,22 @@
           "mandateId",
           "tier"
         ],
+        "type": "object"
+      },
+      "SetProcessingMode": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "EXTERNAL_EU",
+              "LOCAL_ONLY",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SetRemuneration": {
@@ -14396,6 +14604,199 @@
           "PM-AI-011",
           "PM-AI-006",
           "PM-AI-014"
+        ]
+      }
+    },
+    "/api/agent/entrances/{entranceId}/processing-mode": {
+      "get": {
+        "operationId": "get_agent_entrances_entranceId_processing_mode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingModeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "The entrance's processing mode in force today in Sofia — OFF when none is recorded, or when EXTERNAL_EU lacks an agreement in force — the mode last recorded for today, and every record in order: who recorded it, in which role, from when and why. For the manager, the board or the controller, or a firm's staff member where delegated (403 otherwise)",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-013",
+          "PM-SEC-004"
+        ]
+      },
+      "post": {
+        "operationId": "post_agent_entrances_entranceId_processing_mode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProcessingMode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingModeRecorded"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Record where the entrance's personal data may meet a model — EXTERNAL_EU, LOCAL_ONLY or OFF — in force from today in Sofia, with a reason, by the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-013), as the sign-in says who is asking. EXTERNAL_EU needs a model provider's processing agreement in force today (409 naming PM-AI-013) and, in a professional deployment, the firm's agreement with the condominium on file (409 naming PM-SEC-006). Added only",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-013",
+          "PM-SEC-006",
+          "PM-SEC-004"
+        ]
+      }
+    },
+    "/api/agent/provider-agreements": {
+      "get": {
+        "operationId": "get_agent_provider_agreements",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderAgreement"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Every model provider's processing agreement the deployment recorded, in the order recorded — for the deployment's administrator only (403 otherwise)",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-013"
+        ]
+      },
+      "post": {
+        "operationId": "post_agent_provider_agreements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderAgreementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderAgreement"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Record a model provider's processing agreement (GDPR art. 28) for the deployment — the provider, its locality (EXTERNAL_EU or LOCAL), the agreement's reference, the SHA-256 of the signed document, and its validity from validFrom to validTo (exclusive; none is open) — by the deployment's administrator only (403 otherwise). Added only: an agreement that ends is a new record with its end, and a provider stands as its latest record from on or before a day. No provider is chosen by the platform",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-013",
+          "PM-SEC-004"
         ]
       }
     },
