@@ -124,7 +124,8 @@ class MunicipalFilingTest {
     @Test
     fun `PM-SYS-006 a filing lodged under a late-upload deviation is FILED_ACK_PENDING until its acknowledgement files it`() {
         val task = filingTask()
-        val lodged = filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-10"), " late-upload ", "the stamped copy is still at the municipality"), chair)
+        val filedOn = task.dueOn.minusDays(1)
+        val lodged = filings.lodge(entrance, task.id, LodgeFiling(filedOn, " late-upload ", "the stamped copy is still at the municipality"), chair)
         val taken = published.single()
         assertThat(taken.deviation.precondition).isEqualTo(PaperworkPrecondition.LATE_UPLOAD.code)
         assertThat(taken.deviation.reason).isEqualTo("the stamped copy is still at the municipality")
@@ -133,17 +134,23 @@ class MunicipalFilingTest {
         assertThat(taken.actId).isEqualTo(lodged.id)
         assertThat(lodged.deviationId).isEqualTo(taken.deviationId)
         assertThat(lodged.basisHash).isEqualTo(ComplianceSweep.sha256(lodged.basis))
-        assertThat(status(task, "2026-04-09").status).isEqualTo(FilingStatus.DUE)
-        assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.FILED_ACK_PENDING)
-        assertThat(status(task, "2026-04-20").acknowledgement).isNull()
-        // Not FILED: no task is met, so the sweep's overdue reading and the penalty register still see it open past its due day.
-        assertThat(metRows).isEmpty()
-        assertThat(stateOn(task, null, LocalDate.parse("2026-04-20")).state).isEqualTo(TaskState.OVERDUE)
+        assertThat(status(task, filedOn.minusDays(1).toString()).status).isEqualTo(FilingStatus.DUE)
+        // As served: FILED_ACK_PENDING up to its due day, OVERDUE past it — never FILED — and the day lodged said with it.
+        fun served(on: LocalDate) = filingTaskList(filings.of(entrance, on)) { null }.single { it.taskId == task.id }
+        assertThat(served(task.dueOn).status).isEqualTo(FilingStatus.FILED_ACK_PENDING)
+        assertThat(served(task.dueOn).lodgedOn).isEqualTo(filedOn)
+        assertThat(served(task.dueOn.plusDays(1)).status).isEqualTo(FilingStatus.OVERDUE)
+        assertThat(served(task.dueOn.plusDays(1)).lodgedOn).isEqualTo(filedOn)
+        assertThat(status(task, task.dueOn.toString()).acknowledgement).isNull()
+        assertThat(metRows).isEmpty()                                                           // no task met: the sweep and the penalty register see it open
         assertThatThrownBy { filings.lodge(entrance, task.id, LodgeFiling(LocalDate.parse("2026-04-11"), "late-upload", "again"), chair) }
             .isInstanceOf(FilingRefused::class.java).hasMessageContaining("already lodged")
 
-        filings.acknowledge(entrance, task.id, AcknowledgeFiling("СО-94-00-123", null, LocalDate.parse("2026-04-15")), chair)
+        assertThatThrownBy { filings.acknowledge(entrance, task.id, AcknowledgeFiling("СО-94-00-123", null, filedOn.minusDays(1)), chair) }
+            .isInstanceOf(FilingRefused::class.java).hasMessageContaining("precedes the filing")
+        filings.acknowledge(entrance, task.id, AcknowledgeFiling("СО-94-00-123", null, filedOn), chair)
         assertThat(status(task, "2026-04-20").status).isEqualTo(FilingStatus.FILED)
+        assertThat(served(LocalDate.parse("2026-04-20")).lodgedOn).isNull()
         assertThat(published).containsExactly(taken)                                             // the deviation stays on record
         assertThat(lodgedRows).containsExactly(lodged)
     }

@@ -42,11 +42,13 @@ data class FilingTaskEntry(
     val lastDay: LocalDate,
     val term: StatedTerm?,
     val coming: ComingTerm?,
+    /** the day it was lodged with its acknowledgement to follow (PM-SYS-006); null if not lodged or once FILED */
+    val lodgedOn: LocalDate? = null,
 )
 
 /**
  * The entrance's filing tasks as a list (Rule: PM-REG-001, PM-REG-002): each with its stored due day, never recomputed,
- * a change notice its own entry; the open ones (DUE, OVERDUE) first, then the FILED, each group by due day. [complete]
+ * a change notice its own entry; the open ones (DUE, OVERDUE, FILED_ACK_PENDING) first, then the FILED, each group by due day. [complete]
  * answers for an open task only — null where no packet is served for it.
  */
 // Rule: PM-REG-001
@@ -68,6 +70,7 @@ fun filingTaskList(filings: List<FilingOnDay>, complete: (StatutoryTask) -> Bool
             it.task.dueOn,
             statedTerm(code, electedOn),
             comingTerm(code),
+            it.lodged?.filedOn?.takeIf { _ -> it.status != FilingStatus.FILED },
         )
     }
 

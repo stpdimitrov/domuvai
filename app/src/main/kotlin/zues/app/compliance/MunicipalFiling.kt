@@ -69,9 +69,9 @@ data class LodgeFiling(val filedOn: LocalDate? = null, val precondition: String?
 data class AcknowledgeFiling(val authorityRef: String? = null, val documentId: UUID? = null, val acknowledgedOn: LocalDate? = null)
 
 /**
- * A filing's status on a day (PM-REG-008): FILED only with an acknowledgement; FILED_ACK_PENDING once lodged under a
- * documented deviation (PM-SYS-006) with the acknowledgement still to come — not FILED, and still open; otherwise DUE,
- * or OVERDUE past its due day.
+ * A filing's status on a day (PM-REG-008): FILED only with an acknowledgement; OVERDUE past its due day without one,
+ * lodged or not; FILED_ACK_PENDING up to its due day once lodged under a documented deviation (PM-SYS-006) with the
+ * acknowledgement still to come — not FILED, and still open; otherwise DUE.
  */
 enum class FilingStatus { DUE, OVERDUE, FILED_ACK_PENDING, FILED }
 
@@ -128,6 +128,7 @@ class MunicipalFilings(
         return aggregates.insert(FilingLodged(id, taskId, entranceId, on, taken.deviationId, recordedBy, at, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION))
     }
 
+    // Rule: PM-REG-008
     private fun filingTask(entranceId: UUID, taskId: UUID): StatutoryTask {
         val task = tasks.findById(taskId)?.takeIf { it.entranceId == entranceId && it.ruleId in FILINGS }
             ?: throw FilingRefused("no municipal filing task $taskId in this entrance (PM-REG-001, PM-REG-002)")
@@ -150,6 +151,9 @@ class MunicipalFilings(
         if (on.isAfter(today) || on.isBefore(LocalDate.parse(task.subject))) {
             throw FilingRefused("an acknowledgement on $on is outside the election on ${task.subject} to today, $today (PM-REG-008)")
         }
+        lodgings.findByTaskIdIn(listOf(taskId)).firstOrNull()?.takeIf { on.isBefore(it.filedOn) }?.let {
+            throw FilingRefused("an acknowledgement on $on precedes the filing it acknowledges, lodged on ${it.filedOn} (PM-REG-008)")
+        }
         val ack = aggregates.insert(FilingAcknowledgement(UUID.randomUUID(), taskId, entranceId, ref, request.documentId, on, recordedBy, at))
         val evidence = listOfNotNull(ref?.let { "reference $it" }, request.documentId?.let { "document $it" }).joinToString(" and ")
         aggregates.insert(StatutoryTaskMet(taskId, on, "acknowledged by the administration on $on with $evidence (acknowledgement ${ack.id})", at))
@@ -170,8 +174,8 @@ class MunicipalFilings(
             val state = stateOn(task, metById[task.id]?.takeIf { ack != null }, on).state
             val status = when {
                 state == TaskState.MET -> FilingStatus.FILED
+                state == TaskState.OVERDUE -> FilingStatus.OVERDUE                          // lodged or not: past its due day, unfiled
                 lodged != null -> FilingStatus.FILED_ACK_PENDING                            // not FILED: the task stays open
-                state == TaskState.OVERDUE -> FilingStatus.OVERDUE
                 else -> FilingStatus.DUE
             }
             FilingOnDay(task, status, ack?.takeIf { status == FilingStatus.FILED }, lodged)

@@ -84,7 +84,7 @@ class FilingLodgedIT {
         for ((body, party) in listOf("BM" to manager, "CTL" to controller)) {
             jdbc.update(
                 "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                UUID.randomUUID(), entrance, body, party, today.minusMonths(1), today.plusMonths(11), "Протокол ОС 1",
+                UUID.randomUUID(), entrance, body, party, today.minusDays(3), today.plusMonths(11), "Протокол ОС 1",
             )
         }
         sweep.run()
@@ -111,6 +111,7 @@ class FilingLodgedIT {
             .andExpect(jsonPath("$[0].reason").value("the stamped copy is still at the municipality"))
         mvc.perform(get("/api/compliance/entrances/$entrance/filings").with(asController))
             .andExpect(status().isOk).andExpect(jsonPath("$[0].status").value("FILED_ACK_PENDING"))
+            .andExpect(jsonPath("$[0].lodgedOn").value(today.toString()))
         assertThat(jdbc.queryForObject("SELECT count(*) FROM compliance.statutory_task_met WHERE task_id = ?", Long::class.java, task)).isZero()
 
         filings.acknowledge(entrance, task, AcknowledgeFiling("СО-94-00-123", null, today), manager)
