@@ -31,6 +31,7 @@ import java.util.UUID
     ChargeRunController::class, StoredChargeRunController::class, ChargeRunStoreController::class, PaymentController::class,
     FundAccountController::class, FundController::class, FundHandoverController::class, TariffVersionController::class,
     RemissionController::class, DunningController::class, ChargeNoteController::class,
+    EnforcementPacketController::class,
 )
 class AccountsWriteWebTest {
 
@@ -42,6 +43,7 @@ class AccountsWriteWebTest {
     @MockitoBean lateinit var remissions: RemissionService
     @MockitoBean lateinit var chargeNotes: ChargeNoteService
     @MockitoBean lateinit var dunning: DunningService
+    @MockitoBean lateinit var packets: EnforcementPacketService
     @MockitoBean lateinit var accounts: FundAccountService
     @MockitoBean lateinit var fund: FundService
     @MockitoBean lateinit var handovers: FundHandoverService
@@ -119,5 +121,23 @@ class AccountsWriteWebTest {
         mvc.perform(write("/api/money/charge-runs/preview", body)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
         verify(access).keep(entrance.toString(), asking)
         verify(access, times(0)).keep(any<UUID>(), any())
+    }
+
+    // Rule: PM-PMC-017
+    @Test
+    fun `PM-PMC-017 who may keep the accounts but not claim is refused the чл 410 packet and its dunning step — nothing written`() {
+        whenever(whoAsks.of(null)).thenReturn(asking)
+        doThrow(MoneyWriteForbidden("PM-PMC-017")).whenever(access).claimant(eq(entrance), eq(asking))   // keeper passes: the books are theirs
+        whenever(access.keeper(entrance, asking)).thenReturn(party)
+        val claims = mapOf(
+            "/api/money/entrances/$entrance/units/${UUID.randomUUID()}/enforcement-packets" to """{"decisionId":"GA-1"}""",
+            "/api/money/entrances/$entrance/dunning-steps" to """{"unitId":"${UUID.randomUUID()}","step":"ART_410","stepDate":"2026-05-20","documentId":"${UUID.randomUUID()}"}""",
+        )
+        for ((path, body) in claims) mvc.perform(write(path, body)).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-PMC-017"))
+        verifyNoInteractions(packets, dunning)
+
+        // every other dunning step is bookkeeping: the same caller records it
+        mvc.perform(write("/api/money/entrances/$entrance/dunning-steps", """{"unitId":"${UUID.randomUUID()}","step":"REMINDER","stepDate":"2026-05-20","documentId":"${UUID.randomUUID()}"}"""))
+        verify(dunning).record(eq(entrance), eq("k-1"), any(), eq(party))
     }
 }

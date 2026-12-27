@@ -193,14 +193,21 @@ class MoneyAccess(
 
     /**
      * Rule: PM-DEBT-007 — a certificate of a unit's outstanding obligations is issued by the manager or the board, and
-     * signed by whoever issues it: the sign-in's party. They are the ones who keep the entrance's accounts, so the
-     * existing KEEP_ACCOUNTS line of the policy matrix grants it — the matrix is not changed while the policy lane is held
-     * elsewhere (#651); a dedicated action can replace it there. Returns the rule the policy allowed it by, for the issue's log —
-     * `OPEN` with sign-in switched off, where nobody is asking and nobody signs.
+     * signed by whoever issues it: the sign-in's party. An act of its own, not delegable to a firm's staff as keeping the
+     * accounts is. Returns the rule the policy allowed it by, for the issue's log — `OPEN` with sign-in switched off,
+     * where nobody is asking and nobody signs.
      */
-    fun certifier(entranceId: UUID, who: Asking): String {
+    fun certifier(entranceId: UUID, who: Asking): String = signedAct(Action.ISSUE_OBLIGATION_CERTIFICATE, entranceId, who)
+
+    /**
+     * Rule: PM-DEBT-003, PM-PMC-017 — the чл. 410 claim: its packet issued, its dunning step recorded — by the manager or
+     * the board, signed in as a party, never by a firm's staff. Returns the rule that allowed it, as [certifier] does.
+     */
+    fun claimant(entranceId: UUID, who: Asking): String = signedAct(Action.ISSUE_ENFORCEMENT_PACKET, entranceId, who)
+
+    private fun signedAct(action: Action, entranceId: UUID, who: Asking): String {
         if (unasked(who)) return SIGN_IN_OFF
-        val decision = policy.decide(who, Action.KEEP_ACCOUNTS, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
+        val decision = policy.decide(who, action, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed || who.party == null) throw MoneyWriteForbidden(decision.ruleId)
         return decision.ruleId
     }
@@ -220,7 +227,7 @@ class MoneyAccess(
     /**
      * Rule: PM-DEBT-003, PM-SEC-002 — a unit's чл. 410 ГПК packets are read as the entrance's arrears are: other persons'
      * debts, read by the manager, the board and the controller. Returns the rule that allowed the read, for its log;
-     * `OPEN` with sign-in switched off. They are issued as a certificate is ([certifier]): by who keeps the accounts.
+     * `OPEN` with sign-in switched off. Who issues them is [claimant].
      */
     fun arrearsReader(entranceId: UUID, who: Asking): String {
         if (unasked(who)) return SIGN_IN_OFF
@@ -264,6 +271,7 @@ class MoneyRefusals {
         mapOf(
             "error" to when (e.ruleId) {
                 "PM-DEBT-007" -> "a unit's certificate of obligations is issued by the manager or the board, signed in as a party"
+                "PM-PMC-017" -> "the чл. 410 claim is made by the manager or the board, signed in as a party — never by a firm's staff"
                 "PM-PMC-009" -> "the firm's own ledger is kept by the deployment's administrator"
                 else -> "an entrance's accounts are kept by its manager and its board"
             },

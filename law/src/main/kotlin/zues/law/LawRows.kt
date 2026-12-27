@@ -116,7 +116,16 @@ internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-
         owner = "Stoyan",
         ownerDecision = "Stoyan, 2026-12-26 21:35, project chat: \"Lawyer answers will not come. Take all recommended instead.\"",
     )
-}
+} + LawRowSignOff(
+    // PM-PMC-017 — keeping the accounts, delegable since the чл. 410 claim is an act of its own (POL-410, #1263).
+    "DELEGABLE", "KEEP_ACCOUNTS|2026-09-03",
+    null, null, null,
+    listOf(GazetteSource("ЗУЕС", "ДВ бр. 82/2023", "чл. 19 ал. 8; чл. 11 ал. 1 т. 11 б. „а“; чл. 23 ал. 3 и 4")),
+    "$NO_SIGN_OFF $DELEGATION_SOURCE. Released once the claim was split off it (#1263); PM-PMC-017 stays unverified.",
+    SignOff.RELEASED_WITHOUT_SIGN_OFF,
+    owner = "Stoyan",
+    ownerDecision = "Stoyan, 2026-12-26 21:28, project chat: \"Take all recommended answers\"",
+)
 
 /** Rule: PM-LAW-006 — the sign-off state of a live row: approved, historical, or null when the gate refuses it. */
 fun lawRowSignOff(row: LawRow, historical: Set<String>, signOffs: List<LawRowSignOff> = LAW_ROW_SIGN_OFFS): SignOff? {

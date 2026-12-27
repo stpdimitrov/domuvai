@@ -14,6 +14,7 @@ import zues.app.assembly.GaDecisions
 import zues.app.assembly.PostingAct
 import zues.app.assembly.RecordedTally
 import zues.app.identity_org.PartyNames
+import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -138,9 +139,26 @@ class EnforcementPacketTest {
         val access = MoneyAccess(policy, units, clock, mock())
         fun person(role: Role) = Asking(Login("https://id.example.test", "$role"), UUID.randomUUID()).also { held[it.party!!] = setOf(Held(role, entranceId, setOf(unitId))) }
 
-        for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")
+        for (office in listOf(Role.BM, Role.MB)) assertThat(access.claimant(entranceId, person(office))).isEqualTo("PM-SEC-001")
         for (office in listOf(Role.BM, Role.MB, Role.CTL)) assertThat(access.arrearsReader(entranceId, person(office))).isNotBlank()
-        assertThatThrownBy { access.certifier(entranceId, person(Role.CTL)) }.isInstanceOf(MoneyWriteForbidden::class.java)
+        assertThatThrownBy { access.claimant(entranceId, person(Role.CTL)) }.isInstanceOf(MoneyWriteForbidden::class.java)
         assertThatThrownBy { access.arrearsReader(entranceId, person(Role.OWN)) }.isInstanceOf(MoneyReadForbidden::class.java)
+    }
+
+    // Rule: PM-PMC-017
+    @Test
+    fun `PM-PMC-017 whoever issued the packet before still issues it`() {
+        val held = mutableMapOf<UUID, Set<Held>>()
+        val policy = Policy(listOf(RoleSource { who, e, _ -> held[who.party].orEmpty().filter { it.entranceId == e }.toSet() }))
+        val access = MoneyAccess(policy, units, clock, mock())
+        fun person(vararg roles: Held) = Asking(Login("https://id.example.test", "p"), UUID.randomUUID()).also { held[it.party!!] = roles.toSet() }
+
+        // the manager and the board, as before the split; every other role is refused — what a firm's checklist can give staff is DelegatedPowersTest's
+        for (role in Role.entries) {
+            val asking = person(Held(role, entranceId, setOf(unitId), Action.entries.mapTo(mutableSetOf()) { it.name }.takeIf { role == Role.PMC_STAFF }.orEmpty() - "ISSUE_ENFORCEMENT_PACKET"))
+            if (role == Role.BM || role == Role.MB) assertThat(access.claimant(entranceId, asking)).isEqualTo("PM-SEC-001")
+            else assertThatThrownBy { access.claimant(entranceId, asking) }.describedAs("$role")
+                .isInstanceOfSatisfying(MoneyWriteForbidden::class.java) { assertThat(it.ruleId).isEqualTo("PM-PMC-017") }
+        }
     }
 }

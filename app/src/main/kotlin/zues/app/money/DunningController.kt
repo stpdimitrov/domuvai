@@ -20,7 +20,8 @@ import java.util.UUID
 /**
  * Staged dunning (Rule: PM-DEBT-009): a step is recorded by whoever keeps the entrance's accounts — the manager and the
  * board (Rule: PM-SEC-001, KEEP_ACCOUNTS), the sign-in's party stored as who recorded it; a unit's escalation history —
- * another person's debt — is read as the entrance's arrears are: by the manager, the board and the controller.
+ * another person's debt — is read as the entrance's arrears are: by the manager, the board and the controller. The
+ * чл. 410 step is the claim itself, so it is never a firm's staff's (PM-PMC-017).
  */
 @RestController
 @RequestMapping("/api/money/entrances/{entranceId}")
@@ -35,7 +36,9 @@ class DunningController(private val dunning: DunningService, private val access:
         @RequestBody request: RecordDunningStepRequest,
         signedIn: JwtAuthenticationToken?,
     ): DunningStepView {
-        val keeper = access.keeper(entranceId, who.of(signedIn))
+        val asking = who.of(signedIn)
+        val keeper = access.keeper(entranceId, asking)
+        if (request.step == DunningStage.ART_410) access.claimant(entranceId, asking)     // Rule: PM-PMC-017
         return dunning.record(entranceId, idempotencyKey, request, keeper)
     }
 

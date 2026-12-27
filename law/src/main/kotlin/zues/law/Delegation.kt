@@ -34,8 +34,9 @@ internal val DELEGABLE_ACTS: List<DelegableAct> = listOf(
     "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER", "OPEN_SITTING", "RECORD_VOTE", "READ_ASSEMBLY", "READ_VOTES",
     "READ_CONCENTRATION", "READ_POSTED_NOTICES", "RECORD_PROTOCOL_ARCHIVE", "READ_BINDING_DECISIONS", "READ_PAPER_DECISION_READS",
     "READ_HOUSE_RULES",
-    // reading the accounts — keeping them carries the чл. 410 claim, held back
+    // the accounts, read and kept — the чл. 410 claim and the signed certificate are held back as acts of their own
     "READ_UNIT_CHARGES", "READ_UNIT_OWNER_DEBTS", "READ_ENTRANCE_ARREARS", "READ_FUND", "READ_FUND_PARTIES", "RECORD_PAPER_HANDOVER",
+    "KEEP_ACCOUNTS",
     // the entrance, its mandates and its staff
     "LIST_ENTRANCE", "READ_UNITS", "READ_MANDATES", "READ_STAFF_ASSIGNMENTS", "READ_DEVIATIONS", "FILE_FOUNDING_EVIDENCE",
     // maintenance and compliance
@@ -57,8 +58,10 @@ internal val DELEGABLE_ACTS: List<DelegableAct> = listOf(
  */
 // TODO(legal): PM-PMC-017 — the recommended answer (row 1.2), released without legal sign-off; counsel to confirm.
 val NOT_DELEGABLE: Map<String, String> = mapOf(
-    "KEEP_ACCOUNTS" to "a claim against third parties needs the assembly's own authorisation (чл. 23 ал. 3 и 4 ЗУЕС): keeping " +
-        "the accounts issues the чл. 410 ГПК packet and the dunning step to it, so it stays with the chair (split tracked in #1263)",
+    "ISSUE_ENFORCEMENT_PACKET" to "a claim against third parties needs the assembly's own authorisation (чл. 23 ал. 3 и 4 ЗУЕС): " +
+        "the чл. 410 ГПК packet and the dunning step to it stay with the chair",
+    "ISSUE_OBLIGATION_CERTIFICATE" to "the certificate of outstanding obligations is issued and signed by the manager (чл. 23 ЗУЕС): " +
+        "no rule lets a firm's staff sign it",
     "SIGN_CONSTATIVE_PROTOCOL" to "a personal signature, not a delegable power: the protocol is signed by the board's named members, " +
         "or by the manager and owners or users (чл. 57 ЗУЕС), and a staff member signs in none of those capacities",
 )

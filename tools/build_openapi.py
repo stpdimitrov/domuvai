@@ -626,14 +626,14 @@ RUNNING = {
    ("Record a dunning step on a unit's open debt — REMINDER, FORMAL_NOTICE, DECISION, ART_410, in that order: a step "
     "whose predecessor is not on record in the unit's running escalation, or for a unit owing nothing on its day, is a 409; "
     "a DECISION cites a passed GA decision of the entrance, every other step a document the evidence module stores for it — "
-    "a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it", ['PM-DEBT-009', 'PM-SEC-001']),
+    "a 400 otherwise — by the manager or the board, the sign-in stored as who recorded it; ART_410 is closed to a firm's staff", ['PM-DEBT-009', 'PM-SEC-001', 'PM-PMC-017']),
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/dunning-steps'):
    ("A unit's complete escalation history — each step, its day, its evidence, when and by whom it was recorded — "
     "read by the manager, the board and the controller", ['PM-DEBT-009', 'PM-SEC-002']),
  ('post', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates'):
    ("Issue a certificate of the unit's outstanding obligations, for use on sale — dated today in Sofia, signed by the "
     "sign-in's party, its figure the unit's arrears on that day frozen at issue, a later posting never changing it — by the "
-    "manager or the board; the issue is logged", ['PM-DEBT-007', 'PM-SYS-004', 'PM-SEC-004']),
+    "manager or the board; the issue is logged", ['PM-DEBT-007', 'PM-SYS-004', 'PM-SEC-004', 'PM-PMC-017']),
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/obligation-certificates'):
    ("A unit's certificates of outstanding obligations, the latest first, each as issued — read as the unit's charges are, "
     "by its owner, the manager, the board and the controller; the read is logged", ['PM-DEBT-007', 'PM-SEC-002', 'PM-SEC-004']),
@@ -644,7 +644,7 @@ RUNNING = {
    ("Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of "
     "its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — "
     "frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a "
-    "claim; the issue is logged", ['PM-DEBT-003', 'PM-DEBT-004', 'PM-SYS-004', 'PM-SEC-004']),
+    "claim; the issue is logged", ['PM-DEBT-003', 'PM-DEBT-004', 'PM-SYS-004', 'PM-SEC-004', 'PM-PMC-017']),
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets'):
    ("A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, "
     "the board and the controller; the read is logged", ['PM-DEBT-003', 'PM-SEC-002', 'PM-SEC-004']),
