@@ -20,7 +20,7 @@ Boot from this file. Everything a session needs is in this repo; nothing needed 
 | 08 | [MODULE-TEMPLATE.md](MODULE-TEMPLATE.md) | The extraction-ready module shape every slice follows (Kotlin · Spring Modulith) |
 | — | [RULES.md](RULES.md) · [rules.json](rules.json) | The requirements source. 233 rules |
 | — | `TRACEABILITY.md` | Rule → test → implementation. Generated locally, not committed: `python3 tools/traceability.py` writes `docs/TRACEABILITY.md` |
-| — | [TESTPLAN.md](TESTPLAN.md) | The remaining rules as ranked slices. Generated |
+| — | `TESTPLAN.md` | The remaining rules as ranked slices. Generated locally, not committed: `python3 tools/testplan.py` (or `tools/lanes.py`) writes `docs/TESTPLAN.md` |
 | — | [OWNER-DECISIONS.md](OWNER-DECISIONS.md) · [OPEN-LEGAL.md](OPEN-LEGAL.md) | What the owner decided (append-only) · legal questions with no recommended answer (`python3 tools/open_legal.py`) |
 | — | [api/openapi.json](api/openapi.json) | The HTTP contract. **Generated from the running code** (ADR-013), each operation citing its rules; validated as OpenAPI 3.1 |
 | — | [sessionlog/](sessionlog/) | The session log, one file per entry. Boot: `python3 tools/lanes.py` prints each lane's newest entry; read the newest `H-` handover and your lane's newest entry |
