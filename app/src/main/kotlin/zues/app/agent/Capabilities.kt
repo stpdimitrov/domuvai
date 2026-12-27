@@ -104,11 +104,11 @@ sealed interface Output {
 
 /**
  * A capability's implementation. None exists for a PROHIBITED entry: the dispatcher will not start beside one. It may
- * ask [model] once; null — nothing to say, the model off included — is the not-in-records answer (PM-AI-005).
+ * ask the model once through [AgentCall]; null — nothing to say, the model off included — is the not-in-records answer (PM-AI-005).
  */
 interface CapabilityHandler {
     val capability: Capability
-    fun handle(request: CapabilityRequest, model: Model): Output?
+    fun handle(request: CapabilityRequest, call: AgentCall): Output?
 }
 
 /** The class recorded for an entrance (agent.capability_class_log), or null when none: then the registry's holds. */

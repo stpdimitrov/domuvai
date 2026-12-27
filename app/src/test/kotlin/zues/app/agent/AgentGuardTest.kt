@@ -33,7 +33,7 @@ class AgentGuardTest {
 
     /** A handler that asks the model once, then shapes what it said — or answers nothing. */
     private class Asking(override val capability: Capability, val shape: (String?) -> Output?) : CapabilityHandler {
-        override fun handle(request: CapabilityRequest, model: Model): Output? = shape(model.complete("въпрос: ${request.input}"))
+        override fun handle(request: CapabilityRequest, call: AgentCall): Output? = shape(call.complete("въпрос: ${request.input}"))
     }
 
     private fun model(reply: String?) = object : ModelPort {
@@ -52,7 +52,13 @@ class AgentGuardTest {
 
     @Test
     fun `PM-AI-004 a stray numeral blocks the output, the person gets the not-in-records answer and the block is logged`() {
-        listOf("кворумът е 77 %", "кворумът е ٧٧ %", "вижте PM-GA-012", "дължите 12,40 €").forEach { text ->
+        listOf(
+            "кворумът е 77 %", "кворумът е ٧٧ %", "вижте PM-GA-012", "дължите 12,40 €",   // digits, of any script; an uncited rule id
+            "с ⅔ от гласовете", "решение по т. Ⅻ",                                         // a fraction sign, a number letter
+            "по раздел XIV", "решено с VI гласа",                                          // a Roman numeral as a word
+            "с две трети от идеалните части", "половината от собствениците", "шестдесетте минути", "една четвърт",   // number words
+            "отлага се с {{rule:PM-GA-013 минути", "вижте }} тук",                         // an unfinished slot
+        ).forEach { text ->
             logged.clear()
             val refused = ask(Capability.ANSWER_GROUNDED_QUESTION, answering(text)) as Dispatched.Refused
             assertThat(refused.rules).describedAs(text).containsExactly("PM-AI-004")
@@ -66,6 +72,15 @@ class AgentGuardTest {
         listOf("{{rule:PM-GA-013:GA_REDUCED_QUORUM_PCT}}", "{{rule:PM-GA-014:GA_LAST_SITTING_AFTER_DAYS}}", "{{law:GA_POSTPONE_MINUTES}}").forEach {
             assertThat((ask(Capability.ANSWER_GROUNDED_QUESTION, answering(it)) as Dispatched.Refused).rules).describedAs(it).containsExactly("PM-AI-004")
         }
+    }
+
+    @Test
+    fun `PM-AI-004 a record figure licenses only itself as fetched, and a majority named without a figure passes`() {
+        val meeting = answering("Събранието е на 12 януари; мнозинство решава.", figures = listOf("12 януари"))
+        assertThat(ask(Capability.ANSWER_GROUNDED_QUESTION, meeting)).isInstanceOf(Dispatched.Done::class.java)
+        // the same figure does not license a bare 12 elsewhere in the text
+        val bare = answering("Събранието е на 12 януари, в 12 ч.", figures = listOf("12 януари"))
+        assertThat((ask(Capability.ANSWER_GROUNDED_QUESTION, bare) as Dispatched.Refused).reason).contains("[12]")
     }
 
     @Test
@@ -90,11 +105,31 @@ class AgentGuardTest {
         )
         val answered = logged[0]
         assertThat(answered.prompt).isEqualTo("въпрос: кворум")
+        assertThat(answered.reply).isEqualTo("Отговор от записите.")
         assertThat(answered.model).isEqualTo(ModelIdentity("test", "fake", "1"))
         assertThat(answered.cls).isEqualTo(CapabilityClass.AUTONOMOUS)
         assertThat(answered.released).isEqualTo("Отговор от записите.")
         assertThat(logged.drop(1).map { it.verdict to it.prompt }).containsOnly(Verdict.NOT_RUN to null)
         assertThat(logged[1].cls).isEqualTo(CapabilityClass.PROHIBITED)
+        // the model's reply as it came, though the handler rewrote it; and the records retrieved, cited or not
+        logged.clear()
+        val other = UUID.randomUUID()
+        val rewriting = object : CapabilityHandler {
+            override val capability = Capability.ANSWER_GROUNDED_QUESTION
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output {
+                call.retrieved(listOf(source, other))
+                call.complete("въпрос")
+                return Output.Answer("Друг отговор.", cites("PM-GA-013"))
+            }
+        }
+        ask(Capability.ANSWER_GROUNDED_QUESTION, rewriting, model("Отговор на модела."))
+        assertThat(logged.single().reply).isEqualTo("Отговор на модела.")
+        assertThat(logged.single().retrieved).containsExactlyInAnyOrder(source, other)
+        // a dispatch out of its one entrance is kept too, with no content
+        logged.clear()
+        EntranceScope.within(EntranceScope.Entrances(setOf(entrance, other))) { ask(Capability.ANSWER_GROUNDED_QUESTION, handler) }
+        assertThat(logged.single().let { listOf(it.verdict, it.prompt, it.output, it.reason) })
+            .containsExactly(Verdict.NOT_RUN, null, null, "the agent runs only in the asking person's one entrance")
         // a handler that fails is kept too, and the failure still reaches the caller
         logged.clear()
         val failing = Asking(Capability.ANSWER_GROUNDED_QUESTION) { error("the records could not be read") }

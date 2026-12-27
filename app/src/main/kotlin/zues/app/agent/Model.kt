@@ -1,5 +1,7 @@
 package zues.app.agent
 
+import java.util.UUID
+
 /** Which model answered: kept on every interaction (PM-AI-007). */
 data class ModelIdentity(val provider: String, val modelId: String, val version: String)
 
@@ -18,8 +20,12 @@ object OffModel : ModelPort {
     override fun complete(prompt: String): String? = null
 }
 
-/** The model as a handler sees it: one call per interaction, the prompt as sent recorded by the dispatcher. */
-fun interface Model {
+/**
+ * One interaction as a handler sees it; the dispatcher keeps all of it (PM-AI-007): the records it [retrieved] for the
+ * answer, and one call of the model — the prompt as sent and the reply as it came, whatever the handler then makes of it.
+ */
+interface AgentCall {
+    fun retrieved(sourceIds: Collection<UUID>)
     fun complete(prompt: String): String?
 }
 

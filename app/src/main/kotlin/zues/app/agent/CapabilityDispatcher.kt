@@ -71,45 +71,50 @@ class CapabilityDispatcher(
         return if (recorded != null && recorded.atLeastAsStrictAs(capability.cls)) recorded else capability.cls
     }
 
-    /** One dispatch's evidence as it happens: the prompt the handler sent, what it produced, and the guard's finding. */
-    private class Trace(private val port: ModelPort) : Model {
+    /** One dispatch's evidence as it happens: what the handler retrieved, sent and was sent back, what it produced, the guard's finding. */
+    private class Trace(private val port: ModelPort) : AgentCall {
+        var retrieved: List<UUID> = emptyList()
         var prompt: String? = null
+        var reply: String? = null
         var output: Output? = null
         var verdict = Verdict.NOT_RUN
+
+        override fun retrieved(sourceIds: Collection<UUID>) { retrieved = (retrieved + sourceIds).distinct().sorted() }
 
         override fun complete(prompt: String): String? {
             check(this.prompt == null) { "one model call per interaction" }
             this.prompt = prompt
-            return port.complete(prompt)
+            return port.complete(prompt).also { reply = it }
         }
+
+        fun kept(request: CapabilityRequest, cls: CapabilityClass, identity: ModelIdentity, reason: String?, released: String?, proposalId: UUID?) =
+            Interaction(request, cls, prompt, reply, retrieved, identity, output.takeIf { verdict != Verdict.NOT_RUN }, verdict, reason, released, proposalId)
     }
 
-    // Rule: PM-AI-007 — every dispatch in the asking person's one entrance is evidence, whatever came of it: kept in the
-    // transaction that stores its proposal, so no proposal stands without its interaction; a failure is kept too
+    // Rule: PM-AI-007 — every dispatch is evidence, whatever came of it: kept in the transaction that stores its proposal,
+    // so no proposal stands without its interaction; a failure, and a call out of its one entrance, each in one of its own
     fun dispatch(request: CapabilityRequest): Dispatched {
         val cls = classInForce(request.entranceId, request.capability)
         val trace = Trace(port)
         val scope = EntranceScope.current()
-        // out of that one scope there is no entrance to keep it under: the refusal is the only trace (PM-AI-006)
-        if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) return decide(request, cls, trace)
+        if (scope !is EntranceScope.Entrances || scope.ids != setOf(request.entranceId)) {
+            // refused before any handler ran (PM-AI-006): a row with no content, which the policy admits in any scope
+            return decide(request, cls, trace).also { interactions.writeApart(evidence(request, cls, trace, it)) }
+        }
         return try {
             atomically.run { decide(request, cls, trace).also { interactions.write(evidence(request, cls, trace, it)) } }
         } catch (e: RuntimeException) {
-            val output = trace.output.takeIf { trace.verdict != Verdict.NOT_RUN }
-            runCatching {
-                interactions.write(Interaction(request, cls, trace.prompt, port.identity, output, trace.verdict, "failed: ${e.javaClass.name}", null, null))
-            }.exceptionOrNull()?.let(e::addSuppressed)
+            runCatching { interactions.writeApart(trace.kept(request, cls, port.identity, "failed: ${e.javaClass.name}", null, null)) }
+                .exceptionOrNull()?.let(e::addSuppressed)
             throw e
         }
     }
 
-    private fun evidence(request: CapabilityRequest, cls: CapabilityClass, trace: Trace, dispatched: Dispatched): Interaction {
-        val (reason, released, proposalId) = when (dispatched) {
-            is Dispatched.Done -> Triple(null, dispatched.output.text, dispatched.proposalId)
-            is Dispatched.Refused -> Triple(dispatched.reason, dispatched.answer, null)
+    private fun evidence(request: CapabilityRequest, cls: CapabilityClass, trace: Trace, dispatched: Dispatched): Interaction =
+        when (dispatched) {
+            is Dispatched.Done -> trace.kept(request, cls, port.identity, null, dispatched.output.text, dispatched.proposalId)
+            is Dispatched.Refused -> trace.kept(request, cls, port.identity, dispatched.reason, dispatched.answer, null)
         }
-        return Interaction(request, cls, trace.prompt, port.identity, trace.output, trace.verdict, reason, released, proposalId)
-    }
 
     // Rule: PM-AI-003, PM-AI-001, PM-AI-002, PM-AI-004, PM-AI-005, PM-AI-006, PM-AI-008, PM-AI-009, PM-AI-012, PM-LAW-009
     private fun decide(request: CapabilityRequest, cls: CapabilityClass, trace: Trace): Dispatched {

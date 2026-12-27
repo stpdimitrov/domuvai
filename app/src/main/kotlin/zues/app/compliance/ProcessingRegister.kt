@@ -170,6 +170,7 @@ object Register {
             "maintenance.shared_facility_disclosure",   // who of a participating entrance read the custodian's facility (PM-ORG-010, ADR-004 §4.4)
             "agent.capability_class_log",   // who made an assistant capability stricter for the entrance, and when (PM-AI-003)
             "agent.interaction",   // who asked the assistant what, what it was sent and answered, kept as evidence (PM-AI-007)
+            "agent.interaction_release",   // who released an assistant's output, and where (PM-AI-007)
         ),
     )
 

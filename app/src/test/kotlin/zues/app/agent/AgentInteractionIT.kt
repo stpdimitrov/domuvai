@@ -52,14 +52,14 @@ class AgentInteractionIT {
         @Bean
         fun asker() = object : CapabilityHandler {
             override val capability = Capability.ANSWER_GROUNDED_QUESTION
-            override fun handle(request: CapabilityRequest, model: Model): Output? =
-                model.complete("въпрос: ${request.input}")?.let { Output.Answer(it, Grounding(listOf(SOURCE), emptyList())) }
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output? =
+                call.complete("въпрос: ${request.input}")?.let { Output.Answer(it, Grounding(listOf(SOURCE), emptyList())) }
         }
 
         @Bean
         fun stray() = object : CapabilityHandler {
             override val capability = Capability.DRAFT_NOTICE
-            override fun handle(request: CapabilityRequest, model: Model): Output =
+            override fun handle(request: CapabilityRequest, call: AgentCall): Output =
                 Output.Proposal("Кворумът е 77 %", "assembly.notice", Grounding(listOf(SOURCE), listOf("PM-GA-004")))
         }
     }
@@ -91,6 +91,13 @@ class AgentInteractionIT {
         assertThat(listOf(off["model_provider"], off["verdict"], off["released"])).containsExactly("off", "NOT_RUN", NOT_IN_RECORDS)
         assertThat(listOf(off["requested_by_subject"], off["law_version"], off["engine_version"])).containsExactly("resident", CATALOGUE_VERSION, ENGINE_VERSION)
         assertThat(rows.getValue("VOTE_DECIDE_OR_HOLD_PROXY")["cls"]).isEqualTo("PROHIBITED")
+        // a dispatch out of its one entrance is kept too, as a row with no content (PM-AI-006)
+        val b = entrance()
+        EntranceScope.within(EntranceScope.Entrances(setOf(a, b))) {
+            dispatcher.dispatch(CapabilityRequest(Capability.ANSWER_GROUNDED_QUESTION, a, asking, "кворум"))
+        }
+        assertThat(rows(a).filter { it["reason"] == "the agent runs only in the asking person's one entrance" }.map { it["prompt"] to it["output"] })
+            .containsExactly(null to null)
         // and B's scope reads none of A's evidence
         assertThat(rows(entrance()).size).isZero()
         assertThat(EntranceScope.within(EntranceScope.of(entrance())) { jdbc.queryForObject("SELECT count(*) FROM agent.interaction", Int::class.java) }).isZero()
