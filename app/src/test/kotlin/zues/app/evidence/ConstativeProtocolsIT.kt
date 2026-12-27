@@ -193,7 +193,7 @@ class ConstativeProtocolsIT {
         assertThat(others).isNotEmpty()
         (others + uploaded).forEach {
             text(e, owner, it).andExpect(status().isNotFound)
-            read(e, owner, it.toString()).andExpect(status().isForbidden)
+            read(e, owner, it.toString()).andExpect(status().isNotFound)
         }
         mvc.perform(get("/api/evidence/entrances/${e.id}/documents").with(signed(owner))).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
     }
@@ -208,7 +208,33 @@ class ConstativeProtocolsIT {
         val stranger = other.titled("OWN", 0, "Чужд Собственик")
         listOf(owner, unrelated, stranger).forEach {
             read(e, it, protocol).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-MNT-001"))
-            text(e, it, protocol).andExpect(status().is4xxClientError)
         }
+        text(e, owner, protocol).andExpect(status().isNotFound)
+        listOf(unrelated, stranger).forEach { text(e, it, protocol).andExpect(status().isForbidden) }
+    }
+
+    @Test
+    fun `PM-DOC-003 a former signer who holds no role any more is refused`() {
+        val (e, offices) = entrance("BM")
+        val owner = e.titled("OWN", 0, "Иван Петров")
+        val protocol = drawn(e, offices[0])
+        sign(e, owner, protocol).andExpect(status().isOk)
+        read(e, owner, protocol).andExpect(status().isOk)
+        jdbc.update("UPDATE registry.title SET valid_to = ? WHERE entrance_id = ?", today.minusDays(1), e.id)
+        read(e, owner, protocol).andExpect(status().isForbidden)
+        text(e, owner, protocol).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `PM-DOC-003 an owner of one entrance reads no protocol of another`() {
+        val (a, _) = entrance("BM")
+        val (b, officesB) = entrance("BM")
+        val owner = a.titled("OWN", 0, "Иван Петров")
+        val unrelated = a.person("Мария Тодорова").second
+        val protocol = drawn(b, officesB[0])
+        read(a, owner, protocol).andExpect(status().isNotFound)
+        text(a, owner, protocol).andExpect(status().isNotFound)
+        read(a, unrelated, protocol).andExpect(status().isForbidden)
+        text(a, unrelated, protocol).andExpect(status().isForbidden)
     }
 }

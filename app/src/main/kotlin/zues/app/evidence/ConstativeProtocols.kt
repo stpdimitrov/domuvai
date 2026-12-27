@@ -223,7 +223,12 @@ class ConstativeProtocols(
         if (by.login != null && register.allowed) {
             return store.find(entranceId, documentId) ?: throw NoSuchElementException("no constative protocol $documentId in entrance $entranceId")
         }
-        return asSignatory(by, entranceId, documentId) ?: throw ProtocolRefused(register.ruleId, "refused by the policy (${register.ruleId})")
+        asSignatory(by, entranceId, documentId)?.let { return it }
+        // one who may sign here is told an id is no protocol of this entrance; anyone else is only refused
+        if (maySign(by, entranceId, today()) && store.find(entranceId, documentId) == null) {
+            throw NoSuchElementException("no constative protocol $documentId in entrance $entranceId")
+        }
+        throw ProtocolRefused(register.ruleId, "refused by the policy (${register.ruleId})")
     }
 
     /** The protocol [documentId] of the entrance, to one of its signatories; null to anyone else, or if it is none. */
@@ -233,11 +238,14 @@ class ConstativeProtocols(
     fun asSignatory(by: Asking, entranceId: UUID, documentId: UUID): ConstativeProtocol? {
         val today = today()
         val reader = by.party ?: return null
-        if (by.login == null || !policy.decide(by, Action.SIGN_CONSTATIVE_PROTOCOL, Resource.OfEntrance(entranceId), today).allowed) return null
+        if (!maySign(by, entranceId, today)) return null
         val protocol = store.find(entranceId, documentId) ?: return null
         val roles = policy.rolesOf(by, entranceId, today).mapTo(mutableSetOf()) { it.role }
         return protocol.takeIf { isSignatory(it.required, it.signatures, reader, roles) }
     }
+
+    private fun maySign(by: Asking, entranceId: UUID, today: LocalDate) =
+        by.login != null && policy.decide(by, Action.SIGN_CONSTATIVE_PROTOCOL, Resource.OfEntrance(entranceId), today).allowed
 
     private fun today(): LocalDate = LocalDate.parse(toSofiaDate(clock.instant()))
 
