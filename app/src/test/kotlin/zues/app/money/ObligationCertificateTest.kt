@@ -121,7 +121,7 @@ class ObligationCertificateTest {
         for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")
         for (other in listOf(Role.CTL, Role.OWN, Role.CSH)) {
             assertThatThrownBy { access.certifier(entranceId, person(other)) }
-                .isInstanceOfSatisfying(MoneyWriteForbidden::class.java) { assertThat(it.ruleId).isEqualTo("PM-SEC-001") }
+                .isInstanceOfSatisfying(MoneyWriteForbidden::class.java) { assertThat(it.ruleId).isEqualTo("PM-DEBT-007") }
         }
         assertThat(access.certificateReader(unitId, person(Role.OWN))).isEqualTo("PM-SEC-002")
         assertThat(access.certificateReader(unitId, person(Role.CTL))).isEqualTo("PM-GOV-008")

@@ -20,7 +20,7 @@ data class EnforcementPacketRequest(val decisionId: String)
 
 /**
  * чл. 410 ал. 1 т. 1 ГПК application packets for a unit (Rule: PM-DEBT-003, PM-DEBT-004): issued by the manager or the
- * board — who keep the accounts — in one call; read by them and the controller, as the entrance's arrears are. Refused
+ * board — never a firm's staff, though they may keep the accounts (PM-PMC-017) — in one call; read by them and the controller, as the entrance's arrears are. Refused
  * 409 where the announcement act is missing. Every issue and every read is logged (PM-SEC-004).
  */
 @RestController
@@ -42,7 +42,7 @@ class EnforcementPacketController(
         signedIn: JwtAuthenticationToken?,
     ): EnforcementPacketView {
         val asking = who.of(signedIn)
-        val rule = access.certifier(entranceId, asking)
+        val rule = access.claimant(entranceId, asking)
         return packets.issue(entranceId, unitId, request.decisionId, idempotencyKey, asking, rule)
     }
 

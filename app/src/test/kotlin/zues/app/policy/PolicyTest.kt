@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            53 to listOf(
+            54 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -104,6 +104,10 @@ class PolicyTest {
                 "READ_FUND_PARTIES CTL PM-GOV-008",
                 "KEEP_ACCOUNTS BM PM-SEC-001",
                 "KEEP_ACCOUNTS MB PM-SEC-001",
+                "ISSUE_ENFORCEMENT_PACKET BM PM-SEC-001",
+                "ISSUE_ENFORCEMENT_PACKET MB PM-SEC-001",
+                "ISSUE_OBLIGATION_CERTIFICATE BM PM-SEC-001",
+                "ISSUE_OBLIGATION_CERTIFICATE MB PM-SEC-001",
                 "READ_UNITS OWN PM-SEC-001",
                 "READ_UNITS USR PM-SEC-001",
                 "READ_UNITS BM PM-SEC-001",
@@ -235,7 +239,7 @@ class PolicyTest {
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
                 "READ_UNIT_CHARGES", "READ_UNIT_OWNER_DEBTS", "READ_ENTRANCE_ARREARS", "RECORD_DECLARATION", "ENTER_BOOK", "READ_MANDATES", "OPEN_SITTING", "READ_FUND",
-                "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "READ_UNITS", "READ_ASSEMBLY", "READ_POSTED_NOTICES", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
+                "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "ISSUE_ENFORCEMENT_PACKET", "ISSUE_OBLIGATION_CERTIFICATE", "READ_UNITS", "READ_ASSEMBLY", "READ_POSTED_NOTICES", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",

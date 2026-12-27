@@ -94,6 +94,12 @@ enum class Action(val governedBy: String) {
     /** the entrance's accounts kept: a charge run issued or previewed, a payment recorded, the fund's account registered, a disbursement signed off, paid or cancelled, a handover statement issued */
     KEEP_ACCOUNTS("PM-SEC-001"),
 
+    /** the чл. 410 ГПК claim: issuing its enforcement packet, and recording that dunning step — a claim against third parties, never a firm's staff's */
+    ISSUE_ENFORCEMENT_PACKET("PM-PMC-017"),
+
+    /** issuing and signing a unit's certificate of outstanding obligations — the manager's or the board's own, never a firm's staff's */
+    ISSUE_OBLIGATION_CERTIFICATE("PM-DEBT-007"),
+
     /** an entrance's units: their designations, types, areas and ideal parts */
     READ_UNITS("PM-SEC-001"),
 
@@ -316,7 +322,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 53
+        const val MATRIX_VERSION = 54
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -374,7 +380,8 @@ class Policy(private val sources: List<RoleSource>) {
          * the sole manager may — the executive powers the assembly delegates to a firm (PM-PMC-004) — and of that only
          * what the contract's checklist in force that day delegates, of the acts the law module marks delegable
          * (PM-PMC-005, PM-PMC-017): one line per manager's line, each carried only by a delegated power. The law's list
-         * is the recommended answer to #957, released without legal sign-off; keeping the accounts stays with the chair. An entrance's work orders: raised,
+         * is the recommended answer to #957, released without legal sign-off; keeping the accounts is on it, while the чл. 410
+         * claim and the certificate of obligations are acts of their own that are not (#1263). An entrance's work orders: raised,
          * and the assembly's decision on each recorded, by the manager and the board, who carry out the works (PM-MNT-001);
          * read by them and the controller, who reads everything (PM-GOV-008) — no owner as such: no rule gives one (MNT-01).
          * The report of a cashbox audit: filed by the control board or the controller alone — the one write PM-GOV-008
@@ -483,6 +490,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_FUND_PARTIES, Role.CTL, "PM-GOV-008"),
             Permit(Action.KEEP_ACCOUNTS, Role.BM, "PM-SEC-001"),
             Permit(Action.KEEP_ACCOUNTS, Role.MB, "PM-SEC-001"),
+            // held apart from keeping the accounts, so that the books can be delegated to a firm and these cannot (PM-PMC-017)
+            Permit(Action.ISSUE_ENFORCEMENT_PACKET, Role.BM, "PM-SEC-001"),
+            Permit(Action.ISSUE_ENFORCEMENT_PACKET, Role.MB, "PM-SEC-001"),
+            Permit(Action.ISSUE_OBLIGATION_CERTIFICATE, Role.BM, "PM-SEC-001"),
+            Permit(Action.ISSUE_OBLIGATION_CERTIFICATE, Role.MB, "PM-SEC-001"),
             Permit(Action.READ_UNITS, Role.OWN, "PM-SEC-001"),
             Permit(Action.READ_UNITS, Role.USR, "PM-SEC-001"),
             Permit(Action.READ_UNITS, Role.BM, "PM-SEC-001"),

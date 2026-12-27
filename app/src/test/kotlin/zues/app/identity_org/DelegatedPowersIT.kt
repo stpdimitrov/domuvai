@@ -91,9 +91,9 @@ class DelegatedPowersIT {
     fun `PM-PMC-017 a checklist naming an act held back is refused naming the rule — and a firm's staff member with none delegated is refused every action`() {
         val (entrance, mandate, officer) = firmEntrance()
 
-        // keeping the accounts issues the чл. 410 packet — a claim against third parties: it stays with the chair
-        checklist(entrance, mandate, "2026-09-03", "\"READ_FUND\",\"KEEP_ACCOUNTS\"").andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.rule").value("PM-PMC-017")).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("KEEP_ACCOUNTS: a claim against third parties")))
+        // the чл. 410 packet is a claim against third parties: it stays with the chair
+        checklist(entrance, mandate, "2026-09-03", "\"READ_FUND\",\"ISSUE_ENFORCEMENT_PACKET\"").andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.rule").value("PM-PMC-017")).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("ISSUE_ENFORCEMENT_PACKET: a claim against third parties")))
         checklist(entrance, mandate, "2026-03-01", "\"READ_FUND\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))   // before the law holds it
         checklist(entrance, mandate, "2026-09-03", "\"TIE_LOGIN\"").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-PMC-017"))   // the administrator's, never staff's
         checklist(entrance, mandate, "2026-09-03", "\"READ_FUND\"", jwt().jwt { it.subject("someone").issuer(POWERS_REALM_IT) }).andExpect(status().isForbidden)
