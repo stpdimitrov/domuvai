@@ -115,7 +115,7 @@ class ObligationCertificateTest {
         val held = mutableMapOf<UUID, Set<Held>>()
         val policy = Policy(listOf(RoleSource { who, e, _ -> held[who.party].orEmpty().filter { it.entranceId == e }.toSet() }))
         whenever(units.entranceOf(unitId)).thenReturn(entranceId)
-        val access = MoneyAccess(policy, units, clock)
+        val access = MoneyAccess(policy, units, clock, mock())
         fun person(role: Role) = Asking(Login("https://id.example.test", "$role"), UUID.randomUUID()).also { held[it.party!!] = setOf(Held(role, entranceId, setOf(unitId))) }
 
         for (office in listOf(Role.BM, Role.MB)) assertThat(access.certifier(entranceId, person(office))).isEqualTo("PM-SEC-001")
@@ -127,6 +127,6 @@ class ObligationCertificateTest {
         assertThat(access.certificateReader(unitId, person(Role.CTL))).isEqualTo("PM-GOV-008")
         for (other in listOf(Role.USR, Role.OCC))                                 // the occupant reads the unit's charges, not who its certificates name
             assertThatThrownBy { access.certificateReader(unitId, person(other)) }.describedAs("$other").isInstanceOf(MoneyReadForbidden::class.java)
-        assertThat(MoneyAccess(policy, units, clock, mode = "off").certifier(entranceId, Asking(null, null))).isEqualTo(SIGN_IN_OFF)
+        assertThat(MoneyAccess(policy, units, clock, mock(), mode = "off").certifier(entranceId, Asking(null, null))).isEqualTo(SIGN_IN_OFF)
     }
 }

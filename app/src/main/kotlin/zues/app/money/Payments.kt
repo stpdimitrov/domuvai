@@ -8,6 +8,7 @@ import org.springframework.data.repository.ListCrudRepository
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
@@ -224,13 +225,19 @@ class PaymentService(
 
     /**
      * A recorded payment with its allocation, read back from the journal (PM-DEBT-008) — by those who may read its unit's
-     * charges (Rule: PM-SEC-002), decided before anything is said about whether it exists.
+     * charges (Rule: PM-SEC-002), decided before anything is said about whether it exists. An occupant reads one dated
+     * from their stay's first day that settles nothing older — one that does is a previous household's, refused as a
+     * payment of another unit is.
      */
+    // Rule: PM-SEC-002
     @Transactional(readOnly = true)
     fun find(entranceId: UUID, paymentId: UUID, who: Asking): PaymentView {
         val found = payments.findById(paymentId).orElse(null)?.takeIf { it.entranceId == entranceId }
-        access.payment(entranceId, found, who)
+        val since = access.payment(entranceId, found, who)
         val payment = found ?: throw NoSuchElementException("no payment $paymentId in entrance $entranceId")
+        if (since != null && (payment.valueDate.isBefore(since) || payment.id in postings.journalsSettlingBefore(payment.unitId, Ledger.RECEIVABLE, since))) {
+            throw MoneyReadForbidden(Action.READ_UNIT_CHARGES.governedBy)
+        }
         return PaymentView.of(payment, postings.findByJournalId(payment.id))
     }
 

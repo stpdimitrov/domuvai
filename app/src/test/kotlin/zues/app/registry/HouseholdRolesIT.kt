@@ -53,6 +53,7 @@ class HouseholdRolesIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var policy: Policy
+    @Autowired lateinit var households: HouseholdRoles
 
     private fun created(path: String, body: String) = json.readTree(
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated).andReturn().response.contentAsString,
@@ -97,6 +98,22 @@ class HouseholdRolesIT {
         for (action in listOf(Action.READ_BOOK, Action.READ_UNIT_BOOK_DATA, Action.READ_VOTES, Action.RECORD_VOTE, Action.READ_ASSEMBLY, Action.READ_FUND, Action.READ_ENTRANCE_ARREARS))
             assertThat(policy.decide(occupant, action, Resource.OfUnit(block, flat1), day("2026-05-01")).allowed).describedAs("$action").isFalse()
         assertThat(policy.rolesOf(occupant, entrance(), day("2026-05-01"))).describedAs("another entrance").isEmpty()
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant's stay began on the first day of the household entry in force — none once they left, none in another unit`() {
+        val block = entrance()
+        val (flat1, flat2) = units(block)
+        val maria = party("Мария Георгиева", block)
+        member(block, flat1, maria, "2025-01-01", "2026-01-01")                               // an earlier stay, ended
+        member(block, flat1, maria, "2026-06-15")
+        val occupant = Asking(null, maria)
+
+        assertThat(households.stayBegan(occupant, block, flat1, day("2026-07-01"))).isEqualTo(day("2026-06-15"))
+        assertThat(households.stayBegan(occupant, block, flat1, day("2025-07-01"))).isEqualTo(day("2025-01-01"))
+        assertThat(households.stayBegan(occupant, block, flat1, day("2026-03-01"))).describedAs("between the stays").isNull()
+        assertThat(households.stayBegan(occupant, block, flat2, day("2026-07-01"))).describedAs("another unit").isNull()
+        assertThat(households.stayBegan(Asking(null, null), block, flat1, day("2026-07-01"))).describedAs("no party").isNull()
     }
 
     @Test

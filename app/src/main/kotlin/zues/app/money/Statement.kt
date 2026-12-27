@@ -3,6 +3,7 @@ package zues.app.money
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -43,7 +44,8 @@ data class RemissionLine(val valueDate: String, val amountMinor: Long, val decis
  */
 data class UnitStatement(
     val unitId: UUID,
-    val balanceMinor: Long,
+    /** Null for a reader shown the unit's charges from a day only — an occupant: the unit's total is not theirs to see (Rule: PM-SEC-002). */
+    val balanceMinor: Long?,
     val lines: List<StatementLine>,
     /** What the general assembly remitted, oldest first (Rule: PM-DEBT-010) — already out of `balanceMinor`, shown as itself. */
     val remissions: List<RemissionLine> = emptyList(),
@@ -68,8 +70,24 @@ class StatementService(
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID): UnitStatement {
         val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)
-        val balanceMinor = receivables.sumOf { it.amountMinor }
-        val lines = chargeLines.findByUnitId(unitId)
+        return assemble(unitId, receivables.sumOf { it.amountMinor }, receivables, chargeLines.findByUnitId(unitId), remissions.findByUnitId(unitId))
+    }
+
+    /**
+     * The unit's statement as an occupant reads it (Rule: PM-SEC-002): only what is dated from [since], the first day of
+     * their stay, chosen in the queries — the charge lines of runs issued from that day, the receivables that are or settle
+     * a debt dated from it, and a remission only if all it settled is. No total: the unit's total carries a previous
+     * household's debts, and one over the stay alone would not be what the unit owes.
+     */
+    // Rule: PM-SEC-002
+    @Transactional(readOnly = true)
+    fun forUnitSince(unitId: UUID, since: LocalDate): UnitStatement {
+        val older = postings.journalsSettlingBefore(unitId, Ledger.RECEIVABLE, since).toSet()
+        val remitted = remissions.findByUnitId(unitId).filter { !it.valueDate.isBefore(since) && it.id !in older }
+        return assemble(unitId, null, postings.findSettlingFrom(unitId, Ledger.RECEIVABLE, since), chargeLines.findByUnitIdIssuedFrom(unitId, since), remitted)
+    }
+
+    private fun assemble(unitId: UUID, owedMinor: Long?, receivables: List<PostingRow>, lines: List<ChargeLineRow>, remissionRows: List<RemissionRow>): UnitStatement {
         val runs = chargeRuns.findAllById(lines.map { it.chargeRunId }.distinct())
         val periodByRun = runs.associate { it.id to it.period }
         val basisByRun = runs.associate { it.id to DerivationBg.parse(it.basis.json) }
@@ -96,12 +114,12 @@ class StatementService(
                 )
             }
         // Rule: PM-DEBT-010 — a remission is shown as a remission, with the decision it rests on.
-        val remitted = remissions.findByUnitId(unitId).sortedWith(compareBy({ it.valueDate }, { it.id.toString() }))
+        val remitted = remissionRows.sortedWith(compareBy({ it.valueDate }, { it.id.toString() }))
             .map { RemissionLine(it.valueDate.toString(), it.amountMinor, it.decisionId) }
         // Rule: PM-FEE-016 — a pre-2026 lev record is shown as it was and as it is in euro: read, never re-derived.
         val byId = receivables.associateBy { it.id }
         val bgn = (if (byId.isEmpty()) emptyList() else bgnOrigins.findAllById(byId.keys)).sortedWith(compareBy({ it.valueDate }, { it.postingId.toString() }))
             .map { BgnOriginLine.of(byId.getValue(it.postingId), it) }
-        return UnitStatement(unitId, balanceMinor, statementLines, remitted, bgn)
+        return UnitStatement(unitId, owedMinor, statementLines, remitted, bgn)
     }
 }

@@ -15,7 +15,7 @@ import java.util.UUID
 
 /**
  * A unit's arrears, or an entrance's, aged as of a date (Rule: PM-DEBT-001). A unit's are read by its owner, the
- * manager, the board and the controller; an entrance's — other persons' debts — by the manager, the board and the
+ * manager, the board and the controller — not by an occupant, who sees the unit's charges from their stay's first day only; an entrance's — other persons' debts — by the manager, the board and the
  * controller only. The sign-in says who is asking; anybody else is a 403 (Rule: PM-SEC-002, ADR-002).
  */
 @RestController
@@ -29,14 +29,14 @@ class ArrearsController(
 
     @GetMapping("/units/{unitId}/arrears")
     fun arrears(@PathVariable unitId: UUID, @RequestParam asOf: String, signedIn: JwtAuthenticationToken?): UnitArrears {
-        access.unitCharges(unitId, who.of(signedIn))
+        access.unitArrears(unitId, who.of(signedIn))
         return arrears.forUnit(unitId, date(asOf))
     }
 
     /** The debts a payment valued on the date can settle, the oldest first, for the payer to designate one (Rule: PM-DEBT-008) — read as the unit's arrears are (Rule: PM-SEC-002). */
     @GetMapping("/units/{unitId}/open-debts")
     fun openDebts(@PathVariable unitId: UUID, @RequestParam asOf: String, signedIn: JwtAuthenticationToken?): List<OpenDebt> {
-        access.unitCharges(unitId, who.of(signedIn))
+        access.unitArrears(unitId, who.of(signedIn))
         return arrears.openDebts(unitId, date(asOf))
     }
 

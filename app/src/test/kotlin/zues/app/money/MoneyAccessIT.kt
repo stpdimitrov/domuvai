@@ -151,11 +151,14 @@ class MoneyAccessIT {
             ),
         ).andExpect(status().isCreated)
 
-        // the unit's charges — posted before the stay began too: they are the unit's
-        mvc.perform(get("/api/money/units/$flat1/statement").by("occupant-of-1")).andExpect(status().isOk).andExpect(jsonPath("$.balanceMinor").value(6_000))
-        mvc.perform(get("/api/money/units/$flat1/arrears").param("asOf", "2026-05-20").by("occupant-of-1")).andExpect(status().isOk)
-        // what names persons, another unit, the entrance: refused
+        // the unit's charges of their stay — with no total: the unit's arrears are refused, the stricter reading (SEC-OCC2)
+        mvc.perform(get("/api/money/units/$flat1/statement").by("occupant-of-1")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.lines.length()").value(1)).andExpect(jsonPath("$.balanceMinor").doesNotExist())
+        // what names persons, totals over the unit's debts, another unit, the entrance: refused
         val refused = listOf(
+            get("/api/money/units/$flat1/arrears").param("asOf", "2026-05-20"),
+            get("/api/money/units/$flat1/open-debts").param("asOf", "2026-05-20"),
+            get("/api/money/units/$flat1/default-interest"),
             get("/api/money/units/$flat1/arrears-by-owner"),
             get("/api/money/entrances/$entrance/units/$flat1/obligation-certificates"),
             get("/api/money/units/$flat2/statement"),
@@ -231,6 +234,45 @@ class MoneyAccessIT {
 
         mvc.perform(get("/api/money/units/$flat/statement").by("flat-owner")).andExpect(status().isOk)
         mvc.perform(get("/api/money/units/$flat/statement").by("other-manager")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant who moved in mid-year sees the unit's charges and payments from that day only — its owner still sees all`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка 15", "А", "GA")).entranceId
+        val (flat1, _) = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "60.0000"), RegisterUnit("ап. 2", "APARTMENT", idealParts = "40.0000")))
+        ownership.assignTitle(entrance, flat1, AssignTitle(person("Иван Петров", "mid-owner", entrance), "OWN", validFrom = "2020-01-01"))
+        jdbc.update(
+            "INSERT INTO registry.household_member (id, entrance_id, unit_id, party_id, is_child_under_6, valid_from) VALUES (?, ?, ?, ?, false, ?)",
+            UUID.randomUUID(), entrance, flat1, person("Мария Петрова", "mid-occupant", entrance), LocalDate.parse("2026-06-15"),
+        )
+        for ((period, day) in listOf("2026-05" to "2026-05-01", "2026-07" to "2026-07-01")) mvc.perform(
+            post("/api/money/entrances/$entrance/charge-runs").contentType(MediaType.APPLICATION_JSON).content(
+                json.writeValueAsString(tariffs.adopted(entrance, period, day, lines = listOf(AdoptedLine("MAINTENANCE", "BY_IDEAL_PARTS", totalMinor = 10_000)))),
+            ),
+        ).andExpect(status().isCreated)
+        fun pay(key: String, amount: Int, on: String) = json.readTree(
+            mvc.perform(
+                post("/api/money/entrances/$entrance/payments").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"unitId":"$flat1","amountMinor":$amount,"valueDate":"$on","receivedInto":"CASH"}"""),
+            ).andExpect(status().isCreated).andReturn().response.contentAsString,
+        ).get("paymentId").asText()
+        val before = pay("mid-1", 1_000, "2026-06-01")          // before the stay
+        val forMay = pay("mid-2", 5_000, "2026-07-10")          // during it, but settles May's debt first, oldest first: the earlier household's
+        val forJuly = pay("mid-3", 1_000, "2026-07-20")         // during it, settles July's charge alone
+        val statement = get("/api/money/units/$flat1/statement")
+        val payment = { id: String -> get("/api/money/entrances/$entrance/payments/$id") }
+
+        mvc.perform(statement.by("mid-occupant")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.lines.length()").value(1)).andExpect(jsonPath("$.lines[0].period").value("2026-07"))
+            .andExpect(jsonPath("$.balanceMinor").doesNotExist())
+        mvc.perform(get("/api/money/units/$flat1/arrears").param("asOf", "2026-08-01").by("mid-occupant")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+        mvc.perform(payment(forJuly).by("mid-occupant")).andExpect(status().isOk)
+        for (older in listOf(before, forMay)) mvc.perform(payment(older).by("mid-occupant")).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-002"))
+
+        mvc.perform(statement.by("mid-owner")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.lines.length()").value(2)).andExpect(jsonPath("$.balanceMinor").value(5_000))     // 6 000 + 6 000 − 7 000
+        mvc.perform(get("/api/money/units/$flat1/arrears").param("asOf", "2026-08-01").by("mid-owner")).andExpect(status().isOk)
+        for (any in listOf(before, forMay, forJuly)) mvc.perform(payment(any).by("mid-owner")).andExpect(status().isOk)
     }
 
     @Test

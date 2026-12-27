@@ -75,7 +75,7 @@ class ArrearsWebTest {
     fun `PM-SEC-002 a reader refused the unit's charges is told nothing of its open debts`() {
         val asking = Asking(null, null)
         whenever(whoAsks.of(null)).thenReturn(asking)
-        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitCharges(unitId, asking)
+        doThrow(MoneyReadForbidden("PM-SEC-002")).whenever(access).unitArrears(unitId, asking)
 
         mvc.perform(get("/api/money/units/$unitId/open-debts").param("asOf", "2026-06-01"))
             .andExpect(status().isForbidden)

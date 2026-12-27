@@ -67,8 +67,8 @@ class PostingActorTest {
     @Test
     fun `PM-PMC-013 the posting names the sign-in itself, never a firm, and nobody signed in posts nothing unless sign-in is off`() {
         val policy = Policy(emptyList())
-        val access = MoneyAccess(policy, mock(), Clock.systemUTC())
-        val open = MoneyAccess(policy, mock(), Clock.systemUTC(), mode = "off")
+        val access = MoneyAccess(policy, mock(), Clock.systemUTC(), mock())
+        val open = MoneyAccess(policy, mock(), Clock.systemUTC(), mock(), mode = "off")
         val login = Login("https://id.example.test", "manager-1")
 
         assertThat(access.actor(Asking(login, UUID.randomUUID()))).isEqualTo(aKeeper)
