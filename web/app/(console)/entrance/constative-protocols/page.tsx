@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api } from "@/lib/api/client";
+import ValidationReport from "../ValidationReport";
 import { docLabel, VIOLATION } from "@/lib/compliance";
 import { entranceAt, reach } from "@/lib/console";
 import { protocolView } from "@/lib/constativeProtocol";
@@ -45,7 +46,7 @@ export default async function ConstativeProtocolsPage({ searchParams }: { search
       {stored?.data?.length === 0 && <div style={NOTE}>Няма съхранени констативни протоколи.</div>}
       {!!stored?.data?.length && (
         <ul style={CARD}>
-          {stored.data.map((d) => <li key={d.id}><Link href={`/entrance/constative-protocols?entrance=${entranceId}&document=${d.id}`}>{docLabel(d)}</Link></li>)}
+          {stored.data.map((d) => <li key={d.id}><Link href={`/entrance/constative-protocols?entrance=${entranceId}&document=${d.id}`}>{docLabel(d)}</Link><ValidationReport entrance={entranceId} doc={d} /></li>)}
         </ul>
       )}
       {documentId && !p && <div className="as-refused" role="alert" style={CARD}>{unansweredBy(protocol, "протокола")}</div>}

@@ -6,7 +6,7 @@ import { useActionState } from "react";
 export type FormState = { refused?: string; input?: Record<string, string>; said?: string };
 
 /** One field; with `options` a select, led by an empty choice. `value` is what it holds before anything is typed. */
-export type Field = { name: string; label: string; type?: "date" | "datetime-local" | "textarea" | "file"; multiple?: boolean; list?: string; value?: string; options?: { value: string; label: string }[] };
+export type Field = { name: string; label: string; type?: "date" | "month" | "datetime-local" | "textarea" | "file"; multiple?: boolean; list?: string; value?: string; options?: { value: string; label: string }[] };
 
 /** One act asked of the API from a screen: its fields, its button, the refusal in the API's words. Works without a script. */
 export function ActForm({ act, hidden, title, hint, fields = [], button }: {

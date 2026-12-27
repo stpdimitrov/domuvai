@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api } from "@/lib/api/client";
 import { entranceAt, reach } from "@/lib/console";
+import ValidationReport from "../ValidationReport";
 import { docLabel, VIOLATION, VIOLATION_STATUS } from "@/lib/compliance";
 import { options } from "@/lib/maintenance";
 import { dayOf } from "@/lib/registers";
@@ -42,8 +43,8 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
           <div><span className="k">Видяно на</span>{dayOf(v.observedOn)}{v.unitId ? `, обект ${unit(v.unitId)}` : ""}</div>
           <div><span className="k">Състояние</span>{VIOLATION_STATUS[v.status]}</div>
           <div><span className="k">Правилник</span>{v.houseRules ? `редакция ${v.houseRules.number} към този ден` : "няма действаща редакция към този ден"}</div>
-          <div><span className="k">Снимки</span>{v.photoDocumentIds.map(label).join("; ")}</div>
-          <ul>{v.steps.map((s, i) => <li key={i}>{dayOf(s.on)} — {VIOLATION_STATUS[s.status]}{s.protocolDocumentId ? `, ${label(s.protocolDocumentId)}` : ""}{s.note ? `: ${s.note}` : ""}</li>)}</ul>
+          <div><span className="k">Снимки</span>{v.photoDocumentIds.map((id, i) => <span key={id}>{i > 0 && "; "}{label(id)}<ValidationReport entrance={entranceId} doc={stored?.data?.find((d) => d.id === id)} /></span>)}</div>
+          <ul>{v.steps.map((s, i) => <li key={i}>{dayOf(s.on)} — {VIOLATION_STATUS[s.status]}{s.protocolDocumentId ? `, ${label(s.protocolDocumentId)}` : ""}<ValidationReport entrance={entranceId} doc={stored?.data?.find((d) => d.id === s.protocolDocumentId)} />{s.note ? `: ${s.note}` : ""}</li>)}</ul>
           <ActForm act={step} hidden={{ entrance: entranceId, violation: v.violationId }} title="Следваща стъпка" button="Впиши стъпката"
             hint="Констатирано се вписва с констативния протокол; след това нарушението е отстранено или предадено."
             fields={[

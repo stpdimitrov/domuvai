@@ -705,9 +705,28 @@ MAINTENANCE_READS += [SUMMARY]
 KEPT_BY_THE_BOARD |= {("POST", MUNICIPAL), ("POST", MUNICIPAL + "/{accessId}/end"), ("POST", INCOME), ("POST", INCOME + "/uses")}
 REFUSED_BY_DESIGN.update({("POST", MUNICIPAL): 400, ("POST", MUNICIPAL + "/{accessId}/end"): 404, ("POST", INCOME): 400, ("POST", INCOME + "/uses"): 400})
 
+# WEB-150 (PM-DOC-008, PM-GOV-018, PM-FEE-005, PM-BOOK-011): the last screens. Nothing is recorded: the report and the writes are
+# asked on ids nothing has (404), the seeded statement has no paper act (404), and the parties in no entrance are the
+# administrator's alone (403). The two writes are the board's; the controller's token is refused.
+SIGNATURE_REPORT = "/api/evidence/entrances/{entranceId}/documents/{documentId}/signature-report"
+PAPER_ACT = "/api/money/entrances/{entranceId}/fund/handover-statements/{statementId}/paper-act"
+BIRTH_MONTH = "/api/registry/entrances/{entranceId}/units/{unitId}/household/{memberId}/birth-month"
+UNATTACHED = "/api/registry/parties/unattached"
+CALLS[("GET", SIGNATURE_REPORT)] = lambda e: (f"/api/evidence/entrances/{e}/documents/{NO_ONE}/signature-report", None)
+CALLS[("GET", PAPER_ACT)] = lambda e: (f"/api/money/entrances/{e}/fund/handover-statements/{seeded_handover(e)}/paper-act", None)
+CALLS[("POST", PAPER_ACT)] = lambda e: (f"/api/money/entrances/{e}/fund/handover-statements/{NO_ONE}/paper-act",
+    {"signedHash": "e2e", "evidenceRef": "e2e", "signedOn": "2026-10-01"})
+CALLS[("POST", BIRTH_MONTH)] = lambda e: (f"/api/registry/entrances/{e}/units/{NO_ONE}/household/{NO_ONE}/birth-month", {"bornIn": "2026-01"})
+CALLS[("GET", UNATTACHED)] = lambda e: (UNATTACHED, None)
+KEPT_BY_THE_BOARD |= {("POST", PAPER_ACT), ("POST", BIRTH_MONTH)}
+REFUSED_BY_DESIGN.update({("GET", SIGNATURE_REPORT): 404, ("GET", PAPER_ACT): 404, ("POST", PAPER_ACT): 404, ("POST", BIRTH_MONTH): 404, ("GET", UNATTACHED): 403})
+
 # Each live screen, for the seeded entrance, and what it must show — figures that follow from tools/seed_demo.py,
 # each with its label or its whole row (the visible text, tags and empty cells collapsed to single spaces).
 SCREENS = {
+    # WEB-150: the month-of-birth form and the list of parties in no entrance; the paper act is on an opened statement (handover_screen).
+    "/entrance/household?entrance={e}": ["Месец на раждане на живущ", "Впиши месеца на раждане"],
+    "/registry": ["Лица без вход"],
     # WEB-149 (PM-FEE-020): the two forms; no figure of the seed depends on either. The municipality's forms and the plan
     # summary are on pages mandates_screen and repair_plan_screen read.
     "/entrance/common-income?entrance={e}": ["Приходи от общи части", "Запиши прихода", "Запиши разхода"],
@@ -3257,7 +3276,8 @@ def handover_screen(api, web, entrance, signed_in):
     o_status, o_page = fetch(web, f"{path}&statement={listed[0]['id']}")
     o_text = visible_text(o_page)
     first = listed[0]
-    want = [first["basisHash"], " ".join(first["basis"].split()), "Хешът съвпада с показания текст на основата", f"закон {first['lawVersion']} · двигател {first['engineVersion']}"]
+    want = [first["basisHash"], " ".join(first["basis"].split()), "Хешът съвпада с показания текст на основата", f"закон {first['lawVersion']} · двигател {first['engineVersion']}",
+            "Хартиен акт за предаване", "Няма записан хартиен акт."]
     failures += [f"{path}&statement=…: HTTP {o_status}"] if o_status != 200 else []
     failures += [f"{path}&statement=…: does not show {w[:60]!r}" for w in want if w not in o_text]
     opened_line = lines.get(first["id"])
