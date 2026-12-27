@@ -7824,7 +7824,6 @@ export interface components {
             recordedAt: string;
         };
         SheetCoverage: {
-            covered: boolean;
             missingUnits: string[];
             repeatedUnits: string[];
             unknownUnits: string[];

@@ -12798,9 +12798,6 @@
       },
       "SheetCoverage": {
         "properties": {
-          "covered": {
-            "type": "boolean"
-          },
           "missingUnits": {
             "items": {
               "type": "string"
@@ -12824,7 +12821,6 @@
           }
         },
         "required": [
-          "covered",
           "missingUnits",
           "repeatedUnits",
           "unknownUnits",

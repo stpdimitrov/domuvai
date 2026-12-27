@@ -1,5 +1,6 @@
 package zues.app.intake
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import java.util.UUID
 
 /**
@@ -20,6 +21,7 @@ data class SheetCoverage(
     val repeatedUnits: List<String>,   // named by more than one row
     val zeroTotal: Boolean,            // the firm's fees do not add up to more than nothing
 ) {
+    @get:JsonIgnore   // the record states it once
     val covered: Boolean get() = missingUnits.isEmpty() && unknownUnits.isEmpty() && repeatedUnits.isEmpty() && !zeroTotal
 
     companion object {
