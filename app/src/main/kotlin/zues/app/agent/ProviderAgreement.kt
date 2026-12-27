@@ -15,7 +15,7 @@ import java.util.UUID
 /**
  * A model provider's processing agreement (GDPR art. 28) as the deployment's administrator recorded it: the provider,
  * where it runs, the agreement's reference and the SHA-256 of its signed document, from [validFrom] until [validTo]
- * (exclusive; none is open). Its legal content is not judged here, and no provider is chosen in code (ADR-016 §6).
+ * (exclusive; none is open; on [validFrom] itself: withdrawn, never in force). Its legal content is not judged here, and no provider is chosen in code (ADR-016 §6).
  */
 data class ProviderAgreement(
     val id: UUID,
@@ -80,7 +80,14 @@ class ProviderAgreements(
         require(what.provider.isNotBlank() && what.provider.length <= 200) { "the provider is named" }
         require(what.agreementRef.isNotBlank() && what.agreementRef.length <= 200) { "the agreement's reference is given" }
         require(HASH.matches(what.documentHash)) { "the document hash is a SHA-256 in lower-case hex" }
-        require(what.validTo == null || what.validTo.isAfter(what.validFrom)) { "an agreement ends after it begins" }
+        require(what.validTo == null || !what.validTo.isBefore(what.validFrom)) { "an agreement ends on or after the day it begins (on it: withdrawn, never in force)" }
+        // Rule: PM-AI-013 — a provider stands as its latest-dated row, so a row dated before that one would be ignored:
+        // an end recorded after a renewal would leave the renewal in force. It is refused, so every end recorded takes effect.
+        val records = store.all()
+        val latest = records.filter { it.provider == what.provider.trim() }.maxOfOrNull { it.validFrom }
+        if (latest != null && what.validFrom.isBefore(latest)) {
+            throw ProviderAgreementRefused("PM-AI-013", "${what.provider.trim()} already stands from $latest: a record for it is dated from then or later")
+        }
         val a = ProviderAgreement(
             UUID.randomUUID(), what.provider.trim(), what.locality, what.agreementRef.trim(), what.documentHash, what.validFrom, what.validTo,
             login.issuer, login.subject, clock.instant(),

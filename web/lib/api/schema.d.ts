@@ -67,7 +67,7 @@ export interface paths {
         /** Every model provider's processing agreement the deployment recorded, in the order recorded — for the deployment's administrator only (403 otherwise) */
         get: operations["get_agent_provider_agreements"];
         put?: never;
-        /** Record a model provider's processing agreement (GDPR art. 28) for the deployment — the provider, its locality (EXTERNAL_EU or LOCAL), the agreement's reference, the SHA-256 of the signed document, and its validity from validFrom to validTo (exclusive; none is open) — by the deployment's administrator only (403 otherwise). Added only: an agreement that ends is a new record with its end, and a provider stands as its latest record from on or before a day. No provider is chosen by the platform */
+        /** Record a model provider's processing agreement (GDPR art. 28) for the deployment — the provider, its locality (EXTERNAL_EU or LOCAL), the agreement's reference, the SHA-256 of the signed document, and its validity from validFrom to validTo (exclusive; none is open; validTo equal to validFrom withdraws it) — by the deployment's administrator only (403 otherwise). Added only: an agreement that ends is a new record with its end, and a provider stands as its latest record from on or before a day, so a record dated before the provider's latest is refused (409 naming PM-AI-013). No provider is chosen by the platform */
         post: operations["post_agent_provider_agreements"];
         delete?: never;
         options?: never;

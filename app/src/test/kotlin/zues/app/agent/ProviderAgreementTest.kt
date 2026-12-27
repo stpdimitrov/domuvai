@@ -109,7 +109,25 @@ class ProviderAgreementTest {
         verify(store).add(kept)
         assertThat(kept.recordedBySubject to kept.validFrom).isEqualTo("operator" to today)
         assertThatThrownBy { providers.record(admin, what.copy(documentHash = "not-a-hash")) }.isInstanceOf(IllegalArgumentException::class.java)
-        assertThatThrownBy { providers.record(admin, what.copy(validTo = today)) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { providers.record(admin, what.copy(validTo = today.minusDays(1))) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(providers.record(admin, what.copy(validTo = today)).validTo).isEqualTo(today)   // ending on its first day: a withdrawal
+    }
+
+    @Test
+    fun `PM-AI-013 a record dated before the provider's latest is refused, so an end recorded after a renewal always takes effect`() {
+        val store: ProviderAgreementStore = mock()
+        val renewal = agreement(provider = "ЕС доставчик", from = "2027-01-01")
+        whenever(store.all()).thenReturn(listOf(agreement(provider = "ЕС доставчик", from = "2026-01-01"), renewal))
+        val providers = ProviderAgreements(store, policy, clock)
+        val end = RecordProviderAgreement("ЕС доставчик", Locality.EXTERNAL_EU, "DPA-ЕС доставчик", "b".repeat(64), LocalDate.parse("2026-01-01"), today)
+        assertThatThrownBy { providers.record(admin, end) }
+            .isInstanceOfSatisfying(ProviderAgreementRefused::class.java) { assertThat(it.notAllowed to it.ruleId).isEqualTo(false to "PM-AI-013") }
+        verify(store, never()).add(any())
+        // dated from the latest's own day, it is the later row of that day and ends the renewal
+        val withdrawn = providers.record(admin, end.copy(validFrom = renewal.validFrom, validTo = renewal.validFrom))
+        assertThat(inForceOn(listOf(renewal, withdrawn), LocalDate.parse("2027-01-01"))).isEmpty()
+        // another provider's latest does not hold this one back
+        providers.record(admin, end.copy(provider = "друг"))
     }
 
     @Test
@@ -150,7 +168,9 @@ class ProviderAgreementTest {
     @Test
     fun `PM-AI-013 a lapsed provider agreement stops the external port - a refusal, never a call`() {
         // the mode says EXTERNAL_EU (as if resolved before the lapse); the dispatcher reads the agreements itself, on Sofia's day
-        for (agreements in listOf(emptyList(), listOf(agreement(to = "2026-12-27")), listOf(agreement(provider = "друг")))) {
+        // none; one that ended on Sofia's today; another provider's; the same provider's for a LOCAL model only; one withdrawn by a later row of its day
+        val withdrawals = listOf(agreement(), agreement(from = "2026-01-01", to = "2026-01-01"))
+        for (agreements in listOf(emptyList(), listOf(agreement(to = "2026-12-27")), listOf(agreement(provider = "друг")), listOf(agreement(locality = Locality.LOCAL)), withdrawals)) {
             val port = External("test")
             val asked = mutableListOf<LocalDate>()
             val done = CapabilityDispatcher(

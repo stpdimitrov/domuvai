@@ -103,12 +103,17 @@ class AgentProviderAgreementIT {
 
         // the provider's agreement: the administrator's alone, and from tomorrow it is not yet in force
         postJson("/api/agent/provider-agreements", agreement + ("validFrom" to today.toString()), "P-manager").andExpect(status().isForbidden)
-        postJson("/api/agent/provider-agreements", agreement + ("validFrom" to today.plusDays(1).toString()), "operator-ai10").andExpect(status().isCreated)
+        postJson("/api/agent/provider-agreements", agreement + mapOf("provider" to "утрешен", "validFrom" to today.plusDays(1).toString()), "operator-ai10")
+            .andExpect(status().isCreated)
         setMode(a, "EXTERNAL_EU", "P-manager").andExpect(status().isConflict)
+        // a record dated before the provider's latest would be ignored: refused
+        postJson("/api/agent/provider-agreements", agreement + mapOf("provider" to "утрешен", "validFrom" to today.toString()), "operator-ai10")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-AI-013"))
         postJson("/api/agent/provider-agreements", agreement + ("validFrom" to today.toString()), "operator-ai10").andExpect(status().isCreated)
             .andExpect(jsonPath("$.recordedBySubject").value("operator-ai10"))
         mvc.perform(get("/api/agent/provider-agreements").with(signedIn("operator-ai10"))).andExpect(status().isOk)
-            .andExpect(jsonPath("$[?(@.provider == 'доставчик-ЕС')]", hasSize<Any>(2)))
+            .andExpect(jsonPath("$[?(@.provider == 'доставчик-ЕС')]", hasSize<Any>(1)))
+            .andExpect(jsonPath("$[?(@.provider == 'утрешен')]", hasSize<Any>(1)))
         mvc.perform(get("/api/agent/provider-agreements").with(signedIn("P-owner"))).andExpect(status().isForbidden)
 
         setMode(a, "EXTERNAL_EU", "P-manager").andExpect(status().isCreated)

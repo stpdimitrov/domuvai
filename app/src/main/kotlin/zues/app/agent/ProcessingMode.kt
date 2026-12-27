@@ -97,9 +97,9 @@ class ProcessingModes(
         else -> mode
     }
 
-    /** The mode in force today in Sofia and every record of it — for whoever the matrix lets read it. */
     private fun shown(r: RecordedMode) = ProcessingModeRecord(r.id, r.mode, r.inForceFrom, r.reason, r.role, r.recordedAt)
 
+    /** The mode in force today in Sofia and every record of it — for whoever the matrix lets read it. */
     // Rule: PM-AI-013, PM-SEC-004
     fun view(by: Asking, entranceId: UUID): ProcessingModeView {
         val today = LocalDate.parse(toSofiaDate(clock.instant()))

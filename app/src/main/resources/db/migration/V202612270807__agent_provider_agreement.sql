@@ -13,7 +13,7 @@ CREATE TABLE agent.provider_agreement (
   agreement_ref  text NOT NULL CHECK (agreement_ref ~ '\S' AND char_length(agreement_ref) <= 200),
   document_hash  text NOT NULL CHECK (document_hash ~ '^[0-9a-f]{64}$'),
   valid_from     date NOT NULL,
-  valid_to       date CHECK (valid_to > valid_from),
+  valid_to       date CHECK (valid_to >= valid_from),   -- on valid_from itself: withdrawn, never in force
   by_issuer      text NOT NULL,
   by_subject     text NOT NULL,
   recorded_at    timestamptz NOT NULL
