@@ -47,6 +47,15 @@ domuvai:
     # parties and do nothing else; nobody becomes one through the api. Naming any with no issuer stops the application.
     admins: ${DOMUVAI_AUTH_ADMINS:}
 
+  # Encryption in transit, checked at every start of the api and the worker (PM-SEC-010, ADR-017 §2.4): the datasource
+  # URL above must say sslmode=verify-full and name sslrootcert, the live connection must be TLS, and the issuer and
+  # these addresses — when set — must be https. Any failure stops the start. DOMUVAI_INSECURE_LOCAL_TRANSIT=1 lets a
+  # machine of one's own start anyway, logged on every start, and is refused with an issuer that is not on this machine.
+  web-url: ${DOMUVAI_WEB_URL:}
+  public-url: ${DOMUVAI_PUBLIC_URL:}
+  transit:
+    insecure-local: ${DOMUVAI_INSECURE_LOCAL_TRANSIT:}
+
   # The deployment's mode (PM-PMC-014): SELF_MANAGED — an owner-manager running their entrance, no company at all — or
   # PROFESSIONAL — a firm running a portfolio, with the firm's mandate and its register entry. Any other word stops the
   # application at start.

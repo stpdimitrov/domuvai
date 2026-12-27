@@ -97,7 +97,7 @@ The `*IT` tests run on a real Postgres through Testcontainers (`@Testcontainers(
 
 1. `createdb -h localhost -U postgres domuvai_<slice id>` — a scratch database of your own.
 2. Copy the test to `…ScratchLocalIT.kt` beside it: remove the `@Testcontainers(…)` annotation and the `companion object` with the container and its `@DynamicPropertySource`, and rename the class.
-3. `DB_URL='jdbc:postgresql://localhost:5432/domuvai_<slice id>?currentSchema=registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public' ./gradlew :app:test --tests '*ScratchLocalIT'` — then check its report shows the tests **run**, not skipped.
+3. `DB_URL='jdbc:postgresql://localhost:5432/domuvai_<slice id>?currentSchema=registry,identity_org,assembly,money,maintenance,compliance,evidence,app,intake,public' ./gradlew :app:test --tests '*ScratchLocalIT'` — then check its report shows the tests **run**, not skipped. The application refuses to start without encryption in transit (PM-SEC-010, ADR-017 §2.4): with a TLS Postgres (`tools/test_tls.sh` makes a throwaway CA and certificate) append `&sslmode=verify-full&sslrootcert=<dir>/ca.crt` to `DB_URL`; with a plain one, set `DOMUVAI_INSECURE_LOCAL_TRANSIT=1` — a machine of your own only, logged on every start, refused with a real issuer, never in CI.
 4. Delete the copy (never commit it) and `dropdb` the scratch database. Never leave a copy in the tree while running mutants: without `DB_URL` it runs against your own `domuvai` database.
 
 Gate 9 also refuses a migration that adds a column its table already has — the failure #266 hit — on any machine.

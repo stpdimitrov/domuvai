@@ -16,6 +16,13 @@ name: e2e
 # AUTH-05c — who lives in a unit is entered in the book by the manager or the board, never the controller: a fourth
 # identity, the check's manager client, sits on each entrance's board beside the person signing in (an entrance has a
 # manager or a board, never both), and the check enters the book with it.
+# SEC10-01 — encryption in transit (PM-SEC-010, ADR-017 §2.4): a CA made for this run signs one certificate for
+# localhost; Postgres runs with ssl=on and the API connects sslmode=verify-full naming that CA, and Keycloak — the issuer
+# — is reached over https and verified. The API's start-up check (assertions 1–2) passes on them; the escape switch
+# DOMUVAI_INSECURE_LOCAL_TRANSIT is never set here. Local-only and plain http, on this runner's loopback alone: the check
+# and the web reaching the API (API_URL) and the web itself (http://localhost:3000). They are ADR-017 §2.1 hops that the
+# API's start-up check does not read — the API is given no DOMUVAI_WEB_URL or DOMUVAI_PUBLIC_URL — and they are left to
+# the manifest gate of §2.4 once infra/ holds the deployment's manifests.
 # Not path-filtered, so it runs on every PR — a required check on main.
 on:
   push: { branches: [main] }
@@ -25,14 +32,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env: { NEXT_TELEMETRY_DISABLED: '1', ISSUER: 'http://localhost:8180/realms/domuvai', DOMUVAI_DEPLOYMENT_MODE: PROFESSIONAL }   # PM-PMC-014: the run checks the firm's pages (WEB-95, WEB-96)
-    services:
-      postgres:
-        image: postgres:16
-        env: { POSTGRES_DB: domuvai, POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
+    env: { NEXT_TELEMETRY_DISABLED: '1', ISSUER: 'https://localhost:8443/realms/domuvai', DOMUVAI_DEPLOYMENT_MODE: PROFESSIONAL }   # PM-PMC-014: the run checks the firm's pages (WEB-95, WEB-96)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -49,12 +49,33 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -r tools/requirements.txt
 
+      - name: TLS for this run — a throwaway CA, Postgres on TLS, the API connecting verify-full (SEC10-01, ADR-017 §2.4)
+        run: |
+          tls="$RUNNER_TEMP/tls"; tools/test_tls.sh "$tls"
+          # Postgres takes its own copy of the key, its user's alone; Keycloak runs as another user and reads this one.
+          chmod 644 "$tls/server.key"
+          # a service container takes no command, so Postgres starts here, with ssl=on
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_DB=domuvai -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
+            -v "$tls:/tls:ro" postgres:16 sh -c 'install -o postgres -g postgres -m 600 /tls/server.crt /tls/server.key /var/lib/postgresql/ &&
+              exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key'
+          # this runner trusts the CA — curl and Python reach Keycloak verified; the web's Node reads it from NODE_EXTRA_CA_CERTS
+          sudo cp "$tls/ca.crt" /usr/local/share/ca-certificates/domuvai-e2e.crt && sudo update-ca-certificates > /dev/null
+          keytool -importcert -noprompt -alias domuvai-e2e -file "$tls/ca.crt" -keystore "$tls/trust.p12" -storetype PKCS12 -storepass e2e-trust
+          { echo "TLS=$tls"; echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"; echo "NODE_EXTRA_CA_CERTS=$tls/ca.crt"
+            echo "DB_URL=jdbc:postgresql://localhost:5432/domuvai?currentSchema=registry,identity_org,assembly,money,maintenance,compliance,evidence,intake,app,public&sslmode=verify-full&sslrootcert=$tls/ca.crt"
+          } >> "$GITHUB_ENV"
+          # ready once it answers over TCP: the server initdb starts first listens on its socket only
+          for _ in $(seq 60); do docker exec postgres psql -U postgres -h localhost -d domuvai -Atc 'select 1' > /dev/null 2>&1 && break; sleep 2; done
+          test "$(docker exec postgres psql -U postgres -h localhost -d domuvai -Atc 'select ssl from pg_stat_ssl where pid = pg_backend_pid()')" = t
+
       - name: Start Keycloak with the realm this repository describes
         run: |
           mkdir -p "$RUNNER_TEMP/realm" && cp infra/keycloak/domuvai-realm.json "$RUNNER_TEMP/realm/"
           admin=$(openssl rand -hex 16); echo "::add-mask::$admin"; echo "KC_ADMIN=$admin" >> "$GITHUB_ENV"
-          docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$admin" \
-            -v "$RUNNER_TEMP/realm:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.3 start-dev --import-realm
+          # https on 8443 with this run's certificate; its plain port stays inside the container, for kcadm alone
+          docker run -d --name keycloak -p 8443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$admin" \
+            -v "$RUNNER_TEMP/realm:/opt/keycloak/data/import:ro" -v "$TLS:/tls:ro" quay.io/keycloak/keycloak:26.3 start-dev --import-realm \
+            --https-certificate-file=/tls/server.crt --https-certificate-key-file=/tls/server.key
 
       - name: Build the API and the web
         run: |
@@ -160,9 +181,15 @@ jobs:
       - name: Start the API closed — it accepts only a token this Keycloak signed for it (ADR-011)
         env: { DOMUVAI_AUTH_ISSUER: '${{ env.ISSUER }}', DOMUVAI_AUTH_AUDIENCE: domuvai-api, DOMUVAI_AUTH_ADMINS: '${{ env.ADMINISTRATOR_SUBJECT }},${{ env.ADMIN_SUBJECT }}' }
         run: |
-          nohup java -jar app/build/libs/app.jar > api.log 2>&1 &
+          # the issuer's keys are read over https, verified against this run's CA
+          nohup java -Djavax.net.ssl.trustStore="$TLS/trust.p12" -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=e2e-trust \
+            -jar app/build/libs/app.jar > api.log 2>&1 &
           curl -sf --max-time 10 --retry 60 --retry-connrefused --retry-delay 2 http://localhost:8080/actuator/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/registry/entrances)" = 401   # closed: no token, no answer
+          # … and it started because encryption in transit is in place, not by the escape switch (PM-SEC-010, ADR-017 §2.4)
+          grep -F "assertion 1 PASS — the live database connection reports TLS" api.log
+          grep -F "assertion 2 PASS — DOMUVAI_AUTH_ISSUER is https" api.log
+          if grep -F DOMUVAI_INSECURE_LOCAL_TRANSIT api.log api-seed.log; then exit 1; fi
 
       - name: The administrator says who is who — the person signing in and the check's manager client are the seeded entrance's board, the check's client its controller, the person signing in the second entrance's manager (AUTH-04, AUTH-05c, PM-GOV-006)
         run: |
@@ -281,4 +308,5 @@ jobs:
         if: failure()
         run: |
           tail -n 150 api-seed.log api.log web.log web-closed.log web-bad-contact.log web-open.log || true
+          docker logs postgres 2>&1 | tail -n 40
           docker logs keycloak 2>&1 | tail -n 120

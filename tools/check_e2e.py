@@ -69,6 +69,7 @@ import argparse
 import datetime
 import html
 import http.client
+import ssl
 import json
 import os
 import re
@@ -1036,7 +1037,9 @@ class Browser:
                 sent["Cookie"] = "; ".join(f"{k}={v}" for k, v in jar.items())
             if form is not None:
                 sent["Content-Type"] = "application/x-www-form-urlencoded"
-            connection = http.client.HTTPConnection(target.hostname, target.port, timeout=60)
+            # the issuer is https (PM-SEC-010, ADR-017 §2.4); verified against the runner's trusted CA, never unverified
+            connection = (http.client.HTTPSConnection(target.hostname, target.port, timeout=60, context=ssl.create_default_context())
+                          if target.scheme == "https" else http.client.HTTPConnection(target.hostname, target.port, timeout=60))
             try:
                 connection.request("POST" if form is not None else "GET", (target.path or "/") + (f"?{target.query}" if target.query else ""),
                                    body=urllib.parse.urlencode(form) if form is not None else None, headers=sent)
