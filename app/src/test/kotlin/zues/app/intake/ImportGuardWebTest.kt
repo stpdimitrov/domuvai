@@ -82,6 +82,7 @@ class ImportGuardWebTest {
     @MockitoBean lateinit var imports: ImportService
     @MockitoBean lateinit var reproductions: FeeSheetReproductions
     @MockitoBean lateinit var logins: Logins
+    @MockitoBean lateinit var goLive: GoLiveGate
 
     private val importId = UUID.randomUUID()
     private val sheet = """{"period":"2026-05","legalDate":"2026-05-01","lines":[],"csv":"designation,ideal_parts,occupants,fee_minor"}"""
@@ -130,9 +131,11 @@ class ImportGuardWebTest {
             mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/dry-run").by(subject, party).content(sheet)).andExpect(status().isForbidden)
             mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").by(subject, party).content(sheet)).andExpect(status().isForbidden)
             mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/reproductions").by(subject, party)).andExpect(status().isForbidden)
+            mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/go-live").by(subject, party)).andExpect(status().isForbidden)
         }
         verify(reproductions, never()).record(any(), any(), anyOrNull())
         verify(reproductions, never()).list(any())
+        verify(goLive, never()).verdict(any())
         verify(imports, never()).record(any(), any())
         verify(imports, never()).commit(any(), any(), any())
         verify(imports, never()).revert(any(), any(), any())
@@ -147,6 +150,16 @@ class ImportGuardWebTest {
         mvc.perform(post("/api/intake/entrances/$entrance/fee-sheet/reproductions").by("login-manager", manager).content(sheet)).andExpect(status().isCreated)
         verify(reproductions).record(eq(entrance), any(), eq(manager))
         mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/reproductions").by("login-board", board)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `PM-FEE-014 another entrance's verdict is refused`() {
+        mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/go-live").by("login-next-door", nextDoor)).andExpect(status().isForbidden)
+        verify(goLive, never()).verdict(any())
+        val by = UUID.randomUUID()
+        whenever(goLive.verdict(entrance)).thenReturn(GoLiveVerdict(true, true, by))
+        mvc.perform(get("/api/intake/entrances/$entrance/fee-sheet/go-live").by("login-manager", manager)).andExpect(status().isOk)
+            .andExpect(jsonPath("$.gated").value(true)).andExpect(jsonPath("$.open").value(true)).andExpect(jsonPath("$.reproductionId").value(by.toString()))
     }
 
     @Test

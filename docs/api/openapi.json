@@ -5602,6 +5602,25 @@
         ],
         "type": "object"
       },
+      "GoLiveVerdict": {
+        "properties": {
+          "gated": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "reproductionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gated",
+          "open"
+        ],
+        "type": "object"
+      },
       "HandoverPackView": {
         "properties": {
           "basisHash": {
@@ -26106,6 +26125,69 @@
         ],
         "x-rules": [
           "PM-ORG-002",
+          "PM-FEE-014",
+          "PM-BOOK-005",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/intake/entrances/{entranceId}/fee-sheet/go-live": {
+      "get": {
+        "operationId": "get_intake_entrances_entranceId_fee_sheet_go_live",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoLiveVerdict"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The go-live verdict of the entrance, as the gate itself answers it (ADR-012 §7): whether this deployment holds real billing to it (PROFESSIONAL only), whether a covered sheet has reproduced to the cent, and which record opened it — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+        "tags": [
+          "intake"
+        ],
+        "x-rules": [
           "PM-FEE-014",
           "PM-BOOK-005",
           "PM-SEC-001"

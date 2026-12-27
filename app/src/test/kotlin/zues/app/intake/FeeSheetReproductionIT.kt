@@ -148,6 +148,21 @@ class FeeSheetReproductionIT {
     }
 
     @Test
+    fun `PM-FEE-014 the go-live read is open only after a covered reproduction`() {
+        val entranceId = createEntrance()
+        fun verdict() = mvc.perform(get("/api/intake/entrances/$entranceId/fee-sheet/go-live")).andExpect(status().isOk)
+        fun recorded(sheet: String) = send(entranceId, body(sheet)).andExpect(status().isCreated)
+            .andReturn().response.contentAsString.let { json.readTree(it).get("id").asText() }
+        verdict().andExpect(jsonPath("$.open").value(false)).andExpect(jsonPath("$.reproductionId").doesNotExist())
+        recorded(csv(6000, 4001))
+        recorded("designation,ideal_parts,occupants,fee_minor\nап. 1,100.0000,2,10000")     // cent-exact, one unit missing
+        verdict().andExpect(jsonPath("$.open").value(false))
+        val opened = recorded(csv(6000, 4000))
+        recorded(csv(6000, 4001))                                                            // a later failure closes nothing
+        verdict().andExpect(jsonPath("$.open").value(true)).andExpect(jsonPath("$.reproductionId").value(opened))
+    }
+
+    @Test
     fun `PM-FEE-014 a sheet missing a unit does not open the gate`() {
         val entranceId = createEntrance()
         // one unit alone, at the whole of the ideal parts: cent-exact, and half the entrance

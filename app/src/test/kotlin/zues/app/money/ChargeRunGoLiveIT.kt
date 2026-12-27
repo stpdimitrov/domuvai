@@ -110,6 +110,8 @@ class ChargeRunGoLiveIT {
     fun `PM-FEE-014 after a reproduced sheet the charge run is stored`() {
         val (entranceId, run) = entranceAndRun()
         reproduce(entranceId, 4_000)
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/intake/entrances/$entranceId/fee-sheet/go-live"))
+            .andExpect(jsonPath("$.gated").value(true)).andExpect(jsonPath("$.open").value(true))
 
         issue(entranceId, run).andExpect(status().isCreated).andExpect(jsonPath("$.totalMinor").value(10_000))
     }
