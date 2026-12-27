@@ -14,6 +14,7 @@ const NAV: { label: string; href: string; count?: string; due?: string; firmOnly
   { label: "Доставчици", href: "#" },
   { label: "Съответствие на фирмата", href: "/compliance" },
   { label: "Регистър на входове и лица", href: "/registry" },
+  { label: "Споразумения за модела", href: "/provider-agreements" },   // Rule: PM-AI-013
   { label: "Документи", href: "#" },
   { label: "Екип", href: "#" },
 ];
