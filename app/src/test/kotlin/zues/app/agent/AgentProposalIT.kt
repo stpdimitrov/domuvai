@@ -173,6 +173,17 @@ class AgentProposalIT {
     }
 
     @Test
+    fun `PM-AI-002 the notice drafts citing a record are listed in the asker's one entrance only`() {
+        val a = entrance(); val b = entrance()
+        val id = (EntranceScope.within(EntranceScope.of(a)) { draft(a) } as Dispatched.Done).proposalId!!
+        val listed = EntranceScope.within(EntranceScope.of(a)) { noticeDrafts.citing(a, SOURCE) }
+        assertThat(listed.map { it.id }).containsExactly(id)
+        assertThat(listed.single().proposedAt).isEqualTo(EntranceScope.within(EntranceScope.of(a)) { proposals.find(id) }!!.createdAt)
+        assertThat(EntranceScope.within(EntranceScope.of(a)) { noticeDrafts.citing(a, UUID.randomUUID()) }).isEmpty()
+        assertThat(EntranceScope.within(EntranceScope.of(b)) { noticeDrafts.citing(a, SOURCE) }).describedAs("B's scope reads none of A's").isEmpty()
+    }
+
+    @Test
     fun `PM-SEC-004 a proposal is never changed or removed, not even by the login`() {
         val a = entrance()
         EntranceScope.within(EntranceScope.of(a)) { draft(a) }

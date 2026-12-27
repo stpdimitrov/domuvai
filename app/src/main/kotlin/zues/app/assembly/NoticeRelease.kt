@@ -35,15 +35,18 @@ const val NOTICE_KIND = "assembly.notice"
 /** An agent's stored draft as this module reads it (ADR-016 §2.4 step 2): the exact text, its hash, and its basis stamp. */
 data class NoticeDraft(
     val id: UUID, val entranceId: UUID, val targetKind: String, val capability: String, val content: String, val contentHash: String,
-    val basis: String, val basisHash: String, val lawVersion: String, val engineVersion: String,
+    val basis: String, val basisHash: String, val lawVersion: String, val engineVersion: String, val proposedAt: Instant,
 )
 
 /**
  * The agent's drafts, read through its published proposals in the asker's scope — answered by `agent`, so this module
  * depends on no agent type: agent already reads money, which reads assembly, and the modules allow no cycle (ADR-003).
  */
-fun interface NoticeDrafts {
+interface NoticeDrafts {
     fun find(proposalId: UUID): NoticeDraft?
+
+    /** The entrance's drafts that cite [sourceId], a record of its own, in their grounding (PM-AI-005). */
+    fun citing(entranceId: UUID, sourceId: UUID): List<NoticeDraft>
 }
 
 /**
@@ -81,6 +84,7 @@ data class NoticeRelease(
 
 interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {
     fun existsByProposalId(proposalId: UUID): Boolean
+    fun findByAssemblyId(assemblyId: UUID): List<NoticeRelease>
 }
 
 /**
@@ -102,6 +106,13 @@ data class NoticeReleaseView(
     val id: UUID, val proposalId: UUID, val proposedHash: String, val contentHash: String,
     val releasedBy: UUID, val roleHeld: String, val releasedAt: Instant,
 )
+
+/** One draft of the assembly's list; [missing] is what the text as drafted lacks against the assembly as it stands. */
+data class ListedNoticeDraft(
+    val proposalId: UUID, val proposedAt: Instant, val passedValidation: Boolean, val missing: List<String>, val release: NoticeReleaseView?,
+)
+
+private fun NoticeRelease.view() = NoticeReleaseView(id, proposalId, proposedHash, contentHash, releasedBy, roleHeld, releasedAt)
 
 /** A draft that lacks what a notice must state: it is not offered for release, and [missing] says why, in Bulgarian. */
 class NoticeDraftIncomplete(val missing: List<String>) : IllegalStateException("the draft lacks: ${missing.joinToString("; ")} (PM-AI-010)")
@@ -176,6 +187,29 @@ class NoticeReleases(
         return NoticeDraftView(proposal.id, proposal.content, proposal.contentHash)
     }
 
+    /**
+     * The assembly's notice drafts, newest first: those that cite it in their grounding, and those released for it.
+     * A draft that cites no record of this assembly is not listed. Read whether or not the notice is posted.
+     */
+    // Rule: PM-AI-002
+    // Rule: PM-AI-010
+    @Transactional(readOnly = true)
+    fun drafts(who: Asking, entranceId: UUID, assemblyId: UUID): List<ListedNoticeDraft> {
+        acts.releaser(who, entranceId, assemblyId)
+        val assembly = assemblies.findById(assemblyId).orElseThrow()
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        val released = releases.findByAssemblyId(assemblyId).filter { it.entranceId == entranceId }.associateBy { it.proposalId }
+        val cited = proposals.citing(entranceId, assemblyId)
+        val uncited = (released.keys - cited.map { it.id }.toSet()).mapNotNull { proposals.find(it) }
+        return (cited + uncited)
+            .filter { it.entranceId == entranceId && it.targetKind == NOTICE_KIND && it.capability == DRAFTED_BY }
+            .sortedByDescending { it.proposedAt }
+            .map {
+                val lacks = noticeLacks(it.content, assembly, items)
+                ListedNoticeDraft(it.id, it.proposedAt, lacks.isEmpty(), lacks, released[it.id]?.view())
+            }
+    }
+
     // Rule: PM-AI-002
     // Rule: PM-AI-010
     // Rule: PM-SEC-004
@@ -217,6 +251,12 @@ class NoticeReleases(
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}")
 class NoticeReleaseController(private val releases: NoticeReleases, private val who: WhoAsks) {
 
+    // Rule: PM-AI-002
+    // Rule: PM-AI-010
+    @GetMapping("/notice-drafts")
+    fun drafts(@PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, signedIn: JwtAuthenticationToken?): List<ListedNoticeDraft> =
+        releases.drafts(who.of(signedIn), entranceId, assemblyId)
+
     // Rule: PM-AI-010
     // Rule: PM-AI-002
     @GetMapping("/notice-drafts/{proposalId}")
@@ -229,9 +269,7 @@ class NoticeReleaseController(private val releases: NoticeReleases, private val 
     @ResponseStatus(HttpStatus.CREATED)
     fun release(
         @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @RequestBody request: ReleaseNoticeRequest, signedIn: JwtAuthenticationToken?,
-    ): NoticeReleaseView = releases.release(who.of(signedIn), entranceId, assemblyId, request).let {
-        NoticeReleaseView(it.id, it.proposalId, it.proposedHash, it.contentHash, it.releasedBy, it.roleHeld, it.releasedAt)
-    }
+    ): NoticeReleaseView = releases.release(who.of(signedIn), entranceId, assemblyId, request).view()
 
     @ExceptionHandler(ActRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)

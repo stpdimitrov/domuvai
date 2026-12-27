@@ -71,11 +71,14 @@ class ProposalStore(
 
     // Rule: PM-AI-006 — within the asking scope: another entrance's proposal is not there to be read
     override fun find(proposalId: UUID): StoredProposal? =
+        jdbc.sql("$SELECT WHERE id = ?").param(proposalId).query { rs, _ -> stored(rs) }.optional().orElse(null)
+
+    // Rule: PM-AI-005, PM-AI-006 — by a record the basis cites, within the asking scope
+    override fun citing(entranceId: UUID, targetKind: String, sourceId: UUID): List<StoredProposal> =
         jdbc.sql(
-            """SELECT id, entrance_id, capability, target_kind, content, content_hash, basis::text AS basis, basis_hash, law_version,
-                      engine_version, requested_by_issuer, requested_by_subject, created_at
-               FROM agent.proposal WHERE id = ?""",
-        ).param(proposalId).query { rs, _ -> stored(rs) }.optional().orElse(null)
+            """$SELECT WHERE entrance_id = ? AND target_kind = ?
+                 AND EXISTS (SELECT 1 FROM json_array_elements_text(basis -> 'sources') AS cited (id) WHERE cited.id = ?)""",
+        ).params(entranceId, targetKind, sourceId.toString()).query { rs, _ -> stored(rs) }.list()
 
     private fun stored(rs: ResultSet): StoredProposal {
         val basis = rs.getString("basis")
@@ -98,4 +101,9 @@ class ProposalStore(
     /** The quoted ids of one array of the basis as stored — uuids and rule ids, which hold no quote or comma. */
     private fun ids(basis: String, key: String): List<String> =
         Regex("\"$key\"\\s*:\\s*\\[([^\\]]*)]").find(basis)!!.groupValues[1].split(',').map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+
+    private companion object {
+        const val SELECT = """SELECT id, entrance_id, capability, target_kind, content, content_hash, basis::text AS basis, basis_hash,
+              law_version, engine_version, requested_by_issuer, requested_by_subject, created_at FROM agent.proposal"""
+    }
 }
