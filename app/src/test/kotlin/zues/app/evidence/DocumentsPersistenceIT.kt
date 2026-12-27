@@ -17,6 +17,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.util.UUID
+import zues.app.EntranceScope
+import zues.app.FieldCipher
 import zues.app.SharedPostgres
 
 /**
@@ -46,6 +48,7 @@ class DocumentsPersistenceIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var documents: Documents
+    @Autowired lateinit var cipher: FieldCipher
 
     private fun created(path: String, body: String, field: String) = UUID.fromString(
         json.readTree(
@@ -313,6 +316,47 @@ class DocumentsPersistenceIT {
                 half, half, stored.id,
             )
         }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("document_signature_report_whole")
+    }
+
+    /** A certificate with a signature report, and a copy of its row holding [value] in [column], written raw. */
+    private fun reportRow(report: ByteArray, column: String, value: (UUID) -> ByteArray): Pair<UUID, UUID> {
+        val entranceId = entrance()
+        val stored = documents.store(
+            StoreDocument(
+                entranceId, "entrance:$entranceId", "CERTIFICATE", "application/pdf", "удостоверение".toByteArray(), party(entranceId),
+                signatureReport = SignatureReport("Валидатор ООД", java.time.Instant.parse("2026-10-22T14:00:00Z"), "TOTAL-PASSED", "application/xml", report),
+            ),
+        )
+        val copy = UUID.randomUUID()
+        jdbc.update(
+            "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, document_key, version_no, " +
+                "signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result, $column) " +
+                "SELECT ?, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, ?, 1, " +
+                "signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result, ? " +
+                "FROM evidence.document WHERE id = ?",
+            copy, copy, value(entranceId), stored.id,
+        )
+        return entranceId to copy
+    }
+
+    @Test
+    fun `PM-SEC-010 a report stored in plaintext before sealing is still read, keeps its retention mark, and no new one is taken`() {
+        val report = "<signer>стар</signer>".toByteArray()
+        assertThatThrownBy { reportRow(report, "signature_report") { report } }.hasStackTraceContaining("stored only sealed")
+        jdbc.execute("ALTER TABLE evidence.document DISABLE TRIGGER document_report_is_sealed")
+        val (entranceId, legacy) = try { reportRow(report, "signature_report") { report } }
+        finally { jdbc.execute("ALTER TABLE evidence.document ENABLE TRIGGER document_report_is_sealed") }
+        assertThat(documents.signatureReport(entranceId, legacy)).isEqualTo(report)
+        documents.markForDeletion(entranceId, legacy, java.time.LocalDate.parse("2036-01-01"))
+        assertThat(documents.find(entranceId, legacy)!!.retentionUntil).isEqualTo(java.time.LocalDate.parse("2036-01-01"))
+    }
+
+    @Test
+    fun `PM-DOC-008 a sealed report that is not the one its hash names is refused`() {
+        val (entranceId, forged) = reportRow("<report>а</report>".toByteArray(), "signature_report_sealed") { entranceId ->
+            EntranceScope.within(EntranceScope.of(entranceId)) { cipher.sealBytes(entranceId, SIGNATURE_REPORT, "<report>б</report>".toByteArray()) }
+        }
+        assertThatThrownBy { documents.signatureReport(entranceId, forged) }.hasMessageContaining("is not the report stored")
     }
 
     @Test

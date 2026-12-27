@@ -150,10 +150,12 @@ class ProcessingRegisterTest {
             val plain = marked.map { it.substringAfterLast('.') }
             val t = Regex.escape(table)
             var writes = 0
-            code.forEach { (file, text) ->
+            code.forEach { (file, source) ->
+                val text = joined(source)
                 Regex("""(?i)(?:insert\s+into\s+$t\s*\(|update\s+$t\s+set\s)""").findAll(text).forEach { write ->
                     writes++
                     val statement = Statement(text, write.range.first)
+                    if (statement.cut) breaks += "$file writes $table in SQL the gate cannot read whole"
                     statement.sets().forEach { (c, value, at) ->
                         val field = c.removeSuffix("_sealed").removeSuffix("_index")
                         if (c in plain && value != "null") breaks += "$file writes $table.$c in plaintext"
@@ -168,6 +170,15 @@ class ProcessingRegisterTest {
         return breaks
     }
 
+    /** [source] with each SQL concatenation as one literal: literals joined, and a `val` of the file that is a literal put in its place. */
+    private fun joined(source: String): String {
+        val literals = Regex(""""[ \t]*\+\s*"""")
+        val text = source.replace(literals, "")
+        return Regex(""""[ \t]*\+\s*(\w+)\s*\+\s*"""").replace(text) { m ->
+            Regex("""\bval\s+${m.groupValues[1]}\s*=\s*"([^"\n]*)"[ \t]*(?=\r?\n|$)""").find(text)?.groupValues?.get(1) ?: m.value
+        }
+    }
+
     /** One column a statement sets: the SQL value, lower-cased, and which `?` of the statement it is, if it is one. */
     private data class Assigned(val column: String, val value: String, val parameter: Int?)
 
@@ -176,13 +187,18 @@ class ProcessingRegisterTest {
         private val open = text.lastIndexOf('"', from) + 1
         private val close = text.indexOf('"', from).let { if (it < 0) text.length else it }
         private val sql = text.substring(open, close)
+
+        /** The literal goes on in an expression the gate cannot put in its place: what it writes is not all here. */
+        val cut: Boolean = text.substring(close).trimStart('"').trimStart().startsWith("+")
         private val arguments: List<String> by lazy {
             var at = close
             while (at < text.length && text[at] == '"') at++
             val rest = text.substring(at).trimStart()
+            val params = Regex("""^,?\s*\)\s*\.params\(""").find(rest)       // `.sql("…",).params(…)`, a trailing comma or not
             val list = when {
+                params != null -> rest.substring(params.range.last + 1)
                 rest.startsWith(",") -> rest.drop(1)
-                else -> Regex("""^\)\s*\.params\(""").find(rest)?.let { rest.substring(it.range.last + 1) }
+                else -> null
             }
             list?.let { split(it) }.orEmpty().filter { it.isNotEmpty() }
         }
@@ -391,6 +407,48 @@ class ProcessingRegisterTest {
         fields.forEach { field ->
             val column = field.substringAfterLast('.')
             val plain = sources.mapValues { (_, text) -> text.replace("${column}_sealed, stay_from", "$column, stay_from").replace("${column}_sealed, officer_position", "$column, officer_position") }
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-005 a statement written as joined literals, with a trailing comma, is checked like any other`() {
+        val ok = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea);")
+        fun write(column: String, bound: String) =
+            "val F = PersonalField(\"a.t.phone\")\njdbc.sql(\n    \"INSERT INTO a.t (id, \" +\n        \"$column) VALUES (?, ?)\",\n).params(id, $bound)"
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("ok.kt" to write("phone_sealed", "cipher.seal(e, F, v)")))).isEmpty()
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("phone_sealed", "v")))).containsExactly("x.kt writes a.t.phone_sealed, not through the field cipher")
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("phone", "v")))).containsExactly("x.kt writes a.t.phone in plaintext")
+    }
+
+    @Test
+    fun `PM-SEC-005 a column named after a concatenated value is checked, and what cannot be read is a break`() {
+        val ok = columnsIn("CREATE TABLE a.t (id uuid, at date, phone text, phone_sealed bytea);")
+        fun write(before: String, column: String) =
+            "val F = PersonalField(\"a.t.phone\")\n$before\njdbc.sql(\"INSERT INTO a.t (id, \" + columns + \", $column) VALUES (?, ?, ?)\").params(id, at, v)"
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("val columns = \"at\"", "phone")))).containsExactly("x.kt writes a.t.phone in plaintext")
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("val columns = \"at\"", "phone_sealed"))))
+            .containsExactly("x.kt writes a.t.phone_sealed, not through the field cipher")
+        assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("x.kt" to write("val columns = names()", "phone")))).contains("x.kt writes a.t in SQL the gate cannot read whole")
+        // and on the application's own write: a plaintext column put after a concatenated value is found
+        val field = "evidence.handover_pack.archive"
+        val mutated = sources.mapValues { (_, text) ->
+            text.replace("content_hash, stored_hash, archive_sealed) VALUES", "content_hash, \" + more + \", archive) VALUES")
+                .replace("internal class HandoverPackStore", "private val more = \"stored_hash\"\ninternal class HandoverPackStore")
+        }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), mutated)).singleElement().asString().endsWith("writes $field in plaintext")
+    }
+
+    @Test
+    fun `PM-SEC-005 the pack's content is in the register and sealed`() {
+        val fields = listOf("evidence.handover_pack.archive", "evidence.document.signature_report")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(Register.TABLES.getValue(DataCategory.DOCUMENTS)).contains("evidence.handover_pack", "evidence.document")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds each sealed write, and fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) -> text.replace(Regex("""\b${column}_sealed(?=[,)])"""), column) }
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
         }
     }

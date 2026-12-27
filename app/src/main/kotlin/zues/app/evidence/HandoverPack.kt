@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -100,7 +102,8 @@ private const val FIXED_TIME = 315532800000L   // 1980-01-01, the earliest a zip
 
 /**
  * The handover pack of an entrance (Rule: PM-PMC-010): every module's part, read as of today in Sofia, in one archive,
- * stored with its manifest and hashes, and who exported it when — the audit trail of what was handed over. Exported by
+ * stored with its manifest and hashes, and who exported it when — the audit trail of what was handed over. The archive
+ * carries names, so it is stored only sealed under the entrance's key (PM-SEC-010); what is downloaded is unsealed. Exported by
  * whoever the policy lets read every part: the book, the entrance's arrears and the fund's parties, its deviations and
  * its mandates — existing lines of the matrix, all of them, never one of evidence's own.
  */
@@ -155,16 +158,22 @@ internal class StoredDocumentsHandover(private val store: DocumentStore) : Hando
     }
 }
 
+/** The archive as stored: a ZIP that carries the names its parts carry (PM-SEC-005), sealed whole. */
+internal val HANDOVER_ARCHIVE = PersonalField("evidence.handover_pack.archive")
+
 /** Insert-only: a pack is written once (a trigger refuses a change) and read. */
 @Repository
-internal class HandoverPackStore(private val jdbc: JdbcClient, private val json: ObjectMapper) {
+internal class HandoverPackStore(private val jdbc: JdbcClient, private val json: ObjectMapper, private val cipher: FieldCipher) {
+    // Rule: PM-SEC-010 — the archive is stored sealed, with the hash of the sealed bytes beside it; content_hash stays
+    // that of the ZIP downloaded (PM-PMC-010). The manifest and the basis hold paths and hashes, no personal data
     fun add(id: UUID, entranceId: UUID, on: LocalDate, who: Asking, pack: AssembledPack) {
+        val sealed = cipher.sealBytes(entranceId, HANDOVER_ARCHIVE, pack.archive)
         jdbc.sql(
             "INSERT INTO evidence.handover_pack (id, entrance_id, on_date, exported_by, login_issuer, login_subject, manifest, basis, basis_hash, " +
-                "law_version, engine_version, content_hash, archive) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?, ?, ?, ?)",
+                "law_version, engine_version, content_hash, stored_hash, archive_sealed) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?, ?, ?, ?, ?)",
         ).params(
             id, entranceId, java.sql.Date.valueOf(on), who.party, who.login?.issuer, who.login?.subject, json.writeValueAsString(pack.manifest),
-            pack.basis, pack.basisHash, CATALOGUE_VERSION, ENGINE_VERSION, pack.contentHash, pack.archive,
+            pack.basis, pack.basisHash, CATALOGUE_VERSION, ENGINE_VERSION, pack.contentHash, sha256(sealed), sealed,
         ).update()
     }
 
