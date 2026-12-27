@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.EntranceScope
 import zues.app.agent.CapabilityDemoted
@@ -59,7 +60,7 @@ data class DemotionNotice(
     val seenAt: Instant?,
 )
 
-/** A notice refused or not found, naming the rule. */
+/** A notice refused, naming the rule. */
 class DemotionNoticeRefused(val status: HttpStatus, val ruleId: String, message: String) : RuntimeException(message)
 
 /**
@@ -118,7 +119,7 @@ class DemotionNotices(
         val (login, role) = allowed(who, entranceId)
         fun find(): DemotionNotice? = jdbc.sql("$SELECT WHERE n.entrance_id = ? AND n.id = ?")
             .params(login.issuer, login.subject, entranceId, noticeId).query { rs, _ -> notice(rs) }.optional().orElse(null)
-        find() ?: throw DemotionNoticeRefused(HttpStatus.NOT_FOUND, "PM-AI-014", "no notice $noticeId in entrance $entranceId")
+        find() ?: throw NoSuchElementException("no notice $noticeId in entrance $entranceId")
         val written = jdbc.sql(
             """INSERT INTO compliance.demotion_notice_seen (notice_id, entrance_id, seen_by_issuer, seen_by_subject, role, seen_at)
                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (notice_id, seen_by_issuer, seen_by_subject) DO NOTHING""",
@@ -172,4 +173,10 @@ class DemotionNoticeController(private val notices: DemotionNotices, private val
     @ExceptionHandler(DemotionNoticeRefused::class)
     fun onRefused(e: DemotionNoticeRefused): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(e.status).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
+
+    /** A notice not of this entrance. Its status is annotated, so the published contract names the 404. */
+    // Rule: PM-AI-014
+    @ExceptionHandler(NoSuchElementException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-AI-014")
 }

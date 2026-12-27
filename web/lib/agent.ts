@@ -11,6 +11,7 @@ type Escalation = components["schemas"]["Escalation"];
 type View = components["schemas"]["ProcessingModeView"];
 type Mode = View["inForce"];
 type Body = components["schemas"]["SetProcessingMode"];
+type Notice = components["schemas"]["DemotionNotice"];
 
 export const MODE: Record<Mode, string> = {
   OFF: "Изключен",
@@ -48,6 +49,22 @@ export function escalationRows(list: Escalation[]): EscalationRow[] {
     at: sofiaTime(e.escalatedAt),
     capability: CAPABILITY[e.capability] ?? e.capability,
     question: e.question ?? "Въпросът не е запазен.",
+  }));
+}
+
+const CLASS: Record<string, string> = { AUTONOMOUS: "самостоятелно", HUMAN_RELEASE: "след одобрение от човек" };
+
+/** The demotion notices in the API's order (oldest first). Counts, threshold and window are shown as returned. */
+// Rule: PM-AI-014
+export function noticeRows(list: Notice[]) {
+  return list.map((n) => ({
+    id: n.id,
+    capability: CAPABILITY[n.capability] ?? n.capability,
+    change: `от „${CLASS[n.previousClass] ?? n.previousClass}“ на „${CLASS[n.newClass] ?? n.newClass}“`,
+    on: dayOf(n.demotedOn),
+    rates: `${n.corrected} поправени от ${n.released} одобрени; праг: ${n.correctionThreshold}; период: ${n.window}`,
+    model: `${n.modelProvider}/${n.modelId}/${n.modelVersion}`,
+    seen: n.seenAt ? sofiaTime(n.seenAt) : undefined,
   }));
 }
 
