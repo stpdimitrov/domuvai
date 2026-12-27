@@ -16,6 +16,7 @@ import java.util.UUID
 class IntakeWebTest {
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var logins: zues.app.identity_org.Logins
+    @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var reproductions: FeeSheetReproductions
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper

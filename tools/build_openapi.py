@@ -756,6 +756,13 @@ RUNNING = {
  ('post', '/api/intake/entrances/{entranceId}/fee-sheet/dry-run'):
    ("Dry-run a fee sheet — recompute every bill and compare it with the sheet's own figures — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
     ['PM-ORG-002', 'PM-FEE-014', 'PM-BOOK-005', 'PM-SEC-001']),
+ ('post', '/api/intake/entrances/{entranceId}/fee-sheet/reproductions'):
+   ("Record a go-live reproduction of a real fee sheet (ADR-012 §7): run the dry-run unchanged and append its whole report — the sheet's SHA-256, each unit's delta, "
+    "who and when, the basis, catalogue and engine versions — whether it reproduced or not; by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+    ['PM-FEE-014', 'PM-SEC-004', 'PM-BOOK-005', 'PM-SEC-001']),
+ ('get', '/api/intake/entrances/{entranceId}/fee-sheet/reproductions'):
+   ("Every recorded go-live reproduction of the entrance's fee sheets, newest first — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+    ['PM-FEE-014', 'PM-BOOK-005', 'PM-SEC-001']),
  ('post', '/api/intake/entrances/{entranceId}/imports'):
    ('Record a source-file import: run the dry-run and store its verdict and content hash — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)', ['PM-DOC-001', 'PM-BOOK-005', 'PM-SEC-001']),
  ('get', '/api/intake/imports/{id}'):

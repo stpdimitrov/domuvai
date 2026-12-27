@@ -12145,6 +12145,60 @@
         ],
         "type": "object"
       },
+      "ReproductionRecord": {
+        "properties": {
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "legalDate": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/DryRunReport"
+          },
+          "sheetSha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basisHash",
+          "engineVersion",
+          "entranceId",
+          "id",
+          "lawVersion",
+          "legalDate",
+          "period",
+          "recordedAt",
+          "report",
+          "sheetSha256"
+        ],
+        "type": "object"
+      },
       "RequestAccess": {
         "properties": {
           "accessOn": {
@@ -26088,6 +26142,144 @@
         "x-rules": [
           "PM-ORG-002",
           "PM-BOOK-002",
+          "PM-BOOK-005",
+          "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/intake/entrances/{entranceId}/fee-sheet/reproductions": {
+      "get": {
+        "operationId": "get_intake_entrances_entranceId_fee_sheet_reproductions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReproductionRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Every recorded go-live reproduction of the entrance's fee sheets, newest first — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+        "tags": [
+          "intake"
+        ],
+        "x-rules": [
+          "PM-FEE-014",
+          "PM-BOOK-005",
+          "PM-SEC-001"
+        ]
+      },
+      "post": {
+        "operationId": "post_intake_entrances_entranceId_fee_sheet_reproductions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeSheetDryRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReproductionRecord"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Record a go-live reproduction of a real fee sheet (ADR-012 §7): run the dry-run unchanged and append its whole report — the sheet's SHA-256, each unit's delta, who and when, the basis, catalogue and engine versions — whether it reproduced or not; by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise)",
+        "tags": [
+          "intake"
+        ],
+        "x-rules": [
+          "PM-FEE-014",
+          "PM-SEC-004",
           "PM-BOOK-005",
           "PM-SEC-001"
         ]

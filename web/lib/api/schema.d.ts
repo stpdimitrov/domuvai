@@ -1676,6 +1676,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intake/entrances/{entranceId}/fee-sheet/reproductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every recorded go-live reproduction of the entrance's fee sheets, newest first — by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise) */
+        get: operations["get_intake_entrances_entranceId_fee_sheet_reproductions"];
+        put?: never;
+        /** Record a go-live reproduction of a real fee sheet (ADR-012 §7): run the dry-run unchanged and append its whole report — the sheet's SHA-256, each unit's delta, who and when, the basis, catalogue and engine versions — whether it reproduced or not; by the manager or the board of the entrance, as the sign-in says who is asking (403 otherwise) */
+        post: operations["post_intake_entrances_entranceId_fee_sheet_reproductions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/entrances/{entranceId}/imports": {
         parameters: {
             query?: never;
@@ -7602,6 +7620,23 @@ export interface components {
             present: boolean;
             /** @enum {string} */
             vote?: "FOR" | "AGAINST" | "ABSTAINED";
+        };
+        ReproductionRecord: {
+            basisHash: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            legalDate: string;
+            period: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            recordedBy?: string;
+            report: components["schemas"]["DryRunReport"];
+            sheetSha256: string;
         };
         RequestAccess: {
             /** Format: date */
@@ -15961,6 +15996,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProposedMapping"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_intake_entrances_entranceId_fee_sheet_reproductions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReproductionRecord"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_intake_entrances_entranceId_fee_sheet_reproductions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeeSheetDryRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReproductionRecord"];
                 };
             };
             /** @description Bad Request */

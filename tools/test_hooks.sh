@@ -200,5 +200,6 @@ out=$(echo '{}' | CLAUDE_PROJECT_DIR=$PWD CLAUDE_ENV_FILE=$env_file CLAUDE_CODE_
 [ $rc -eq 0 ] && grep -qx 'export LC_ALL=C.UTF-8' "$env_file" && ok "SessionStart hook still exports the session env" || bad "session-start: rc=$rc $out"
 
 out=$(python3 tools/test_check.py 2>&1) && ok "check.sh hands each lane its tests" || bad "check.sh: $out"
+out=$(python3 tools/test_reproduce_sheet.py 2>&1) && ok "reproduce_sheet.py prints the diff and exits 0 only when reproduced" || bad "reproduce_sheet: $out"
 
 exit $fail

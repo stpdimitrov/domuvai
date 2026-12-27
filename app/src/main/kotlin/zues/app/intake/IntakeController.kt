@@ -3,6 +3,7 @@ package zues.app.intake
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -40,7 +41,7 @@ data class ProfileRequest(val csv: String)
  */
 @RestController
 @RequestMapping("/api/intake/entrances/{entranceId}/fee-sheet")
-class IntakeController(private val guard: ImportGuard, private val who: WhoAsks) {
+class IntakeController(private val guard: ImportGuard, private val who: WhoAsks, private val reproductions: FeeSheetReproductions) {
 
     /**
      * Propose a column → field mapping for a sheet's header (ADR-012, STAGE1-ADDENDUM §1): the caller
@@ -66,6 +67,27 @@ class IntakeController(private val guard: ImportGuard, private val who: WhoAsks)
             sheet = FeeSheet.parse(request.csv, request.mapping),
             businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
         )
+    }
+
+    /**
+     * The go-live reproduction (ADR-012 §7): the dry-run, unchanged and on the same input, its answer appended as evidence
+     * with the sheet's hash, who and when, and the versions it ran under — pass or fail. Gated as the dry-run is.
+     */
+    // Rule: PM-FEE-014
+    @PostMapping("/reproductions")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun reproduce(@PathVariable entranceId: UUID, @RequestBody request: FeeSheetDryRunRequest, signedIn: JwtAuthenticationToken?): ReproductionRecord {
+        val asking = who.of(signedIn)
+        guard.allowed(entranceId, asking)
+        return reproductions.record(entranceId, request, asking.party)
+    }
+
+    /** The entrance's recorded reproductions, newest first. Gated as the dry-run is. */
+    // Rule: PM-FEE-014
+    @GetMapping("/reproductions")
+    fun listReproductions(@PathVariable entranceId: UUID, signedIn: JwtAuthenticationToken?): List<ReproductionRecord> {
+        guard.allowed(entranceId, who.of(signedIn))
+        return reproductions.list(entranceId)
     }
 
     /** The header row's columns, trimmed — an empty sheet yields no columns, so every required field is missing. */
