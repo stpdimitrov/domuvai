@@ -1,9 +1,11 @@
 package zues.app.registry
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -114,6 +116,12 @@ class BookNameSealingIT {
         )
         // a plaintext row takes the sealing and nothing else: not a name changed, not a sealed value beside it, not a column moved with it
         val seal = byteArrayOf(1, 0, 0, 0, 1) + ByteArray(40)
+        // the sealing itself, moving the row to another entrance with it, is no sealing either (#1347)
+        val elsewhere = flat().entrance
+        listOf("temporary_occupant" to "display_name", "book_disclosure" to "officer_name").forEach { (table, column) ->
+            val tamper = "UPDATE registry.$table SET $column = NULL, entrance_id = ?, ${column}_sealed = ? WHERE id = ?"
+            assertThat(jdbc.update(tamper, elsewhere, seal, if (table == "temporary_occupant") occupant else disclosure)).describedAs(tamper).isZero()
+        }
         listOf(
             "UPDATE registry.temporary_occupant SET display_name = 'друго' WHERE id = ? AND ?::bytea IS NOT NULL",
             "UPDATE registry.temporary_occupant SET display_name = NULL, stay_to = stay_to + 1, display_name_sealed = v.s FROM (SELECT ?::uuid AS i, ?::bytea AS s) v WHERE id = v.i",
@@ -142,5 +150,33 @@ class BookNameSealingIT {
         assertThat(jdbc.update("UPDATE registry.book_disclosure SET officer_name = 'x', officer_name_sealed = NULL WHERE id = ?", disclosure)).isZero()
         assertThat(jdbc.update("UPDATE registry.book_disclosure SET officer_name_sealed = ? WHERE id = ?", seal, disclosure)).isZero()
         assertThat(occupantRow(occupant).second!!.toList() to officerRow(disclosure).second!!.toList()).isEqualTo(once)
+    }
+
+    // Sealed by hand, as no code of the application writes it: only the table's own length check is in the way
+    @Test
+    fun `PM-SEC-010 a sealed name shorter or longer than a sealed name can be is refused by the table`() {
+        val flat = flat()
+        val day = java.sql.Date.valueOf(day)
+        val occupant = { bytes: Int ->
+            jdbc.update(
+                "INSERT INTO registry.temporary_occupant (id, entrance_id, unit_id, display_name_sealed, stay_from, stay_to, entered_at) VALUES (?, ?, ?, ?, ?, ?, now())",
+                UUID.randomUUID(), flat.entrance, flat.unit, ByteArray(bytes), day, day,
+            )
+        }
+        val officer = { bytes: Int ->
+            jdbc.update(
+                """INSERT INTO registry.book_disclosure (id, entrance_id, requesting_body, officer_name_sealed, officer_position, legal_basis, request_reference,
+                       request_date, all_units, disclosed_on, at, actor) VALUES (?, ?, 'МВР', ?, 'разузнавач', 'чл. 7', 'рег. № 1', ?, true, ?, now(), ?)""",
+                UUID.randomUUID(), flat.entrance, ByteArray(bytes), day, day, flat.actor,
+            )
+        }
+        // 33 bytes of header, nonce and tag; then 1 byte to the old limit of characters at 4 bytes each
+        listOf(occupant to 833, officer to 2033).forEach { (insert, longest) ->
+            assertThat(insert(34)).isEqualTo(1)
+            assertThat(insert(longest)).isEqualTo(1)
+            listOf(33, longest + 1).forEach { bytes ->
+                assertThatThrownBy { insert(bytes) }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("_sealed_length")
+            }
+        }
     }
 }
