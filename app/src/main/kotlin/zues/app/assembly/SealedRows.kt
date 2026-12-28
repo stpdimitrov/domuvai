@@ -106,6 +106,7 @@ class SealedAssemblyRows(private val jdbc: JdbcTemplate, private val cipher: Fie
 @Repository
 class AgendaRemovalStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010 — why it was taken off is stored only sealed
     fun add(entranceId: UUID, removed: RemovedAgendaItem, by: Actor) {
         jdbc.sql(
             """INSERT INTO assembly.agenda_removal

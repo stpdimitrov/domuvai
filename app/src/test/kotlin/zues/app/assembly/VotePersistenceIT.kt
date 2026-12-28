@@ -220,6 +220,7 @@ class VotePersistenceIT {
         assertThat(kept.map { it["choice"] }).containsExactly("FOR", "AGAINST", "ABSTAIN")
         assertThat(listOf(kept[1]["reverses"], kept[2]["reverses"])).containsExactly(UUID.fromString(first.get("id").asText()), kept[1]["id"])
         // nothing is edited or removed, whoever asks the database
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('domuvai_scoped', 'assembly.vote', 'UPDATE')", Boolean::class.java)).isFalse()   // a request holds no UPDATE
         assertThat(jdbc.update("UPDATE assembly.vote SET choice = 'FOR' WHERE party_id = ?", ana)).isZero()
         assertThat(jdbc.update("DELETE FROM assembly.vote WHERE party_id = ?", ana)).isZero()
         assertThat(rows(m)).isEqualTo(kept)

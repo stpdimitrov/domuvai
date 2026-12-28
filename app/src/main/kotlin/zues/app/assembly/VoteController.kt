@@ -160,6 +160,7 @@ class VoteController(private val acts: VoteActs, private val who: WhoAsks, priva
         return views(rows, rows.mapNotNull { it.reverses }.toSet(), served)
     }
 
+    // Rule: PM-SEC-010 — a correction's why is opened for the answer
     private fun views(rows: List<Vote>, reversed: Set<UUID>, served: Map<UUID, String>? = null) = rows.map {
         VoteView(
             it.id, it.sessionNo, it.partyId, it.unitId, it.weight.plain(), it.choice, it.channel, it.castAt, it.reverses, sealedRows.open(it.entranceId, VOTE_CORRECTION, it.correctionSealed, it.correction), it.recordedBy, it.id !in reversed,
