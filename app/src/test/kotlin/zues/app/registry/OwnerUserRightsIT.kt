@@ -96,9 +96,11 @@ class OwnerUserRightsIT {
             .andExpect(jsonPath("$.units[0].ownerUserRights[0].documentRef").value("нот. акт № 12/2026"))
 
         // an entry is never edited, deleted or emptied — by any caller of the database the application connects as
+        val stored = { jdbc.queryForObject("SELECT encode(terms_sealed, 'hex') FROM registry.owner_user_rights WHERE id = ? AND terms IS NULL", String::class.java, first) }
+        val before = stored()
         assertThat(jdbc.update("UPDATE registry.owner_user_rights SET terms = 'друго' WHERE id = ?", first)).isZero()
         assertThat(jdbc.update("DELETE FROM registry.owner_user_rights WHERE id = ?", first)).isZero()
-        assertThat(jdbc.queryForObject("SELECT terms FROM registry.owner_user_rights WHERE id = ?", String::class.java, first)).isEqualTo("ползва мазето")
+        assertThat(stored()).isEqualTo(before)
         assertThat(count()).isEqualTo(2)
         assertThatThrownBy { jdbc.execute("TRUNCATE registry.owner_user_rights") }.hasMessageContaining("not emptied")
     }

@@ -105,6 +105,7 @@ class RegistryService(
     private val clock: Clock,
     private val keys: EntranceKeys,
     private val identities: PartyIdentities,
+    private val pets: AnimalRepository,
 ) : RegisteredEntrances {
     /** Every entrance the scope sees — at start, in a SYSTEM scope, all of them (the keyring's assertion 4, ADR-017 §2.4). */
     override fun ids(): List<UUID> = entrances.findAll().map { it.id }
@@ -337,7 +338,7 @@ class RegistryService(
             ?: throw NoSuchElementException("no unit $unitId in entrance $entranceId")
         val today = LocalDate.parse(toSofiaDate(clock.instant()))               // a Sofia calendar day (PM-SYS-004)
         return animals.map { animal ->
-            aggregates.insert(
+            pets.insert(
                 Animal(
                     id = UUID.randomUUID(),
                     entranceId = entranceId,
@@ -426,10 +427,10 @@ class RegistryService(
     /** Record, or correct, the day an animal left the unit — as for a resident (Rule: PM-BOOK-005, PM-BOOK-008). */
     @Transactional
     fun endAnimalStay(entranceId: UUID, unitId: UUID, animalId: UUID, on: LocalDate): Animal {
-        val animal = aggregates.findById(animalId, Animal::class.java)
+        val animal = pets.findById(animalId)
             ?.takeIf { it.entranceId == entranceId && it.unitId == unitId }
             ?: throw NoSuchElementException("no animal $animalId in unit $unitId")
         require(on > animal.validFrom) { "the move-out ($on) must be after the move-in (${animal.validFrom})" }
-        return aggregates.update(animal.copy(validTo = on, endRecordedOn = LocalDate.parse(toSofiaDate(clock.instant()))))
+        return pets.update(animal.copy(validTo = on, endRecordedOn = LocalDate.parse(toSofiaDate(clock.instant()))))
     }
 }
