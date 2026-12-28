@@ -124,6 +124,9 @@ internal val BREACH_DESCRIPTION = PersonalField("evidence.document.breach_descri
 /** The older validation report (json, written no more): it names a signer, as the report that replaced it (PM-DOC-008). */
 internal val VALIDATION_REPORT = PersonalField("evidence.document.signature_validation_report")
 
+/** Who signed, as the baseline kept it (json; no code writes it): names. */
+internal val SIGNED_BY = PersonalField("evidence.document.signed_by")
+
 /** This module's own tables, written once and read. What a document must satisfy is [admit]'s and [Documents]'. */
 @Repository
 internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
@@ -375,7 +378,7 @@ class LegacyFilesToSeal internal constructor(private val store: DocumentStore, p
 
 /**
  * A document's values written in plaintext before they were sealed (PM-SEC-010, ADR-017 §2.3, §2.5) — who keeps the
- * paper (PM-DOC-007), what the breach was (PM-DOC-004), either signature report (PM-DOC-008) — sealed in place by the
+ * paper (PM-DOC-007), what the breach was (PM-DOC-004), either signature report (PM-DOC-008), who signed — sealed in place by the
  * one-off `DOMUVAI_SEAL_EXISTING=1` command: each under its document's entrance key, opened again to prove it, and the
  * plaintext emptied in the one update the table's trigger lets through (V202612280029). The record is unchanged, only
  * its storage form (PM-DOC-001). What is sealed is recorded by document id, never a value (PM-SEC-004). A second run
@@ -383,11 +386,11 @@ class LegacyFilesToSeal internal constructor(private val store: DocumentStore, p
  */
 @Component
 class LegacyFieldsToSeal internal constructor(private val jdbc: JdbcClient, private val cipher: FieldCipher, private val audit: PlaintextPurgeLog) : PlaintextToSeal {
-    override val what = "evidence.document (paper_custodian, breach_description, signature_report, signature_validation_report)"
+    override val what = "evidence.document (paper_custodian, breach_description, signature_report, signature_validation_report, signed_by)"
 
     private class Plain(
         val id: UUID, val entranceId: UUID, val contentHash: String, val custodian: String?, val breach: String?,
-        val report: ByteArray?, val reportHash: String?, val validation: String?,
+        val report: ByteArray?, val reportHash: String?, val validation: String?, val signedBy: String?,
     )
 
     // Rule: PM-SEC-010
@@ -396,24 +399,26 @@ class LegacyFieldsToSeal internal constructor(private val jdbc: JdbcClient, priv
     override fun sealExisting(): Int {
         val plain = jdbc.sql(
             "SELECT id, entrance_id, content_hash, paper_custodian, breach_description, signature_report, signature_report_hash, " +
-                "signature_validation_report::text FROM evidence.document WHERE paper_custodian IS NOT NULL OR breach_description IS NOT NULL " +
-                "OR signature_report IS NOT NULL OR signature_validation_report IS NOT NULL ORDER BY id FOR UPDATE",
+                "signature_validation_report::text, signed_by::text FROM evidence.document WHERE paper_custodian IS NOT NULL OR breach_description IS NOT NULL " +
+                "OR signature_report IS NOT NULL OR signature_validation_report IS NOT NULL OR signed_by IS NOT NULL ORDER BY id FOR UPDATE",
         ).query { rs, _ ->
             Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getString(4), rs.getString(5),
-                rs.getBytes(6), rs.getString(7), rs.getString(8))
+                rs.getBytes(6), rs.getString(7), rs.getString(8), rs.getString(9))
         }.list()
         val run = audit.run()
         plain.forEach { row ->
             row.report?.let { check(sha256(it) == row.reportHash) { "the report of document ${row.id} is not the one its hash names; nothing is sealed" } }
             val updated = jdbc.sql(
                 "UPDATE evidence.document SET paper_custodian = NULL, paper_custodian_sealed = ?, breach_description = NULL, breach_description_sealed = ?, " +
-                    "signature_report = NULL, signature_report_sealed = ?, signature_validation_report = NULL, signature_validation_report_sealed = ? " +
+                    "signature_report = NULL, signature_report_sealed = ?, signature_validation_report = NULL, signature_validation_report_sealed = ?, " +
+                    "signed_by = NULL, signed_by_sealed = ? " +
                     "WHERE id = ? AND entrance_id = ?",
             ).params(
                 row.custodian?.let { sealedAndOpened(row.entranceId, PAPER_CUSTODIAN, it) },
                 row.breach?.let { sealedAndOpened(row.entranceId, BREACH_DESCRIPTION, it) },
                 row.report?.let { sealedBytesAndOpened(row.entranceId, SIGNATURE_REPORT, it) },
                 row.validation?.let { sealedAndOpened(row.entranceId, VALIDATION_REPORT, it) },
+                row.signedBy?.let { sealedAndOpened(row.entranceId, SIGNED_BY, it) },
                 row.id, row.entranceId,
             ).update()
             // a row nothing was changed for stops the command, and the transaction rolls every row back
@@ -421,6 +426,7 @@ class LegacyFieldsToSeal internal constructor(private val jdbc: JdbcClient, priv
             val emptied = listOfNotNull(
                 row.custodian?.let { "paper_custodian" }, row.breach?.let { "breach_description" },
                 row.report?.let { "signature_report" }, row.validation?.let { "signature_validation_report" },
+                row.signedBy?.let { "signed_by" },
             )
             audit.record(run, row.entranceId, "evidence.document", row.id, row.contentHash, emptied)
         }

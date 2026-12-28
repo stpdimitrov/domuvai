@@ -90,14 +90,14 @@ class LegacyPlaintextPurgeIT {
         val id = UUID.randomUUID()
         val report = "<signer>Иван Петров</signer>".toByteArray()
         pastTriggers("evidence.blob", "blob_is_sealed") {
-            pastTriggers("evidence.document", "document_is_not_legacy", "document_names_are_sealed", "document_report_is_sealed", "document_validation_report_is_sealed") {
+            pastTriggers("evidence.document", "document_is_not_legacy", "document_names_are_sealed", "document_report_is_sealed", "document_validation_report_is_sealed", "document_signed_by_is_sealed") {
                 listOfNotNull(file, display).forEach { jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?) ON CONFLICT DO NOTHING", it, it) }
                 jdbc.update(
                     "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, display_copy_hash, media_type, author_party_id, document_key, version_no, legacy_plaintext, " +
                         "paper_location, paper_custodian, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
-                        "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result, signature_validation_report) " +
+                        "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result, signature_validation_report, signed_by) " +
                         "VALUES (?, ?, ?, 'CONSTATIVE_PROTOCOL', encode(sha256(?), 'hex'), encode(sha256(?), 'hex'), 'application/pdf', ?, ?, 1, true, " +
-                        "'архив', 'Мария Иванова', ?, 'паркира в общия двор', now(), 'двора', ?, 'application/xml', encode(sha256(?), 'hex'), 'Валидатор', now(), 'TOTAL-PASSED', '{\"signer\": \"Иван Петров\"}')",
+                        "'архив', 'Мария Иванова', ?, 'паркира в общия двор', now(), 'двора', ?, 'application/xml', encode(sha256(?), 'hex'), 'Валидатор', now(), 'TOTAL-PASSED', '{\"signer\": \"Иван Петров\"}', '[\"Георги Димов\"]')",
                     id, entranceId, "party:$author", file, display, author, id, author, report, report,
                 )
             }
@@ -167,6 +167,40 @@ class LegacyPlaintextPurgeIT {
                 legacy.id,
             )
         }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("stored only sealed")
+    }
+
+    private fun signedBy(id: UUID) =
+        jdbc.queryForMap("SELECT signed_by::text AS plain, signed_by_sealed AS sealed FROM evidence.document WHERE id = ?", id)
+
+    @Test
+    fun `PM-SEC-010 a new signed_by is stored sealed, never in plaintext`() {
+        val legacy = legacyProtocol()
+        // no path of the application writes it: a document stored now holds neither form, and a plaintext one is refused
+        val entranceId = entrance()
+        val author = party(entranceId)
+        val stored = EntranceScope.within(EntranceScope.of(entranceId)) {
+            documents.store(StoreDocument(entranceId, "party:$author", "NOTICE", "text/plain", "покана ${UUID.randomUUID()}".toByteArray(), author))
+        }
+        assertThat(signedBy(stored.id).values).containsOnlyNulls()
+        assertThatThrownBy {
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no, signed_by) " +
+                    "SELECT gen_random_uuid(), entrance_id, entity_ref, 'NOTICE', content_hash, media_type, author_party_id, gen_random_uuid(), 1, '[\"Георги Димов\"]' FROM evidence.document WHERE id = ?",
+                stored.id,
+            )
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("stored only sealed")
+        // a row of before keeps its names against any change but the sealing
+        jdbc.update("UPDATE evidence.document SET signed_by = '[\"друг\"]' WHERE id = ?", legacy.id)
+        jdbc.update("UPDATE evidence.document SET signed_by = NULL WHERE id = ?", legacy.id)
+        assertThat(signedBy(legacy.id)["plain"]).isEqualTo("""["Георги Димов"]""")
+        sealAll()
+        val row = signedBy(legacy.id)
+        assertThat(row["plain"]).isNull()
+        assertThat(system { cipher.open(legacy.entranceId, SIGNED_BY, row["sealed"] as ByteArray) }).isEqualTo("""["Георги Димов"]""")
+        // and the sealed one is neither replaced nor emptied
+        jdbc.update("UPDATE evidence.document SET signed_by_sealed = ? WHERE id = ?", byteArrayOf(1), legacy.id)
+        jdbc.update("UPDATE evidence.document SET signed_by_sealed = NULL WHERE id = ?", legacy.id)
+        assertThat(signedBy(legacy.id)["sealed"] as ByteArray).isEqualTo(row["sealed"] as ByteArray)
     }
 
     @Test
@@ -293,14 +327,14 @@ class LegacyPlaintextPurgeIT {
         val lines = log.list.map { it.formattedMessage }
         assertThat(lines).anyMatch { it.contains("plaintext file(s) removed") && it.contains(sha256(legacy.file)) && it.contains(legacy.entranceId.toString()) }
         assertThat(lines).anyMatch { it.contains("sealed in place") && it.contains(legacy.id.toString()) }
-        assertThat(lines.joinToString()).doesNotContain(String(legacy.file), "Мария Иванова", "паркира", "Иван Петров")
+        assertThat(lines.joinToString()).doesNotContain(String(legacy.file), "Мария Иванова", "паркира", "Иван Петров", "Георги Димов")
         // the durable record, written with the change: the file by its hash in its entrance, the document by its id
         val rows = jdbc.queryForList(
             "SELECT what, row_id, content_hash, array_to_string(columns, ',') AS columns FROM evidence.plaintext_purge_log WHERE entrance_id = ? ORDER BY what", legacy.entranceId,
         )
         assertThat(rows.map { listOf(it["what"], it["row_id"], it["content_hash"], it["columns"]) }).containsExactly(
             listOf("evidence.blob", null, sha256(legacy.file), "bytes"),
-            listOf("evidence.document", legacy.id, sha256(legacy.file), "paper_custodian,breach_description,signature_report,signature_validation_report"),
+            listOf("evidence.document", legacy.id, sha256(legacy.file), "paper_custodian,breach_description,signature_report,signature_validation_report,signed_by"),
         )
         // and it is kept as written
         listOf("UPDATE evidence.plaintext_purge_log SET columns = ARRAY['x'] WHERE entrance_id = ?", "DELETE FROM evidence.plaintext_purge_log WHERE entrance_id = ?").forEach { sql ->
@@ -309,12 +343,21 @@ class LegacyPlaintextPurgeIT {
     }
 
     @Test
+    fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
+        val legacy = legacyProtocol()
+        system { fields.sealExisting() }
+        val first = signedBy(legacy.id)["sealed"] as ByteArray
+        assertThat(system { fields.sealExisting() }).isZero()
+        assertThat(signedBy(legacy.id)["sealed"] as ByteArray).isEqualTo(first)
+    }
+
+    @Test
     fun `PM-SEC-010 purging twice changes nothing`() {
         val legacy = legacyProtocol()
         assertThat(sealAll()).isGreaterThanOrEqualTo(3)          // the file sealed and removed, the document sealed
-        val before = jdbc.queryForMap("SELECT paper_custodian_sealed, breach_description_sealed, signature_report_sealed FROM evidence.document WHERE id = ?", legacy.id)
+        val before = jdbc.queryForMap("SELECT paper_custodian_sealed, breach_description_sealed, signature_report_sealed, signed_by_sealed FROM evidence.document WHERE id = ?", legacy.id)
         assertThat(sealAll()).isZero()
-        val after = jdbc.queryForMap("SELECT paper_custodian_sealed, breach_description_sealed, signature_report_sealed FROM evidence.document WHERE id = ?", legacy.id)
+        val after = jdbc.queryForMap("SELECT paper_custodian_sealed, breach_description_sealed, signature_report_sealed, signed_by_sealed FROM evidence.document WHERE id = ?", legacy.id)
         assertThat(after.mapValues { (it.value as ByteArray).toList() }).isEqualTo(before.mapValues { (it.value as ByteArray).toList() })
         assertThat(blobs(legacy.file)).isZero()
     }
