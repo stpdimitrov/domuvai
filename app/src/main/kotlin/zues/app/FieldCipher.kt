@@ -49,6 +49,9 @@ interface FieldCipher {
 
     /** The blind index of [value] for an equality look-up on [field]: a keyed hash, never the plaintext (§2.3). */
     fun index(entranceId: UUID, field: PersonalField, value: String): ByteArray
+
+    /** As [index], under the key version that sealed [sealed]: two rows' indexes then compare across a key rotation. */
+    fun indexAs(entranceId: UUID, field: PersonalField, value: String, sealed: ByteArray): ByteArray
 }
 
 /** A sealed value that does not open here: named by entrance and field, never by what it holds. */
@@ -102,7 +105,20 @@ class EnvelopeFieldCipher(private val keyring: Keyring) : FieldCipher {
     override fun index(entranceId: UUID, field: PersonalField, value: String): ByteArray {
         inScope(entranceId)
         val dek = keyring.current(entranceId)
-        val indexKey = try { hkdf(dek.key, INDEX_SALT, "$entranceId:${field.qualified}:k${dek.version}".toByteArray()) } finally { dek.key.fill(0) }
+        return indexUnder(entranceId, field, value, dek.key, dek.version)
+    }
+
+    // Rule: PM-SEC-010
+    override fun indexAs(entranceId: UUID, field: PersonalField, value: String, sealed: ByteArray): ByteArray {
+        inScope(entranceId)
+        if (sealed.size < HEADER + TAG || sealed[0] != FORMAT) throw SealedValueRefused(entranceId, field, "not a sealed value of this format")
+        val version = ByteBuffer.wrap(sealed, 1, 4).int
+        return indexUnder(entranceId, field, value, keyring.dek(entranceId, version), version)
+    }
+
+    /** [dek] is this call's own copy, zeroed here. */
+    private fun indexUnder(entranceId: UUID, field: PersonalField, value: String, dek: ByteArray, version: Int): ByteArray {
+        val indexKey = try { hkdf(dek, INDEX_SALT, "$entranceId:${field.qualified}:k$version".toByteArray()) } finally { dek.fill(0) }
         return try { hmac(indexKey, field.normalised(value).toByteArray(Charsets.UTF_8)) } finally { indexKey.fill(0) }
     }
 

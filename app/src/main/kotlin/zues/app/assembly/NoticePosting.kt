@@ -35,7 +35,8 @@ data class NoticePosting(
     val photoHash: String,
     val statedScheduledAt: Instant,
     val statedPlace: String,
-    val statedAgenda: String,
+    /** The full agenda stated; stored only sealed (PM-SEC-010), plaintext here only as written or once opened. */
+    val statedAgenda: String?,
     val recordedAt: Instant,
     /** The sign-in that recorded the act, as tied to the convenor at that moment (PM-SEC-001). */
     val loginIssuer: String? = null,
@@ -43,6 +44,9 @@ data class NoticePosting(
     /** An agent-drafted notice names its proposal and the person's release of it; the database refuses one without (PM-AI-002). */
     val proposalId: UUID? = null,
     val noticeReleaseId: UUID? = null,
+    val statedAgendaSealed: ByteArray? = null,
+    /** The stated agenda's blind index (PM-SEC-010): what the database compares with the release's, which it cannot read. */
+    val statedAgendaHash: ByteArray? = null,
 )
 
 interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID> {
@@ -102,10 +106,10 @@ class NoticeService(
         val release = releaseId?.let { id ->
             released.firstOrNull { it.id == id } ?: throw NoSuchElementException("no release $id of this assembly's notice")
         }
-        if (release == null) released.firstOrNull { it.states(assembly, items) }?.let {
+        if (release == null) released.firstOrNull { it.states(assembly, items, rows.agendaStated(it)) }?.let {
             throw IllegalStateException("this notice was released from an agent draft (release ${it.id}): its posting names that release (PM-AI-002)")
         }
-        check(release?.states(assembly, items) ?: true) {
+        check(release?.let { it.states(assembly, items, rows.agendaStated(it)) } ?: true) {
             "the release states another meeting: the date, hour, place or agenda changed since it was released (PM-AI-002, PM-GA-006)"
         }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
@@ -119,13 +123,13 @@ class NoticeService(
             loginIssuer = by.loginIssuer, loginSubject = by.loginSubject,
             proposalId = release?.proposalId, noticeReleaseId = release?.id,
         )
-        try {
-            aggregates.insert(act)
+        val stored = try {
+            rows.insert(act, (release ?: released.maxByOrNull { it.releasedAt })?.statedAgendaSealed)
         } catch (e: DbActionExecutionException) {
             if (missingReference(e) != null) throw IllegalArgumentException("the signatory $coSignatoryPartyId is not a registered party")
             throw e
         }
         assemblies.save(assembly.copy(status = AssemblyStatus.NOTICED.name, noticePostedAt = postedAt, noticePostingId = act.id))
-        return act
+        return stored
     }
 }

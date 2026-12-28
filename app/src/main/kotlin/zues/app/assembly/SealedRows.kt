@@ -26,6 +26,11 @@ internal val NECESSARY_REASON = PersonalField("assembly.agenda_item.necessary_re
 internal val URGENCY_REASON = PersonalField("assembly.assembly.urgency_reason")
 internal val AGENDA_TEXT = PersonalField("assembly.agenda_item.text")
 internal val PENDING_TEXT = PersonalField("assembly.pending_agenda_item.text")
+internal val POSTED_AGENDA = PersonalField("assembly.notice_posting.stated_agenda")
+internal val RELEASED_AGENDA = PersonalField("assembly.notice_release.stated_agenda")
+internal val RELEASED_CONTENT = PersonalField("assembly.notice_release.content")
+/** The one label a stated agenda's blind index is made under, a posting's and a release's alike, so the two compare. */
+private val AGENDA_INDEX = RELEASED_AGENDA
 
 /**
  * The writes of assembly's rows that hold personal data, and the one way such a value is read back (Rule: PM-SEC-010).
@@ -42,6 +47,9 @@ interface AssemblyRows {
     fun insert(row: ProtocolArchive): ProtocolArchive
     fun insert(row: Vote): Vote
     fun insert(row: Proxy): Proxy
+    /** [asRelease] is the sealed agenda of the release the posting is compared with: its index is made under that key version. */
+    fun insert(row: NoticePosting, asRelease: ByteArray?): NoticePosting
+    fun insert(row: NoticeRelease): NoticeRelease
     fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray?, plaintext: String?): String?
 
     // Rule: PM-SEC-010
@@ -53,6 +61,13 @@ interface AssemblyRows {
     /** [row] with its words in plaintext, for the papers and notices that state them; never one to save back. */
     // Rule: PM-SEC-010
     fun opened(row: AgendaItem): AgendaItem = row.copy(text = itemText(row))
+
+    /** [row] with the agenda it stated in plaintext, for those who may read the notice; never one to save back. */
+    // Rule: PM-SEC-010
+    fun opened(row: NoticePosting): NoticePosting = row.copy(statedAgenda = open(row.entranceId, POSTED_AGENDA, row.statedAgendaSealed, row.statedAgenda))
+
+    // Rule: PM-SEC-010
+    fun agendaStated(row: NoticeRelease): String? = open(row.entranceId, RELEASED_AGENDA, row.statedAgendaSealed, row.statedAgenda)
 }
 
 internal fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -139,6 +154,27 @@ class SealedAssemblyRows(private val jdbc: JdbcTemplate, private val cipher: Fie
         )
         return row
     }
+
+    // Rule: PM-SEC-010 — the agenda a posted notice stated is stored only sealed, its index beside it; the row answered keeps the words
+    override fun insert(row: NoticePosting, asRelease: ByteArray?): NoticePosting {
+        val agenda = checkNotNull(row.statedAgenda)
+        val sealed = cipher.seal(row.entranceId, POSTED_AGENDA, agenda)
+        val index = cipher.indexAs(row.entranceId, AGENDA_INDEX, agenda, asRelease ?: sealed)
+        return aggregates.insert(row.copy(statedAgenda = null, statedAgendaSealed = sealed, statedAgendaHash = index)).copy(statedAgenda = agenda)
+    }
+
+    // Rule: PM-SEC-010 — the released text and its agenda are stored only sealed; content_hash stays the text's (PM-AI-002)
+    override fun insert(row: NoticeRelease): NoticeRelease {
+        val content = checkNotNull(row.content)
+        val agenda = checkNotNull(row.statedAgenda)
+        val sealed = cipher.seal(row.entranceId, RELEASED_AGENDA, agenda)
+        return aggregates.insert(
+            row.copy(
+                content = null, contentSealed = cipher.seal(row.entranceId, RELEASED_CONTENT, content),
+                statedAgenda = null, statedAgendaSealed = sealed, statedAgendaHash = cipher.indexAs(row.entranceId, AGENDA_INDEX, agenda, sealed),
+            ),
+        ).copy(content = content, statedAgenda = agenda)
+    }
 }
 
 /** The agenda items taken off; why one was may name a person, so it is stored only sealed. */
@@ -209,7 +245,8 @@ class PendingAgendaStore(private val jdbc: JdbcClient, private val cipher: Field
 @Component
 class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
     override val what = "assembly (paper_decision.custodian, .decision_text, .correction_reason, protocol_archive.custodian, proxy.bar_registration, " +
-        "vote.correction, agenda_removal.reason, agenda_item.necessary_reason, assembly.urgency_reason, agenda_item.text, pending_agenda_item.text)"
+        "vote.correction, agenda_removal.reason, agenda_item.necessary_reason, assembly.urgency_reason, agenda_item.text, pending_agenda_item.text, " +
+        "notice_posting.stated_agenda, notice_release.content, .stated_agenda)"
 
     private class Plain(val id: UUID, val entranceId: UUID, val value: String)
 
@@ -277,7 +314,34 @@ class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: F
                 "UPDATE assembly.pending_agenda_item SET text = NULL, text_sealed = ? WHERE id = ? AND text_sealed IS NULL",
                 sealedAndOpened(it, PENDING_TEXT), it.id,
             )
+        } + each("assembly.notice_posting", "id", "stated_agenda") {
+            jdbc.update(
+                "UPDATE assembly.notice_posting SET stated_agenda = NULL, stated_agenda_sealed = ?, stated_agenda_hash = ? WHERE id = ? AND stated_agenda_sealed IS NULL",
+                sealedAndOpened(it, POSTED_AGENDA), cipher.index(it.entranceId, AGENDA_INDEX, it.value), it.id,
+            )
+        } + sealReleases()
+    }
+
+    /** A release takes one update, so its text and its agenda are sealed together. */
+    // Rule: PM-SEC-010
+    private fun sealReleases(): Int {
+        val plain = jdbc.query(
+            "SELECT id, entrance_id, content, stated_agenda FROM assembly.notice_release WHERE content IS NOT NULL ORDER BY 1 FOR UPDATE",
+            { rs, _ ->
+                val id = rs.getObject(1, UUID::class.java)
+                val entranceId = rs.getObject(2, UUID::class.java)
+                Plain(id, entranceId, rs.getString(3)) to Plain(id, entranceId, rs.getString(4))
+            },
+        )
+        plain.forEach { (content, agenda) ->
+            val updated = jdbc.update(
+                """UPDATE assembly.notice_release SET content = NULL, content_sealed = ?, stated_agenda = NULL, stated_agenda_sealed = ?,
+                     stated_agenda_hash = ? WHERE id = ? AND content_sealed IS NULL""",
+                sealedAndOpened(content, RELEASED_CONTENT), sealedAndOpened(agenda, RELEASED_AGENDA), cipher.index(agenda.entranceId, AGENDA_INDEX, agenda.value), content.id,
+            )
+            check(updated == 1) { "assembly.notice_release ${content.id} was not sealed: the table let no change through; nothing is sealed" }
         }
+        return plain.size
     }
 
     private fun each(table: String, key: String, column: String, seal: (Plain) -> Int): Int {

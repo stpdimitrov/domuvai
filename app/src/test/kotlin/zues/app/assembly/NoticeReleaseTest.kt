@@ -57,7 +57,7 @@ class NoticeReleaseTest {
         override fun citing(entranceId: UUID, sourceId: UUID) = drafts.values.filter { it.entranceId == entranceId && cites[it.id] == sourceId }
     }
     private val acts = AssemblyActs(acting, assemblies, mock(), mock(), mock(), mock(), mock(), mock(), mock())
-    private val service = NoticeReleases(acts, assemblies, agenda, RowsOnAggregates(aggregates), proposals, aggregates, releases, events, clock)
+    private val service = NoticeReleases(acts, assemblies, agenda, RowsOnAggregates(aggregates), proposals, releases, events, clock)
 
     private fun who(party: UUID) = Asking(Login(issuer, "login-$party"), party)
 
@@ -77,7 +77,7 @@ class NoticeReleaseTest {
         assertThat(release.content).isEqualTo(good)
         assertThat(release.contentHash).isEqualTo(draft.contentHash).isEqualTo(release.proposedHash)
         assertThat(release.basisHash).isEqualTo(draft.basisHash)
-        assertThat(release.states(assembly, items)).isTrue()                                             // what it states, as the records stood
+        assertThat(release.states(assembly, items, release.statedAgenda)).isTrue()                                             // what it states, as the records stood
         assertThat(release.statedAgenda).isEqualTo("1. Отчет на управителя")
         verify(aggregates).insert(release)
         val raised = argumentCaptor<NoticeReleased>().also { verify(events).publishEvent(it.capture()) }.firstValue
@@ -145,8 +145,8 @@ class NoticeReleaseTest {
     fun `PM-GA-004 the released notice is posted as any other - a change to the assembly since the release voids the released text`() {
         val release = service.release(who(manager), entranceId, assembly.id, ReleaseNoticeRequest(proposal(good).id))
         val moved = assembly.copy(place = "двора")
-        assertThat(noticeLacks(release.content, assembly, items)).isEmpty()
-        assertThat(noticeLacks(release.content, moved, items)).containsExactly("мястото на събранието (двора)")
+        assertThat(noticeLacks(release.content!!, assembly, items)).isEmpty()
+        assertThat(noticeLacks(release.content!!, moved, items)).containsExactly("мястото на събранието (двора)")
     }
 
     @Test
