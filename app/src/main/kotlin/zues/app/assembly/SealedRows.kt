@@ -240,6 +240,7 @@ class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: F
     }
 
     /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+    // Rule: PM-SEC-010
     private fun sealedAndOpened(row: Plain, field: PersonalField): ByteArray = cipher.seal(row.entranceId, field, row.value).also {
         check(cipher.open(row.entranceId, field, it) == row.value) { "a sealed ${field.qualified} of entrance ${row.entranceId} does not open to what was sealed; nothing is emptied" }
     }
