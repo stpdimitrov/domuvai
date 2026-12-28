@@ -95,10 +95,26 @@ class AssetsIT {
     private fun json(login: String, path: String, body: String) =
         mvc.perform(post(path).with(signed(login)).contentType(MediaType.APPLICATION_JSON).content(body))
 
-    private fun inspect(e: Entrance, asset: String, on: LocalDate, due: LocalDate?, kind: String = "PERIODIC") = json(
+    private fun inspect(e: Entrance, asset: String, on: LocalDate, due: LocalDate?, kind: String = "PERIODIC", inspector: String = "ИДТН") = json(
         e.manager, "/api/maintenance/entrances/${e.id}/assets/$asset/inspections",
-        """{"inspectedOn":"$on","inspector":"ИДТН","documentId":"${e.document}","outcome":"PASSED","kind":"$kind"${due?.let { ",\"nextDueOn\":\"$it\"" } ?: ""}}""",
+        """{"inspectedOn":"$on","inspector":"$inspector","documentId":"${e.document}","outcome":"PASSED","kind":"$kind"${due?.let { ",\"nextDueOn\":\"$it\"" } ?: ""}}""",
     )
+
+    @Test
+    fun `PM-SEC-010 no calendar task names the inspector, neither as raised nor as met`() {
+        val e = entrance()
+        val base = "/api/maintenance/entrances/${e.id}/assets"
+        val lift = json(e.manager, base, """{"type":"LIFT","description":"Асансьор"}""")
+            .andReturn().response.contentAsString.substringAfter("\"assetId\":\"").substringBefore('"')
+        val name = "инж. Стоянка Вълчанова"
+        inspect(e, lift, today.minusDays(400), null, inspector = name).andExpect(status().isOk)
+        inspect(e, lift, today.minusDays(30), null, inspector = name).andExpect(status().isOk)   // meets the first one's task
+        val tasks = EntranceScope.within(EntranceScope.System("test: the calendar")) {
+            jdbc.queryForList("SELECT t.basis, m.basis AS met FROM compliance.statutory_task t LEFT JOIN compliance.statutory_task_met m ON m.task_id = t.id WHERE t.entrance_id = ?", e.id)
+        }
+        assertThat(tasks.mapNotNull { it["met"] }).hasSize(2)   // the registration's task and the first inspection's
+        tasks.forEach { task -> listOfNotNull(task["basis"], task["met"]).forEach { assertThat(it as String).doesNotContain("Вълчанова") } }
+    }
 
     @Test
     fun `PM-MNT-006 each inspection's next obligation is a compliance calendar task, met by the next inspection`() {

@@ -1,9 +1,17 @@
 package zues.app.maintenance
 
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.evidence.Documents
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -16,15 +24,9 @@ import zues.kernel.toSofiaDate
 import zues.law.ACCESS_NOTICE_PERIOD_DAYS
 import zues.law.ACCESS_REFUSAL_SIGNING_OWNERS
 import zues.law.MAYOR_ACCESS_ORDER_MONTHS
+import zues.law.constantInForce
 import zues.law.statutoryDeadline
 import zues.law.statutoryMonthDeadline
-import zues.law.constantInForce
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** The works on the common parts an owner must let into their unit for (PM-MNT-004, чл. 6 ал. 1 т. 12 ЗУЕС). */
 enum class AccessPurpose { SURVEY, DESIGN, MEASUREMENT, CONSTRUCTION, INSTALLATION }
@@ -102,23 +104,29 @@ fun answerDue(noticeGivenOn: LocalDate, stated: LocalDate?): Pair<LocalDate?, In
 fun mayorOrderDue(requestedOn: LocalDate): LocalDate? =
     constantInForce(MAYOR_ACCESS_ORDER_MONTHS, requestedOn.toString())?.value?.toInt()?.let { LocalDate.parse(statutoryMonthDeadline(requestedOn.toString(), it, requestedOn.toString())) }
 
+// Rule: PM-SEC-010
+internal val REFUSAL_REASON = PersonalField("maintenance.access_answer.refusal_reason")
+internal val ESCALATION_NOTE = PersonalField("maintenance.access_escalation.note")
+
 /** The module's access-request tables, added to and read; all append-only — the database sees to that. */
 @Repository
-class AccessRequestStore(private val jdbc: JdbcClient) {
+class AccessRequestStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun add(entranceId: UUID, r: AccessRequest, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.access_request (id, entrance_id, work_order_id, unit_id, purpose, notice_given_on, notice_document_id, answer_due_on, access_on, notice_period_days, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(r.requestId, entranceId, r.workOrderId, r.unitId, r.purpose.name, r.noticeGivenOn, r.noticeDocumentId, r.answerDueOn, r.accessOn, r.noticePeriodDays, Timestamp.from(r.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun answer(entranceId: UUID, requestId: UUID, a: AccessAnswered, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.access_answer (request_id, entrance_id, answer, refusal_reason, answered_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .params(requestId, entranceId, a.answer.name, a.refusalReason, a.answeredOn, Timestamp.from(a.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.access_answer (request_id, entrance_id, answer, refusal_reason_sealed, answered_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(requestId, entranceId, a.answer.name, a.refusalReason?.let { cipher.seal(entranceId, REFUSAL_REASON, it) }, a.answeredOn, Timestamp.from(a.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun escalate(entranceId: UUID, requestId: UUID, e: AccessEscalated, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.access_escalation (request_id, entrance_id, escalated_on, note, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .params(requestId, entranceId, e.escalatedOn, e.note, e.documentId, Timestamp.from(e.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.access_escalation (request_id, entrance_id, escalated_on, note_sealed, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(requestId, entranceId, e.escalatedOn, cipher.seal(entranceId, ESCALATION_NOTE, e.note), e.documentId, Timestamp.from(e.recordedAt), actedBy).update()
     }
 
     fun requestMayor(entranceId: UUID, requestId: UUID, m: MayorRequested, actedBy: UUID?) {
@@ -143,11 +151,11 @@ class AccessRequestStore(private val jdbc: JdbcClient) {
         val ordered = jdbc.sql("SELECT request_id, ordered_on, document_id, recorded_at FROM maintenance.access_mayor_order WHERE entrance_id = ?").param(entranceId)
             .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to MayorOrdered(rs.getObject("ordered_on", LocalDate::class.java), rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant()) }
             .list().toMap()
-        val answers = jdbc.sql("SELECT request_id, answer, refusal_reason, answered_on, recorded_at FROM maintenance.access_answer WHERE entrance_id = ?").param(entranceId)
-            .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to AccessAnswered(AccessAnswer.valueOf(rs.getString("answer")), rs.getString("refusal_reason"), rs.getObject("answered_on", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant()) }
+        val answers = jdbc.sql("SELECT request_id, answer, refusal_reason, refusal_reason_sealed, answered_on, recorded_at FROM maintenance.access_answer WHERE entrance_id = ?").param(entranceId)
+            .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to AccessAnswered(AccessAnswer.valueOf(rs.getString("answer")), rs.personal(cipher, entranceId, REFUSAL_REASON), rs.getObject("answered_on", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant()) }
             .list().toMap()
-        val escalations = jdbc.sql("SELECT request_id, escalated_on, note, document_id, recorded_at FROM maintenance.access_escalation WHERE entrance_id = ?").param(entranceId)
-            .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to AccessEscalated(rs.getObject("escalated_on", LocalDate::class.java), rs.getString("note"), rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant()) }
+        val escalations = jdbc.sql("SELECT request_id, escalated_on, note, note_sealed, document_id, recorded_at FROM maintenance.access_escalation WHERE entrance_id = ?").param(entranceId)
+            .query { rs, _ -> rs.getObject("request_id", UUID::class.java) to AccessEscalated(rs.getObject("escalated_on", LocalDate::class.java), rs.personal(cipher, entranceId, ESCALATION_NOTE)!!, rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant()) }
             .list().toMap()
         return jdbc.sql("SELECT id, work_order_id, unit_id, purpose, notice_given_on, notice_document_id, answer_due_on, access_on, notice_period_days, recorded_at FROM maintenance.access_request WHERE entrance_id = ? ORDER BY recorded_at, id")
             .param(entranceId).query { rs, _ ->

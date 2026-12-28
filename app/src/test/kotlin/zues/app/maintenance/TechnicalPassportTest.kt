@@ -41,7 +41,7 @@ class TechnicalPassportTest {
         val id = UUID.randomUUID()
         val document = UUID.randomUUID()
         val measure = PassportMeasure(2, "Укрепване на козирката над входа", LocalDate.of(2027, 6, 30), 1_250_000, UUID(0, 0))
-        val task = measureTask(id, "GA-7", issued, "инж. Тодорова", document, 2, measure)
+        val task = measureTask(id, "GA-7", issued, document, 2, measure)
         assertThat(task.ruleId).isEqualTo("PM-MNT-005")
         assertThat(task.subject).isEqualTo("$id/2")
         assertThat(task.dueOn).isEqualTo(LocalDate.of(2027, 6, 30))   // the passport's own deadline, never a computed one
