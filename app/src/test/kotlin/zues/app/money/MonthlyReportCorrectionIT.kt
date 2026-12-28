@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.kernel.toSofiaDate
 import java.time.Instant
@@ -47,6 +48,7 @@ class MonthlyReportCorrectionIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var sealing: MoneyFieldsToSeal
 
     private val today = LocalDate.parse(toSofiaDate(Instant.now()))
     private val lastMonth = YearMonth.from(today).minusMonths(1)
@@ -107,5 +109,36 @@ class MonthlyReportCorrectionIT {
         val row = jdbc.queryForMap("SELECT basis_hash, law_version, engine_version FROM money.monthly_report_correction WHERE entrance_id = ? AND seq = 1", entrance)
         assertThat(row["basis_hash"] as String).matches("[0-9a-f]{64}")
         assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new correction reason is stored sealed, never in plaintext, and sealing existing rows twice changes nothing`() {
+        val entrance = entrance()
+        income(entrance, 23_000, lastMonth.atDay(10))
+        val path = "/api/money/entrances/$entrance/monthly-reports/$lastMonth"
+        mvc.perform(post(path)).andExpect(status().isCreated)
+        income(entrance, 700, lastMonth.atDay(20))
+        mvc.perform(correct(path, "вноската на Петров")).andExpect(status().isCreated).andExpect(jsonPath("$.reason").value("вноската на Петров"))
+        val id = jdbc.queryForObject("SELECT id FROM money.monthly_report_correction WHERE entrance_id = ?", UUID::class.java, entrance)!!
+        assertThat(jdbc.asStored("money.monthly_report_correction", id)).doesNotContain("Петров")
+
+        val old = jdbc.legacyCopy(
+            "money.monthly_report_correction", id,
+            mapOf("reason" to "Петров закъсня", "reason_sealed" to null, "seq" to 2, "supersedes_id" to id.toString()),
+        )
+        EntranceScope.within(EntranceScope.of(entrance)) {
+            assertThatThrownBy {
+                jdbc.update("UPDATE money.monthly_report_correction SET reason = NULL, reason_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", old)
+            }.hasStackTraceContaining("permission denied")
+        }
+        for (row in listOf(old, id)) assertThat(jdbc.update("UPDATE money.monthly_report_correction SET month = '2000-01' WHERE id = ?", row)).isZero()
+
+        val system = EntranceScope.System("MonthlyReportCorrectionIT: the one-off sealing")
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(1)
+        val once = jdbc.asStored("money.monthly_report_correction", old)
+        assertThat(once).doesNotContain("Петров")
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        assertThat(jdbc.asStored("money.monthly_report_correction", old)).isEqualTo(once)
+        mvc.perform(get("$path/snapshots")).andExpect(jsonPath("$[2].reason").value("Петров закъсня"))
     }
 }

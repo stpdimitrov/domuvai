@@ -1,10 +1,6 @@
 package zues.app.money
 
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -46,9 +42,8 @@ class SignatureRefused(message: String) : RuntimeException(message)
 class NotTheNamedParty(message: String) : RuntimeException(message)
 
 /** A side's signature, recorded beside its statement and never written into its basis (ADR-015 §2.5). Insert-only. */
-@Table("fund_handover_signature")
 data class HandoverSignatureRow(
-    @Id val id: UUID,
+    val id: UUID,
     val statementId: UUID,
     val entranceId: UUID,
     val side: String,
@@ -59,11 +54,6 @@ data class HandoverSignatureRow(
     val signedAt: Instant,
     val recordedAt: Instant,
 )
-
-/** Reads only: a signature is written once, through the aggregate template, and never saved over or deleted. */
-interface HandoverSignatureRepository : Repository<HandoverSignatureRow, UUID> {
-    fun findByStatementId(statementId: UUID): List<HandoverSignatureRow>
-}
 
 /** One side's signature as read back. [signerPartyId] is null on an owner's copy, as the statement's parties are (PM-SEC-002, #253). */
 data class HandoverSignatureView(
@@ -93,7 +83,6 @@ data class HandoverSigning(val statementId: UUID, val basisHash: String, val sig
 class HandoverSignatureService(
     private val handovers: FundHandoverService,
     private val signatures: HandoverSignatureRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val signers: ObjectProvider<QesSigner>,
     private val clock: Clock,
 ) {
@@ -116,7 +105,7 @@ class HandoverSignatureService(
             throw SignatureRefused("the provider returned a signature over another hash than the statement's — not recorded")
         }
         if (result.signature.isBlank()) throw SignatureRefused("the provider returned no signature — not recorded")
-        aggregates.insert(
+        signatures.insert(
             HandoverSignatureRow(
                 UUID.randomUUID(), statementId, entranceId, side.name, named, result.signedHash, port.provider, result.signature,
                 result.signedAt.truncatedTo(ChronoUnit.MICROS), clock.instant().truncatedTo(ChronoUnit.MICROS),

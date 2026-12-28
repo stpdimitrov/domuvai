@@ -65,7 +65,7 @@ class FundStandingAuthorisationTest {
         whenever(disbursements.findByEntranceId(entranceId)).thenReturn(emptyList())
         whenever(decisions.spending(any(), any())).thenReturn(null)                                // no spending mark anywhere
         authorised()
-        whenever(aggregates.insert(any<FundDisbursementRow>())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row } }
+        whenever(disbursements.insert(any())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row } }
     }
 
     @Test

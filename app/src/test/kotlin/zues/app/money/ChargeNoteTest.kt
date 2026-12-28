@@ -45,6 +45,7 @@ class ChargeNoteTest {
 
     private fun serviceIn(mode: String) = ChargeNoteService(
         notes, lines, runs, postings, aggregates, mock(), Clock.fixed(Instant.parse("2026-06-10T08:00:00Z"), ZoneOffset.UTC), goLive, Deployment(mode),
+        mock { on { seal(any(), any(), any()) } doReturn byteArrayOf(1, 2, 3) },
     )
 
     private fun receivable(date: LocalDate, amountMinor: Long, settles: LocalDate? = null) =
@@ -142,13 +143,14 @@ class ChargeNoteTest {
         assertThrows<IllegalArgumentException> { service.issue(entranceId, "k-1", request(NoteKind.CREDIT, 0), null, aKeeper) }
         assertThrows<NoSuchElementException> { service.issue(UUID.randomUUID(), "k-1", request(NoteKind.CREDIT, 100), null, aKeeper) }
         verify(aggregates, never()).insert(any<Any>())
+        verify(notes, never()).insert(any())
     }
 
     @Test
     fun `PM-FEE-015 the note records its basis, hash, law and engine versions`() {
         whenever(notes.findByChargeLineId(line.id)).thenReturn(emptyList())
         service.issue(entranceId, "k-1", request(NoteKind.DEBIT, 700), null, aKeeper)
-        val stored = argumentCaptor<Any>().run { verify(aggregates, atLeastOnce()).insert(capture()); allValues.filterIsInstance<ChargeNoteRow>().single() }
+        val stored = argumentCaptor<ChargeNoteRow>().also { verify(notes).insert(it.capture()) }.firstValue
         assertEquals(BasisJson.hash(stored.basis.json), stored.basisHash)
         assertEquals(zues.law.CATALOGUE_VERSION, stored.lawVersion)
         assertEquals(zues.law.ENGINE_VERSION, stored.engineVersion)

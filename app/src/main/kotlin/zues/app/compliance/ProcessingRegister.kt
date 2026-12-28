@@ -195,13 +195,16 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; and who signed a document. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; and who signed a document. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
         "registry.party.full_name", "registry.party.id_value",
         "registry.temporary_occupant.display_name", "registry.book_disclosure.officer_name",
         "money.fund_account.holder_name",
+        "money.fund_handover_signature.signature", "money.fund_disbursement.emergency_justification",
+        "money.fund_disbursement.urgent_reason", "money.fund_disbursement.cancel_reason",
+        "money.charge_note.reason", "money.monthly_report_correction.reason",
         "evidence.handover_pack.archive", "evidence.document.signature_report",
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
         "evidence.document.signature_validation_report",

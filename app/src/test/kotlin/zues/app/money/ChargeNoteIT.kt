@@ -3,6 +3,8 @@ package zues.app.money
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
@@ -21,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
 import java.util.UUID
@@ -53,6 +56,7 @@ class ChargeNoteIT {
     @Autowired lateinit var tariffs: TariffVersions
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var chargeLines: ChargeLineRepository
+    @Autowired lateinit var sealing: MoneyFieldsToSeal
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
 
@@ -136,5 +140,34 @@ class ChargeNoteIT {
                 Int::class.java, noteId,
             ),
         )
+    }
+
+    @Test
+    fun `PM-SEC-010 a new note reason is stored sealed, never in plaintext, and sealing existing rows twice changes nothing`() {
+        val (entranceId, line) = billedLine()
+        val id = UUID.fromString(
+            json.readTree(note(entranceId, "s-1", line.id, "CREDIT", 100).andExpect(status().isCreated).andReturn().response.contentAsString).get("noteId").asText(),
+        )
+        assertThat(jdbc.asStored("money.charge_note", id)).doesNotContain("грешна", "площ")
+        val old = jdbc.legacyCopy("money.charge_note", id, mapOf("reason" to "площта на Петров", "reason_sealed" to null, "idempotency_key" to "s-old"))
+        for (row in listOf(old, id)) {
+            assertEquals(0, jdbc.update("UPDATE money.charge_note SET amount_minor = 1 WHERE id = ?", row))
+            assertEquals(0, jdbc.update("DELETE FROM money.charge_note WHERE id = ?", row))
+        }
+        assertThatThrownBy { jdbc.execute("TRUNCATE money.charge_note") }.hasMessageContaining("not emptied")
+        EntranceScope.within(EntranceScope.of(entranceId)) {
+            assertThatThrownBy {
+                jdbc.update("UPDATE money.charge_note SET reason = NULL, reason_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", old)
+            }.hasStackTraceContaining("permission denied")
+        }
+
+        val system = EntranceScope.System("ChargeNoteIT: the one-off sealing")
+        assertEquals(1, EntranceScope.within(system) { sealing.sealExisting() })
+        val once = jdbc.asStored("money.charge_note", old)
+        assertThat(once).doesNotContain("Петров")
+        assertEquals(0, EntranceScope.within(system) { sealing.sealExisting() })
+        assertEquals(once, jdbc.asStored("money.charge_note", old))
+        mvc.perform(get("/api/money/units/${line.unitId}/statement")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.lines[0].notes[?(@.noteId == '$old')].reason").value("площта на Петров"))
     }
 }

@@ -2,14 +2,10 @@ package zues.app.money
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
-import org.springframework.data.annotation.Id
-import org.springframework.data.annotation.ReadOnlyProperty
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.ListCrudRepository
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
 import zues.kernel.ReportCorrection
 import zues.kernel.ReportSnapshot
 import zues.kernel.eur
@@ -21,6 +17,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Base64
 import java.util.UUID
 import zues.kernel.ReportLine as SnapshotLine
 
@@ -71,10 +68,9 @@ fun correctionCites(month: YearMonth, prior: MonthlyFigures, priorAt: Instant, n
     return moved.map { it.journalId }.distinct()
 }
 
-/** Mapped unqualified; the search_path resolves it to `money.monthly_report_correction`. Never altered. */
-@Table("monthly_report_correction")
+/** A row of `money.monthly_report_correction`. Never altered. */
 data class MonthlyReportCorrectionRow(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val reportId: UUID,
     val seq: Int,
@@ -90,12 +86,8 @@ data class MonthlyReportCorrectionRow(
     val engineVersion: String,
     val issuedOn: LocalDate,
     val issuedBy: UUID?,
-    @ReadOnlyProperty val issuedAt: Instant? = null,
+    val issuedAt: Instant? = null,
 )
-
-interface MonthlyReportCorrectionRepository : ListCrudRepository<MonthlyReportCorrectionRow, UUID> {
-    fun findByReportIdOrderBySeq(reportId: UUID): List<MonthlyReportCorrectionRow>
-}
 
 data class CorrectReport(val reason: String)
 
@@ -114,10 +106,10 @@ class MonthlyReportCorrections(
     private val reports: MonthlyReportRepository,
     private val corrections: MonthlyReportCorrectionRepository,
     private val journal: PostingRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val jdbc: JdbcTemplate,
     private val json: ObjectMapper,
     private val clock: Clock,
+    private val cipher: FieldCipher,
 ) {
 
     /** Rule: PM-SYS-012 — every snapshot of a month's report, the original first; none ever overwritten. */
@@ -169,7 +161,8 @@ class MonthlyReportCorrections(
         val basis = BasisJson.canonical(
             sortedMapOf(
                 "rule" to "PM-SYS-012", "entranceId" to entranceId.toString(), "month" to month.toString(), "supersedes" to supersedes.toString(),
-                "citedJournals" to cites.map { it.toString() }, "reason" to request.reason.trim(), "figures" to now,
+                "citedJournals" to cites.map { it.toString() }, // Rule: PM-SEC-010 — the append-only, hashed basis carries the reason only sealed
+                "reasonSealed" to Base64.getEncoder().encodeToString(cipher.seal(entranceId, CORRECTION_REASON, request.reason.trim())), "figures" to now,
             ),
         )
         val row = MonthlyReportCorrectionRow(
@@ -177,7 +170,7 @@ class MonthlyReportCorrections(
             ReportSnapshot.of(month.toString(), snapshotLines(now), at).hash, request.reason.trim(), JsonbValue(json.writeValueAsString(cites)), JsonbValue(basis), BasisJson.hash(basis),
             CATALOGUE_VERSION, ENGINE_VERSION, LocalDate.parse(toSofiaDate(at)), issuedBy,                 // Rule: PM-SYS-004
         )
-        aggregates.insert(row)
+        corrections.insert(row)
         return chain(entranceId, month).last()
     }
 

@@ -1,12 +1,10 @@
 package zues.app.money
 
-import org.springframework.data.annotation.Id
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.ListCrudRepository
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
 import zues.app.identity_org.Deployment
 import zues.app.identity_org.DeploymentMode
 import zues.app.intake.GoLiveGate
@@ -15,6 +13,7 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.time.Clock
 import java.time.LocalDate
+import java.util.Base64
 import java.util.UUID
 
 /** Which way a note corrects its charge (Rule: PM-FEE-015): a credit note lowers it, a debit note adds to it. */
@@ -24,9 +23,8 @@ enum class NoteKind { CREDIT, DEBIT }
  * A credit or debit note against one issued charge line (Rule: PM-FEE-015) — immutable, citing the line it corrects and
  * why. Its id is the journal id of its postings; `basis` records the rule, the line and what stood of it (ADR-006).
  */
-@Table("charge_note")
 data class ChargeNoteRow(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val chargeLineId: UUID,
     val unitId: UUID,
@@ -42,12 +40,6 @@ data class ChargeNoteRow(
     val idempotencyKey: String,
     val recordedBy: UUID?,
 )
-
-interface ChargeNoteRepository : ListCrudRepository<ChargeNoteRow, UUID> {
-    fun findByEntranceIdAndIdempotencyKey(entranceId: UUID, idempotencyKey: String): ChargeNoteRow?
-    fun findByChargeLineId(chargeLineId: UUID): List<ChargeNoteRow>
-    fun findByUnitId(unitId: UUID): List<ChargeNoteRow>
-}
 
 /** A note to issue: the charge line it corrects, which way, how much, on which day, and why. */
 data class IssueChargeNoteRequest(val chargeLineId: UUID, val kind: NoteKind, val amountMinor: Long, val valueDate: String, val reason: String)
@@ -93,6 +85,7 @@ class ChargeNoteService(
     private val clock: Clock,
     private val goLive: GoLiveGate,
     private val deployment: Deployment,
+    private val cipher: FieldCipher,
 ) {
     // Rule: PM-FEE-015
     @Transactional
@@ -140,7 +133,8 @@ class ChargeNoteService(
                 "kind" to request.kind.name,
                 "amountMinor" to request.amountMinor,
                 "valueDate" to valueDate.toString(),
-                "reason" to request.reason,
+                // Rule: PM-SEC-010 — the append-only, hashed basis carries the reason only sealed
+                "reasonSealed" to Base64.getEncoder().encodeToString(cipher.seal(entranceId, NOTE_REASON, request.reason)),
                 "issuedMinor" to line.amountMinor,
                 "standingMinor" to standing,
                 "openDebts" to debts.sortedBy { it.valueDate }
@@ -151,7 +145,7 @@ class ChargeNoteService(
             UUID.randomUUID(), entranceId, line.id, line.unitId, request.kind.name, request.amountMinor, "EUR", valueDate, request.reason,
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION, idempotencyKey, recordedBy,
         )
-        aggregates.insert(note)
+        notes.insert(note)
         val settles = if (request.kind == NoteKind.CREDIT) PaymentAllocation.allocate(debts, request.amountMinor) else null
         Ledger.forNote(note, line.component, settles, by).forEach { aggregates.insert(it) }                 // Rule: PM-PMC-013
         return view(note, line)
