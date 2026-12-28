@@ -70,6 +70,7 @@ class AssemblyService(
     private val majorities: Majorities,
     private val clock: Clock,
     private val forms: ManagementForms,
+    private val rows: AssemblyRows,
 ) {
     // Rule: PM-GA-002
     // Rule: PM-GA-005
@@ -114,7 +115,7 @@ class AssemblyService(
             convenedLoginIssuer = by.loginIssuer, convenedLoginSubject = by.loginSubject, decidingBody = body.name,
         )
         try {
-            return aggregates.insert(complete(assembly))
+            return rows.insert(complete(assembly))
         } catch (e: DbActionExecutionException) {
             // the registry's own tables are not this module's to read: the foreign keys say who is missing
             if (missingReference(e)?.contains("convened_by") == true) throw IllegalArgumentException("the convenor ${request.convenedBy} is not a registered party")
@@ -166,7 +167,7 @@ class AssemblyService(
         }
         val ordinal = maxOf(agenda.findByAssemblyIdOrderByOrdinal(assemblyId).maxOfOrNull { it.ordinal } ?: 0, agenda.lastRemovedOrdinal(assemblyId) ?: 0) + 1
         val item = try {
-            aggregates.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim(), pendingItemId, templateRef, citedReportId))
+            rows.insert(AgendaItem(UUID.randomUUID(), entranceId, assemblyId, ordinal, text.trim(), majority.itemType, majority.id, absenteeEligible, respondentPartyId, necessaryReason?.trim(), pendingItemId, templateRef, citedReportId))
         } catch (e: DbActionExecutionException) {
             if (missingReference(e)?.contains("respondent_party_id") == true) throw IllegalArgumentException("the respondent $respondentPartyId is not a registered party")
             throw e

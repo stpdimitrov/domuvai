@@ -495,7 +495,8 @@ class ProcessingRegisterTest {
     fun `PM-SEC-005 assembly's personal fields are in the register and sealed`() {
         val fields = listOf(
             "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
-            "assembly.vote.correction", "assembly.agenda_removal.reason",
+            "assembly.vote.correction", "assembly.agenda_removal.reason", "assembly.paper_decision.decision_text",
+            "assembly.paper_decision.correction_reason", "assembly.agenda_item.necessary_reason", "assembly.assembly.urgency_reason",
         )
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
         fields.forEach { assertThat(Register.TABLES.values.flatten()).contains(it.substringBeforeLast('.')) }
@@ -506,6 +507,7 @@ class ProcessingRegisterTest {
             val column = field.substringAfterLast('.')
             val plain = sources.mapValues { (_, text) ->
                 text.replace(Regex("""(INSERT INTO $table\s*\([^)]*)\b${column}_sealed\b"""), "$1$column")
+                    .replace("UPDATE $table SET $column = NULL, ${column}_sealed = ?", "UPDATE $table SET $column = ?")
             }
             assertThat(plain).describedAs(field).isNotEqualTo(sources)
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }

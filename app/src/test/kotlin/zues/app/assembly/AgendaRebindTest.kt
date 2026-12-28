@@ -50,7 +50,7 @@ class AgendaRebindTest {
     }
 
     private fun service(now: String, majorities: Majorities = LawMajorities()) =
-        AssemblyService(aggregates, assemblies, agenda, majorities, Clock.fixed(Instant.parse(now), ZoneOffset.UTC), { "GA" })
+        AssemblyService(aggregates, assemblies, agenda, majorities, Clock.fixed(Instant.parse(now), ZoneOffset.UTC), { "GA" }, RowsOnAggregates(aggregates))
 
     private fun convened(service: AssemblyService, meets: String): Assembly =
         service.convene(entranceId, Convene(convenor, "BM", Instant.parse(meets), "фоайето на вх. А", "IN_PERSON"), by)

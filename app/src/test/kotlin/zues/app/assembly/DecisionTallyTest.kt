@@ -112,6 +112,9 @@ class DecisionTallyTest {
         val enough = tally(listOf(cast(0, VoteChoice.FOR), cast(1, VoteChoice.FOR), cast(2, VoteChoice.FOR)), parts, BigDecimal(100), repair)
         assertThat(enough.passed).isTrue()
         notRefusingNecessary(necessary, enough.passed)
+        // Rule: PM-SEC-010 — a stored item holds its reason sealed alone, and is refused the same
+        val stored = necessary.copy(necessaryReason = null, necessaryReasonSealed = ByteArray(40))
+        org.assertj.core.api.Assertions.assertThatThrownBy { notRefusingNecessary(stored, short.passed) }.hasMessageContaining("PM-VOTE-008")
         // an item not marked necessary may be refused
         notRefusingNecessary(item(null), short.passed)
     }

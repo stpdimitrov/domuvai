@@ -154,6 +154,7 @@ class GaDecisionsAdapter(
     private val postings: ProtocolPostingRepository,
     private val paperPostings: PaperProtocolPostingRepository,
     private val clock: Clock,
+    private val rows: AssemblyRows,
 ) : GaDecisions {
     // Rule: PM-FEE-012
     // Rule: PM-VOTE-013
@@ -251,7 +252,7 @@ class GaDecisionsAdapter(
             val recorded = paper.latest(paper.findById(id).orElseThrow())   // a correction in its place, with its own posting (DEC-02)
             val posted = paperPostings.findByPaperDecisionId(recorded.id)?.takeIf { it.entranceId == entranceId }
                 ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }   // the recorded act, never a message (PM-SYS-013)
-            return DecisionAnnouncement(recorded.id.toString(), recorded.decisionText, recorded.protocolDate, null, recorded.protocolRef, posted, recorded.statedTerm)
+            return DecisionAnnouncement(recorded.id.toString(), rows.decisionText(recorded), recorded.protocolDate, null, recorded.protocolRef, posted, recorded.statedTerm)
         }
         val counted = merge ?: merged.findBySupersedes(taken.id)
         val tally = RecordedTally(
@@ -327,6 +328,7 @@ class BindingDecisionsAdapter(
     private val agenda: AgendaItemRepository,
     private val paper: PaperDecisionRepository,
     private val standing: GaDecisions,
+    private val rows: AssemblyRows,
 ) : BindingDecisions {
     // Rule: PM-ORG-012
     // Rule: PM-VOTE-013
@@ -341,7 +343,7 @@ class BindingDecisionsAdapter(
                 adopted = (mergedOutcome[it.id] ?: it.outcome) == "PASSED", inForce = standing.passed(entranceId, it.id.toString()),
             )
         } + uncorrected(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)).map {   // a correction in place of what it supersedes (DEC-02)
-            BindingDecision(it.id, it.protocolDate, it.decisionText, DecisionSource.PAPER, adopted = true, inForce = standing.passed(entranceId, it.id.toString()))
+            BindingDecision(it.id, it.protocolDate, rows.decisionText(it), DecisionSource.PAPER, adopted = true, inForce = standing.passed(entranceId, it.id.toString()))
         }
     }
 }

@@ -217,13 +217,15 @@ class AssemblyPersistenceIT {
     }
 
     @Test
-    fun `PM-GA-005 the justification of an urgent assembly is stored, and the database refuses urgency without one`() {
+    fun `PM-SEC-010 a new urgency_reason is stored sealed, never in plaintext - PM-GA-005 and the database refuses urgency without one`() {
         val entranceId = entrance()
         val convenor = manager(entranceId)
         val base = "/api/assembly/entrances/$entranceId/assemblies"
         val id = created(base, convening(convenor, """"urgent":true,"urgencyReason":"спукана тръба в мазето"""")).get("id").asText()
-        assertThat(jdbc.queryForObject("SELECT urgency_reason FROM assembly.assembly WHERE id = ?::uuid", String::class.java, id))
-            .isEqualTo("спукана тръба в мазето")
+        // Rule: PM-SEC-010 — stored sealed alone, and still served
+        val raw = jdbc.queryForMap("SELECT urgency_reason, urgency_reason_sealed FROM assembly.assembly WHERE id = ?::uuid", id)
+        assertThat(raw["urgency_reason"]).isNull()
+        assertThat(String(raw["urgency_reason_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("спукана")
 
         mvc.perform(post(base).contentType(MediaType.APPLICATION_JSON).content(convening(convenor, """"urgent":true"""))).andExpect(status().isBadRequest)
 

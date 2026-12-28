@@ -63,7 +63,7 @@ private const val AUDIENCE = "domuvai-api"
  * that the office stated is one they hold, and that whoever may not gets a 403 and reaches nothing.
  */
 @WebMvcTest(AssemblyController::class, properties = ["domuvai.auth.issuer-uri=$ISSUER", "domuvai.auth.audience=$AUDIENCE", "domuvai.auth.mode="])
-@Import(WhoAsks::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class)
 class AssemblyWebTest {
 
     companion object {
@@ -100,6 +100,7 @@ class AssemblyWebTest {
     @MockitoBean lateinit var repository: AssemblyRepository
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var succession: Succession
+    @MockitoBean lateinit var aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate
 
     private val at = Instant.parse("2026-11-20T17:00:00Z")
     private val base = "/api/assembly/entrances/$entranceId/assemblies"

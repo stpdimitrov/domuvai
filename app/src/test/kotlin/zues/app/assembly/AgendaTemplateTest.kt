@@ -31,7 +31,7 @@ class AgendaTemplateTest {
     private val aggregates: JdbcAggregateTemplate = mock { on { insert(any<Any>()) } doAnswer { it.arguments[0] } }
     private val assemblies: AssemblyRepository = mock()
     private val agenda: AgendaItemRepository = mock()
-    private val service = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, ManagementForms { "GA" })
+    private val service = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, ManagementForms { "GA" }, RowsOnAggregates(aggregates))
     private val standing: MandateStanding = mock()
     private val removals: AgendaRemovalStore = mock()
     private var report: CitedCashboxReport? = null
