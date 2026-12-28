@@ -139,8 +139,10 @@ class AssemblySealingIT {
         val seal = "UPDATE assembly.paper_decision SET custodian = NULL, custodian_sealed = $shaped"
         refused(paper, "custodian = NULL, custodian_sealed = $shaped")
         assertThatThrownBy { asScope("SYSTEM", null, "$seal, protocol_ref = 'друг' WHERE id = '${paper.id}'") }.isInstanceOf(SQLException::class.java).hasMessageContaining("added once")
+        // and a protocol archive's too: the same shape outside the SYSTEM scope is not let through
+        refused(all.single { it.table == "assembly.protocol_archive" }, "custodian = NULL, custodian_sealed = $shaped")
         listOf("DELETE FROM assembly.paper_decision WHERE id = '${paper.id}'", "TRUNCATE assembly.paper_decision CASCADE").forEach { statement ->
-            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java).hasMessageContaining("added once")
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
         }
 
