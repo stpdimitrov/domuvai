@@ -71,7 +71,7 @@ class AgendaTemplate(
         require(reason.isNotBlank()) { "the controller's report item is removed only with a reason (PM-GOV-007)" }
         val item = convening.takeOff(entranceId, assemblyId, itemId)
         val removed = RemovedAgendaItem(
-            item.id, assemblyId, item.ordinal, item.text, checkNotNull(item.templateRef), reason.trim(), by.party,
+            item.id, assemblyId, item.ordinal, item.words, checkNotNull(item.templateRef), reason.trim(), by.party,
             clock.instant().truncatedTo(ChronoUnit.MICROS),
         )
         removals.add(entranceId, removed, by)

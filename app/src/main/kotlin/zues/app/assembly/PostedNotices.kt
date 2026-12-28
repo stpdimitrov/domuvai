@@ -106,7 +106,7 @@ class PostedNotices(
     // Rule: PM-VOTE-013
     // Rule: PM-GA-017
     private fun announced(assemblyId: UUID, postedOn: LocalDate): List<AnnouncedDecision> {
-        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).associateBy { it.id }
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened).associateBy { it.id }
         return decisions.findByAssemblyId(assemblyId).mapNotNull { d ->
             val item = items[d.agendaItemId] ?: return@mapNotNull null
             val takenOn = LocalDate.parse(toSofiaDate(d.decidedAt))
@@ -119,7 +119,7 @@ class PostedNotices(
                 else -> AnnouncedStatus.REJECTED
             }
             val mergedLate = merge != null && LocalDate.parse(toSofiaDate(merge.mergedAt)) > postedOn
-            AnnouncedDecision(item.ordinal, item.text, status, takenOn, d.statedTerm, mergedLate)
+            AnnouncedDecision(item.ordinal, item.words, status, takenOn, d.statedTerm, mergedLate)
         }.sortedBy { it.ordinal }
     }
 }

@@ -1,10 +1,7 @@
 package zues.app.assembly
 
-import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
-import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -35,28 +32,8 @@ data class PendingAgendaItem(
 /** The item type a pending item is decided under: the default majority, as the law holds it (PM-VOTE-002) — no rule sets another. */
 internal const val PENDING_ITEM_TYPE = "GENERAL"
 
-/** Keeps the pending items, added to and never changed — the database sees to that; an agenda item says which one it carries. */
-@Repository
-class PendingAgendaStore(private val jdbc: JdbcClient) {
-
-    fun add(entranceId: UUID, item: PendingAgendaItem) {
-        jdbc.sql("INSERT INTO assembly.pending_agenda_item (id, entrance_id, source_ref, text, rule_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?)")
-            .params(item.pendingItemId, entranceId, item.sourceRef, item.text, item.rule, Timestamp.from(item.proposedAt)).update()
-    }
-
-    private val select = """
-        SELECT p.id, p.source_ref, p.text, p.rule_id, p.recorded_at, a.assembly_id, a.id AS agenda_item_id
-          FROM assembly.pending_agenda_item p LEFT JOIN assembly.agenda_item a ON a.pending_item_id = p.id
-         WHERE p.entrance_id = ?"""
-
-    fun all(entranceId: UUID): List<PendingAgendaItem> =
-        jdbc.sql("$select ORDER BY p.recorded_at, p.id").param(entranceId).query { rs, _ ->
-            PendingAgendaItem(
-                rs.getObject("id", UUID::class.java), rs.getString("source_ref"), rs.getString("text"), rs.getString("rule_id"),
-                rs.getTimestamp("recorded_at").toInstant(), rs.getObject("assembly_id", UUID::class.java), rs.getObject("agenda_item_id", UUID::class.java),
-            )
-        }.list()
-}
+/** The column's own limit, which the database can no longer see once the words are sealed. Not a legal number. */
+private const val PENDING_TEXT_LIMIT = 4000
 
 /**
  * Pending items, carried onto the agenda of the next assembly still a draft — the earliest one meeting after now. The
@@ -74,6 +51,7 @@ class PendingAgendaAdapter(
     @Transactional
     override fun propose(entranceId: UUID, sourceRef: String, text: String, rule: String): PendingAgendaItem {
         require(text.isNotBlank() && sourceRef.isNotBlank()) { "a pending agenda item says what it is and what it is about" }
+        require(text.trim().length <= PENDING_TEXT_LIMIT) { "a pending agenda item's text is at most $PENDING_TEXT_LIMIT characters" }
         of(entranceId, sourceRef)?.let { return it }   // one item per source: a repeat is the same item
         store.add(entranceId, PendingAgendaItem(UUID.randomUUID(), sourceRef.trim(), text.trim(), rule, clock.instant().truncatedTo(ChronoUnit.MICROS)))
         carry(entranceId)

@@ -69,7 +69,7 @@ class NoticeServiceTest {
     }
 
     private val convening = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { "GA" }, RowsOnAggregates(aggregates))
-    private val notices = NoticeService(aggregates, assemblies, agenda, book, clock)
+    private val notices = NoticeService(aggregates, assemblies, agenda, RowsOnAggregates(aggregates), book, clock)
 
     private fun convened(meets: String, urgent: Boolean = false, withItem: Boolean = true): Assembly {
         val assembly = convening.convene(
@@ -253,7 +253,7 @@ class NoticeServiceTest {
 
         // the new clock: the meeting is on the 20th, so a notice posted on the 14th is 6 days — too late; the first act does not count
         val laterClock = Clock.fixed(Instant.parse("2026-10-14T09:00:00Z"), ZoneOffset.UTC)
-        val later = NoticeService(aggregates, assemblies, agenda, book, laterClock)
+        val later = NoticeService(aggregates, assemblies, agenda, RowsOnAggregates(aggregates), book, laterClock)
         assertThatThrownBy { later.recordPosting(entranceId, assembly.id, by, Instant.parse("2026-10-14T08:00:00Z"), owner, photo) }
             .isInstanceOf(NoticeTooLate::class.java)
         assertThat(stored!!.status).isEqualTo("DRAFT")

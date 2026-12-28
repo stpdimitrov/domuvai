@@ -32,7 +32,7 @@ private val SOFIA: ZoneId = ZoneId.of("Europe/Sofia")
 
 /** The agenda as every paper states it — the notice's posting act keeps exactly this (PM-GA-006), the protocol repeats it. */
 // Rule: PM-GA-026
-internal fun agendaText(items: List<AgendaItem>): String = items.sortedBy { it.ordinal }.joinToString("\n") { "${it.ordinal}. ${it.text}" }
+internal fun agendaText(items: List<AgendaItem>): String = items.sortedBy { it.ordinal }.joinToString("\n") { "${it.ordinal}. ${it.words}" }
 
 /** The date and the Sofia hour of an instant, the date through the one shared utility (PM-SYS-004). */
 private fun sofiaDateTime(at: Instant): String = "${toSofiaDate(at)} ${at.atZone(SOFIA).toLocalTime()}"
@@ -92,7 +92,7 @@ private fun resultInWords(d: Decision): String =
         " — ${Labels.outcome(d.outcome)}"
 
 private fun ballot(item: AgendaItem): String =
-    "БЮЛЕТИНА\nТочка ${item.ordinal}. ${item.text}\n" + VoteChoice.entries.joinToString("  ") { "[ ] ${Labels.choice(it)}" }
+    "БЮЛЕТИНА\nТочка ${item.ordinal}. ${item.words}\n" + VoteChoice.entries.joinToString("  ") { "[ ] ${Labels.choice(it)}" }
 
 /** The parties the papers name: each person on the register and each owner their presence brings. */
 internal fun namedOnPapers(of: MinutesContent): List<UUID> = of.attendance.flatMap { listOf(it.present.attendance.attendeePartyId) + it.present.brings }
@@ -122,7 +122,7 @@ fun renderDocuments(scheduledAt: Instant, of: MinutesContent, names: Map<UUID, S
     val sheet = "ПРИСЪСТВЕН СПИСЪК\nЗаседание ${of.sessionNo} · ${of.date} · ${of.place}\n$register"
     val decided = of.agenda.mapNotNull { line -> line.decision?.let { line.item to it } }.sortedBy { it.first.ordinal }
     // the protocol records the assembly's decision to hold absentee voting on the item, without which no ballot counts (PM-GA-017)
-    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.text}\nРешение: ${resultInWords(d)}" +
+    fun decisionLine(item: AgendaItem, d: Decision) = "По точка ${item.ordinal}. ${item.words}\nРешение: ${resultInWords(d)}" +
         if (d.absenteeHeld) "\nОбщото събрание реши по точката да се проведе неприсъствено гласуване (чл. 17а ал. 1 ЗУЕС)" else ""
     val protocol = listOf(
         "ПРОТОКОЛ",

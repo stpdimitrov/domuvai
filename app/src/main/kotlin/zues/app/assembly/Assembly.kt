@@ -55,7 +55,8 @@ data class AgendaItem(
     val entranceId: UUID,
     val assemblyId: UUID,
     val ordinal: Int,
-    val text: String,
+    /** May name a person, so stored only sealed (PM-SEC-010): read it through [AssemblyRows.itemText]. Plaintext on a row not yet sealed. */
+    val text: String?,
     val itemType: String,
     val majorityRuleId: String,
     /** Accepts absent owners' ballots after its sitting (Rule: PM-GA-017): set as it is drafted, never by the platform. */
@@ -75,7 +76,12 @@ data class AgendaItem(
     val citedReportId: UUID? = null,
     /** [necessaryReason] sealed under the entrance's key (PM-SEC-010). */
     val necessaryReasonSealed: ByteArray? = null,
+    /** [text] sealed under the entrance's key (PM-SEC-010). */
+    val textSealed: ByteArray? = null,
 )
+
+/** The words of an item that [AssemblyRows.opened] answered. */
+internal val AgendaItem.words: String get() = checkNotNull(text) { "agenda item $id is read before it is opened" }
 
 /** The item types that are works on the common parts, the only ones that may be marked necessary and urgent (Rule: PM-VOTE-008). */
 internal val NECESSARY_WORKS = setOf("MAJOR_REPAIR", "MAJOR_RENEWAL")

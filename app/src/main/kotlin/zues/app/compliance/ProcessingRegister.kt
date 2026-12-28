@@ -154,7 +154,7 @@ object Register {
             "maintenance.shared_facility", "maintenance.share_agreement", "maintenance.share_participant", "maintenance.joint_meeting_representative",   // name who recorded them, and each entrance's representatives at a joint meeting with their votes (PM-ORG-010)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
-            "assembly.pending_agenda_item",   // its text repeats a work order's description, which may name a person (PM-MNT-003, #1389)
+            "assembly.pending_agenda_item",   // its text repeats a work order's description, which may name a person (PM-MNT-003)
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
             "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
             "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
@@ -201,7 +201,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda, a paper decision's text and why it was corrected, why an item is necessary and a meeting urgent; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. In the book, an animal's passport number, a management contract's notary deed, the agreed owner–user terms and the reason of an answered declaration. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda, a paper decision's text and why it was corrected, why an item is necessary and a meeting urgent; the words of an agenda item and of a pending one; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. In the book, an animal's passport number, a management contract's notary deed, the agreed owner–user terms and the reason of an answered declaration. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -233,6 +233,9 @@ object Register {
         // free text that may name a person (SEC10-16)
         "assembly.paper_decision.decision_text", "assembly.paper_decision.correction_reason",
         "assembly.agenda_item.necessary_reason", "assembly.assembly.urgency_reason",
+        // an agenda item's words, and a pending one's, which repeats a work order's description (SEC10-20). Left plaintext:
+        // agenda_removal.text, only ever the template's own item, which code composes
+        "assembly.agenda_item.text", "assembly.pending_agenda_item.text",
         // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",

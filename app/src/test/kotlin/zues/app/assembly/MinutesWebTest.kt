@@ -65,6 +65,7 @@ class MinutesWebTest {
     @TestConfiguration
     class Fixed {
         @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC)
+        @Bean fun rows(aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate): AssemblyRows = RowsOnAggregates(aggregates)
         @Bean fun keys() = IssuerKeys { NimbusJwtDecoder.withPublicKey(issuer.public as RSAPublicKey).build() }
         @Bean fun roles() = RoleSource { who, entrance, _ ->
             if (entrance != entranceId) emptySet() else held[who.party].orEmpty().mapTo(mutableSetOf()) { Held(it, entrance, setOf(UUID.randomUUID())) }
