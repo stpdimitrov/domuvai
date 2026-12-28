@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            54 to listOf(
+            55 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -228,6 +228,8 @@ class PolicyTest {
                 "ESCALATE_TO_MANAGER CSH PM-AI-011",
                 "READ_ESCALATIONS BM PM-AI-011",
                 "READ_ESCALATIONS MB PM-AI-011",
+                "READ_INTERACTION_EVIDENCE BM PM-AI-007",
+                "READ_INTERACTION_EVIDENCE MB PM-AI-007",
                 "SET_PROCESSING_MODE BM PM-AI-013",
                 "SET_PROCESSING_MODE MB PM-AI-013",
                 "READ_PROCESSING_MODE BM PM-AI-013",
@@ -269,6 +271,19 @@ class PolicyTest {
         assertThat(Policy.MATRIX.filter { it.role == Role.MUN }.map { it.action }).containsExactly(Action.EXPORT_ZMDT_STATEMENT)
         for (role in listOf(Role.OWN, Role.USR, Role.CTL, Role.CSH)) assertThat(policy.decide(holder(role), Action.RECORD_MUNICIPAL_ACCESS, here, day).allowed).describedAs("$role").isFalse()
         for (role in listOf(Role.BM, Role.MB)) assertThat(policy.decide(holder(role), Action.RECORD_MUNICIPAL_ACCESS, here, day).allowed).describedAs("$role").isTrue()
+    }
+
+    @Test
+    fun `PM-AI-007 an interaction's evidence is read by the manager or the board alone - no other role, no firm's staff, no other entrance`() {
+        val here = Resource.OfEntrance(entrance)
+        for (role in listOf(Role.BM, Role.MB))
+            assertThat(policy.decide(holder(role), Action.READ_INTERACTION_EVIDENCE, here, day)).isEqualTo(Decision(true, "PM-AI-007", role, Policy.MATRIX_VERSION))
+        // the asker as such, the controller, the cashier, an occupant, the municipality and a firm's staff are refused, naming the rule
+        for (role in Role.entries - Role.BM - Role.MB)
+            assertThat(policy.decide(holder(role), Action.READ_INTERACTION_EVIDENCE, here, day)).describedAs("$role")
+                .isEqualTo(Decision(false, "PM-AI-007", null, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(holder(Role.BM), Action.READ_INTERACTION_EVIDENCE, Resource.OfEntrance(another), day).allowed).describedAs("another entrance").isFalse()
+        assertThat(Policy.MATRIX.filter { it.action == Action.READ_INTERACTION_EVIDENCE }.map { it.role }).containsExactly(Role.BM, Role.MB)
     }
 
     @Test

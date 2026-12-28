@@ -190,6 +190,7 @@ object Register {
             "agent.interaction_release",   // who released an assistant's output, and where (PM-AI-007)
             "agent.escalation",   // who handed their interaction with the assistant to the manager, and when (PM-AI-011)
             "agent.escalation_read",   // who of the entrance read its escalations, and which (PM-SEC-004)
+            "agent.interaction_read",   // who of the entrance read an interaction's evidence, which and when (PM-AI-007, PM-SEC-004)
             "agent.processing_mode_log",   // who set where the entrance's personal data may meet a model, and when (PM-AI-013)
             "agent.provider_agreement",   // who of the deployment recorded a model provider's processing agreement, and when (PM-AI-013)
             "compliance.demotion_notice_seen",   // who of the entrance saw a demotion notice, and when (PM-AI-014)

@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every read is kept, append-only: who read it, in which role, which interaction and when. A refused read shows nothing and is not a read */
+        get: operations["get_agent_entrances_entranceId_interactions_interactionId_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/entrances/{entranceId}/processing-mode": {
         parameters: {
             query?: never;
@@ -5854,6 +5871,15 @@ export interface components {
             /** @enum {string} */
             status: "COMPLIANT" | "NON_COMPLIANT";
         };
+        InteractionEvidence: {
+            /** Format: uuid */
+            interactionId: string;
+            output?: string;
+            prompt?: string;
+            question?: string;
+            released?: string;
+            reply?: string;
+        };
         InterestSegment: {
             /** Format: int64 */
             baseMinor: number;
@@ -8588,6 +8614,29 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    get_agent_entrances_entranceId_interactions_interactionId_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                interactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InteractionEvidence"];
                 };
             };
         };

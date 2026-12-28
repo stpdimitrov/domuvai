@@ -146,10 +146,15 @@ class InteractionLog(
      * a row written before the cipher — each checked against the hash kept beside it; another entrance's is not there.
      */
     // Rule: PM-AI-007, PM-SEC-010 — reconstructible years later, through the cipher
-    fun text(interactionId: UUID): InteractionText? = jdbc.sql(
+    fun text(interactionId: UUID): InteractionText? = text(interactionId, null)
+
+    /** As [text], and only an interaction kept in [entranceId]: the path's entrance, never another the scope holds. */
+    // Rule: PM-AI-007, PM-SEC-010
+    fun text(interactionId: UUID, entranceId: UUID?): InteractionText? = jdbc.sql(
         """SELECT entrance_id, question, question_sealed, question_hash, prompt, prompt_sealed, prompt_hash, reply, reply_sealed, reply_hash,
-                  output, output_sealed, output_hash, released, released_sealed, released_hash FROM agent.interaction WHERE id = ?""",
-    ).param(interactionId).query { rs, _ ->
+                  output, output_sealed, output_hash, released, released_sealed, released_hash FROM agent.interaction
+           WHERE id = ?""" + if (entranceId == null) "" else " AND entrance_id = ?",
+    ).params(listOfNotNull(interactionId, entranceId)).query { rs, _ ->
         val entrance = rs.getObject("entrance_id", UUID::class.java)
         fun read(column: String, field: PersonalField): String? {
             val sealed = rs.getBytes("${column}_sealed")

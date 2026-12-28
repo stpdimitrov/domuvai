@@ -732,6 +732,11 @@ RUNNING = {
    ("The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, "
     "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
+ ('get', '/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence'):
+   ("One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened "
+    "and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). "
+    "One not kept in this entrance is a 404. Every read is kept, append-only: who read it, in which role, which interaction and when. A refused read shows nothing and is not a read",
+    ['PM-AI-007', 'PM-SEC-004']),
  ('post', '/api/agent/entrances/{entranceId}/processing-mode'):
    ("Record where the entrance's personal data may meet a model — EXTERNAL_EU, LOCAL_ONLY or OFF — in force from today in Sofia, with a reason, by the manager or the board, "
     "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-013), as the sign-in says who is asking. EXTERNAL_EU needs a model provider's "

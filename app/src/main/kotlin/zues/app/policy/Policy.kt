@@ -210,6 +210,9 @@ enum class Action(val governedBy: String) {
     /** the manager's list of the entrance's escalations from the assistant, every read logged */
     READ_ESCALATIONS("PM-AI-011"),
 
+    /** one interaction's evidence as the log keeps it — what was asked, sent, replied, output and released — opened, every read logged */
+    READ_INTERACTION_EVIDENCE("PM-AI-007"),
+
     /** a firm person's portfolio risk board: one row per entrance they serve, ranked, never a figure merged across entrances (PM-PMC-007/008) */
     READ_RISK_BOARD("PM-PMC-011"),
 
@@ -322,7 +325,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 54
+        const val MATRIX_VERSION = 55
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -421,6 +424,14 @@ class Policy(private val sources: List<RoleSource>) {
             Action.RECORD_PROVIDER_AGREEMENT to Resource.Deployment::class.java,
             Action.READ_PROVIDER_AGREEMENTS to Resource.Deployment::class.java,
         )
+
+        /**
+         * The manager's acts no firm's staff line mirrors: not on the law's list of delegable acts, nor held back there
+         * with a ground — a row of that list is released only by the owner (PM-LAW-006), so until one is, the act stays
+         * with the manager and the board (PM-PMC-017: an act not delegated stays with the chair).
+         */
+        // Rule: PM-PMC-005, PM-PMC-017
+        private val HELD_FROM_STAFF: Set<Action> = setOf(Action.READ_INTERACTION_EVIDENCE)
 
         // Rule: PM-PMC-005
         // Rule: PM-PMC-017
@@ -625,6 +636,11 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ESCALATE_TO_MANAGER, Role.CSH, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.BM, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.MB, "PM-AI-011"),   // an entrance run by a board has no BM: the board reads them
+            // an interaction's evidence (PM-AI-007) — words that may name anyone: the manager or the board, who answer for the entrance's data
+            // (PM-BOOK-006) and release what the assistant drafts (PM-AI-002); every read kept (PM-SEC-004). Not the controller nor the asker:
+            // no rule names them a reader of the evidence — the asker's own data is theirs through a subject request (PM-SEC-007)
+            Permit(Action.READ_INTERACTION_EVIDENCE, Role.BM, "PM-AI-007"),
+            Permit(Action.READ_INTERACTION_EVIDENCE, Role.MB, "PM-AI-007"),
             // the entrance's processing mode (PM-AI-013): its manager or board, and a firm's staff where the checklist delegates it
             Permit(Action.SET_PROCESSING_MODE, Role.BM, "PM-AI-013"),
             Permit(Action.SET_PROCESSING_MODE, Role.MB, "PM-AI-013"),
@@ -637,6 +653,6 @@ class Policy(private val sources: List<RoleSource>) {
             // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
             // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
             Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),
-        ).let { offices -> offices + offices.filter { it.role == Role.BM }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
+        ).let { offices -> offices + offices.filter { it.role == Role.BM && it.action !in HELD_FROM_STAFF }.map { Permit(it.action, Role.PMC_STAFF, "PM-PMC-005", delegatedOnly = true) } }
     }
 }
