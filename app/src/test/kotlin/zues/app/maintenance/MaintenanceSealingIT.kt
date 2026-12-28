@@ -143,6 +143,15 @@ class MaintenanceSealingIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new work_order description is stored sealed, never in plaintext`() {
+        val order = UUID.randomUUID()
+        storedSealed(ORDER_DESCRIPTION, {
+            orders.add(it, order, value, WorkClass.entries.first(), day, at)
+            orders.addEntry(it, order, 1, WorkStatus.RAISED, null, "PM-MNT-001", at, null)
+        }) { orders.orders(it).single().description }
+    }
+
+    @Test
     fun `PM-SEC-010 a new work_completion contractor is stored sealed, never in plaintext`() {
         val order = UUID.randomUUID()
         storedSealed(CONTRACTOR_OF_COMPLETION, {
@@ -214,6 +223,7 @@ class MaintenanceSealingIT {
         Legacy(CONTRACTOR_OF_CONTRACT, "id, asset_id, valid_from, recorded_at, contractor", "$x, $x, current_date, now()"),
         Legacy(INSPECTOR, "id, asset_id, inspected_on, document_id, outcome, next_due_on, task_id, recorded_at, inspector", "$x, $x, current_date, $x, 'PASSED', current_date, gen_random_uuid(), now()"),
         Legacy(CONTRACTOR_OF_QUOTE, "id, work_order_id, amount_minor, document_id, recorded_at, contractor", "gen_random_uuid(), $x, 1, $x, now()"),
+        Legacy(ORDER_DESCRIPTION, "id, work_class, raised_on, recorded_at, description", "gen_random_uuid(), 'NECESSARY', current_date, now()"),
         Legacy(CONTRACTOR_OF_COMPLETION, "work_order_id, completed_on, warranty_months, recorded_at, contractor", "gen_random_uuid(), current_date, 12, now()"),
         Legacy(DEFECT_DESCRIPTION, "id, reported_by, common_part, photo_document_ids, reported_on, recorded_at, description", "gen_random_uuid(), $x, 'x', ARRAY[$x]::uuid[], current_date, now()"),
         Legacy(VIOLATION_DESCRIPTION, "id, kind, observed_on, photo_document_ids, recorded_at, description", "gen_random_uuid(), 'SEIZURE_OF_COMMON_PARTS', current_date, ARRAY[$x]::uuid[], now()"),
@@ -267,5 +277,130 @@ class MaintenanceSealingIT {
             refused(it, "${it.column} = 'друг', ${it.column}_sealed = NULL")
         }
         assertThat(legacy.map { raw(it.table, it.column, entrance).second!!.toList() }).isEqualTo(once)
+    }
+
+    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun <T> one(sql: String, read: (java.sql.ResultSet) -> T): T = connected { c -> c.createStatement().use { s -> s.executeQuery(sql).use { it.next(); read(it) } } }
+
+    /** A joint meeting's agreement as recorded before SEC10-11: the names in the rows and in the hashed basis; its id. */
+    private fun legacyAgreement(entrance: UUID, hash: (String) -> String = ::sha): UUID {
+        val agreement = UUID.randomUUID()
+        val facility = UUID.randomUUID()
+        val basis = "JOINT_MEETING OTHER separate=false held=$day majority=m; $entrance 100% by ОС-1 [$value:FORДруг:absent]"
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                s.execute(
+                    "INSERT INTO maintenance.share_agreement (id, facility_id, entrance_id, purpose, separate_condominiums, basis_kind, meeting_held_on, majority, rule_id, basis, basis_hash, law_version, engine_version, recorded_at) " +
+                        "VALUES ('$agreement', '$facility', '$entrance', 'OTHER', false, 'JOINT_MEETING', '$day', 'm', 'PM-ORG-010', '$basis', '${hash(basis)}', 'l', 'e', now())",
+                )
+                listOf("1, true, 'FOR', '$value'", "2, false, NULL, 'Друг'").forEach {
+                    s.execute("INSERT INTO maintenance.joint_meeting_representative (agreement_id, entrance_id, participant_entrance_id, seq, present, vote, name) VALUES ('$agreement', '$entrance', '$entrance', $it)")
+                }
+            }
+        }
+        return agreement
+    }
+
+    private fun basisOf(agreement: UUID) = one("SELECT basis, basis_hash, basis_restored_at IS NOT NULL FROM maintenance.share_agreement WHERE id = '$agreement'") {
+        Triple(it.getString(1), it.getString(2), it.getBoolean(3))
+    }
+
+    @Test
+    fun `PM-SEC-010 a legacy share agreement basis is re-stored with its names sealed, its hash still verifiable, once`() {
+        val entrance = entrance()
+        val agreement = legacyAgreement(entrance)
+        val (before, hash, _) = basisOf(agreement)
+        EntranceScope.within(system) { sealing.sealExisting() }
+        val (basis, after, restored) = basisOf(agreement)
+        assertThat(restored).isTrue()
+        assertThat(basis).doesNotContain("Иван", "Друг")
+        assertThat(after).isEqualTo(hash)
+        val opened = EntranceScope.within(system) {
+            Regex("sealed:([A-Za-z0-9+/=]+)").replace(basis) { cipher.open(entrance, REPRESENTATIVE_NAME, Base64.getDecoder().decode(it.groupValues[1])) }
+        }
+        assertThat(opened).isEqualTo(before)
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        assertThat(basisOf(agreement).first).isEqualTo(basis)
+    }
+
+    @Test
+    fun `PM-SEC-010 a legacy basis whose hash does not verify is left and recorded once`() {
+        val entrance = entrance()
+        val agreement = legacyAgreement(entrance) { "0".repeat(64) }
+        EntranceScope.within(system) { sealing.sealExisting() }
+        EntranceScope.within(system) { sealing.sealExisting() }
+        assertThat(basisOf(agreement).first).contains(value)
+        assertThat(basisOf(agreement).third).isFalse()
+        assertThat(one("SELECT count(*) FROM maintenance.plaintext_left_log WHERE row_id = '$agreement'") { it.getInt(1) }).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-SEC-004 no work order, share agreement or log row is removed or changed otherwise, as the scoped role or as SYSTEM`() {
+        val entrance = entrance()
+        val agreement = legacyAgreement(entrance, { "0".repeat(64) })
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                s.execute("INSERT INTO maintenance.work_order (id, entrance_id, description, work_class, raised_on, recorded_at) VALUES (gen_random_uuid(), '$entrance', '$value', 'NECESSARY', current_date, now())")
+            }
+        }
+        EntranceScope.within(system) { sealing.sealExisting() }   // the agreement is recorded as left
+        val tables = listOf("work_order", "share_agreement", "plaintext_left_log")
+        for (scope in listOf(system, EntranceScope.of(entrance))) {
+            EntranceScope.within(scope) {
+                tables.forEach { t ->
+                    assertThatThrownBy { jdbc.update("DELETE FROM maintenance.$t WHERE entrance_id = ?", entrance) }.describedAs("DELETE $t").isInstanceOf(Exception::class.java)
+                    assertThatThrownBy { jdbc.execute("TRUNCATE maintenance.$t CASCADE") }.describedAs("TRUNCATE $t").isInstanceOf(Exception::class.java)
+                }
+            }
+        }
+        // as SYSTEM, a sealing-shaped change that also changes another column is refused
+        val shaped = "'\\x${"00".repeat(40)}'::bytea"
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SELECT set_config('app.entrances', 'SYSTEM', false)")
+                s.execute(
+                    "INSERT INTO maintenance.work_order (id, entrance_id, description, work_class, raised_on, recorded_at) VALUES (gen_random_uuid(), '$entrance', '$value', 'NECESSARY', current_date, now())",
+                )
+                assertThatThrownBy { s.execute("UPDATE maintenance.work_order SET description = NULL, description_sealed = $shaped, work_class = 'LUXURY' WHERE entrance_id = '$entrance' AND description IS NOT NULL") }
+                    .hasMessageContaining("append-only")
+                val restored = "basis = 'x [sealed:y]', basis_restored_at = now()"
+                assertThatThrownBy { s.execute("UPDATE maintenance.share_agreement SET $restored, majority = 'n' WHERE id = '$agreement'") }.hasMessageContaining("append-only")
+                // and outside SYSTEM, neither change is let through at all
+                s.execute("SELECT set_config('app.entrances', '', false)")
+                assertThatThrownBy { s.execute("UPDATE maintenance.share_agreement SET $restored WHERE id = '$agreement'") }.hasMessageContaining("append-only")
+                assertThatThrownBy { s.execute("UPDATE maintenance.work_order SET description = NULL, description_sealed = $shaped WHERE entrance_id = '$entrance' AND description IS NOT NULL") }
+                    .hasMessageContaining("append-only")
+            }
+        }
+        EntranceScope.within(system) { sealing.sealExisting() }   // the class's database is shared: nothing is left to seal
+    }
+
+    @Test
+    fun `PM-SEC-010 the calendar tasks of before that name an inspector or issuer are recorded by id, once`() {
+        val entrance = entrance()
+        val named = listOf(
+            "next periodic check of the LIFT x (y), owed by the entrance's manager: the inspection of 2026-03-14 by $value (PASSED, certificate z) states it due 2027-03-14",
+            "remedial measure 1 of the technical passport ${UUID.randomUUID()} (issued on 2026-03-14 by $value, document d; more",
+        )
+        val unnamed = "next periodic check of the LIFT x (y), owed by the entrance's manager: the inspection of 2026-03-14 (PASSED, certificate z) states it due 2027-03-14"
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                (named + unnamed).forEachIndexed { i, basis ->
+                    s.execute(
+                        "INSERT INTO compliance.statutory_task (id, entrance_id, rule_id, subject, due_on, basis, basis_hash, law_version, engine_version, raised_at) " +
+                            "VALUES (gen_random_uuid(), '$entrance', 'PM-MNT-006', 's$i', current_date, '${basis.replace("'", "''")}', '${"0".repeat(64)}', 'l', 'e', now())",
+                    )
+                }
+                s.execute("INSERT INTO compliance.statutory_task_met (task_id, met_on, basis, recorded_at) SELECT id, current_date, 'met by the inspection of 2026-03-14 by $value (PASSED, certificate z)', now() FROM compliance.statutory_task WHERE entrance_id = '$entrance' AND subject = 's0'")
+            }
+        }
+        fun log() = one("SELECT maintenance.log_named_calendar_rows()") { it.getInt(1) }
+        assertThat(log()).isGreaterThanOrEqualTo(3)
+        assertThat(log()).isZero()
+        assertThat(one("SELECT count(*) FROM maintenance.plaintext_left_log WHERE entrance_id = '$entrance'") { it.getInt(1) }).isEqualTo(3)
     }
 }

@@ -136,6 +136,7 @@ object Register {
             "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "registry.common_part_entry",   // names who entered each part of the catalogue of common parts (PM-ORG-008)
+            "maintenance.work_order",   // the free text of the works, which may name or describe a person (PM-MNT-001)
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
             "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
@@ -218,6 +219,9 @@ object Register {
         // be a person, a sole trader included — and the free text written about a defect, a violation, access or a stage
         "maintenance.joint_meeting_representative.name", "maintenance.asset_contract.contractor", "maintenance.asset_inspection.inspector",
         "maintenance.work_quote.contractor", "maintenance.work_completion.contractor", "maintenance.defect_report.description",
+        // SEC10-17: a work order's description copies a defect's. Left plaintext: a passport measure's, an asset's and a
+        // plan item's text (the building's works and equipment), a defect's common_part and a shared facility's name (places)
+        "maintenance.work_order.description",
         "maintenance.violation.description", "maintenance.violation_step.note", "maintenance.access_answer.refusal_reason",
         "maintenance.access_escalation.note", "maintenance.energy_programme_stage.note", "maintenance.technical_passport.issuer",
         "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
@@ -242,7 +246,7 @@ object Register {
         "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item", "assembly.agenda_binding",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
+        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.plaintext_left_log", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
         "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)
         "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)

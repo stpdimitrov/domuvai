@@ -67,6 +67,7 @@ class MaintenanceIsolationIT {
             "energy_programme_stage" to ("programme_id, stage, on_day, document_ids, work_order_ids, recorded_at" to
                 "'#', 'AUDIT', current_date, ARRAY['#']::uuid[], '{}', now()"),
             "joint_meeting_representative" to ("agreement_id, participant_entrance_id, seq, name, present" to "'#', '#', 1, 'x', false"),
+            "plaintext_left_log" to ("id, what, row_id, columns" to "'#', 'compliance.statutory_task', '#', ARRAY['basis']"),
             "passport_measure" to ("passport_id, seq, description, due_on, fund_estimate_minor, task_id" to "'#', 1, 'x', current_date, 1, '#'"),
             "repair_plan" to ("id, version, decision_id, adopted_on, from_year, to_year, recorded_at, $stamped" to
                 "'#', 1, '#', current_date, 2027, 2027, now(), $stamps"),
