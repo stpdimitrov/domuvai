@@ -8,7 +8,8 @@ package zues.app.compliance
  *  - a rewrite (`update`, `save`) of a `x.copy(…)` leaves the plaintext property alone, or names it `= null`;
  *  - the `…Sealed` property, where named, is given the field cipher's own seal under the field's constant.
  * A write whose row type cannot be read, in a module that has such an entity, is a break rather than a pass — unless it
- * is a rewrite of a copy that names no such property of any entity, which can give none a value.
+ * is a rewrite of a copy that names no such property of any entity, which can give none a value. So are a chain of calls
+ * on a sealed row, two data classes sharing a sealed row's name, and a function whose declarations disagree on its type.
  */
 internal class EntityWrites(code: Map<String, String>) {
 
@@ -22,7 +23,7 @@ internal class EntityWrites(code: Map<String, String>) {
     /** Each `data class`'s `@Table` name, and every entity's properties as `property -> column`. */
     private class Entity(val file: String, val table: String, val columns: Map<String, String>)
 
-    private val entities: Map<String, Entity> = sources.flatMap { (file, text) ->
+    private val declarations: Map<String, List<Entity>> = sources.flatMap { (file, text) ->
         Regex("""(?:@Table\(\s*(?:(?:name|value)\s*=\s*)?"([\w.]+)"\s*\)\s*)?\bdata\s+class\s+(\w+)\s*\(""").findAll(text).map { m ->
             val name = m.groupValues[2]
             val properties = arguments(text.substring(m.range.last + 1)).mapNotNull { item ->
@@ -31,7 +32,7 @@ internal class EntityWrites(code: Map<String, String>) {
             }.toMap()
             name to Entity(file, m.groupValues[1].ifEmpty { snake(name) }, properties)
         }.toList()
-    }.toMap()
+    }.groupBy({ it.first }, { it.second })
 
     /** Each Spring Data repository's entity: `interface X : ListCrudRepository<E, UUID>`. */
     private val repositories: Map<String, String> = sources.values.flatMap { text ->
@@ -39,8 +40,8 @@ internal class EntityWrites(code: Map<String, String>) {
             .map { it.groupValues[1] to it.groupValues[2] }.toList()
     }.toMap()
 
-    /** What each function asked about returns; empty where it cannot be read. */
-    private val returns = mutableMapOf<String, String>()
+    /** What each function asked about is declared to return: none where it cannot be read, several where they disagree. */
+    private val returns = mutableMapOf<String, Set<String>>()
 
     /**
      * The breaks of the [fields] whose plaintext column an entity maps, and in [written] each table a write was found of.
@@ -49,16 +50,22 @@ internal class EntityWrites(code: Map<String, String>) {
     // Rule: PM-SEC-005 — a field the register marks personal; Rule: PM-SEC-010 — never written in plaintext
     fun breaks(fields: Set<String>, written: MutableSet<String>, ciphered: (String, String, String, Int) -> Boolean): List<String> {
         // entity name -> (plaintext property -> field), for the entities that could carry a marked field in plaintext
-        val sealed = entities.mapNotNull { (name, entity) ->
-            val mine = fields.filter { field ->
-                val table = field.substringBeforeLast('.')
-                entity.table == table || (entity.table == table.substringAfter('.') && "/${table.substringBefore('.')}/" in entity.file)
-            }.mapNotNull { field -> entity.columns.entries.firstOrNull { it.value == field.substringAfterLast('.') }?.let { it.key to field } }
-            if (mine.isEmpty()) null else name to mine.toMap()
-        }.toMap()
-        val modules = sealed.keys.map { entities.getValue(it).file.substringBeforeLast('/') }.toSet()
+        val rows = declarations.flatMap { (name, entities) ->
+            entities.mapNotNull { entity ->
+                val mine = fields.filter { field ->
+                    val table = field.substringBeforeLast('.')
+                    entity.table == table || (entity.table == table.substringAfter('.') && "/${table.substringBefore('.')}/" in entity.file)
+                }.mapNotNull { field -> entity.columns.entries.firstOrNull { it.value == field.substringAfterLast('.') }?.let { it.key to field } }
+                if (mine.isEmpty()) null else Triple(name, entity.file, mine.toMap())
+            }
+        }
+        val sealed = rows.associate { it.first to it.third }
+        val modules = rows.map { it.second.substringBeforeLast('/') }.toSet()
         val properties = sealed.values.flatMap { it.keys }.flatMap { listOf(it, "${it}Sealed") }.toSet()
-        val breaks = mutableListOf<String>()
+        // a write names its row's class by the simple name alone, so a sealed row's must be its only one
+        val breaks = sealed.keys.filter { declarations.getValue(it).size > 1 }
+            .map { name -> "${declarations.getValue(name).joinToString { it.file }} each declare a data class $name, a sealed row's name: the gate cannot tell them apart" }
+            .toMutableList()
         sources.forEach { (file, text) ->
             val templates = if ("JdbcAggregate" in text) declared(text, "JdbcAggregate(?:Template|Operations)") else emptySet()
             val repos = repositories.keys.filter { it in text }.flatMap { repo -> declared(text, repo).map { it to repositories.getValue(repo) } }.toMap()
@@ -69,18 +76,21 @@ internal class EntityWrites(code: Map<String, String>) {
                     val type = if (receiver in templates) typeOf(argument, text, call.range.first) else repos.getValue(receiver)
                     val verb = call.groupValues[1]
                     val rewrite = !verb.startsWith("insert") && Regex("""^\w+\.copy\(""").containsMatchIn(argument)
+                    val chained = chained(argument)        // what follows the first call may set the field again
                     if (type == null) {
-                        val untouched = rewrite && named(argument).keys.none { it in properties }
+                        val untouched = rewrite && !chained && named(argument).keys.none { it in properties }
                         if (!untouched && file.substringBeforeLast('/') in modules) breaks += "$file writes `${argument.take(60)}` through Spring Data, a row the gate cannot type"
                         return@forEach
                     }
                     val marked = sealed[type] ?: return@forEach
+                    if (chained) breaks += "$file writes a $type row through a chain the gate cannot read: `${argument.take(60)}`"
                     val set = if (rewrite || argument.startsWith("$type(") || Regex("""^\w+\.copy\(""").containsMatchIn(argument)) named(argument) else emptyMap()
                     marked.forEach { (property, field) ->
                         val table = field.substringBeforeLast('.')
                         val column = field.substringAfterLast('.')
-                        written += table
                         val plain = set[property]
+                        // a rewrite that names neither the field nor its seal is no evidence the gate checked a write of it
+                        if (verb.startsWith("insert") || property in set || "${property}Sealed" in set) written += table
                         if (if (plain == null) !rewrite else plain != "null") breaks += "$file writes $table.$column in plaintext, through a $type row"
                         val seal = set["${property}Sealed"]
                         if (seal != null && seal != "null" && !ciphered(seal, field, text, call.range.first)) {
@@ -96,6 +106,19 @@ internal class EntityWrites(code: Map<String, String>) {
     /** The named arguments of the `copy(…)` or constructor [argument]. */
     private fun named(argument: String): Map<String, String> = arguments(argument.substringAfter('('))
         .mapNotNull { Regex("""(?s)^(\w+)\s*=(?!=)\s*(.*)$""").find(it) }.associate { it.groupValues[1] to it.groupValues[2].trim() }
+
+    /** Whether anything follows the bracket that closes [argument]'s first call. */
+    private fun chained(argument: String): Boolean {
+        var depth = 0
+        var quoted = false
+        argument.forEachIndexed { i, c ->
+            if (c == '"') quoted = !quoted
+            if (quoted) return@forEachIndexed
+            if (c == '(') depth++
+            if (c == ')' && --depth == 0) return argument.substring(i + 1).isNotBlank()
+        }
+        return false
+    }
 
     private fun declared(text: String, type: String): Set<String> = Regex("""\b(\w+)\s*:\s*(?:[\w.]+\.)?$type\b(?![<\w])""").findAll(text)
         .map { it.groupValues[1] }.toSet()
@@ -113,19 +136,23 @@ internal class EntityWrites(code: Map<String, String>) {
 
     /** What a lambda on [line] is handed: what the call before it on the line makes, or what its list was mapped from. */
     private fun element(line: String, before: String): String? {
-        Regex("""\b([A-Za-z]\w*)\(""").findAll(line).toList().asReversed().firstNotNullOfOrNull { made(it.groupValues[1]) }?.let { return it }
+        // the nearest call that can be read decides; one whose declarations disagree leaves the element untypable
+        Regex("""\b([A-Za-z]\w*)\(""").findAll(line).toList().asReversed().map { returnedBy(it.groupValues[1]) }
+            .firstOrNull { it.isNotEmpty() }?.let { return it.singleOrNull() }
         val list = Regex("""\b(\w+)\s*\.\s*(?:map|forEach|onEach)\s*\{""").find(line)?.groupValues?.get(1) ?: return null
         val mapped = Regex("""\bval\s+$list\s*=[^\n]*\bmap\s*\{""").findAll(before).lastOrNull() ?: return null
         return Regex("""(?m)^\s*([A-Z]\w*)\(""").find(before, mapped.range.last)?.groupValues?.get(1)
     }
 
-    /** A constructor's class, or what [call] is declared — or its expression body shows — to return. */
-    private fun made(call: String): String? = if (call.first().isUpperCase()) call else returns.getOrPut(call) {
+    /** A constructor's class, or what [call] is declared to return; null where unreadable or its declarations disagree. */
+    private fun made(call: String): String? = returnedBy(call).singleOrNull()
+
+    /** A constructor's own class, or each type a function [call] is declared — or its expression body shows — to return. */
+    private fun returnedBy(call: String): Set<String> = if (call.first().isUpperCase()) setOf(call) else returns.getOrPut(call) {
         val declaration = Regex("""\bfun\s+(?:[\w.<>]+\.)?$call\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*(?::\s*([A-Z]\w*)|=\s*([A-Z]\w*)\()""")
-        sources.values.asSequence().filter { "$call(" in it }.firstNotNullOfOrNull { text ->
-            declaration.find(text)?.let { it.groups[1]?.value ?: it.groups[2]?.value }
-        }.orEmpty()
-    }.ifEmpty { null }
+        sources.values.asSequence().filter { "$call(" in it }.flatMap { declaration.findAll(it) }
+            .mapNotNull { it.groups[1]?.value ?: it.groups[2]?.value }.toSet()
+    }
 
     private fun snake(name: String) = name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").lowercase()
 }

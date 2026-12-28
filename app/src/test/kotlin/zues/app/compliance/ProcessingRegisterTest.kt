@@ -338,7 +338,9 @@ class ProcessingRegisterTest {
         fun breaks(write: String) = sealingBreaks(setOf("a.note.body"), columns, mapOf("src/a/Notes.kt" to "$entity\nfun w(row: Note) { $write }"))
         val sealed = "row.copy(body = null, bodySealed = row.body?.let { cipher.seal(e, F, it) })"
         assertThat(breaks("aggregates.insert($sealed)")).isEmpty()
-        assertThat(breaks("notes.save(row.copy(id = id))")).isEmpty()                    // a row as read, its body untouched
+        // a row as read, its body untouched: no break of its own, and no write the gate checked either
+        assertThat(breaks("notes.save(row.copy(id = id))")).containsExactly("no write of a.note is found: the gate would check nothing")
+        assertThat(breaks("aggregates.insert($sealed); notes.save(row.copy(id = id))")).isEmpty()
         listOf(
             "aggregates.insert(row)", "aggregates.insert(row.copy(id = id))", "notes.save(row)", "notes.save(row.copy(body = text))",
             "aggregates.update(Note(id, text))", "aggregates.insert(Note(id = id, body = text))", "listOf(row).forEach { aggregates.insert(it) }",
@@ -346,6 +348,23 @@ class ProcessingRegisterTest {
         assertThat(breaks("aggregates.insert(row.copy(body = null, bodySealed = row.body?.toByteArray()))"))
             .containsExactly("src/a/Notes.kt writes a.note.body_sealed through a Note row, not through the field cipher")
         assertThat(breaks("aggregates.insert(unknown)")).contains("src/a/Notes.kt writes `unknown` through Spring Data, a row the gate cannot type")
+        // a later copy sets the plaintext again
+        val chain = "aggregates.insert($sealed.copy(body = text))"
+        assertThat(breaks(chain)).singleElement().asString().startsWith("src/a/Notes.kt writes a Note row through a chain the gate cannot read")
+        assertThat(breaks("aggregates.insert($sealed); notes.save(row.copy(id = id).copy(body = text))")).isNotEmpty()
+
+        fun beside(other: String, write: String) = sealingBreaks(
+            setOf("a.note.body"), columns, mapOf("src/a/Notes.kt" to "$entity\nfun w(row: Note) { aggregates.insert($sealed); $write }", "src/b/Other.kt" to other),
+        )
+        // another class of the same name must not hide the sealed row
+        assertThat(beside("data class Note(val id: UUID)", "aggregates.insert(row)"))
+            .anyMatch { it.endsWith("each declare a data class Note, a sealed row's name: the gate cannot tell them apart") }
+            .anyMatch { it.endsWith("writes a.note.body in plaintext, through a Note row") }
+        // two functions of one name that return different rows: neither type is taken
+        val disagreeing = "fun make(a: Int): Other = TODO()\nfun make(): Note = TODO()"
+        listOf("aggregates.insert(make())", "make().also { aggregates.insert(it) }").forEach { write ->
+            assertThat(beside(disagreeing, write)).describedAs(write).anyMatch { it.endsWith("a row the gate cannot type") }
+        }
     }
 
     @Test
