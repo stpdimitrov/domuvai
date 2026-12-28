@@ -73,6 +73,7 @@ class AgentAskIT {
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: zues.app.FieldCipher
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var floors: FundFloors
 
@@ -96,6 +97,7 @@ class AgentAskIT {
 
     private fun interactions(entrance: UUID): List<Map<String, Any?>> = EntranceScope.within(EntranceScope.of(entrance)) {
         jdbc.queryForList("SELECT * FROM agent.interaction WHERE entrance_id = ? ORDER BY created_at", entrance)
+            .map { cipher.opened("agent.interaction", it) }   // as a reviewer reads them, through the cipher (PM-SEC-010)
     }
 
     @Test

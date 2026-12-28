@@ -41,6 +41,8 @@ class AgentBoundaryTest {
             "zues.app.identity_org.Deployment", "zues.app.identity_org.DeploymentMode",   // which deployment mode decides whose agreement EXTERNAL_EU needs (PM-AI-013)
             "zues.app.policy.Resource\$Deployment",   // the administrator's provider agreements are the deployment's (PM-AI-013)
             "zues.app.identity_org.MandateAnswer", "zues.app.identity_org.MandateAnswer\$Done", "zues.app.identity_org.MandateAnswer\$Refused",
+            // the platform's field cipher: the agent's personal fields are stored sealed under the entrance's key (PM-SEC-010)
+            "zues.app.FieldCipher", "zues.app.PersonalField", "zues.app.PlaintextToSeal",
         )
 
         /** What the agent may not do with the database scope: enter one, leave one, or make one — it only reads the asking person's. */

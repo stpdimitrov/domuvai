@@ -70,6 +70,7 @@ class AgentInteractionIT {
     @Autowired lateinit var registry: RegistryService
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var dispatcher: CapabilityDispatcher
+    @Autowired lateinit var cipher: zues.app.FieldCipher
 
     private val asking = RequestingSubject("https://id.example.test/realms/domuvai", "resident")
     private fun entrance(): UUID = registry.registerEntrance(RegisterEntrance("ул. Шипка 3", "Б", "GA")).entranceId
@@ -78,6 +79,7 @@ class AgentInteractionIT {
 
     private fun rows(entrance: UUID): List<Map<String, Any?>> = EntranceScope.within(EntranceScope.of(entrance)) {
         jdbc.queryForList("SELECT * FROM agent.interaction WHERE entrance_id = ? ORDER BY created_at, capability", entrance)
+            .map { cipher.opened("agent.interaction", it) }   // as a reviewer reads them, through the cipher (PM-SEC-010)
     }
 
     @Test
