@@ -126,7 +126,7 @@ class CapabilityDemotion(
             """SELECT count(*), count(e.id) FROM agent.interaction i
                LEFT JOIN agent.escalation e ON e.interaction_id = i.id AND e.entrance_id = i.entrance_id
                WHERE i.entrance_id = ? AND i.capability = ? AND i.model_provider = ? AND i.model_id = ? AND i.model_version = ?
-                 AND i.created_at >= ? AND i.released IS NOT NULL""",   // answered ones only: a refusal or a failure is no answer to escalate from
+                 AND i.created_at >= ? AND num_nonnulls(i.released, i.released_sealed) = 1""",   // answered ones only, sealed or not: a refusal or a failure is no answer to escalate from
         ).params(entranceId, capability.name, model.provider, model.modelId, model.version, Timestamp.from(since))
             .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
         CapabilityMetrics(entranceId, capability, model, since, corrected.size, corrected.count { it }, asked, escalated)

@@ -5,6 +5,8 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.http.HttpStatus
+import zues.app.EntranceScope
+import zues.app.FieldCipher
 import zues.app.agent.Capability
 import zues.app.agent.EscalationRefused
 import zues.app.policy.Action
@@ -45,7 +47,9 @@ sealed interface Escalated {
  * entrance (PM-AI-008), added and never changed (PM-SEC-004).
  */
 @Repository
-class EscalationStore(private val jdbc: JdbcClient, transactions: PlatformTransactionManager, private val clock: Clock, private val policy: Policy) {
+class EscalationStore(
+    private val jdbc: JdbcClient, transactions: PlatformTransactionManager, private val clock: Clock, private val policy: Policy, private val cipher: FieldCipher,
+) {
     private val tx = TransactionTemplate(transactions)
 
     /** Through the matrix (ADR-002), on today in Sofia: the login, and the role that carried it. */
@@ -89,27 +93,30 @@ class EscalationStore(private val jdbc: JdbcClient, transactions: PlatformTransa
     // Rule: PM-AI-011, PM-SEC-004 — the entrance's open escalations (none is closed yet), and the read kept in the same transaction
     private fun read(entranceId: UUID, by: Login, role: String): List<EscalationRow> = asAgent {
         val rows = jdbc.sql(
-            """SELECT e.id, e.interaction_id, i.capability, i.question, e.escalated_by_issuer, e.escalated_by_subject, e.created_at
+            """SELECT e.id, e.interaction_id, i.capability, i.question, e.escalated_by_issuer, e.escalated_by_subject, e.created_at, i.question_sealed
                FROM agent.escalation e JOIN agent.interaction i ON i.id = e.interaction_id AND i.entrance_id = e.entrance_id
                WHERE e.entrance_id = ? ORDER BY e.created_at, e.id""",
         ).param(entranceId).query { rs, _ ->
             EscalationRow(
                 rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), Capability.valueOf(rs.getString(3)), rs.getString(4),
                 rs.getString(5), rs.getString(6), rs.getTimestamp(7).toInstant(),
-            )
+            ) to rs.getBytes(8)
         }.list()
         jdbc.sql(
             """INSERT INTO agent.escalation_read (id, entrance_id, read_by_issuer, read_by_subject, role, escalations, read_at)
                VALUES (?, ?, ?, ?, ?, ?::json, ?)""",
         ).params(
-            UUID.randomUUID(), entranceId, by.issuer, by.subject, role, rows.joinToString(",", "[", "]") { "\"${it.id}\"" }, Timestamp.from(clock.instant()),
+            UUID.randomUUID(), entranceId, by.issuer, by.subject, role, rows.joinToString(",", "[", "]") { "\"${it.first.id}\"" }, Timestamp.from(clock.instant()),
         ).update()
         rows
-    }
+    }.map { (row, sealed) -> sealed?.let { row.copy(question = cipher.open(entranceId, QUESTION, it)) } ?: row }   // Rule: PM-SEC-010 — opened in the scope's role
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> asAgent(work: () -> T): T = tx.execute {
         jdbc.sql("SET LOCAL ROLE ${CapabilityClassLog.AGENT_ROLE}").update()   // Rule: PM-AI-008 — the agent's own role
-        work()
+        work().also {
+            // back to the scope's role, which alone reads the entrance's key, should the caller's transaction go on
+            jdbc.sql("SELECT set_config('role', ?, true)").param(EntranceScope.current().role).query(String::class.java).single()
+        }
     } as T
 }

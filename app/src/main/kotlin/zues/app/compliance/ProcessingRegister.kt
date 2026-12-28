@@ -205,6 +205,10 @@ object Register {
         "evidence.handover_pack.archive", "evidence.document.signature_report",
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
         "evidence.document.signature_validation_report",
+        // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
+        // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
+        "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
+        "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
     )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
