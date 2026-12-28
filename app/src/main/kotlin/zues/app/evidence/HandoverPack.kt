@@ -7,6 +7,7 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.FieldCipher
 import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.identity_org.WhoAsks
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -217,6 +219,40 @@ class HandoverPackController(private val packs: HandoverPacks, private val who: 
     @ExceptionHandler(HandoverRefused::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun onRefused(e: HandoverRefused): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
+}
+
+/**
+ * The handover packs archived in plaintext before archives were sealed (PM-SEC-010, PM-PMC-010), sealed in place by the
+ * same command: under the pack's entrance key, opened again and checked against the hash of the ZIP handed over, and the
+ * plaintext emptied in the one update the table's trigger lets through. Logged by pack id (PM-SEC-004). A second run
+ * finds no row.
+ */
+@Component
+class LegacyPacksToSeal internal constructor(private val jdbc: JdbcClient, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "evidence.handover_pack (archive)"
+
+    // Rule: PM-SEC-010
+    // Rule: PM-SEC-004
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.sql("SELECT id, entrance_id, archive, content_hash FROM evidence.handover_pack WHERE archive IS NOT NULL ORDER BY id FOR UPDATE")
+            .query { rs, _ -> Triple(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getBytes(3) to rs.getString(4)) }.list()
+        plain.forEach { (id, entranceId, archived) ->
+            val (archive, hash) = archived
+            check(sha256(archive) == hash) { "the archive of pack $id is not the one its hash names; nothing is sealed" }
+            val sealed = cipher.sealBytes(entranceId, HANDOVER_ARCHIVE, archive)
+            check(cipher.openBytes(entranceId, HANDOVER_ARCHIVE, sealed).contentEquals(archive)) { "the archive of pack $id does not open to what was sealed; nothing is emptied" }
+            val updated = jdbc.sql("UPDATE evidence.handover_pack SET archive = NULL, archive_sealed = ?, stored_hash = ? WHERE id = ? AND entrance_id = ?")
+                .params(sealed, sha256(sealed), id, entranceId).update()
+            check(updated == 1) { "pack $id was not sealed: the table let no change through; nothing is sealed" }
+        }
+        if (plain.isNotEmpty()) log.warn("evidence: {} handover pack(s) sealed in place, plaintext emptied (PM-SEC-010, PM-SEC-004): {}", plain.size, plain.map { it.first })
+        return plain.size
+    }
+
+    private companion object {
+        val log = org.slf4j.LoggerFactory.getLogger(LegacyPacksToSeal::class.java)
+    }
 }
 
 private fun sha256(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
