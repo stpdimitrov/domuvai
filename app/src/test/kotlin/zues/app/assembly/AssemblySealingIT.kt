@@ -66,14 +66,20 @@ class AssemblySealingIT {
             Legacy("assembly.proxy", "id", "bar_registration", BAR_REGISTRATION, "САК 1234567"),
             Legacy("assembly.vote", "id", "correction", VOTE_CORRECTION, "Иван гласува против"),
             Legacy("assembly.agenda_removal", "agenda_item_id", "reason", REMOVAL_REASON, "контрольорът подаде оставка"),
+            Legacy("assembly.agenda_item", "id", "necessary_reason", NECESSARY_REASON, "покривът на Стоян тече"),
+            Legacy("assembly.assembly", "id", "urgency_reason", URGENCY_REASON, "тръбата на Мария се спука"),
         )
         val (paper, archive, proxy, vote, removal) = all
+        val (necessary, urgency) = all.takeLast(2)
         val x = "'${UUID.randomUUID()}'"
         connected { c ->
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
-                s.execute("INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body) " +
-                    "VALUES ('${paper.id}', '$entrance', 'т', '2026-03-14', '№ 3', 'шкаф', '${paper.value}', 'основание', '${"a".repeat(64)}', 'l', 'e', now(), 'GENERAL_ASSEMBLY')")
+                // the record the legacy one corrects: nothing of it is left in plaintext, so the command passes it by
+                s.execute("INSERT INTO assembly.paper_decision (id, entrance_id, decision_text_sealed, protocol_date, protocol_ref, archive_location, custodian_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body) " +
+                    "VALUES ($x, '$entrance', decode(repeat('00', 40), 'hex'), '2026-03-13', '№ 2', 'шкаф', decode(repeat('00', 40), 'hex'), 'основание', '${"a".repeat(64)}', 'l', 'e', now(), 'GENERAL_ASSEMBLY')")
+                s.execute("INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, supersedes, correction_reason, protocol_date, protocol_ref, archive_location, custodian, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body) " +
+                    "VALUES ('${paper.id}', '$entrance', 'т', $x, 'Петър сгреши', '2026-03-14', '№ 3', 'шкаф', '${paper.value}', 'основание', '${"a".repeat(64)}', 'l', 'e', now(), 'GENERAL_ASSEMBLY')")
                 s.execute("INSERT INTO assembly.protocol_archive (id, entrance_id, assembly_id, location, custodian, recorded_by, login_issuer, login_subject, recorded_at, request_key_id) " +
                     "VALUES ('${archive.id}', '$entrance', $x, 'шкаф', '${archive.value}', $x, 'i', 's', now(), $x)")
                 s.execute("INSERT INTO assembly.proxy (id, entrance_id, assembly_id, principal_party_id, agent_party_id, agent_kind, scope, form, registered_at, login_issuer, login_subject, recorded_by, authorisation_hash, bar_registration) " +
@@ -84,7 +90,28 @@ class AssemblySealingIT {
                     "VALUES ('${removal.id}', '$entrance', $x, 1, 'доклад', 'CONTROLLER_REPORT', '${removal.value}', $x, 'i', 's', now())")
             }
         }
-        return all
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                s.execute("INSERT INTO assembly.agenda_item (id, entrance_id, assembly_id, ordinal, text, item_type, majority_rule_id, necessary_reason) " +
+                    "VALUES ('${necessary.id}', '$entrance', $x, 1, 'покрив', 'MAJOR_REPAIR', 'r', '${necessary.value}')")
+                s.execute("INSERT INTO assembly.assembly (id, entrance_id, convened_by, convened_as, place, scheduled_at, mode, status, urgent, urgency_reason, convened_login_issuer, convened_login_subject, deciding_body) " +
+                    "VALUES ('${urgency.id}', '$entrance', $x, 'BM', 'фоайе', now(), 'IN_PERSON', 'DRAFT', true, '${urgency.value}', 'i', 's', 'GENERAL_ASSEMBLY')")
+            }
+        }
+        // the same paper row also holds its text and why it corrected another (replica: the other need not exist)
+        val text = Legacy("assembly.paper_decision", "id", "decision_text", DECISION_TEXT, "т", paper.id)
+        val why = Legacy("assembly.paper_decision", "id", "correction_reason", CORRECTION_REASON, "Петър сгреши", paper.id)
+        return all + text + why
+    }
+
+    /** [statement] on a connection scoped as [entrances] names, as [role] where one is given. */
+    private fun asScope(entrances: String, role: String?, statement: String): Int = connected { c ->
+        c.createStatement().use { s ->
+            s.execute("SELECT set_config('app.entrances', '$entrances', false)")
+            role?.let { s.execute("SET ROLE $it") }
+            s.executeUpdate(statement)
+        }
     }
 
     /** The vote's table answers a refused update by changing nothing; the others raise. */
@@ -98,7 +125,7 @@ class AssemblySealingIT {
     fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка ${UUID.randomUUID()}", "А", "GA")).entranceId
         val all = legacy(entrance)
-        val guarded = all.filter { it.table != "assembly.proxy" }   // a proxy's table never refused an update
+        val guarded = all.filter { it.table !in setOf("assembly.proxy", "assembly.agenda_item", "assembly.assembly") }   // a proxy's table never refused an update
         val shaped = "'\\x${"00".repeat(40)}'::bytea"
         // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
         guarded.forEach {
@@ -107,16 +134,32 @@ class AssemblySealingIT {
             assertThat(raw(it).first).isEqualTo(it.value)
         }
         val system = EntranceScope.System("AssemblySealingIT: the one-off sealing")
+        val paper = all.first()
+        // the sealing shape is let through in the SYSTEM scope alone, and never with another column changed
+        val seal = "UPDATE assembly.paper_decision SET custodian = NULL, custodian_sealed = $shaped"
+        refused(paper, "custodian = NULL, custodian_sealed = $shaped")
+        assertThatThrownBy { asScope("SYSTEM", null, "$seal, protocol_ref = 'друг' WHERE id = '${paper.id}'") }.isInstanceOf(SQLException::class.java).hasMessageContaining("added once")
+        listOf("DELETE FROM assembly.paper_decision WHERE id = '${paper.id}'", "TRUNCATE assembly.paper_decision CASCADE").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+            assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+        }
 
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(all.size)
         val once = all.map { row ->
             val (plain, sealed) = raw(row)
             assertThat(plain).describedAs(row.table).isNull()
-            assertThat(String(sealed!!, Charsets.UTF_8)).doesNotContain(row.value.substringBefore(' '))
-            assertThat(EntranceScope.within(EntranceScope.of(entrance)) { rows.open(entrance, row.field, sealed, null) }).isEqualTo(row.value)
-            sealed.toList()
+            if (row.value.length > 2) assertThat(String(sealed!!, Charsets.UTF_8)).doesNotContain(row.value.substringBefore(' '))
+            assertThat(EntranceScope.within(EntranceScope.of(entrance)) { rows.open(entrance, row.field, sealed!!, null) }).isEqualTo(row.value)
+            sealed!!.toList()
         }
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        // Rule: PM-SEC-004 — the basis stays as hashed; the row is named once, and the log is insert-only
+        val log = "FROM assembly.plaintext_kept_log WHERE entrance_id = '$entrance'"
+        assertThat(connected { c -> c.createStatement().use { s -> s.executeQuery("SELECT string_agg(row_id::text, ',') $log").use { it.next(); it.getString(1) } } }).isEqualTo(paper.id.toString())
+        listOf("DELETE $log", "UPDATE assembly.plaintext_kept_log SET run_at = now()", "TRUNCATE assembly.plaintext_kept_log").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+            assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+        }
         assertThat(all.map { raw(it).second!!.toList() }).isEqualTo(once)
         // on a sealed row: neither another sealed value nor the plaintext back
         guarded.forEach {

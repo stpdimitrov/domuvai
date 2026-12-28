@@ -35,7 +35,7 @@ class PostedNoticesTest {
     private val agenda = mock<AgendaItemRepository>()
     private val paper = mock<PaperDecisionRepository>()
     private val paperPostings = mock<PaperProtocolPostingRepository>()
-    private val posted = PostedNotices(AssemblyReads(Policy(listOf(roles)), clock), assemblies, notices, protocols, decisions, merged, agenda, paper, paperPostings)
+    private val posted = PostedNotices(AssemblyReads(Policy(listOf(roles)), clock), assemblies, notices, protocols, decisions, merged, agenda, paper, paperPostings, RowsOnAggregates(mock()))
 
     private fun assembly(noticeId: UUID?) = Assembly(
         UUID.randomUUID(), entrance, UUID.randomUUID(), "BM", Instant.parse("2027-01-10T16:00:00Z"), "фоайето", "IN_PERSON",

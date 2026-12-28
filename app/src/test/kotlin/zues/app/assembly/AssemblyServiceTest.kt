@@ -33,7 +33,7 @@ class AssemblyServiceTest {
     private val clock = Clock.fixed(Instant.parse("2026-10-09T09:00:00Z"), ZoneOffset.UTC)
     private var form = "GA"
     private val forms = ManagementForms { form }
-    private fun service(majorities: Majorities = LawMajorities()) = AssemblyService(aggregates, assemblies, agenda, majorities, clock, forms)
+    private fun service(majorities: Majorities = LawMajorities()) = AssemblyService(aggregates, assemblies, agenda, majorities, clock, forms, RowsOnAggregates(aggregates))
 
     private val entranceId = UUID.randomUUID()
     private val convenor = UUID.randomUUID()
@@ -318,7 +318,7 @@ class AssemblyServiceTest {
 
     @Test
     fun `PM-GOV-014 an entrance the registry does not know convenes nothing`() {
-        assertThatThrownBy { AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { null }).convene(entranceId, convening(), by) }
+        assertThatThrownBy { AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { null }, RowsOnAggregates(aggregates)).convene(entranceId, convening(), by) }
             .isInstanceOf(NoSuchElementException::class.java)
     }
 }

@@ -23,6 +23,7 @@ data class Assembly(
     val mode: String,                // MeetingMode
     val status: String,              // AssemblyStatus
     val urgent: Boolean,
+    /** Plaintext only on a row not yet sealed (PM-SEC-010). */
     val urgencyReason: String?,
     val noticePostedAt: Instant? = null,
     val noticePostingId: UUID? = null,
@@ -35,6 +36,8 @@ data class Assembly(
     val convenedLoginSubject: String? = null,
     /** The body that decides at it, a [DecidingBody] (Rule: PM-GOV-014): its protocol is that body's, never the other's. */
     val decidingBody: String = DecidingBody.GENERAL_ASSEMBLY.name,
+    /** [urgencyReason] sealed under the entrance's key (PM-SEC-010). */
+    val urgencyReasonSealed: ByteArray? = null,
 )
 
 /** Who may convene: the management board, the manager, the control board or controller. Rule: PM-GA-002 */
@@ -70,6 +73,8 @@ data class AgendaItem(
     val templateRef: String? = null,
     /** The cashbox audit report the controller's report item cites, where one was filed when the assembly was convened. */
     val citedReportId: UUID? = null,
+    /** [necessaryReason] sealed under the entrance's key (PM-SEC-010). */
+    val necessaryReasonSealed: ByteArray? = null,
 )
 
 /** The item types that are works on the common parts, the only ones that may be marked necessary and urgent (Rule: PM-VOTE-008). */
@@ -85,7 +90,7 @@ class NecessaryNotRefusable(itemId: UUID) :
  */
 // Rule: PM-VOTE-008
 internal fun notRefusingNecessary(item: AgendaItem, passed: Boolean) {
-    if (item.necessaryReason != null && !passed) throw NecessaryNotRefusable(item.id)
+    if ((item.necessaryReason != null || item.necessaryReasonSealed != null) && !passed) throw NecessaryNotRefusable(item.id)
 }
 
 interface AssemblyRepository : ListCrudRepository<Assembly, UUID> {

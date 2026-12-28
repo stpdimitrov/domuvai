@@ -74,7 +74,8 @@ class AlreadySuperseded(message: String) : IllegalStateException(message)
 data class PaperDecision(
     @Id val id: UUID,
     val entranceId: UUID,
-    val decisionText: String,
+    /** Plaintext only on a record not yet sealed (PM-SEC-010); read it through [AssemblyRows.decisionText]. */
+    val decisionText: String?,
     val protocolDate: LocalDate,
     val protocolRef: String,
     val archiveLocation: String,
@@ -113,6 +114,10 @@ data class PaperDecision(
     val itemMajorityRuleId: String? = null,
     /** The custodian's name sealed under the entrance's key (PM-SEC-010). */
     val custodianSealed: ByteArray? = null,
+    /** The text sealed under the entrance's key (PM-SEC-010). */
+    val decisionTextSealed: ByteArray? = null,
+    /** Why the record it supersedes was wrong, sealed (PM-SEC-010); [correctionReason] is a legacy record's plaintext. */
+    val correctionReasonSealed: ByteArray? = null,
 )
 
 /**
@@ -266,7 +271,7 @@ class PaperDecisions(
                     spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.parts, delegation?.majorityRuleId,
                     body.name, replaced?.id, reason, item?.itemType, item?.parts, item?.majorityRuleId,
                 ),
-            ) { keeper -> "paper protocol $ref of $date of the ${body.name}, kept at $location by $keeper\n$text" }.also {
+            ) { keeper, sealedText -> "paper protocol $ref of $date of the ${body.name}, kept at $location by $keeper\n$sealedText" }.also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
                 standingMarks.keep(standing, paperDecisionId = it.id)     // with the record, never edited (PM-VOTE-009)
             }
@@ -315,7 +320,11 @@ class PaperDecisions(
     fun view(row: PaperDecision, namesCustodian: Boolean, supersededBy: UUID? = null): PaperDecisionView =
         PaperDecisionView.of(
             // Rule: PM-SEC-010 — opened only for a reader who is served the name
-            row.copy(custodian = row.custodianSealed.takeIf { namesCustodian }?.let { rows.open(row.entranceId, PAPER_DECISION_CUSTODIAN, it, null) } ?: row.custodian),
+            row.copy(
+                custodian = row.custodianSealed.takeIf { namesCustodian }?.let { rows.open(row.entranceId, PAPER_DECISION_CUSTODIAN, it, null) } ?: row.custodian,
+                decisionText = rows.decisionText(row),
+                correctionReason = rows.open(row.entranceId, CORRECTION_REASON, row.correctionReasonSealed, row.correctionReason),
+            ),
             namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id), supersededBy,
         )
 
@@ -393,7 +402,7 @@ data class PaperDecisionView(
 ) {
     companion object {
         fun of(row: PaperDecision, namesCustodian: Boolean, remission: RemissionMark? = null, standing: StandingAuthorisation? = null, supersededBy: UUID? = null) = PaperDecisionView(
-            row.id, row.decisionText, row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
+            row.id, checkNotNull(row.decisionText), row.protocolDate, row.protocolRef, row.archiveLocation, row.custodian.takeIf { namesCustodian },
             row.basisHash, row.lawVersion, row.engineVersion, row.recordedAt, markOf(row.spendingPurpose, row.spendingCeilingMinor), remission, standing, row.statedTerm,
             delegationOf(row.delegationForParts, row.delegationMajorityRuleId), row.decidingBody, row.supersedes, row.correctionReason, supersededBy,
             itemOf(row.itemType, row.itemForParts, row.itemMajorityRuleId),

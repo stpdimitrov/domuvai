@@ -28,7 +28,7 @@ class GaDecisionsTest {
     private val postings: ProtocolPostingRepository = mock()
     private val paperPostings: PaperProtocolPostingRepository = mock()
     private val clock = Now(Instant.parse("2030-01-01T10:00:00Z"))
-    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings, paperPostings, clock)
+    private val port = GaDecisionsAdapter(decisions, merged, paper, remissionMarks, standingMarks, agendaItems, postings, paperPostings, clock, RowsOnAggregates(mock()))
     private val entrance = UUID.randomUUID()
 
     init {
@@ -371,7 +371,7 @@ class GaDecisionsTest {
         whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(onPaper))
         whenever(agenda.findAllById(any())).thenReturn(sitting.map { AgendaItem(it.agendaItemId, entrance, it.assemblyId, 1, "item of ${it.id}", "ORDINARY", "PM-GA-012") })
 
-        val history = BindingDecisionsAdapter(decisions, merged, agenda, paper, port).of(entrance)
+        val history = BindingDecisionsAdapter(decisions, merged, agenda, paper, port, RowsOnAggregates(mock())).of(entrance)
 
         assertThat(history.map { listOf(it.id, it.text, it.source, it.decidedOn, it.adopted, it.inForce) }).containsExactlyInAnyOrder(
             listOf(adopted.id, "item of ${adopted.id}", DecisionSource.SITTING, LocalDate.EPOCH, true, true),
@@ -577,6 +577,6 @@ class GaDecisionsTest {
         whenever(merged.findByEntranceId(entrance)).thenReturn(emptyList())
         whenever(agenda.findAllById(any())).thenReturn(emptyList())
         whenever(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entrance)).thenReturn(listOf(right, wrong, untouched))
-        assertThat(BindingDecisionsAdapter(decisions, merged, agenda, paper, port).of(entrance).map { it.id }).containsExactly(right.id, untouched.id)
+        assertThat(BindingDecisionsAdapter(decisions, merged, agenda, paper, port, RowsOnAggregates(mock())).of(entrance).map { it.id }).containsExactly(right.id, untouched.id)
     }
 }

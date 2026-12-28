@@ -134,6 +134,7 @@ class ExecutionTasks(
     private val aggregates: JdbcAggregateTemplate,
     private val reads: AssemblyReads,
     private val clock: Clock,
+    private val rows: AssemblyRows,
 ) {
     /**
      * Opens a task for each decision of [posting]'s assembly adopted and still without one — inside the transaction of
@@ -181,7 +182,7 @@ class ExecutionTasks(
             val its = acted[t.id].orEmpty()
             val d = t.decisionId?.let { decided.getValue(it) }
             val p = t.paperDecisionId?.let { onPaper.getValue(it) }
-            ExecutionTaskView(t.id, t.assemblyId, d?.id ?: p!!.id, d?.agendaItemId, d?.let { items.getValue(it.agendaItemId).text } ?: p!!.decisionText,
+            ExecutionTaskView(t.id, t.assemblyId, d?.id ?: p!!.id, d?.agendaItemId, d?.let { items.getValue(it.agendaItemId).text } ?: rows.decisionText(p!!),
                 d?.statedTerm ?: p?.statedTerm, t.dueOn, t.basis, t.basisHash, t.lawVersion, t.engineVersion,
                 executionStatus(its, today), its.map { it.view() }, latest[t.id]?.view())
         }

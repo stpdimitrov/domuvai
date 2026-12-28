@@ -75,7 +75,7 @@ class PetitionServiceTest {
     private val assemblies: AssemblyRepository = mock {
         on { findByPetitionId(any()) } doAnswer { call -> convened.firstOrNull { it.petitionId == call.arguments[0] } }
     }
-    private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock, { "GA" })
+    private val convening = AssemblyService(aggregates, assemblies, mock(), LawMajorities(), clock, { "GA" }, RowsOnAggregates(aggregates))
     private val template: AgendaTemplate = mock()
     private val service = PetitionService(aggregates, petitions, signatures, assemblies, convening, holdings, clock, template)
 

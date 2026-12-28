@@ -34,7 +34,7 @@ import java.util.UUID
  * accountable — even under a source of roles that would give anybody every office; an assembly is still read.
  */
 @WebMvcTest(AssemblyController::class)
-@Import(WhoAsks::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class, AssemblySignInOffWebTest.Generous::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class, AssemblySignInOffWebTest.Generous::class)
 class AssemblySignInOffWebTest {
 
     class Generous {
@@ -55,6 +55,7 @@ class AssemblySignInOffWebTest {
     @MockitoBean lateinit var repository: AssemblyRepository
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var succession: Succession
+    @MockitoBean lateinit var aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate
 
     private val entranceId = UUID.randomUUID()
     private val base = "/api/assembly/entrances/$entranceId/assemblies"
