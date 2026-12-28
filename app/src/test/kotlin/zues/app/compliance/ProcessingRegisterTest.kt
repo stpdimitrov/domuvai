@@ -498,6 +498,7 @@ class ProcessingRegisterTest {
             "assembly.vote.correction", "assembly.agenda_removal.reason", "assembly.paper_decision.decision_text",
             "assembly.paper_decision.correction_reason", "assembly.agenda_item.necessary_reason", "assembly.assembly.urgency_reason",
             "assembly.agenda_item.text", "assembly.pending_agenda_item.text",
+            "assembly.notice_posting.stated_agenda", "assembly.notice_release.stated_agenda", "assembly.notice_release.content",
         )
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
         fields.forEach { assertThat(Register.TABLES.values.flatten()).contains(it.substringBeforeLast('.')) }
@@ -508,7 +509,8 @@ class ProcessingRegisterTest {
             val column = field.substringAfterLast('.')
             val plain = sources.mapValues { (_, text) ->
                 text.replace(Regex("""(INSERT INTO $table\s*\([^)]*)\b${column}_sealed\b"""), "$1$column")
-                    .replace("UPDATE $table SET $column = NULL, ${column}_sealed = ?", "UPDATE $table SET $column = ?")
+                    // a release's two values go in one statement, so the column need not be the first one set
+                    .replace(Regex("""(UPDATE $table SET [^"]*?)\b$column = NULL, ${column}_sealed = \?"""), "$1$column = ?")
             }
             assertThat(plain).describedAs(field).isNotEqualTo(sources)
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }

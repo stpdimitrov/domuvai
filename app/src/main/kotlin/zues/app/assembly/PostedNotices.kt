@@ -81,8 +81,8 @@ class PostedNotices(
         reads.require(entranceId, who, Action.READ_POSTED_NOTICES)
         val held = assemblies.findByEntranceIdOrderByScheduledAtDescIdAsc(entranceId)
         val invitations = held.mapNotNull { a ->
-            a.noticePostingId?.let { notices.findById(it).orElse(null) }?.takeIf { it.entranceId == entranceId }
-                ?.let { PostedInvitation(a.id, it.postedAt, it.statedScheduledAt, it.statedPlace, it.statedAgenda) }
+            a.noticePostingId?.let { notices.findById(it).orElse(null) }?.takeIf { it.entranceId == entranceId }?.let(rows::opened)
+                ?.let { PostedInvitation(a.id, it.postedAt, it.statedScheduledAt, it.statedPlace, checkNotNull(it.statedAgenda)) }
         }
         val sittings = held.mapNotNull { a ->
             protocols.findByAssemblyId(a.id)?.takeIf { it.entranceId == entranceId }

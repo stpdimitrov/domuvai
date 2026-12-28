@@ -2,7 +2,6 @@ package zues.app.assembly
 
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.http.HttpStatus
@@ -61,7 +60,8 @@ data class NoticeRelease(
     val assemblyId: UUID,
     val proposalId: UUID,
     val proposedHash: String,
-    val content: String,
+    /** The exact text approved; stored only sealed (PM-SEC-010), as is [statedAgenda]. */
+    val content: String?,
     val contentHash: String,
     val releasedBy: UUID,
     val loginIssuer: String,
@@ -71,15 +71,19 @@ data class NoticeRelease(
     /** What the released notice states, as the records stood at the release: a posting of it states exactly this (PM-GA-006). */
     val statedScheduledAt: Instant,
     val statedPlace: String,
-    val statedAgenda: String,
+    val statedAgenda: String?,
     val basis: String,
     val basisHash: String,
     val lawVersion: String,
     val engineVersion: String,
+    val contentSealed: ByteArray? = null,
+    val statedAgendaSealed: ByteArray? = null,
+    val statedAgendaHash: String? = null,
 ) {
     /** Whether this release states the assembly as it stands — the meeting it was released for, not one it was moved to or re-agendaed into. */
     fun states(assembly: Assembly, items: List<AgendaItem>): Boolean =
-        statedScheduledAt == assembly.scheduledAt && statedPlace == assembly.place && statedAgenda == agendaText(items) && roleHeld == assembly.convenedAs
+        statedScheduledAt == assembly.scheduledAt && statedPlace == assembly.place &&
+            (statedAgendaHash ?: statedAgenda?.let(::sha256Of)) == sha256Of(agendaText(items)) && roleHeld == assembly.convenedAs
 }
 
 interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {
@@ -173,7 +177,6 @@ class NoticeReleases(
     private val agenda: AgendaItemRepository,
     private val rows: AssemblyRows,
     private val proposals: NoticeDrafts,
-    private val aggregates: JdbcAggregateTemplate,
     private val releases: NoticeReleaseRepository,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -226,10 +229,10 @@ class NoticeReleases(
             proposal.basis, proposal.basisHash, proposal.lawVersion, proposal.engineVersion,
         )
         check(!releases.existsByProposalId(proposal.id)) { "this draft is already released" }
-        aggregates.insert(release)
+        val stored = rows.insert(release)
         events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, release.proposedHash, release.contentHash, release.releasedAt,
             release.loginIssuer, release.loginSubject))
-        return release
+        return stored
     }
 
     private fun offered(entranceId: UUID, assemblyId: UUID, proposalId: UUID, edited: String?, locked: Boolean): Triple<NoticeDraft, Assembly, List<AgendaItem>> {

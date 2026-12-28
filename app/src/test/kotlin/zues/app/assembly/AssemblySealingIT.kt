@@ -109,7 +109,22 @@ class AssemblySealingIT {
                 "VALUES ('${pending.id}', '$entrance', 'wo-1', '${pending.value}', 'PM-MNT-003', now())",
         )
         val words = Legacy("assembly.agenda_item", "id", "text", AGENDA_TEXT, "покривът над ап. на Стоян", necessary.id)
-        return all + text + why + words + pending
+        val posted = Legacy("assembly.notice_posting", "id", "stated_agenda", POSTED_AGENDA, "1. Теч над Петър")
+        val content = Legacy("assembly.notice_release", "id", "content", RELEASED_CONTENT, "ПОКАНА: теч над Петър")
+        val stated = Legacy("assembly.notice_release", "id", "stated_agenda", RELEASED_AGENDA, "1. Теч над Петър", content.id)
+        connected { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                s.execute("INSERT INTO assembly.notice_posting (id, entrance_id, assembly_id, posted_at, convenor_party_id, co_signatory_party_id, photo_hash, " +
+                    "stated_scheduled_at, stated_place, stated_agenda, recorded_at) VALUES ('${posted.id}', '$entrance', $x, now(), $x, '${UUID.randomUUID()}', " +
+                    "'${"c".repeat(64)}', now(), 'фоайе', '${posted.value}', now())")
+                s.execute("INSERT INTO assembly.notice_release (id, entrance_id, assembly_id, proposal_id, proposed_hash, content, content_hash, released_by, login_issuer, " +
+                    "login_subject, role_held, stated_scheduled_at, stated_place, stated_agenda, released_at, basis, basis_hash, law_version, engine_version) " +
+                    "VALUES ('${content.id}', '$entrance', $x, $x, '${"a".repeat(64)}', '${content.value}', encode(sha256(convert_to('${content.value}', 'UTF8')), 'hex'), $x, " +
+                    "'i', 's', 'BM', now(), 'фоайе', '${stated.value}', now(), '{}', '${"a".repeat(64)}', 'l', 'e')")
+            }
+        }
+        return all + text + why + words + posted + content + stated + pending
     }
 
     /** [statement] on a connection scoped as [entrances] names, as [role] where one is given. */
@@ -121,10 +136,10 @@ class AssemblySealingIT {
         }
     }
 
-    /** The vote's table answers a refused update by changing nothing; the others raise. */
+    /** The vote's and the posting act's tables answer a refused update by changing nothing; the others raise. */
     private fun refused(row: Legacy, set: String) {
         val statement = "UPDATE ${row.table} SET $set WHERE ${row.key} = '${row.id}'"
-        if (row.table == "assembly.vote") assertThat(update(statement)).describedAs(statement).isZero()
+        if (row.table in setOf("assembly.vote", "assembly.notice_posting")) assertThat(update(statement)).describedAs(statement).isZero()
         else assertThatThrownBy { update(statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
     }
 
@@ -156,6 +171,28 @@ class AssemblySealingIT {
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
         }
         assertThat(raw(pending).first).isEqualTo(pending.value)
+        // Rule: PM-SEC-010 — the notice records let through the sealing alone: the digest the plaintext's, nothing else changed
+        val posted = all.single { it.table == "assembly.notice_posting" }
+        val released = all.first { it.table == "assembly.notice_release" }
+        val digest = "stated_agenda_hash = encode(sha256(convert_to(stated_agenda, 'UTF8')), 'hex')"
+        val sealPosted = "UPDATE assembly.notice_posting SET stated_agenda = NULL, stated_agenda_sealed = $shaped"
+        val sealReleased = "UPDATE assembly.notice_release SET content = NULL, content_sealed = $shaped, stated_agenda = NULL, stated_agenda_sealed = $shaped"
+        listOf("$sealPosted, stated_agenda_hash = '${"0".repeat(64)}'", "$sealPosted, $digest, stated_place = 'друг'").forEach { statement ->
+            assertThat(asScope("SYSTEM", null, "$statement WHERE id = '${posted.id}'")).describedAs(statement).isZero()
+        }
+        assertThat(update("$sealPosted, $digest WHERE id = '${posted.id}'")).isZero()   // outside the SYSTEM scope
+        assertThat(asScope("SYSTEM", null, "DELETE FROM assembly.notice_posting WHERE id = '${posted.id}'")).isZero()
+        assertThatThrownBy { asScope("SYSTEM", null, "TRUNCATE assembly.notice_posting CASCADE") }.isInstanceOf(SQLException::class.java).hasMessageContaining("is not emptied")
+        listOf("$sealReleased, stated_agenda_hash = '${"0".repeat(64)}'", "$sealReleased, $digest, stated_place = 'друг'").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, "$statement WHERE id = '${released.id}'") }.describedAs(statement).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+        }
+        assertThatThrownBy { update("$sealReleased, $digest WHERE id = '${released.id}'") }.isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+        listOf("DELETE FROM assembly.notice_release WHERE id = '${released.id}'", "TRUNCATE assembly.notice_release CASCADE").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+            assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+        }
+        assertThat(raw(posted).first).isEqualTo(posted.value)
+        assertThat(raw(released).first).isEqualTo(released.value)
         // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
         guarded.forEach {
             refused(it, "${it.column} = 'друг'")
@@ -175,7 +212,7 @@ class AssemblySealingIT {
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
         }
 
-        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(all.size)
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(all.size - 1)   // a release's two values go in one update
         val once = all.map { row ->
             val (plain, sealed) = raw(row)
             assertThat(plain).describedAs(row.table).isNull()

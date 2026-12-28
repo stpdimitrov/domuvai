@@ -314,7 +314,8 @@ class AssemblyPersistenceIT {
         assertThatThrownBy {
             jdbc.update(
                 "INSERT INTO assembly.notice_posting SELECT gen_random_uuid(), entrance_id, assembly_id, posted_at, convenor_party_id, convenor_party_id, " +
-                    "photo_hash, stated_scheduled_at, stated_place, stated_agenda, recorded_at, login_issuer, login_subject FROM assembly.notice_posting WHERE assembly_id = ?::uuid",
+                    "photo_hash, stated_scheduled_at, stated_place, stated_agenda, recorded_at, login_issuer, login_subject, proposal_id, notice_release_id, " +
+                    "stated_agenda_sealed, stated_agenda_hash FROM assembly.notice_posting WHERE assembly_id = ?::uuid",
                 id,
             )
         }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("notice_posting_two_signatories")

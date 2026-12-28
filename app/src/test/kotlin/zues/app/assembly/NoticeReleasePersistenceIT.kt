@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -38,6 +39,7 @@ class NoticeReleasePersistenceIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var aggregates: JdbcAggregateTemplate
     @Autowired lateinit var releases: NoticeReleaseRepository
+    @Autowired lateinit var rows: AssemblyRows
 
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
     private val text = "ПОКАНА: управителят свиква общо събрание на 15.01.2027 от 18:30 ч."
@@ -83,6 +85,55 @@ class NoticeReleasePersistenceIT {
         val posted = aggregates.insert(posting(entrance, assembly, manager, kept.proposalId, kept.id))
         assertThat(jdbc.queryForObject("SELECT notice_release_id FROM assembly.notice_posting WHERE id = ?", UUID::class.java, posted.id)).isEqualTo(kept.id)
         aggregates.insert(posting(entrance, assembly, manager, null, null, agenda = "1. Друго"))   // a person's notice of another agenda names neither
+    }
+
+    private fun <T> scoped(entrance: UUID, work: () -> T): T = EntranceScope.within(EntranceScope.of(entrance), work)
+
+    /** The raw row's plaintext column and sealed one, as stored. */
+    private fun raw(table: String, column: String, id: UUID): Pair<Any?, ByteArray?> =
+        jdbc.queryForMap("SELECT $column AS plain, ${column}_sealed AS sealed FROM $table WHERE id = ?", id).let { it["plain"] to it["sealed"] as ByteArray? }
+
+    private fun storedSealed(table: String, column: String, id: UUID) {
+        val (plain, sealed) = raw(table, column, id)
+        assertThat(plain).isNull()
+        assertThat(String(sealed!!, Charsets.UTF_8)).doesNotContain("Петър")
+    }
+
+    private val named = "1. Ремонт над ап. на Петър"
+
+    private fun sealedRelease(entrance: UUID, assembly: UUID, by: UUID): NoticeRelease =
+        scoped(entrance) { rows.insert(release(entrance, assembly, by, "$text\n$named").copy(statedAgenda = named)) }
+
+    @Test
+    fun `PM-SEC-010 a new notice_release content is stored sealed, never in plaintext`() {
+        val (entrance, assembly, manager) = seeded()
+        val kept = sealedRelease(entrance, assembly, manager)
+        assertThat(kept.content).isEqualTo("$text\n$named")
+        storedSealed("assembly.notice_release", "content", kept.id)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new notice_release stated_agenda is stored sealed, never in plaintext`() {
+        val (entrance, assembly, manager) = seeded()
+        val kept = sealedRelease(entrance, assembly, manager)
+        assertThat(kept.statedAgenda).isEqualTo(named)
+        storedSealed("assembly.notice_release", "stated_agenda", kept.id)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new notice_posting stated_agenda is stored sealed, never in plaintext`() {
+        val (entrance, assembly, manager) = seeded()
+        val kept = sealedRelease(entrance, assembly, manager)
+        fun post(release: NoticeRelease?, agenda: String) =
+            scoped(entrance) { rows.insert(posting(entrance, assembly, manager, release?.proposalId, release?.id, agenda)) }
+        // Rule: PM-AI-002 — the digests of two sealed rows still tell one agenda from another
+        assertThatThrownBy { post(kept, "1. Друго") }.hasStackTraceContaining("notice_posting_states_its_release")
+        assertThatThrownBy { post(null, named) }.hasStackTraceContaining("notice_posting_names_its_release")
+        val posted = post(kept, named)
+        assertThat(posted.statedAgenda).isEqualTo(named)
+        storedSealed("assembly.notice_posting", "stated_agenda", posted.id)
+        val read = scoped(entrance) { rows.opened(aggregates.findById(posted.id, NoticePosting::class.java)!!) }
+        assertThat(read.statedAgenda).isEqualTo(named)
     }
 
     @Test

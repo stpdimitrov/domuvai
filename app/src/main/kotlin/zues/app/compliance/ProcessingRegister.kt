@@ -237,6 +237,8 @@ object Register {
         // an agenda item's words, and a pending one's, which repeats a work order's description (SEC10-20). Left plaintext:
         // agenda_removal.text, only ever the template's own item, which code composes
         "assembly.agenda_item.text", "assembly.pending_agenda_item.text",
+        // the agenda a notice states and the released notice's text, which repeat those words
+        "assembly.notice_posting.stated_agenda", "assembly.notice_release.stated_agenda", "assembly.notice_release.content",
         // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",

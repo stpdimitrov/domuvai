@@ -35,7 +35,8 @@ data class NoticePosting(
     val photoHash: String,
     val statedScheduledAt: Instant,
     val statedPlace: String,
-    val statedAgenda: String,
+    /** The full agenda stated; stored only sealed (PM-SEC-010), plaintext here only as written or once opened. */
+    val statedAgenda: String?,
     val recordedAt: Instant,
     /** The sign-in that recorded the act, as tied to the convenor at that moment (PM-SEC-001). */
     val loginIssuer: String? = null,
@@ -43,6 +44,9 @@ data class NoticePosting(
     /** An agent-drafted notice names its proposal and the person's release of it; the database refuses one without (PM-AI-002). */
     val proposalId: UUID? = null,
     val noticeReleaseId: UUID? = null,
+    val statedAgendaSealed: ByteArray? = null,
+    /** SHA-256 of the stated agenda: what the database compares with the release's, which it cannot read. */
+    val statedAgendaHash: String? = null,
 )
 
 interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID> {
@@ -119,13 +123,13 @@ class NoticeService(
             loginIssuer = by.loginIssuer, loginSubject = by.loginSubject,
             proposalId = release?.proposalId, noticeReleaseId = release?.id,
         )
-        try {
-            aggregates.insert(act)
+        val stored = try {
+            rows.insert(act)
         } catch (e: DbActionExecutionException) {
             if (missingReference(e) != null) throw IllegalArgumentException("the signatory $coSignatoryPartyId is not a registered party")
             throw e
         }
         assemblies.save(assembly.copy(status = AssemblyStatus.NOTICED.name, noticePostedAt = postedAt, noticePostingId = act.id))
-        return act
+        return stored
     }
 }

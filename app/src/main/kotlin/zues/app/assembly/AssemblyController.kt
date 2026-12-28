@@ -197,7 +197,7 @@ class AssemblyController(
         return assemblies.read(entranceId, assemblyId).let { (assembly, agenda) ->
             view(assembly, agenda, minutes.of(assembly.id))
                 .copy(
-                    notice = sends.delivery(assembly)?.let { (posting, sent) -> NoticeDeliveryView(view(posting), sent.map(::view)) },
+                    notice = sends.delivery(assembly)?.let { (posting, sent) -> NoticeDeliveryView(view(rows.opened(posting)), sent.map(::view)) },
                     removedItems = template.removedFrom(assembly.id),
                 )
         }

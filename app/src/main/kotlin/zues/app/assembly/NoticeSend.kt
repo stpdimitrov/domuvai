@@ -334,4 +334,4 @@ internal fun view(s: NoticeSend) = NoticeSendView(s.id, s.channel, s.sentAt, s.r
 
 // Rule: PM-GA-007
 internal fun view(p: NoticePosting) =
-    NoticePostingView(p.id, p.postedAt, p.convenorPartyId, p.coSignatoryPartyId, p.photoHash, p.statedScheduledAt, p.statedPlace, p.statedAgenda)
+    NoticePostingView(p.id, p.postedAt, p.convenorPartyId, p.coSignatoryPartyId, p.photoHash, p.statedScheduledAt, p.statedPlace, checkNotNull(p.statedAgenda))
