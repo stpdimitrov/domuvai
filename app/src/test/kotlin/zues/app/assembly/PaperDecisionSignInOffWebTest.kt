@@ -29,7 +29,7 @@ import java.util.UUID
  * nobody named: the demo seed reaches it through the api so. Unlike the acts of a sitting, it has no party to name.
  */
 @WebMvcTest(PaperDecisionController::class, properties = ["domuvai.auth.mode=off"])
-@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, PaperDecisionSignInOffWebTest.Fixed::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, PaperDecisionSignInOffWebTest.Fixed::class)
 class PaperDecisionSignInOffWebTest {
 
     class Fixed {

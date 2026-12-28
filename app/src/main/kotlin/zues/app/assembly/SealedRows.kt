@@ -1,0 +1,189 @@
+package zues.app.assembly
+
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.util.Base64
+import java.util.UUID
+
+// Assembly's personal fields (PM-SEC-005, PM-SEC-010; ADR-017 §2.3): each is stored only sealed under its entrance's key.
+internal val PAPER_DECISION_CUSTODIAN = PersonalField("assembly.paper_decision.custodian")
+internal val ARCHIVE_CUSTODIAN = PersonalField("assembly.protocol_archive.custodian")
+internal val BAR_REGISTRATION = PersonalField("assembly.proxy.bar_registration")
+internal val VOTE_CORRECTION = PersonalField("assembly.vote.correction")
+internal val REMOVAL_REASON = PersonalField("assembly.agenda_removal.reason")
+
+/**
+ * The writes of assembly's rows that hold personal data, and the one way such a value is read back (Rule: PM-SEC-010).
+ * A row handed in carries its value in plaintext and no sealed bytes; what is stored is the sealed value alone. A row
+ * read back carries the sealed bytes — or, written before the cipher, its plaintext — and [open] answers either.
+ */
+interface AssemblyRows {
+    /** [basisWith] gives the record's canonical basis around the custodian as the basis may hold it: sealed, never the name. */
+    fun insert(row: PaperDecision, basisWith: (String) -> String): PaperDecision
+    fun insert(row: ProtocolArchive): ProtocolArchive
+    fun insert(row: Vote): Vote
+    fun insert(row: Proxy): Proxy
+    fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray?, plaintext: String?): String?
+}
+
+internal fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+@Component
+class SealedAssemblyRows(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : AssemblyRows {
+
+    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+    override fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray?, plaintext: String?): String? =
+        sealed?.let { cipher.open(entranceId, field, it) } ?: plaintext
+
+    // Rule: PM-SEC-010 — the basis is kept as long as the record, so it carries the sealed custodian; basis_hash covers it as stored
+    // Rule: PM-SEC-004
+    override fun insert(row: PaperDecision, basisWith: (String) -> String): PaperDecision {
+        val sealedCustodian = cipher.seal(row.entranceId, PAPER_DECISION_CUSTODIAN, checkNotNull(row.custodian))
+        val basis = basisWith("sealed:" + Base64.getEncoder().encodeToString(sealedCustodian))
+        val stored = row.copy(basis = basis, basisHash = sha256Hex(basis), custodianSealed = sealedCustodian)
+        jdbc.update(
+            """INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian_sealed,
+                 basis, basis_hash, law_version, engine_version, login_issuer, login_subject, recorded_at, request_key_id, spending_purpose,
+                 spending_ceiling_minor, stated_term, delegation_for_parts, delegation_majority_rule_id, deciding_body, supersedes,
+                 correction_reason, item_type, item_for_parts, item_majority_rule_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            stored.id, stored.entranceId, stored.decisionText, stored.protocolDate, stored.protocolRef, stored.archiveLocation, sealedCustodian,
+            stored.basis, stored.basisHash, stored.lawVersion, stored.engineVersion, stored.loginIssuer, stored.loginSubject,
+            Timestamp.from(stored.recordedAt), stored.requestKeyId, stored.spendingPurpose, stored.spendingCeilingMinor, stored.statedTerm,
+            stored.delegationForParts, stored.delegationMajorityRuleId, stored.decidingBody, stored.supersedes, stored.correctionReason,
+            stored.itemType, stored.itemForParts, stored.itemMajorityRuleId,
+        )
+        return stored
+    }
+
+    // Rule: PM-SEC-010
+    override fun insert(row: ProtocolArchive): ProtocolArchive {
+        jdbc.update(
+            """INSERT INTO assembly.protocol_archive (id, entrance_id, assembly_id, location, custodian_sealed, recorded_by, login_issuer,
+                 login_subject, recorded_at, request_key_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.assemblyId, row.location, cipher.seal(row.entranceId, ARCHIVE_CUSTODIAN, checkNotNull(row.custodian)),
+            row.recordedBy, row.loginIssuer, row.loginSubject, Timestamp.from(row.recordedAt), row.requestKeyId,
+        )
+        return row
+    }
+
+    // Rule: PM-SEC-010
+    override fun insert(row: Vote): Vote {
+        jdbc.update(
+            """INSERT INTO assembly.vote (id, entrance_id, assembly_id, agenda_item_id, session_no, party_id, unit_id, weight, choice,
+                 channel, cast_at, reverses, correction_sealed, recorded_by, login_issuer, login_subject, request_key_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.assemblyId, row.agendaItemId, row.sessionNo, row.partyId, row.unitId, row.weight, row.choice,
+            row.channel, Timestamp.from(row.castAt), row.reverses, row.correction?.let { cipher.seal(row.entranceId, VOTE_CORRECTION, it) },
+            row.recordedBy, row.loginIssuer, row.loginSubject, row.requestKeyId,
+        )
+        return row
+    }
+
+    // Rule: PM-SEC-010
+    override fun insert(row: Proxy): Proxy {
+        jdbc.update(
+            """INSERT INTO assembly.proxy (id, entrance_id, assembly_id, principal_party_id, agent_party_id, agent_kind, scope, scope_items,
+                 form, registered_at, login_issuer, login_subject, recorded_by, authorisation_hash, request_key_id, bar_registration_sealed)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.assemblyId, row.principalPartyId, row.agentPartyId, row.agentKind, row.scope, row.scopeItems,
+            row.form, Timestamp.from(row.registeredAt), row.loginIssuer, row.loginSubject, row.recordedBy, row.authorisationHash,
+            row.requestKeyId, row.barRegistration?.let { cipher.seal(row.entranceId, BAR_REGISTRATION, it) },
+        )
+        return row
+    }
+}
+
+/** The agenda items taken off; why one was may name a person, so it is stored only sealed. */
+@Repository
+class AgendaRemovalStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
+
+    fun add(entranceId: UUID, removed: RemovedAgendaItem, by: Actor) {
+        jdbc.sql(
+            """INSERT INTO assembly.agenda_removal
+               (agenda_item_id, entrance_id, assembly_id, ordinal, text, template_ref, reason_sealed, removed_by, login_issuer, login_subject, removed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ).params(
+            removed.agendaItemId, entranceId, removed.assemblyId, removed.ordinal, removed.text, removed.templateRef, cipher.seal(entranceId, REMOVAL_REASON, removed.reason),
+            removed.removedBy, by.loginIssuer, by.loginSubject, Timestamp.from(removed.removedAt),
+        ).update()
+    }
+
+    fun of(assemblyId: UUID): List<RemovedAgendaItem> =
+        jdbc.sql("SELECT * FROM assembly.agenda_removal WHERE assembly_id = ? ORDER BY removed_at, agenda_item_id").param(assemblyId)
+            .query { rs, _ ->
+                RemovedAgendaItem(
+                    rs.getObject("agenda_item_id", UUID::class.java), rs.getObject("assembly_id", UUID::class.java), rs.getInt("ordinal"),
+                    rs.getString("text"), rs.getString("template_ref"),
+                    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+                    rs.getBytes("reason_sealed")?.let { cipher.open(rs.getObject("entrance_id", UUID::class.java), REMOVAL_REASON, it) } ?: rs.getString("reason"),
+                    rs.getObject("removed_by", UUID::class.java),
+                    rs.getTimestamp("removed_at").toInstant(),
+                )
+            }.list()
+}
+
+/**
+ * Assembly's personal values written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by
+ * the one-off `DOMUVAI_SEAL_EXISTING=1` command — the one change each table lets through, once. A second run finds none.
+ * A paper decision's basis recorded before this keeps the custodian's name: it is hashed and append-only (PM-SEC-004).
+ */
+@Component
+class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "assembly (paper_decision.custodian, protocol_archive.custodian, proxy.bar_registration, vote.correction, agenda_removal.reason)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val value: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int =
+        each("assembly.paper_decision", "id", "custodian") {
+            jdbc.update(
+                "UPDATE assembly.paper_decision SET custodian = NULL, custodian_sealed = ? WHERE id = ? AND custodian_sealed IS NULL",
+                sealedAndOpened(it, PAPER_DECISION_CUSTODIAN), it.id,
+            )
+        } + each("assembly.protocol_archive", "id", "custodian") {
+            jdbc.update(
+                "UPDATE assembly.protocol_archive SET custodian = NULL, custodian_sealed = ? WHERE id = ? AND custodian_sealed IS NULL",
+                sealedAndOpened(it, ARCHIVE_CUSTODIAN), it.id,
+            )
+        } + each("assembly.proxy", "id", "bar_registration") {
+            jdbc.update(
+                "UPDATE assembly.proxy SET bar_registration = NULL, bar_registration_sealed = ? WHERE id = ? AND bar_registration_sealed IS NULL",
+                sealedAndOpened(it, BAR_REGISTRATION), it.id,
+            )
+        } + each("assembly.vote", "id", "correction") {
+            jdbc.update(
+                "UPDATE assembly.vote SET correction = NULL, correction_sealed = ? WHERE id = ? AND correction_sealed IS NULL",
+                sealedAndOpened(it, VOTE_CORRECTION), it.id,
+            )
+        } + each("assembly.agenda_removal", "agenda_item_id", "reason") {
+            jdbc.update(
+                "UPDATE assembly.agenda_removal SET reason = NULL, reason_sealed = ? WHERE agenda_item_id = ? AND reason_sealed IS NULL",
+                sealedAndOpened(it, REMOVAL_REASON), it.id,
+            )
+        }
+
+    private fun each(table: String, key: String, column: String, seal: (Plain) -> Int): Int {
+        val plain = jdbc.query(
+            "SELECT $key, entrance_id, $column FROM $table WHERE $column IS NOT NULL ORDER BY 1 FOR UPDATE",
+            { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        plain.forEach { check(seal(it) == 1) { "$table ${it.id} was not sealed: the table let no change through; nothing is sealed" } }
+        return plain.size
+    }
+
+    /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+    private fun sealedAndOpened(row: Plain, field: PersonalField): ByteArray = cipher.seal(row.entranceId, field, row.value).also {
+        check(cipher.open(row.entranceId, field, it) == row.value) { "a sealed ${field.qualified} of entrance ${row.entranceId} does not open to what was sealed; nothing is emptied" }
+    }
+}

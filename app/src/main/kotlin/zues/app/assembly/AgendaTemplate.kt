@@ -1,13 +1,10 @@
 package zues.app.assembly
 
-import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
-import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import zues.app.identity_org.MandateStanding
 import zues.app.policy.Role
 import zues.kernel.toSofiaDate
-import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -36,31 +33,6 @@ data class RemovedAgendaItem(
     val agendaItemId: UUID, val assemblyId: UUID, val ordinal: Int, val text: String, val templateRef: String,
     val reason: String, val removedBy: UUID, val removedAt: Instant,
 )
-
-@Repository
-class AgendaRemovalStore(private val jdbc: JdbcClient) {
-
-    fun add(entranceId: UUID, removed: RemovedAgendaItem, by: Actor) {
-        jdbc.sql(
-            """INSERT INTO assembly.agenda_removal
-               (agenda_item_id, entrance_id, assembly_id, ordinal, text, template_ref, reason, removed_by, login_issuer, login_subject, removed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ).params(
-            removed.agendaItemId, entranceId, removed.assemblyId, removed.ordinal, removed.text, removed.templateRef, removed.reason,
-            removed.removedBy, by.loginIssuer, by.loginSubject, Timestamp.from(removed.removedAt),
-        ).update()
-    }
-
-    fun of(assemblyId: UUID): List<RemovedAgendaItem> =
-        jdbc.sql("SELECT * FROM assembly.agenda_removal WHERE assembly_id = ? ORDER BY removed_at, agenda_item_id").param(assemblyId)
-            .query { rs, _ ->
-                RemovedAgendaItem(
-                    rs.getObject("agenda_item_id", UUID::class.java), rs.getObject("assembly_id", UUID::class.java), rs.getInt("ordinal"),
-                    rs.getString("text"), rs.getString("template_ref"), rs.getString("reason"), rs.getObject("removed_by", UUID::class.java),
-                    rs.getTimestamp("removed_at").toInstant(),
-                )
-            }.list()
-}
 
 /**
  * The agenda template: an ordinary general assembly of an entrance with a control board or controller in office the day

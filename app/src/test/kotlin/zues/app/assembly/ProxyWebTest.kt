@@ -57,7 +57,7 @@ private const val AUDIENCE = "domuvai-api"
  * the login to — never a field of the request — and that whoever may not appoint gets a 403 and reaches nothing.
  */
 @WebMvcTest(ProxyController::class, properties = ["domuvai.auth.issuer-uri=$ISSUER", "domuvai.auth.audience=$AUDIENCE", "domuvai.auth.mode="])
-@Import(WhoAsks::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class)
 class ProxyWebTest {
 
     companion object {
@@ -77,6 +77,7 @@ class ProxyWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var proxies: ProxyService
+    @MockitoBean lateinit var aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate
     @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
     @MockitoBean lateinit var agendaTemplate: AgendaTemplate
     @MockitoBean lateinit var sittings: SittingService

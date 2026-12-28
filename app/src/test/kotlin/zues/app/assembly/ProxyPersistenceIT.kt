@@ -237,6 +237,16 @@ class ProxyPersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new bar registration is stored sealed, never in plaintext`() {
+        val proxies = assembly(entrance())
+        val entranceId = entranceOf(proxies)
+        appoint(proxies, owner(entranceId), party(), """"agentKind":"THIRD_PARTY","scope":"WHOLE_AGENDA","form":"LAWYER_AUTHORISATION","barRegistration":"САК 1234567"""").andExpect(status().isCreated)
+        val row = jdbc.queryForMap("SELECT bar_registration, bar_registration_sealed FROM assembly.proxy WHERE entrance_id = ?", entranceId)
+        assertThat(row["bar_registration"]).isNull()
+        assertThat(String(row["bar_registration_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("САК", "1234567")
+    }
+
+    @Test
     fun `PM-GA-011 a lawyer's authorisation reads back with its bar registration as stated - and the table holds one to it, and any other form to none`() {
         val proxies = assembly(entrance())
         val entranceId = entranceOf(proxies)
@@ -250,14 +260,14 @@ class ProxyPersistenceIT {
         assertThat(proxiesOf(entranceId)).isOne()
 
         // the table's own: a lawyer's authorisation states a registration, another form none, and never a blank one
-        val copy = "INSERT INTO assembly.proxy (id, entrance_id, assembly_id, principal_party_id, agent_party_id, agent_kind, scope, form, registered_at, login_issuer, login_subject, recorded_by, bar_registration) " +
-            "SELECT gen_random_uuid(), entrance_id, assembly_id, p, agent_party_id, agent_kind, scope, %s, registered_at, login_issuer, login_subject, p, %s FROM assembly.proxy, (SELECT '${party()}'::uuid AS p) o WHERE principal_party_id = '$principal'"
-        for ((form, bar) in listOf("form" to "NULL", "'WRITTEN'" to "bar_registration")) {
-            assertThatThrownBy { jdbc.update(copy.format(form, bar)) }
+        val copy = "INSERT INTO assembly.proxy (id, entrance_id, assembly_id, principal_party_id, agent_party_id, agent_kind, scope, form, registered_at, login_issuer, login_subject, recorded_by, bar_registration, bar_registration_sealed) " +
+            "SELECT gen_random_uuid(), entrance_id, assembly_id, p, agent_party_id, agent_kind, scope, %s, registered_at, login_issuer, login_subject, p, %s, %s FROM assembly.proxy, (SELECT '${party()}'::uuid AS p) o WHERE principal_party_id = '$principal'"
+        for ((form, bar) in listOf("form" to "NULL", "'WRITTEN'" to "bar_registration_sealed")) {
+            assertThatThrownBy { jdbc.update(copy.format(form, "NULL", bar)) }
                 .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("proxy_bar_registration_with_a_lawyers_authorisation")
         }
-        assertThatThrownBy { jdbc.update(copy.format("form", "'  '")) }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("proxy_bar_registration_check")
-        assertThat(jdbc.update(copy.format("form", "bar_registration"))).isEqualTo(1)                    // the control: a well-formed copy goes in
+        assertThatThrownBy { jdbc.update(copy.format("form", "'  '", "NULL")) }.isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("proxy_bar_registration_check")
+        assertThat(jdbc.update(copy.format("form", "NULL", "bar_registration_sealed"))).isEqualTo(1)                    // the control: a well-formed copy goes in
     }
 
     @Test

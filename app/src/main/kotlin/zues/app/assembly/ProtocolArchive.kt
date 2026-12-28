@@ -24,12 +24,15 @@ data class ProtocolArchive(
     val entranceId: UUID,
     val assemblyId: UUID,
     val location: String,
-    val custodian: String,
+    /** Plaintext only on a record not yet sealed (PM-SEC-010). */
+    val custodian: String?,
     val recordedBy: UUID,
     val loginIssuer: String,
     val loginSubject: String,
     val recordedAt: Instant,
     val requestKeyId: UUID,
+    /** The custodian's name sealed under the entrance's key (PM-SEC-010). */
+    val custodianSealed: ByteArray? = null,
 )
 
 /** One read that served a custodian, a person's name (Rule: PM-SEC-004). Insert-only. */
@@ -81,6 +84,7 @@ class ProtocolArchiveService(
     private val aggregates: JdbcAggregateTemplate,
     private val keys: VoteRequestKeys,
     private val clock: Clock,
+    private val sealedRows: AssemblyRows,
 ) {
     // Rule: PM-GA-022
     // Rule: PM-DOC-007
@@ -103,7 +107,7 @@ class ProtocolArchiveService(
         check(sittings.findByAssemblyIdOrderBySessionNo(assemblyId).any { it.quorumMet }) { "no sitting of this assembly opened: it has no protocol to keep" }
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PROTOCOL_ARCHIVE, asked)
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        return entry(aggregates.insert(ProtocolArchive(UUID.randomUUID(), entranceId, assemblyId, where, keeper, by.party, by.loginIssuer, by.loginSubject, now, made)), true)
+        return entry(sealedRows.insert(ProtocolArchive(UUID.randomUUID(), entranceId, assemblyId, where, keeper, by.party, by.loginIssuer, by.loginSubject, now, made)), true)
     }
 
     /**
@@ -135,5 +139,8 @@ class ProtocolArchiveService(
         return ProtocolArchiveView(assemblyId, rows.isEmpty(), history.lastOrNull(), history)
     }
 
-    private fun entry(row: ProtocolArchive, named: Boolean) = ProtocolArchiveEntry(row.id, row.location, row.custodian.takeIf { named }, row.recordedAt)
+    // Rule: PM-SEC-010 — opened only for a reader who is served the name
+    private fun entry(row: ProtocolArchive, named: Boolean) = ProtocolArchiveEntry(
+        row.id, row.location, if (named) sealedRows.open(row.entranceId, ARCHIVE_CUSTODIAN, row.custodianSealed, row.custodian) else null, row.recordedAt,
+    )
 }

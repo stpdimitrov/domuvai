@@ -56,7 +56,7 @@ class ProtocolArchiveTest {
         on { decide(any(), any(), any(), any()) } doReturn KeyDecision.Apply
         on { keep(any(), any(), any(), any()) } doAnswer { UUID.randomUUID() }
     }
-    private val service = ProtocolArchiveService(reads, acting, assemblies, sittings, records, aggregates, keys, Clock.fixed(at, ZoneOffset.UTC))
+    private val service = ProtocolArchiveService(reads, acting, assemblies, sittings, records, aggregates, keys, Clock.fixed(at, ZoneOffset.UTC), RowsOnAggregates(aggregates))
 
     private fun allowed(allowed: Boolean) = whenever(reads.decided(entrance, who, Action.READ_MANDATES)).thenReturn(Decision(allowed, "PM-SEC-001", null, 1))
 

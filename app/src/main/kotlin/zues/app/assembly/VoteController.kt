@@ -130,7 +130,7 @@ class VoteActs(
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/votes")
-class VoteController(private val acts: VoteActs, private val who: WhoAsks, private val names: PartyNames) {
+class VoteController(private val acts: VoteActs, private val who: WhoAsks, private val names: PartyNames, private val sealedRows: AssemblyRows) {
 
     // Rule: PM-VOTE-001
     // Rule: PM-VOTE-014
@@ -162,7 +162,7 @@ class VoteController(private val acts: VoteActs, private val who: WhoAsks, priva
 
     private fun views(rows: List<Vote>, reversed: Set<UUID>, served: Map<UUID, String>? = null) = rows.map {
         VoteView(
-            it.id, it.sessionNo, it.partyId, it.unitId, it.weight.plain(), it.choice, it.channel, it.castAt, it.reverses, it.correction, it.recordedBy, it.id !in reversed,
+            it.id, it.sessionNo, it.partyId, it.unitId, it.weight.plain(), it.choice, it.channel, it.castAt, it.reverses, sealedRows.open(it.entranceId, VOTE_CORRECTION, it.correctionSealed, it.correction), it.recordedBy, it.id !in reversed,
             served.of(it.partyId),
         )
     }

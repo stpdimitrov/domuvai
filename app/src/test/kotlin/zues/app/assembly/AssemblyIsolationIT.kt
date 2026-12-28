@@ -56,6 +56,7 @@ class AssemblyIsolationIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var decisions: GaDecisions
+    @Autowired lateinit var keys: zues.app.EntranceKeys
 
     private val paper = """{"decisionText":"Ремонт на покрива","protocolDate":"2026-03-14","protocolRef":"Протокол № 3","archiveLocation":"шкаф в офиса","custodian":"Иван Иванов""""
 
@@ -77,6 +78,7 @@ class AssemblyIsolationIT {
         EntranceScope.within(EntranceScope.System("test: an entrance, its manager and the manager's login")) {
             val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка ${UUID.randomUUID()}") }
             jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", entrance, condominium)
+            keys.provision(entrance)   // PM-SEC-010: as registration gives it
             jdbc.update("INSERT INTO registry.party (id, full_name, entrance_id) VALUES (?, 'Иван Петров', ?)", manager, entrance)
             logins.tie(ISOLATION_REALM, "login-$manager", manager)
             jdbc.update(
@@ -122,6 +124,16 @@ class AssemblyIsolationIT {
                 .content("""{"text":"Ремонт на покрива","itemType":"GENERAL"}"""),
         ).andExpect(status().isCreated)
         return Held(entrance, remitting, authorising, assembly, "login-$manager")
+    }
+
+    @Test
+    fun `PM-SEC-010 a new reason a report left an agenda is stored sealed, never in plaintext`() {
+        val held = held()
+        val row = EntranceScope.within(EntranceScope.of(held.entrance)) {
+            jdbc.queryForMap("SELECT reason, reason_sealed FROM assembly.agenda_removal WHERE entrance_id = ?", held.entrance)
+        }
+        assertThat(row["reason"]).isNull()
+        assertThat(String(row["reason_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Контрольорът", "оставка")
     }
 
     /** Every assembly table that carries entrance_id — read from the catalogue, so a table added later is in. */

@@ -60,7 +60,7 @@ private const val PAPER_API = "domuvai-api"
     PaperDecisionController::class,
     properties = ["domuvai.auth.issuer-uri=$PAPER_REALM", "domuvai.auth.audience=$PAPER_API", "domuvai.auth.mode=", "domuvai.auth.admins=operator"],
 )
-@Import(WhoAsks::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, PaperDecisions::class, RemissionMarks::class, StandingAuthorisations::class, VoteRequestKeys::class, AssemblyReads::class, Policy::class, Administrators::class)
 class PaperDecisionWebTest {
 
     companion object {
@@ -127,7 +127,7 @@ class PaperDecisionWebTest {
         assertThat(row.requestKeyId).isEqualTo(written.filterIsInstance<VoteRequestKeyRow>().single().id)
         assertThat(row.entranceId).isEqualTo(entrance)
         assertThat(row.loginIssuer to row.loginSubject).isEqualTo(PAPER_REALM to "operator")
-        assertThat(row.basis).contains("Протокол № 3", "2026-03-14", "шкаф в офиса", "Иван Иванов", "Месечна вноска за управление")
+        assertThat(row.basis).contains("Протокол № 3", "2026-03-14", "шкаф в офиса", "Месечна вноска за управление").doesNotContain("Иван Иванов")   // PM-SEC-010
         assertThat(row.basisHash).matches("[0-9a-f]{64}")
         assertThat(row.lawVersion).isNotBlank()
         assertThat(row.engineVersion).isNotBlank()

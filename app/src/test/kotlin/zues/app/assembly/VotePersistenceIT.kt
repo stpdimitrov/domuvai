@@ -233,6 +233,34 @@ class VotePersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new vote correction is stored sealed, never in plaintext`() {
+        val m = opened()
+        val ana = m.owners[0]
+        signedIn(m.manager) {
+            vote(m, ana, "FOR").andExpect(status().isCreated)
+            vote(m, ana, "AGAINST", correction = "Иван вдигна ръка против").andExpect(status().isCreated)
+        }
+        val rows = jdbc.queryForList("SELECT correction, correction_sealed FROM assembly.vote WHERE agenda_item_id = ?::uuid ORDER BY cast_at, id", m.item)
+        assertThat(rows.map { it["correction"] }).containsOnlyNulls()
+        assertThat(rows[0]["correction_sealed"]).isNull()
+        assertThat(String(rows[1]["correction_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Иван", "против")
+    }
+
+    @Test
+    fun `PM-SEC-010 a new custodian of a protocol's original is stored sealed, never in plaintext`() {
+        val m = opened()
+        signedIn(m.manager) {
+            mvc.perform(post("${m.base}/protocol-archive", """{"location":"шкаф в офиса","custodian":"Иван Иванов"}""").header("Idempotency-Key", UUID.randomUUID().toString()))
+                .andExpect(status().isCreated).andExpect(jsonPath("$.custodian").value("Иван Иванов"))
+            mvc.perform(MockMvcRequestBuilders.get("${m.base}/protocol-archive").with(jwt().jwt { it.subject("login-${m.manager}").issuer(realm) }))
+                .andExpect(status().isOk).andExpect(jsonPath("$.current.custodian").value("Иван Иванов"))
+        }
+        val row = jdbc.queryForMap("SELECT custodian, custodian_sealed FROM assembly.protocol_archive WHERE entrance_id = ?", m.entranceId)
+        assertThat(row["custodian"]).isNull()
+        assertThat(String(row["custodian_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Иван", "Иванов")
+    }
+
+    @Test
     fun `PM-VOTE-001 a vote goes on an item of this assembly's agenda, at its opened sitting - an item of another, or none, is a 404, and before the sitting opens a 409`() {
         val m = opened()
         val other = opened()
