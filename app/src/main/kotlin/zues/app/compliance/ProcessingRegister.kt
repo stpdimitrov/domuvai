@@ -141,9 +141,9 @@ object Register {
             "maintenance.repair_plan",   // names who recorded the version the assembly adopted (PM-MNT-015)
             "maintenance.asset", "maintenance.asset_contract", "maintenance.feature_profile",   // name who recorded them, and the contractor — a sole trader is a person (PM-MNT-007, PM-MNT-009)
             "maintenance.asset_inspection",   // names who recorded it, and the inspector — an inspector may be a person (PM-MNT-009)
-            "maintenance.access_request", "maintenance.access_answer", "maintenance.access_escalation", "maintenance.access_mayor_request", "maintenance.access_mayor_order",   // name who recorded them, the unit asked into and an owner's refusal (PM-MNT-004)
+            "maintenance.access_request", "maintenance.access_answer", "maintenance.access_escalation", "maintenance.access_mayor_request", "maintenance.access_mayor_order",   // name who recorded them, the unit asked into and an owner's refusal and its reason (PM-MNT-004)
             "maintenance.violation", "maintenance.violation_step",   // name who recorded them and the unit whose owner is said to have done the works (PM-MNT-011)
-            "maintenance.energy_programme", "maintenance.energy_programme_stage",   // name who recorded them (PM-MNT-012)
+            "maintenance.energy_programme", "maintenance.energy_programme_stage",   // name who recorded them, and a stage's free-text note (PM-MNT-012)
             "maintenance.tender_setting", "maintenance.work_quote", "maintenance.tender_approval",   // name who recorded them; a quote its contractor — a sole trader is a person (PM-MNT-013)
             "maintenance.defect_report", "maintenance.defect_report_entry", "maintenance.defect_sla_setting",   // name the resident who reported, the unit and who recorded each step (PM-MNT-014)
             "maintenance.shared_facility", "maintenance.share_agreement", "maintenance.share_participant", "maintenance.joint_meeting_representative",   // name who recorded them, and each entrance's representatives at a joint meeting with their votes (PM-ORG-010)
@@ -195,7 +195,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; who signed a document; and, in the access rules' records, a data subject's request reference and what a recorded breach was. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; who signed a document; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -206,6 +206,12 @@ object Register {
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
         "evidence.document.signature_validation_report",
         "evidence.document.signed_by",
+        // maintenance (SEC10-11): a meeting's representatives, contractors, inspectors and a passport's issuer — each may
+        // be a person, a sole trader included — and the free text written about a defect, a violation, access or a stage
+        "maintenance.joint_meeting_representative.name", "maintenance.asset_contract.contractor", "maintenance.asset_inspection.inspector",
+        "maintenance.work_quote.contractor", "maintenance.work_completion.contractor", "maintenance.defect_report.description",
+        "maintenance.violation.description", "maintenance.violation_step.note", "maintenance.access_answer.refusal_reason",
+        "maintenance.access_escalation.note", "maintenance.energy_programme_stage.note", "maintenance.technical_passport.issuer",
         "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
         "assembly.vote.correction", "assembly.agenda_removal.reason",
         // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
