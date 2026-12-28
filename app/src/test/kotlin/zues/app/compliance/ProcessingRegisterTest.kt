@@ -474,6 +474,27 @@ class ProcessingRegisterTest {
     }
 
     @Test
+    fun `PM-SEC-005 assembly's personal fields are in the register and sealed`() {
+        val fields = listOf(
+            "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
+            "assembly.vote.correction", "assembly.agenda_removal.reason",
+        )
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        fields.forEach { assertThat(Register.TABLES.values.flatten()).contains(it.substringBeforeLast('.')) }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: each write is found, and the gate fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val table = field.substringBeforeLast('.')
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) ->
+                text.replace(Regex("""(INSERT INTO $table\s*\([^)]*)\b${column}_sealed\b"""), "$1$column")
+            }
+            assertThat(plain).describedAs(field).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
+
+    @Test
     fun `PM-SEC-005 agent's personal fields are in the register and sealed`() {
         val fields = listOf(
             "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",

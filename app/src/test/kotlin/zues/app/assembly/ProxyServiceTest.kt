@@ -79,7 +79,7 @@ class ProxyServiceTest {
         mock(), mock<JdbcAggregateTemplate> { on { insert(any<Any>()) } doAnswer { it.arguments[0] } }, Clock.fixed(now, ZoneOffset.UTC),
     )
     private fun key() = UUID.randomUUID().toString()
-    private val service = ProxyService(aggregates, assemblies, agenda, proxies, book, BookHouseholdsAdapter(book, access), keys, Clock.fixed(now, ZoneOffset.UTC))
+    private val service = ProxyService(RowsOnAggregates(aggregates), assemblies, agenda, proxies, book, BookHouseholdsAdapter(book, access), keys, Clock.fixed(now, ZoneOffset.UTC))
 
     private fun actor(party: UUID) = Actor(party, "https://id.example.test/realms/domuvai", "login-$party")
     /** An owner of a unit of their own, living in it. */
@@ -271,7 +271,7 @@ class ProxyServiceTest {
         whenever(assemblies.lock(any(), any())).thenReturn(assembly.copy(entranceId = elsewhere))
         assertThatThrownBy { service.register(elsewhere, assembly.id, key(), RegisterProxy(principal, agent, "OWNER", "WHOLE_AGENDA", emptyList(), "WRITTEN"), actor(principal), null) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-009")
-        val tomorrow = ProxyService(aggregates, assemblies, agenda, proxies, book, BookHouseholdsAdapter(book, access), keys, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC))
+        val tomorrow = ProxyService(RowsOnAggregates(aggregates), assemblies, agenda, proxies, book, BookHouseholdsAdapter(book, access), keys, Clock.fixed(now.plusSeconds(86_400), ZoneOffset.UTC))
         whenever(assemblies.lock(any(), any())).thenReturn(assembly)
         assertThatThrownBy { tomorrow.register(entranceId, assembly.id, key(), RegisterProxy(principal, agent, "OWNER", "WHOLE_AGENDA", emptyList(), "WRITTEN"), actor(principal), null) }
             .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-GA-009")

@@ -220,6 +220,7 @@ class VotePersistenceIT {
         assertThat(kept.map { it["choice"] }).containsExactly("FOR", "AGAINST", "ABSTAIN")
         assertThat(listOf(kept[1]["reverses"], kept[2]["reverses"])).containsExactly(UUID.fromString(first.get("id").asText()), kept[1]["id"])
         // nothing is edited or removed, whoever asks the database
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('domuvai_scoped', 'assembly.vote', 'UPDATE')", Boolean::class.java)).isFalse()   // a request holds no UPDATE
         assertThat(jdbc.update("UPDATE assembly.vote SET choice = 'FOR' WHERE party_id = ?", ana)).isZero()
         assertThat(jdbc.update("DELETE FROM assembly.vote WHERE party_id = ?", ana)).isZero()
         assertThat(rows(m)).isEqualTo(kept)
@@ -230,6 +231,34 @@ class VotePersistenceIT {
             .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("vote_reversed_once")
         assertThatThrownBy { jdbc.update(copy.format("NULL", "'без обръщане'"), first.get("id").asText()) }
             .isInstanceOf(DataIntegrityViolationException::class.java).hasMessageContaining("vote_correction_says_why")
+    }
+
+    @Test
+    fun `PM-SEC-010 a new vote correction is stored sealed, never in plaintext`() {
+        val m = opened()
+        val ana = m.owners[0]
+        signedIn(m.manager) {
+            vote(m, ana, "FOR").andExpect(status().isCreated)
+            vote(m, ana, "AGAINST", correction = "Иван вдигна ръка против").andExpect(status().isCreated)
+        }
+        val rows = jdbc.queryForList("SELECT correction, correction_sealed FROM assembly.vote WHERE agenda_item_id = ?::uuid ORDER BY cast_at, id", m.item)
+        assertThat(rows.map { it["correction"] }).containsOnlyNulls()
+        assertThat(rows[0]["correction_sealed"]).isNull()
+        assertThat(String(rows[1]["correction_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Иван", "против")
+    }
+
+    @Test
+    fun `PM-SEC-010 a new custodian of a protocol's original is stored sealed, never in plaintext`() {
+        val m = opened()
+        signedIn(m.manager) {
+            mvc.perform(post("${m.base}/protocol-archive", """{"location":"шкаф в офиса","custodian":"Иван Иванов"}""").header("Idempotency-Key", UUID.randomUUID().toString()))
+                .andExpect(status().isCreated).andExpect(jsonPath("$.custodian").value("Иван Иванов"))
+            mvc.perform(MockMvcRequestBuilders.get("${m.base}/protocol-archive").with(jwt().jwt { it.subject("login-${m.manager}").issuer(realm) }))
+                .andExpect(status().isOk).andExpect(jsonPath("$.current.custodian").value("Иван Иванов"))
+        }
+        val row = jdbc.queryForMap("SELECT custodian, custodian_sealed FROM assembly.protocol_archive WHERE entrance_id = ?", m.entranceId)
+        assertThat(row["custodian"]).isNull()
+        assertThat(String(row["custodian_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("Иван", "Иванов")
     }
 
     @Test

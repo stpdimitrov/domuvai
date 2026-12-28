@@ -33,7 +33,7 @@ import java.util.UUID
  * nobody is represented — even under a source of roles that would make anybody an owner; the list is still read.
  */
 @WebMvcTest(ProxyController::class)
-@Import(WhoAsks::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class, ProxySignInOffWebTest.Generous::class)
+@Import(WhoAsks::class, RowsOnAggregates::class, Acting::class, AssemblyReads::class, Policy::class, AssemblyActs::class, ProxySignInOffWebTest.Generous::class)
 class ProxySignInOffWebTest {
 
     class Generous {
@@ -43,6 +43,7 @@ class ProxySignInOffWebTest {
 
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var proxies: ProxyService
+    @MockitoBean lateinit var aggregates: org.springframework.data.jdbc.core.JdbcAggregateTemplate
     @MockitoBean lateinit var pendingAgenda: PendingAgendaAdapter
     @MockitoBean lateinit var agendaTemplate: AgendaTemplate
     @MockitoBean lateinit var sittings: SittingService

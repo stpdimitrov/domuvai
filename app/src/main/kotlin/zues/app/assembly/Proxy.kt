@@ -1,8 +1,6 @@
 package zues.app.assembly
 
 import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.conversion.DbActionExecutionException
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
@@ -53,6 +51,8 @@ data class Proxy(
     val requestKeyId: UUID? = null,
     /** The lawyer's bar registration as stated on a [AuthorisationForm.LAWYER_AUTHORISATION], and only on one (Rule: PM-GA-011). */
     val barRegistration: String? = null,
+    /** [barRegistration] sealed under the entrance's key (PM-SEC-010): what a stored row holds in its place. */
+    val barRegistrationSealed: ByteArray? = null,
 )
 
 /** Who may be a proxy: an adult household member, another owner, or a third party. Rule: PM-GA-009 */
@@ -94,7 +94,7 @@ class ProxyLimitReached(val limit: Int, val source: String) : IllegalStateExcept
 
 @Service
 class ProxyService(
-    private val aggregates: JdbcAggregateTemplate,
+    private val rows: AssemblyRows,
     private val assemblies: AssemblyRepository,
     private val agenda: AgendaItemRepository,
     private val proxies: ProxyRepository,
@@ -170,8 +170,8 @@ class ProxyService(
             scope.name, items.joinToString(",").ifEmpty { null }, form.name, clock.instant(), by.loginIssuer, by.loginSubject, by.party, authorisationHash, made, barRegistration,
         )
         try {
-            return aggregates.insert(proxy)
-        } catch (e: DbActionExecutionException) {
+            return rows.insert(proxy)
+        } catch (e: RuntimeException) {
             if (missingReference(e) != null) throw IllegalArgumentException("the principal or the representative is not a registered party")
             throw e
         }

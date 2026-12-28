@@ -15,7 +15,6 @@ import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.math.BigDecimal
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -79,7 +78,8 @@ data class PaperDecision(
     val protocolDate: LocalDate,
     val protocolRef: String,
     val archiveLocation: String,
-    val custodian: String,
+    /** Plaintext only on a record not yet sealed (PM-SEC-010); a record written now holds [custodianSealed]. */
+    val custodian: String?,
     val basis: String,
     val basisHash: String,
     val lawVersion: String,
@@ -111,6 +111,8 @@ data class PaperDecision(
     val itemForParts: BigDecimal? = null,
     /** The law's majority for [itemType] on the protocol's date; with the type, never without. */
     val itemMajorityRuleId: String? = null,
+    /** The custodian's name sealed under the entrance's key (PM-SEC-010). */
+    val custodianSealed: ByteArray? = null,
 )
 
 /**
@@ -182,6 +184,7 @@ class PaperDecisions(
     private val standingMarks: StandingAuthorisations,
     private val clock: Clock,
     private val forms: ManagementForms,
+    private val rows: AssemblyRows,
 ) {
     // Rule: PM-FEE-012
     // Rule: PM-GA-022
@@ -229,8 +232,6 @@ class PaperDecisions(
         val location = lineOf(request.archiveLocation, "where the paper original is kept")
         val custodian = lineOf(request.custodian, "who keeps the paper original")
         val body = decidingBody(forms.of(entranceId) ?: throw NoSuchElementException("no entrance $entranceId"), request.decidingBody)
-        val basis = "paper protocol $ref of $date of the ${body.name}, kept at $location by $custodian\n$text"
-        val hash = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray()).joinToString("") { "%02x".format(it) }
         val spending = request.spending
         val remission = request.remission
         val standing = request.standingAuthorisation?.also { it.requireFrom(date) }   // never lapsing before the protocol's date (PM-VOTE-009)
@@ -258,14 +259,14 @@ class PaperDecisions(
         if (replaced != null && stored.findBySupersedes(replaced.id) != null) throw AlreadySuperseded(superseded(replaced.id))
         try {
             val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.RECORD_PAPER_DECISION, asked)   // kept with the record, in this transaction
-            return aggregates.insert(
+            return rows.insert(
                 PaperDecision(
-                    UUID.randomUUID(), entranceId, text, date, ref, location, custodian, basis, hash,
+                    UUID.randomUUID(), entranceId, text, date, ref, location, custodian, "", "",   // the basis and its hash are the writer's
                     CATALOGUE_VERSION, ENGINE_VERSION, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS), made,
                     spending?.purpose?.name, spending?.ceilingMinor, request.statedTerm, delegation?.parts, delegation?.majorityRuleId,
                     body.name, replaced?.id, reason, item?.itemType, item?.parts, item?.majorityRuleId,
                 ),
-            ).also {
+            ) { keeper -> "paper protocol $ref of $date of the ${body.name}, kept at $location by $keeper\n$text" }.also {
                 remissionMarks.keep(remission, paperDecisionId = it.id)   // with the record, never edited (PM-DEBT-010)
                 standingMarks.keep(standing, paperDecisionId = it.id)     // with the record, never edited (PM-VOTE-009)
             }
@@ -298,21 +299,25 @@ class PaperDecisions(
         val namesCustodian = mandates?.allowed != false
         val all = stored.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)
         val correctedBy = all.filter { it.supersedes != null }.associate { it.supersedes!! to it.id }
-        val rows = if (withSuperseded) all else uncorrected(all)
+        val shown = if (withSuperseded) all else uncorrected(all)
         // a name served is entered, in this read's transaction; a name withheld, or no record at all, served no one's name
-        if (namesCustodian && rows.isNotEmpty()) aggregates.insert(
+        if (namesCustodian && shown.isNotEmpty()) aggregates.insert(
             PaperDecisionRead(
                 UUID.randomUUID(), entranceId, by.party, by.login?.issuer, by.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS),
                 if (mandates == null) PaperDecisionReadOutcome.OPEN.name else PaperDecisionReadOutcome.SERVED.name, mandates?.ruleId,
                 PaperDecisionReadOf.CUSTODIAN.name,
             ),
         )
-        return rows.map { view(it, namesCustodian, correctedBy[it.id]) }
+        return shown.map { view(it, namesCustodian, correctedBy[it.id]) }
     }
 
     /** A record as it is read, with the remission mark (PM-DEBT-010) and the standing authorisation (PM-VOTE-009) it carries. */
     fun view(row: PaperDecision, namesCustodian: Boolean, supersededBy: UUID? = null): PaperDecisionView =
-        PaperDecisionView.of(row, namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id), supersededBy)
+        PaperDecisionView.of(
+            // Rule: PM-SEC-010 — opened only for a reader who is served the name
+            row.copy(custodian = row.custodianSealed.takeIf { namesCustodian }?.let { rows.open(row.entranceId, PAPER_DECISION_CUSTODIAN, it, null) } ?: row.custodian),
+            namesCustodian, remissionMarks.ofPaper(row.id), standingMarks.ofPaper(row.id), supersededBy,
+        )
 
     /**
      * The entrance's log of who read a paper decision's custodian, oldest first, this read's own entry among it — as the

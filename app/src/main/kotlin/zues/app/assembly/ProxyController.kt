@@ -62,7 +62,7 @@ data class AppointProxyRequest(
  */
 @RestController
 @RequestMapping("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/proxies")
-class ProxyController(private val acts: AssemblyActs, private val proxies: ProxyService, private val reads: AssemblyReads, private val who: WhoAsks, private val names: PartyNames) {
+class ProxyController(private val acts: AssemblyActs, private val proxies: ProxyService, private val reads: AssemblyReads, private val who: WhoAsks, private val names: PartyNames, private val rows: AssemblyRows) {
 
     // Rule: PM-GA-009
     // Rule: PM-GA-011
@@ -92,7 +92,8 @@ class ProxyController(private val acts: AssemblyActs, private val proxies: Proxy
     private fun view(p: Proxy, served: Map<UUID, String>? = null) = ProxyView(
         p.id, p.principalPartyId, p.agentPartyId, p.agentKind, p.scope,
         p.scopeItems?.split(",")?.map { it.toInt() } ?: emptyList(), p.form, p.registeredAt, p.recordedBy, p.authorisationHash,
-        p.barRegistration, served.of(p.principalPartyId, p.agentPartyId),
+        rows.open(p.entranceId, BAR_REGISTRATION, p.barRegistrationSealed, p.barRegistration),   // PM-SEC-010
+        served.of(p.principalPartyId, p.agentPartyId),
     )
 
     /** The policy refuses, or nobody a record could name is asking. */

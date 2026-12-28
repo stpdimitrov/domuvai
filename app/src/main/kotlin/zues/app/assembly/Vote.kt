@@ -1,7 +1,6 @@
 package zues.app.assembly
 
 import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
@@ -42,6 +41,8 @@ data class Vote(
     val loginSubject: String,
     /** The keyed request that made it (Rule: PM-SYS-014); none on a vote recorded before votes took a key. */
     val requestKeyId: UUID? = null,
+    /** [correction] sealed under the entrance's key (PM-SEC-010): what a stored row holds in its place. */
+    val correctionSealed: ByteArray? = null,
 )
 
 enum class VoteChoice { FOR, AGAINST, ABSTAIN }
@@ -84,7 +85,7 @@ interface VoteRepository : ListCrudRepository<Vote, UUID> {
 
 @Service
 class VoteService(
-    private val aggregates: JdbcAggregateTemplate,
+    private val rows: AssemblyRows,
     private val assemblies: AssemblyRepository,
     private val agenda: AgendaItemRepository,
     private val sittings: SittingRepository,
@@ -143,7 +144,7 @@ class VoteService(
             UUID.randomUUID(), entranceId, assemblyId, item.id, sitting.sessionNo, owner, unit, weight, chose.name, channel, now,
             reverses, why.takeIf { reverses != null }, by.party, by.loginIssuer, by.loginSubject, made,
         )
-        if (inEffect.isNotEmpty()) return inEffect.map { aggregates.insert(row(it.unitId, it.weight, reverses = it.id)) }
+        if (inEffect.isNotEmpty()) return inEffect.map { rows.insert(row(it.unitId, it.weight, reverses = it.id)) }
         val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN)
         val bothRoles = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.USR).holdings.map { it.unitId }.toSet()
         val theirs = owned.holdings.filter { it.partyId == owner }
@@ -154,7 +155,7 @@ class VoteService(
         // rounded shares may add up to a hair over the unit (within Holdings' tolerance): the tally caps a unit at its
         // ideal parts, as quorum weighing does — a row records the owner's share exactly as the book gives it.
         return theirs.groupBy { it.unitId }.map { (unit, held) ->
-            aggregates.insert(row(unit, held.fold(BigDecimal.ZERO) { sum, h -> sum + BigDecimal(h.idealParts) }, reverses = null))
+            rows.insert(row(unit, held.fold(BigDecimal.ZERO) { sum, h -> sum + BigDecimal(h.idealParts) }, reverses = null))
         }
     }
 }
