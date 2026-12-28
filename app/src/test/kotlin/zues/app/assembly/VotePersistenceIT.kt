@@ -398,10 +398,17 @@ class VotePersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new necessary_reason is stored sealed, never in plaintext`() {
+        val m = opened(itemType = "MAJOR_REPAIR", necessary = "покривът тече в два апартамента")
+        val row = jdbc.queryForMap("SELECT necessary_reason, necessary_reason_sealed FROM assembly.agenda_item WHERE id = ?::uuid", m.item)
+        assertThat(row["necessary_reason"]).isNull()
+        assertThat(String(row["necessary_reason_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("покривът")
+    }
+
+    @Test
     fun `PM-VOTE-008 a vote rejecting a NECESSARY work order is flagged unlawful and blocked from becoming a decision - the item stays open`() {
         val m = opened(itemType = "MAJOR_REPAIR", necessary = "покривът тече в два апартамента")
         val (ana, boris) = m.owners
-        assertThat(jdbc.queryForObject("SELECT necessary_reason FROM assembly.agenda_item WHERE id = ?::uuid", String::class.java, m.item)).isEqualTo("покривът тече в два апартамента")
         signedIn(m.manager) {
             read(m.base).andExpect(jsonPath("$.agenda[0].necessaryReason").value("покривът тече в два апартамента"))
             vote(m, ana, "FOR").andExpect(status().isCreated)

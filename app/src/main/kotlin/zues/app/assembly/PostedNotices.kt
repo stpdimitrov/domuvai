@@ -69,6 +69,7 @@ class PostedNotices(
     private val agenda: AgendaItemRepository,
     private val paper: PaperDecisionRepository,
     private val paperPostings: PaperProtocolPostingRepository,
+    private val rows: AssemblyRows,
 ) {
     // Rule: PM-SEC-001
     // Rule: PM-SEC-002
@@ -90,7 +91,7 @@ class PostedNotices(
         // each paper decision as it stands — its latest correction, with that record's own posting (DEC-02)
         val papers = uncorrected(paper.findByEntranceIdOrderByProtocolDateDescRecordedAtDesc(entranceId)).mapNotNull { d ->
             paperPostings.findByPaperDecisionId(d.id)?.takeIf { it.entranceId == entranceId }?.let {
-                PostedProtocol(null, d.id, d.protocolRef, it.postedOn, it.place, listOf(AnnouncedDecision(1, d.decisionText, AnnouncedStatus.ADOPTED, d.protocolDate, d.statedTerm)))
+                PostedProtocol(null, d.id, d.protocolRef, it.postedOn, it.place, listOf(AnnouncedDecision(1, rows.decisionText(d), AnnouncedStatus.ADOPTED, d.protocolDate, d.statedTerm)))
             }
         }
         return PostedNoticesView(invitations, (sittings + papers).sortedByDescending { it.postedOn })

@@ -76,7 +76,7 @@ class ExecutionTaskTest {
             mock { on { findByAssemblyIdOrderByOrdinal(assembly) } doReturn emptyList() },
             mock(), mock(),
             mock { on { findByAssemblyId(assembly) } doReturn listOf(held) },
-            mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
+            mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC), RowsOnAggregates(aggregates)
         )
         assertThat(tasks.open(posted).map { it.decisionId }).containsExactly(later.id)
         val inserted = argumentCaptor<ExecutionTask>()
@@ -117,7 +117,7 @@ class ExecutionTaskTest {
             mock(), mock(), mock(),
             mock { on { findById(decided.id) } doReturn java.util.Optional.of(decided) },
             mock { on { findByPaperDecisionId(decided.id) } doAnswer { held.singleOrNull() } },
-            mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC),
+            mock(), mock(), aggregates, mock(), Clock.fixed(at, ZoneOffset.UTC), RowsOnAggregates(aggregates)
         )
         val opened = tasks.open(posted)!!.also { held += it }
         assertThat(opened.paperDecisionId).isEqualTo(decided.id)

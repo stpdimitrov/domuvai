@@ -94,9 +94,9 @@ class PaperDecisionPersistenceIT {
         for ((purpose, ceiling) in listOf("PARTY" to null, "WORKS" to 0L, null to 5L))
             assertThatThrownBy {
                 jdbc.update(
-                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, " +
+                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, " +
                         "law_version, engine_version, recorded_at, deciding_body, spending_purpose, spending_ceiling_minor) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
-                        "protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                        "protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?, ? FROM assembly.paper_decision WHERE id = ?::uuid",
                     purpose, ceiling, capped,
                 )
             }.describedAs("$purpose $ceiling").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_spending")
@@ -123,9 +123,9 @@ class PaperDecisionPersistenceIT {
         for ((parts, rule) in listOf("60" to null, null to "PM_DELEGATION@2026-09-03", "0" to "x", "100.5" to "x"))
             assertThatThrownBy {
                 jdbc.update(
-                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, " +
+                    "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, " +
                         "law_version, engine_version, recorded_at, deciding_body, delegation_for_parts, delegation_majority_rule_id) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
-                        "protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?::numeric, ? FROM assembly.paper_decision WHERE id = ?::uuid",
+                        "protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, ?::numeric, ? FROM assembly.paper_decision WHERE id = ?::uuid",
                     parts, rule, id,
                 )
             }.describedAs("$parts $rule").isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_delegation")
@@ -197,12 +197,26 @@ class PaperDecisionPersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new decision_text is stored sealed, never in plaintext`() {
+        val at = entrance()
+        val id = record(at).andExpect(status().isCreated).andExpect(jsonPath("$.decisionText").value("Вноска за управление\nи поддръжка"))
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        val row = records(at).single()
+        assertThat(row["decision_text"]).isNull()
+        val sealed = row["decision_text_sealed"] as ByteArray
+        assertThat(String(sealed, Charsets.UTF_8)).doesNotContain("Вноска")
+        assertThat(row["basis"] as String).endsWith("\nsealed:" + java.util.Base64.getEncoder().encodeToString(sealed)).doesNotContain("Вноска")
+        assertThat(row["basis_hash"]).isEqualTo(sha256Hex(row["basis"] as String))
+        assertThat(row["id"].toString()).isEqualTo(id)
+    }
+
+    @Test
     fun `PM-SEC-004 a record names who made it, and is not changed, removed or emptied by anyone`() {
         val id = recorded(entrance())
         val kept = jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", id)
         assertThat(kept["login_subject"]).isEqualTo("operator-p")
         assertThat(kept["login_issuer"]).isEqualTo(PAPER_REALM_IT)
-        assertThat(kept["decision_text"]).isEqualTo("Вноска за управление\nи поддръжка")
+        assertThat(kept["decision_text"]).isNull()
         assertThat(kept["basis_hash"] as String).matches("[0-9a-f]{64}")
         for (attempt in listOf("UPDATE assembly.paper_decision SET custodian = 'друг' WHERE id = '$id'", "DELETE FROM assembly.paper_decision WHERE id = '$id'", "TRUNCATE assembly.paper_decision"))
             assertThatThrownBy { jdbc.execute(attempt) }.describedAs(attempt).isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision")
@@ -216,6 +230,17 @@ class PaperDecisionPersistenceIT {
     )
 
     @Test
+    fun `PM-SEC-010 a new correction_reason is stored sealed, never in plaintext`() {
+        val at = entrance()
+        val right = correct(at, recorded(at)).andExpect(status().isCreated).andExpect(jsonPath("$.correctionReason").value("грешно преписан текст"))
+            .andReturn().response.contentAsString.substringAfter("\"id\":\"").substringBefore('"')
+        val row = jdbc.queryForMap("SELECT correction_reason, correction_reason_sealed, basis FROM assembly.paper_decision WHERE id = ?::uuid", right)
+        assertThat(row["correction_reason"]).isNull()
+        assertThat(String(row["correction_reason_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("грешно")
+        assertThat(row["basis"] as String).doesNotContain("грешно", "Вноска")
+    }
+
+    @Test
     fun `PM-SEC-004 a correction supersedes a record without changing it, kept with who and why - and a record is superseded once`() {
         val at = entrance()
         val wrong = recorded(at)
@@ -227,7 +252,8 @@ class PaperDecisionPersistenceIT {
         assertThat(jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", wrong)).usingRecursiveComparison().isEqualTo(kept)   // bytea compared by content
         val correction = jdbc.queryForMap("SELECT * FROM assembly.paper_decision WHERE id = ?::uuid", right)
         assertThat(correction["supersedes"].toString()).isEqualTo(wrong)
-        assertThat(correction["correction_reason"]).isEqualTo("грешно преписан текст")
+        // Rule: PM-SEC-010 — why it was corrected is stored sealed alone
+        assertThat(correction["correction_reason"]).isNull()
         assertThat(correction["login_subject"]).isEqualTo("operator-p")
         assertThat(correction["recorded_at"]).isNotNull()
 
@@ -238,9 +264,9 @@ class PaperDecisionPersistenceIT {
         assertThat(records(at)).hasSize(3)
         assertThatThrownBy {
             jdbc.update(
-                "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, " +
+                "INSERT INTO assembly.paper_decision (id, entrance_id, decision_text, protocol_date, protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, " +
                     "law_version, engine_version, recorded_at, deciding_body, supersedes, correction_reason) SELECT gen_random_uuid(), entrance_id, decision_text, protocol_date, " +
-                    "protocol_ref, archive_location, custodian, custodian_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, id, 'again' FROM assembly.paper_decision WHERE id = ?::uuid",
+                    "protocol_ref, archive_location, custodian, custodian_sealed, decision_text_sealed, basis, basis_hash, law_version, engine_version, recorded_at, deciding_body, id, 'again' FROM assembly.paper_decision WHERE id = ?::uuid",
                 wrong,
             )
         }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("paper_decision_superseded_once")
