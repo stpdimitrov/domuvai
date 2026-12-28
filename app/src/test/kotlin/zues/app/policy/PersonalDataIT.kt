@@ -18,7 +18,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.SharedPostgres
+import zues.app.registry.RegisterEntrance
+import zues.app.registry.RegistryService
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -47,11 +51,12 @@ class PersonalDataIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var sealing: PersonalDataToSeal
+    @Autowired lateinit var cipher: FieldCipher
+    @Autowired lateinit var registry: RegistryService
 
-    private fun entrance(): UUID {
-        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Тайна 1") }
-        return UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
-    }
+    /** Registered, so the entrance holds its key: what is recorded for it is sealed under it (PM-SEC-010). */
+    private fun entrance(): UUID = registry.registerEntrance(RegisterEntrance("ул. Тайна ${UUID.randomUUID()}", "А", "GA")).entranceId
 
     /** A login tied to a party holding [body] in [of] today. */
     private fun office(of: UUID, body: String, subject: String) {
@@ -119,5 +124,69 @@ class PersonalDataIT {
             "SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'policy'::regnamespace AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)", String::class.java,
         )
         assertThat(bare).isEmpty()
+    }
+
+    private fun raw(table: String, column: String, entrance: UUID): Pair<String?, ByteArray?> =
+        jdbc.queryForObject("SELECT $column, ${column}_sealed FROM $table WHERE entrance_id = ?", { rs, _ -> rs.getString(1) to rs.getBytes(2) }, entrance)!!
+
+    private fun storedSealed(table: String, column: String, field: PersonalField, entrance: UUID, value: String) {
+        val (plain, sealed) = raw(table, column, entrance)
+        assertThat(plain).isNull()
+        assertThat(String(sealed!!, Charsets.UTF_8)).doesNotContain(value.substringBefore(' '))
+        assertThat(EntranceScope.within(EntranceScope.of(entrance)) { cipher.open(entrance, field, sealed) }).isEqualTo(value)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new reference is stored sealed, never in plaintext`() {
+        val block = entrance()
+        office(block, "BM", "manager-$block")
+        val reference = "Иванов, вх. № 7"
+        send("/api/policy/entrances/$block/subject-requests", "manager-$block", """{"kind":"ACCESS","receivedOn":"2026-03-02","reference":"$reference"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.reference").value(reference))
+        storedSealed("policy.subject_request", "reference", REQUEST_REFERENCE, block, reference)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new description is stored sealed, never in plaintext`() {
+        val block = entrance()
+        office(block, "BM", "manager-$block")
+        val description = "Петрова получи чужд списък"
+        send("/api/policy/entrances/$block/breaches", "manager-$block", """{"detectedAt":"2026-03-02T08:00:00Z","description":"$description"}""")
+            .andExpect(status().isOk).andExpect(jsonPath("$.description").value(description))
+        storedSealed("policy.breach_incident", "description", INCIDENT_DESCRIPTION, block, description)
+    }
+
+    @Test
+    fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
+        val block = entrance()
+        office(block, "BM", "manager-$block")
+        // the rows as they stood before the cipher: plaintext, and nothing sealed
+        jdbc.update("INSERT INTO policy.subject_request (id, entrance_id, kind, received_on, reference, recorded_at) VALUES (?, ?, 'ACCESS', '2026-03-02', 'Иванов 1', now())", UUID.randomUUID(), block)
+        jdbc.update("INSERT INTO policy.breach_incident (id, entrance_id, detected_at, description, recorded_at) VALUES (?, ?, '2026-03-02T08:00:00Z', 'Петрова 2', now())", UUID.randomUUID(), block)
+        val tables = listOf("subject_request" to "reference", "breach_incident" to "description")
+        val shaped = "decode(repeat('00', 40), 'hex')"
+        fun refused(table: String, set: String) {
+            assertThatThrownBy { jdbc.update("UPDATE policy.$table SET $set WHERE entrance_id = ?", block) }.describedAs(set).hasMessageContaining("never changed or removed")
+        }
+        // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
+        tables.forEach { (table, column) ->
+            refused(table, "$column = 'друг'")
+            refused(table, "$column = NULL, ${column}_sealed = $shaped, recorded_at = now()")
+        }
+        val system = EntranceScope.System("PersonalDataIT: the one-off sealing")
+
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isGreaterThanOrEqualTo(2)
+        storedSealed("policy.subject_request", "reference", REQUEST_REFERENCE, block, "Иванов 1")
+        storedSealed("policy.breach_incident", "description", INCIDENT_DESCRIPTION, block, "Петрова 2")
+        val once = tables.map { (table, column) -> raw("policy.$table", column, block).second!!.toList() }
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        // on a sealed row: neither another sealed value nor the plaintext back
+        tables.forEach { (table, column) ->
+            refused(table, "${column}_sealed = $shaped")
+            refused(table, "$column = 'друг', ${column}_sealed = NULL")
+        }
+        assertThat(tables.map { (table, column) -> raw("policy.$table", column, block).second!!.toList() }).isEqualTo(once)
+        mvc.perform(get("/api/policy/entrances/$block/breaches").with(signedIn("manager-$block"))).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].description").value("Петрова 2"))
     }
 }
