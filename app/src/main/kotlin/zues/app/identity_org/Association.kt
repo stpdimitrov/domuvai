@@ -1,10 +1,16 @@
 package zues.app.identity_org
 
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Login
@@ -93,9 +99,15 @@ class FoundingThresholdNotReached(message: String) : RuntimeException(message)
 /** The entrance is not one an association manages, or already has its agreement: nothing is stored. */
 class AssociationNotRecordable(message: String, val ruleId: String) : RuntimeException(message)
 
+/**
+ * Who composes a body is free text that names people: personal data the register marks (PM-SEC-005), stored only sealed
+ * under the entrance's key (PM-SEC-010). Its name and mandate say what the body is and may do, and stay plaintext.
+ */
+internal val BODY_COMPOSITION = PersonalField("identity_org.association_body.composition")
+
 /** This module's own tables of association agreements, added to and read. [Associations] is their only writer. */
 @Repository
-class AssociationStore(private val jdbc: JdbcClient) {
+class AssociationStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     // Rule: PM-GOV-013
     // Rule: PM-SYS-010, PM-LAW-007 — the basis goes in as `json`, byte for byte the text `basis_hash` was taken over
@@ -108,8 +120,9 @@ class AssociationStore(private val jdbc: JdbcClient) {
             basis, a.basisHash, a.lawVersion, a.engineVersion, by?.issuer, by?.subject, Timestamp.from(a.recordedAt),
         ).update()
         a.bodies.forEachIndexed { i, b ->
-            jdbc.sql("INSERT INTO identity_org.association_body (agreement_id, ordinal, name, composition, mandate) VALUES (?, ?, ?, ?, ?)")
-                .params(a.agreementId, i + 1, b.name, b.composition, b.mandate).update()
+            // Rule: PM-SEC-010 — who composes it is stored only sealed
+            jdbc.sql("INSERT INTO identity_org.association_body (agreement_id, ordinal, name, composition_sealed, mandate) VALUES (?, ?, ?, ?, ?)")
+                .params(a.agreementId, i + 1, b.name, cipher.seal(a.entranceId, BODY_COMPOSITION, b.composition), b.mandate).update()
         }
         a.founders.forEach { f ->
             jdbc.sql("INSERT INTO identity_org.association_founder (agreement_id, party_id, ideal_parts_pct) VALUES (?, ?, ?)")
@@ -129,8 +142,12 @@ class AssociationStore(private val jdbc: JdbcClient) {
                 rs.getString("law_version"), rs.getString("engine_version"), rs.getTimestamp("at").toInstant(),
             )
         }.optional().orElse(null) ?: return null
-        val bodies = jdbc.sql("SELECT name, composition, mandate FROM identity_org.association_body WHERE agreement_id = ? ORDER BY ordinal")
-            .param(head.agreementId).query { rs, _ -> AssociationBody(rs.getString("name"), rs.getString("composition"), rs.getString("mandate")) }.list()
+        val bodies = jdbc.sql("SELECT name, composition, composition_sealed, mandate FROM identity_org.association_body WHERE agreement_id = ? ORDER BY ordinal")
+            .param(head.agreementId).query { rs, _ ->
+                // Rule: PM-SEC-010 — opened under the agreement's entrance; a row not yet sealed is read as it stands
+                val composition = rs.getBytes("composition_sealed")?.let { cipher.open(entranceId, BODY_COMPOSITION, it) } ?: rs.getString("composition")
+                AssociationBody(rs.getString("name"), composition, rs.getString("mandate"))
+            }.list()
         val founders = jdbc.sql("SELECT party_id, ideal_parts_pct FROM identity_org.association_founder WHERE agreement_id = ? ORDER BY party_id")
             .param(head.agreementId).query { rs, _ -> AssociationFounder(rs.getObject("party_id", UUID::class.java), rs.getBigDecimal("ideal_parts_pct")) }.list()
         return head.copy(bodies = bodies, founders = founders, bulstat = latestBulstat(head.agreementId))
@@ -284,5 +301,41 @@ class Associations(
         const val BODIES_MAX = 20
         const val FOUNDERS_MAX = 2000
         const val AUTHORITY_REF_MAX = 200
+    }
+}
+
+/**
+ * The compositions written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command under their agreement's entrance, opened again to prove it, the plaintext emptied —
+ * the one change the table's trigger lets through, once. A second run finds none.
+ */
+@Component
+class BodyCompositionsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "identity_org.association_body (composition)"
+
+    private class Plain(val agreementId: UUID, val ordinal: Int, val entranceId: UUID, val composition: String)
+
+    // Rule: PM-SEC-010, PM-SEC-004
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.query(
+            "SELECT b.agreement_id, b.ordinal, a.entrance_id, b.composition FROM identity_org.association_body b " +
+                "JOIN identity_org.association_agreement a ON a.id = b.agreement_id WHERE b.composition IS NOT NULL ORDER BY 1, 2 FOR UPDATE OF b",
+            RowMapper { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getInt(2), rs.getObject(3, UUID::class.java), rs.getString(4)) },
+        )
+        plain.forEach { row ->
+            val updated = jdbc.update(
+                "UPDATE identity_org.association_body SET composition = NULL, composition_sealed = ? WHERE agreement_id = ? AND ordinal = ? AND composition_sealed IS NULL",
+                sealed(row.entranceId, BODY_COMPOSITION, row.composition), row.agreementId, row.ordinal,
+            )
+            // a row the table's trigger let nothing through for stops the command, and the transaction rolls every row back
+            check(updated == 1) { "body ${row.ordinal} of agreement ${row.agreementId} was not sealed: the table let no change through; nothing is sealed" }
+        }
+        return plain.size
+    }
+
+    /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+    private fun sealed(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+        check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
     }
 }
