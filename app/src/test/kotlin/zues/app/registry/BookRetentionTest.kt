@@ -47,6 +47,7 @@ class BookRetentionTest {
     fun entranceAndUpdates() {
         whenever(aggregates.existsById(entranceId, Entrance::class.java)).thenReturn(true)
         whenever(aggregates.update(any<Any>())).thenAnswer { it.arguments[0].also { row -> updates += row } }
+        whenever(animals.update(any())).thenAnswer { (it.arguments[0] as Animal).also { row -> updates += row } }
     }
 
     @Test

@@ -102,7 +102,7 @@ class DeclarationService(
         check(decisions.findByEntranceId(entranceId).none { it.declarationId == declarationId }) { "declaration $declarationId is already answered" }
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val decision = try {
-            aggregates.insert(
+            decisions.insert(
                 BookDeclarationDecision(UUID.randomUUID(), entranceId, declarationId, answered.name, why, LocalDate.parse(toSofiaDate(now)), now, decidedBy),
             )
         } catch (e: DuplicateKeyException) {

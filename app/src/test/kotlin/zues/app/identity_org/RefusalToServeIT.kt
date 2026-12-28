@@ -45,6 +45,7 @@ class RefusalToServeIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var keys: zues.app.Keyring
 
     private fun admin() = jwt().jwt { it.subject("operator-r").issuer(REFUSAL_REALM_IT) }
     private fun send(entrance: UUID, party: UUID, reason: String) = mvc.perform(
@@ -56,6 +57,7 @@ class RefusalToServeIT {
     fun `PM-GOV-009 a refusal is stored only on a statutory ground, read beside the mandates, and never changed or removed`() {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Отказ 1") }
         val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        keys.provision(entrance)                                    // written past the registry: its key too (PM-SEC-010)
         val party = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Иван Петров')", it, entrance) }
 
         send(entrance, party, "TOO_BUSY").andExpect(status().isBadRequest).andExpect(jsonPath("$.rule").value("PM-GOV-009"))

@@ -9,7 +9,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.evidence.Documents
 import zues.app.evidence.StoredDocument
 import zues.app.policy.Asking
@@ -33,7 +32,6 @@ class ManagementContractsTest {
 
     private val entrances: EntranceRepository = mock()
     private val repository: ManagementContractRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
     private val documents: Documents = mock()
     private var now = Instant.parse("2026-12-13T10:00:00Z")
     private val clock get() = Clock.fixed(now, ZoneOffset.UTC)
@@ -53,7 +51,7 @@ class ManagementContractsTest {
         ),
     )
     private val stored = mutableListOf<ManagementContract>()
-    private fun contracts() = ManagementContracts(entrances, repository, aggregates, documents, policy, clock)
+    private fun contracts() = ManagementContracts(entrances, repository, documents, policy, clock)
 
     private fun entrance(form: String) {
         whenever(entrances.lockById(entranceId)).thenReturn(entranceId)
@@ -64,7 +62,7 @@ class ManagementContractsTest {
     @BeforeEach
     fun wire() {
         whenever(repository.findByEntranceId(entranceId)).thenAnswer { stored.toList() }
-        whenever(aggregates.insert(any<ManagementContract>())).thenAnswer { (it.arguments[0] as ManagementContract).also(stored::add) }
+        whenever(repository.insert(any())).thenAnswer { (it.arguments[0] as ManagementContract).also(stored::add) }
         val document: StoredDocument = mock()
         whenever(document.contentHash).thenReturn(hash)
         whenever(documents.find(entranceId, documentId)).thenReturn(document)
@@ -99,7 +97,7 @@ class ManagementContractsTest {
         assertThatThrownBy { contracts().record(entranceId, command().copy(notaryDeed = " "), admin) }.hasMessageContaining("notary deed")
         assertThatThrownBy { contracts().record(entranceId, command(), manager) }.isInstanceOf(BookReadForbidden::class.java)
         assertThatThrownBy { contracts().history(entranceId, manager) }.isInstanceOf(BookReadForbidden::class.java)
-        verify(aggregates, never()).insert(any<ManagementContract>())
+        verify(repository, never()).insert(any())
     }
 
     @Test

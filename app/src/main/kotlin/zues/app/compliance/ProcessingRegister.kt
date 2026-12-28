@@ -72,6 +72,7 @@ object Register {
             listOf(
                 Purpose("кой заема длъжност в органите на управление към дата", listOf("PM-GOV-002", "PM-GOV-004", "PM-SEC-011")),
                 Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
+                Purpose("вписването на отказ да се участва в управителния съвет и законовото му основание, което може да е здравословно състояние", listOf("PM-GOV-009")),
                 Purpose("договорът за управление на затворения комплекс и вписването му в Агенцията по вписванията", listOf("PM-ORG-006", "PM-ORG-007")),
                 Purpose("подаването на данните на етажната собственост в общинския регистър и потвърждението му", listOf("PM-REG-001", "PM-REG-002", "PM-REG-008")),
                 Purpose("каталогът на общите части на етажната собственост и кой е вписал всяка", listOf("PM-ORG-008")),
@@ -195,12 +196,16 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; who signed a document; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. In the book, an animal's passport number, a management contract's notary deed, the agreed owner–user terms and the reason of an answered declaration. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
         "registry.party.full_name", "registry.party.id_value",
         "registry.temporary_occupant.display_name", "registry.book_disclosure.officer_name",
+        // the book's remaining personal fields (SEC10-15). Left plaintext: book_disclosure.request_reference, the registry
+        // number of the Ministry's own letter, which names no person
+        "registry.animal.vet_passport_no", "registry.management_contract.notary_deed", "registry.owner_user_rights.terms",
+        "registry.book_declaration_decision.reason",
         "money.fund_account.holder_name",
         "money.fund_handover_signature.signature", "money.fund_disbursement.emergency_justification",
         "money.fund_disbursement.urgent_reason", "money.fund_disbursement.cancel_reason",
@@ -222,6 +227,9 @@ object Register {
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
         "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
         "policy.subject_request.reference", "policy.breach_incident.description",
+        // who composes an association's body, and a named person's ground (health) for refusing to serve (SEC10-12); a
+        // firm's insurance policy number and register number name no person, and stay plaintext
+        "identity_org.association_body.composition", "identity_org.board_service_refusal.reason",
     )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
