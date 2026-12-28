@@ -648,4 +648,17 @@ class ProcessingRegisterTest {
         assertThat(plain).isNotEqualTo(sources)
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
     }
+
+    @Test
+    fun `PM-SEC-005 money's personal fields are in the register and sealed - the enforcement packet's decision text`() {
+        val field = "money.enforcement_packet.decision_text"
+        assertThat(Register.PERSONAL_FIELDS).contains(field)
+        assertThat(Register.TABLES.getValue(DataCategory.PAYMENTS)).contains("money.enforcement_packet")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the packet's writes are found, and the gate fires when one binds the words instead of the cipher's bytes
+        val plain = sources.mapValues { (_, text) -> text.replace("val sealed = cipher.seal(contents.entranceId, PACKET_TEXT, contents.decision.text)", "val sealed = contents.decision.text") }
+        assertThat(plain).isNotEqualTo(sources)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty()
+            .allMatch { it.endsWith("writes money.enforcement_packet.decision_text_sealed, not through the field cipher") }
+    }
 }

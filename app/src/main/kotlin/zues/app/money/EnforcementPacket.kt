@@ -4,16 +4,21 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.MapperFeature
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.databind.json.JsonMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.kotlinModule
-import com.fasterxml.jackson.module.kotlin.readValue
 import org.springframework.data.annotation.Id
 import org.springframework.data.annotation.ReadOnlyProperty
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.ListCrudRepository
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.PartyNames
 import zues.app.policy.Asking
@@ -26,9 +31,13 @@ import zues.law.ENGINE_VERSION
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Base64
 import java.util.UUID
 
-/** An issued чл. 410 ГПК application packet (Rule: PM-DEBT-003, PM-DEBT-004) — immutable; its contents are its basis, frozen at issue. */
+/**
+ * An issued чл. 410 ГПК application packet (Rule: PM-DEBT-003, PM-DEBT-004) — immutable; its contents are its basis,
+ * frozen at issue, with the decision's text sealed in it (PM-SEC-010).
+ */
 @Table("enforcement_packet")
 data class EnforcementPacketRow(
     @Id val id: UUID,
@@ -121,6 +130,7 @@ class EnforcementPacketService(
     private val aggregates: JdbcAggregateTemplate,
     private val jdbc: JdbcTemplate,
     private val clock: Clock,
+    private val written: EnforcementPacketWriter,
 ) {
     // Rule: PM-DEBT-003
     // Rule: PM-DEBT-004
@@ -162,12 +172,7 @@ class EnforcementPacketService(
             PacketAnnouncement(posting.postedOn.toString(), posting.place, posting.recordedBy, posting.recordedAt.toString()),
             owners, items, overdue, advance, claim,
         )
-        val basis = CANONICAL.writeValueAsString(contents)
-        val row = EnforcementPacketRow(
-            UUID.randomUUID(), entranceId, unitId, announced.decisionId, today, claim,
-            JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION, idempotencyKey, who.party,
-        )
-        aggregates.insert(row)
+        val row = written.insert(UUID.randomUUID(), contents, announced.decisionId, today, idempotencyKey, who.party)
         return served(packets.findById(row.id).orElse(row), PacketAct.ISSUE, who, ruleId)   // with the database's timestamp
     }
 
@@ -207,7 +212,7 @@ class EnforcementPacketService(
         return EnforcementPacketView(row.id, shown, row.issuedBy, row.issuedAt, row.basisHash, row.lawVersion, row.engineVersion)
     }
 
-    private fun contentsOf(row: EnforcementPacketRow): PacketContents = CANONICAL.readValue(row.basis.json)
+    private fun contentsOf(row: EnforcementPacketRow): PacketContents = written.contentsOf(row)
 
     // Rule: PM-SEC-004 — every issue and every read of a unit's packets is entered.
     private fun logged(act: PacketAct, entranceId: UUID, unitId: UUID, packetId: UUID?, who: Asking, ruleId: String) {
@@ -220,11 +225,116 @@ class EnforcementPacketService(
 
     private companion object {
         const val NAMES_PURPOSE = "чл. 410 ГПК enforcement packet"
-        /** Sorted properties: the same contents always serialise to the same bytes, so to the same hash (ADR-001). */
-        val CANONICAL: JsonMapper = JsonMapper.builder().addModule(kotlinModule())
-            .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
-            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .build()
+    }
+}
+
+/** The decision's text a packet's basis copies: an agenda item's words, which may name a person (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
+internal val PACKET_TEXT = PersonalField("money.enforcement_packet.decision_text")
+
+/** Sorted properties: the same contents always serialise to the same bytes, so to the same hash (ADR-001). */
+private val CANONICAL: JsonMapper = JsonMapper.builder().addModule(kotlinModule())
+    .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
+    .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
+    .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+    .build()
+
+/** A basis's tree with the decision's `text` sealed: `decision.textSealed`, which sorts last, as `text` did. */
+// Rule: PM-SEC-010
+private fun sealedForm(basis: ObjectNode, sealed: ByteArray): String {
+    val decision = basis.get("decision") as ObjectNode
+    decision.remove("text")
+    decision.put("textSealed", Base64.getEncoder().encodeToString(sealed))
+    return CANONICAL.writeValueAsString(basis)
+}
+
+/** A stored basis's tree with `textSealed` opened and put back under `text`: the basis as it was before sealing. */
+// Rule: PM-SEC-010
+private fun openedForm(cipher: FieldCipher, entranceId: UUID, basis: String): ObjectNode {
+    val tree = CANONICAL.readTree(basis) as ObjectNode
+    val decision = tree.get("decision") as ObjectNode
+    val sealed = decision.remove("textSealed") ?: return tree   // a packet issued before the cipher: as written
+    decision.put("text", cipher.open(entranceId, PACKET_TEXT, Base64.getDecoder().decode(sealed.asText())))
+    return tree
+}
+
+/**
+ * A packet's one write and the reading of its basis (PM-DEBT-003, PM-SEC-010): the decision's text is stored only
+ * sealed under the entrance's key, in the hashed basis and in its column, and opened for a read.
+ */
+@Component
+class EnforcementPacketWriter(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) {
+    // Rule: PM-DEBT-003
+    // Rule: PM-SEC-010
+    fun insert(id: UUID, contents: PacketContents, decisionId: String, issuedOn: LocalDate, idempotencyKey: String, issuedBy: UUID?): EnforcementPacketRow {
+        val sealed = cipher.seal(contents.entranceId, PACKET_TEXT, contents.decision.text)
+        val basis = sealedForm(CANONICAL.valueToTree(contents), sealed)
+        val row = EnforcementPacketRow(
+            id, contents.entranceId, contents.unitId, decisionId, issuedOn, contents.claimMinor,
+            JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION, idempotencyKey, issuedBy,
+        )
+        jdbc.update(
+            "INSERT INTO money.enforcement_packet (id, entrance_id, unit_id, decision_id, issued_on, claim_minor, basis, basis_hash, " +
+                "law_version, engine_version, idempotency_key, issued_by, decision_text_sealed) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS json), ?, ?, ?, ?, ?, ?)",
+            row.id, row.entranceId, row.unitId, row.decisionId, row.issuedOn, row.claimMinor, basis, row.basisHash,
+            row.lawVersion, row.engineVersion, row.idempotencyKey, row.issuedBy, sealed,
+        )
+        return row
+    }
+
+    // Rule: PM-SEC-010
+    fun contentsOf(row: EnforcementPacketRow): PacketContents = CANONICAL.treeToValue(openedForm(cipher, row.entranceId, row.basis.json), PacketContents::class.java)
+}
+
+/**
+ * The decision texts copied into packets' bases before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed by the
+ * one-off `DOMUVAI_SEAL_EXISTING=1` command. A basis is re-stored only where its `basis_hash` can still be verified —
+ * opening the value and putting it back under `text` gives the very text that was hashed; `basis_hash` is not rewritten.
+ * Any other is left as written and recorded in the append-only `money.plaintext_left_log`. A second run finds nothing.
+ */
+@Component
+class EnforcementPacketTextsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "money.enforcement_packet"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val basis: String, val basisHash: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.query(
+            "SELECT id, entrance_id, basis::text, basis_hash FROM money.enforcement_packet p WHERE decision_text_sealed IS NULL " +
+                "AND NOT EXISTS (SELECT 1 FROM money.plaintext_left_log l WHERE l.what = 'money.enforcement_packet.basis' AND l.row_id = p.id) ORDER BY id",
+            RowMapper { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getString(4)) },
+        )
+        return plain.count(::seal)
+    }
+
+    /** True where [row] was sealed; false where it was left as written and logged. */
+    // Rule: PM-SEC-010
+    private fun seal(row: Plain): Boolean {
+        if (BasisJson.hash(row.basis) != row.basisHash) return left(row)
+        val tree = CANONICAL.readTree(row.basis) as ObjectNode
+        val text = tree.get("decision").get("text").asText()
+        val sealed = cipher.seal(row.entranceId, PACKET_TEXT, text)
+        check(cipher.open(row.entranceId, PACKET_TEXT, sealed) == text) {
+            "the sealed ${PACKET_TEXT.qualified} of row ${row.id} does not open to what was sealed; nothing is sealed"
+        }
+        val basis = sealedForm(tree, sealed)
+        if (CANONICAL.writeValueAsString(openedForm(cipher, row.entranceId, basis)) != row.basis) return left(row)
+        val updated = jdbc.update(
+            "UPDATE money.enforcement_packet SET basis = CAST(? AS json), decision_text_sealed = ? WHERE id = ? AND entrance_id = ? AND decision_text_sealed IS NULL",
+            basis, sealed, row.id, row.entranceId,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the ${PACKET_TEXT.qualified} of row ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        return true
+    }
+
+    // Rule: PM-SEC-010
+    private fun left(row: Plain): Boolean {
+        jdbc.update(
+            "INSERT INTO money.plaintext_left_log (id, billed_entrance_id, what, row_id) VALUES (?, ?, 'money.enforcement_packet.basis', ?)",
+            UUID.randomUUID(), row.entranceId, row.id,
+        )
+        return false
     }
 }
