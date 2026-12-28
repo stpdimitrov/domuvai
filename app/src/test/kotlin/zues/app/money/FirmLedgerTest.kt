@@ -7,6 +7,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.PlatformTransactionManager
+import zues.app.FieldCipher
 import zues.app.identity_org.Deployment
 import zues.app.identity_org.FirmInForce
 import zues.app.identity_org.NotInThisDeployment
@@ -17,7 +18,7 @@ import java.util.UUID
 class FirmLedgerTest {
     private val jdbc = mock<JdbcClient>()
     private val firms = mock<FirmInForce>()
-    private fun ledger(deployment: Deployment) = FirmLedger(jdbc, firms, deployment, mock<PlatformTransactionManager>(), Clock.systemUTC())
+    private fun ledger(deployment: Deployment) = FirmLedger(jdbc, firms, deployment, mock<FieldCipher>(), mock<PlatformTransactionManager>(), Clock.systemUTC())
     private val request = IssueFirmInvoiceRequest(UUID.randomUUID(), BilledTo.CONDOMINIUM, "2026-11", "Управление за ноември", 12_000)
 
     @Test

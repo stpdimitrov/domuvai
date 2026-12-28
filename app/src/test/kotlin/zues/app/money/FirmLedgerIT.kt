@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
+import zues.app.FieldCipher
+import zues.app.Keyring
 import zues.app.SharedPostgres
 import zues.kernel.toSofiaDate
 import java.time.Clock
@@ -56,6 +58,9 @@ class FirmLedgerIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var keys: Keyring
+    @Autowired lateinit var sealing: FirmDescriptionsToSeal
+    @Autowired lateinit var cipher: FieldCipher
 
     private fun admin() = jwt().jwt { it.subject("operator-firm").issuer(FIRM_REALM_IT) }
     private fun stranger() = jwt().jwt { it.subject("not-an-operator").issuer(FIRM_REALM_IT) }
@@ -71,6 +76,7 @@ class FirmLedgerIT {
             "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to, protocol_ref, delegation_decision_id) VALUES (?, ?, 'PMC', ?, ?, ?, 'Протокол № 1', 'decision')",
             UUID.randomUUID(), entrance, theFirm, today.minusYears(1), today.plusYears(1),
         )
+        keys.provision(entrance)
         entrance to theFirm
     }
 
@@ -138,6 +144,99 @@ class FirmLedgerIT {
             assertThat(EntranceScope.within(EntranceScope.of(a)) { jdbc.queryForObject("SELECT count(*) FROM money.firm_invoice", Long::class.java) }).isZero()
         } finally {
             system { jdbc.execute("REVOKE SELECT ON money.firm_invoice FROM domuvai_scoped") }
+        }
+    }
+
+    private val description = "Управление за ноември"
+
+    private fun invoiceOf(firm: UUID) = system { jdbc.queryForObject("SELECT id FROM money.firm_invoice WHERE firm_party_id = ? AND seq = 1", UUID::class.java, firm)!! }
+
+    /** A row as the engine before the cipher wrote it, next in the series of [of]: the words in the column and in the hashed basis. */
+    private fun legacy(of: UUID, words: String, hash: String? = null): Pair<UUID, String> = system {
+        val id = UUID.randomUUID()
+        val basis = BasisJson.canonical(sortedMapOf<String, Any?>("rule" to "PM-PMC-009", "series" to 2L, "description" to words, "amountMinor" to 12_000L))
+        jdbc.update(
+            "INSERT INTO money.firm_invoice (id, firm_party_id, seq, billed_entrance_id, billed_to, mandate_id, period, description, amount_minor, issued_on, " +
+                "basis, basis_hash, law_version, engine_version, idempotency_key) SELECT ?, firm_party_id, 2, billed_entrance_id, billed_to, mandate_id, period, ?, " +
+                "amount_minor, issued_on, CAST(? AS json), ?, law_version, '0.41.0', ? FROM money.firm_invoice WHERE id = ?",
+            id, words, basis, hash ?: BasisJson.hash(basis), id.toString(), of,
+        )
+        id to basis
+    }
+
+    @Test
+    fun `PM-SEC-010 a new description is stored sealed, never in plaintext`() {
+        val (a, firm) = managed()
+        issue(firm, a, 12_000).andExpect(status().isCreated).andExpect(jsonPath("$.description").value(description))
+        val stored = system { jdbc.asStored("money.firm_invoice", invoiceOf(firm)) }
+        assertThat(stored).contains("descriptionSealed").doesNotContain(description)
+        mvc.perform(get("/api/money/firms/$firm/invoices").with(admin())).andExpect(jsonPath("$[0].description").value(description))
+    }
+
+    @Test
+    fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
+        val (a, firm) = managed()
+        issue(firm, a, 12_000).andExpect(status().isCreated)
+        val sealedRow = invoiceOf(firm)
+        val (old, written) = legacy(sealedRow, "такса за Петров")
+        val other = "decode(repeat('00', 40), 'hex')"
+        val inBasis = "replace(encode($other, 'base64'), E'\\n', '')"
+        val resealedBasis = "((basis::jsonb - 'description') || jsonb_build_object('descriptionSealed', $inBasis))::json"
+
+        // the sealing's own shape with another column or another basis field changed beside it: refused
+        system {
+            for (beside in listOf("amount_minor = 1", "period = '2000-01'", "basis_hash = repeat('0', 64)")) {
+                assertThat(jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other, $beside WHERE id = ?", old)).describedAs(beside).isZero()
+            }
+            val altered = "((basis::jsonb - 'description') || jsonb_build_object('descriptionSealed', $inBasis, 'amountMinor', 1))::json"
+            assertThat(jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other, basis = $altered WHERE id = ?", old)).isZero()
+            assertThat(jdbc.update("UPDATE money.firm_invoice SET basis = $resealedBasis WHERE id = ?", old)).isZero()
+        }
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.of(a)) { jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other WHERE id = ?", old) }
+        }.rootCause().hasMessageContaining("permission denied")
+
+        assertThat(system { sealing.sealExisting() }).isEqualTo(1)
+        val once = system { jdbc.asStored("money.firm_invoice", old) }
+        assertThat(once).doesNotContain("Петров")
+        assertThat(system { sealing.sealExisting() }).isZero()
+        assertThat(system { jdbc.asStored("money.firm_invoice", old) }).isEqualTo(once)
+        mvc.perform(get("/api/money/firms/$firm/invoices").with(admin())).andExpect(jsonPath("$[1].description").value("такса за Петров"))
+
+        // the hash is still the one written, and verifies once the value is opened and put back
+        val row = system { jdbc.queryForMap("SELECT basis::text AS basis, basis_hash, description_sealed FROM money.firm_invoice WHERE id = ?", old) }
+        assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(written))
+        val opened = system { cipher.open(a, FIRM_DESCRIPTION, row["description_sealed"] as ByteArray) }
+        @Suppress("UNCHECKED_CAST")
+        val back = json.readValue(row["basis"] as String, Map::class.java) as Map<String, Any?>
+        assertThat(BasisJson.canonical((back - "descriptionSealed" + ("description" to opened)).toSortedMap())).isEqualTo(written)
+        assertThat(count("SELECT count(*) FROM money.plaintext_left_log WHERE row_id = ?", old)).isZero()
+
+        // nor sealed again with other bytes, nor removed, nor emptied
+        system {
+            for (id in listOf(old, sealedRow)) {
+                assertThat(jdbc.update("UPDATE money.firm_invoice SET description_sealed = $other WHERE id = ?", id)).isZero()
+                assertThat(jdbc.update("DELETE FROM money.firm_invoice WHERE id = ?", id)).isZero()
+            }
+            assertThatThrownBy { jdbc.execute("TRUNCATE money.firm_invoice CASCADE") }.hasStackTraceContaining("not emptied")
+        }
+        assertThat(count("SELECT count(*) FROM money.firm_invoice WHERE firm_party_id = ?", firm)).isEqualTo(2)
+    }
+
+    @Test
+    fun `PM-SEC-010 a basis whose hash cannot be verified is left as written, its row recorded in a log that is only added to`() {
+        val (a, firm) = managed()
+        issue(firm, a, 12_000).andExpect(status().isCreated)
+        val (old, written) = legacy(invoiceOf(firm), "такса за Иванов", hash = "0".repeat(64))
+        assertThat(system { sealing.sealExisting() }).isEqualTo(1)
+        val row = system { jdbc.queryForMap("SELECT description, basis::text AS basis FROM money.firm_invoice WHERE id = ?", old) }
+        assertThat(row["description"]).isNull()
+        assertThat(row["basis"]).isEqualTo(written)
+        assertThat(count("SELECT count(*) FROM money.plaintext_left_log WHERE row_id = ?", old)).isEqualTo(1)
+        system {
+            for (change in listOf("UPDATE money.plaintext_left_log SET left_at = now()", "DELETE FROM money.plaintext_left_log", "TRUNCATE money.plaintext_left_log")) {
+                assertThatThrownBy { jdbc.execute(change) }.describedAs(change).hasStackTraceContaining("never changed")
+            }
         }
     }
 }
