@@ -12,7 +12,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -42,9 +41,9 @@ class HandoverSignatureTest {
     )
     private val handovers = mock<FundHandoverService> { on { find(entranceId, statementId) } doReturn issued }
     private val stored = mutableListOf<HandoverSignatureRow>()
-    private val signatures = mock<HandoverSignatureRepository> { on { findByStatementId(statementId) } doAnswer { stored.toList() } }
-    private val aggregates = mock<JdbcAggregateTemplate> {
-        on { insert(any<HandoverSignatureRow>()) } doAnswer { (it.arguments[0] as HandoverSignatureRow).also(stored::add) }
+    private val signatures = mock<HandoverSignatureRepository> {
+        on { findByStatementId(statementId) } doAnswer { stored.toList() }
+        on { insert(any()) } doAnswer { (it.arguments[0] as HandoverSignatureRow).also(stored::add) }
     }
     private val clock = Clock.fixed(Instant.parse("2026-12-09T09:00:00Z"), ZoneOffset.UTC)
 
@@ -60,7 +59,7 @@ class HandoverSignatureTest {
 
     private fun service(signer: QesSigner?): HandoverSignatureService {
         val provider = mock<ObjectProvider<QesSigner>> { on { getIfAvailable() } doReturn signer }
-        return HandoverSignatureService(handovers, signatures, aggregates, provider, clock)
+        return HandoverSignatureService(handovers, signatures, provider, clock)
     }
 
     @Test
@@ -95,7 +94,7 @@ class HandoverSignatureTest {
     fun `PM-FUND-010 with no signing adapter configured a signature is refused as unavailable and the statement stays unsigned`() {
         assertThatThrownBy { service(null).sign(entranceId, statementId, HandoverSide.OUTGOING, chair) }
             .isInstanceOf(SigningUnavailable::class.java).hasMessageContaining("no signature provider is configured")
-        verify(aggregates, never()).insert(any<HandoverSignatureRow>())
+        verify(signatures, never()).insert(any())
         assertThat(service(null).signing(entranceId, statementId).status).isEqualTo(HandoverSigningStatus.ISSUED)
     }
 
@@ -110,7 +109,7 @@ class HandoverSignatureTest {
         signing.sign(entranceId, statementId, HandoverSide.INCOMING, null)                 // sign-in off: the named party signs
         assertThatThrownBy { signing.sign(entranceId, statementId, HandoverSide.INCOMING, successor) }
             .isInstanceOf(SignatureRefused::class.java).hasMessageContaining("already signed")
-        val row = argumentCaptor<HandoverSignatureRow>().also { verify(aggregates).insert(it.capture()) }.firstValue
+        val row = argumentCaptor<HandoverSignatureRow>().also { verify(signatures).insert(it.capture()) }.firstValue
         assertThat(row.signerParty).isEqualTo(successor)
         assertThat(row.recordedAt).isEqualTo(clock.instant())
         assertThat(signer.asked).hasSize(1)

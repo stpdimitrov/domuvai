@@ -24,10 +24,12 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.time.LocalDate
 import java.util.UUID
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.assembly.GaDecisions
 import zues.app.assembly.SpendingMark
 import zues.app.assembly.SpendingPurpose
+import zues.app.assembly.StandingAuthorisation
 
 /**
  * The repair fund against real PostgreSQL: money paid into the fund's account is its balance and cash is
@@ -59,6 +61,7 @@ class FundPersistenceIT {
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var tariffs: TariffVersions
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var sealing: MoneyFieldsToSeal
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var signer: QesSigner                                         // the signing port's fake adapter (ADR-015)
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
@@ -426,6 +429,124 @@ class FundPersistenceIT {
                 .content("""{"handoverOn":"2026-09-15","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":0}"""),
         ).andExpect(status().isCreated).andReturn().response.contentAsString
         return entranceId to json.readTree(answer)
+    }
+
+    private fun body(response: org.springframework.test.web.servlet.ResultActions) = json.readTree(response.andReturn().response.contentAsString)
+
+    @Test
+    fun `PM-SEC-010 a new emergency_justification, urgent_reason and cancel_reason is stored sealed, never in plaintext`() {
+        val (entranceId, unitId, chair) = entranceWithFund()
+        whenever(decisions.standingAuthorisation(any(), any())).thenReturn(StandingAuthorisation(100_000))
+        pay(entranceId, unitId, 50_000, "REPAIR_RENEWAL")
+        val emergency = body(disburse(entranceId, """{"amountMinor":100,"purpose":"WORKS","emergencyJustification":"ап. 1 на Иван Петров тече"}"""))
+        val urgent = body(disburse(entranceId, """{"amountMinor":100,"purpose":"WORKS","decisionId":"GA-2026-7","urgentReason":"щранг при Петрови"}"""))
+        val id = UUID.fromString(emergency.get("id").asText())
+        val cancelled = body(act(entranceId, id, "cancel", """{"reason":"Петров плати сам"}"""))
+        assertThat(cancelled.get("cancelReason").asText()).isEqualTo("Петров плати сам")
+        for (row in listOf(id, UUID.fromString(urgent.get("id").asText()))) {
+            assertThat(jdbc.asStored("money.fund_disbursement", row)).doesNotContain("Петров", "тече", "щранг")
+        }
+        val read = body(mvc.perform(get("/api/money/entrances/$entranceId/fund")))
+        assertThat(read.get("disbursements").map { it.path("emergencyJustification").asText() }).contains("ап. 1 на Иван Петров тече")
+        assertThat(read.get("disbursements").map { it.path("urgentReason").asText() }).contains("щранг при Петрови")
+
+        // a signed-off disbursement's sealed words are not replaced, in the SYSTEM scope either
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.System("FundPersistenceIT: a second sealing")) {
+                jdbc.update("UPDATE fund_disbursement SET urgent_reason_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", UUID.fromString(urgent.get("id").asText()))
+            }
+        }.hasMessageContaining("is not rewritten")
+
+        // the handover statement inherits the justification: its stored basis holds it sealed, and reads it back
+        pay(entranceId, unitId, 100, "REPAIR_RENEWAL")
+        disburse(entranceId, """{"amountMinor":100,"purpose":"WORKS","emergencyJustification":"покривът над Петрови"}""").andExpect(status().isCreated)
+        val successor = postFor("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")
+        val statements = "/api/money/entrances/$entranceId/fund/handover-statements"
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Sofia"))
+        val issued = body(
+            mvc.perform(
+                post(statements).header("Idempotency-Key", newKey()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"handoverOn":"$today","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":0}"""),
+            ).andExpect(status().isCreated),
+        )
+        assertThat(jdbc.asStored("money.fund_handover_statement", UUID.fromString(issued.get("id").asText()))).doesNotContain("Петров", "покривът")
+        val again = body(mvc.perform(get("$statements/${issued.get("id").asText()}")).andExpect(status().isOk))
+        assertThat(again.get("statement").get("inherited").map { it.path("emergencyJustification").asText() }).contains("покривът над Петрови")
+    }
+
+    @Test
+    fun `PM-SEC-010 a new signature is stored sealed, never in plaintext, and sealing existing rows twice changes nothing`() {
+        val (entranceId, _, chair) = entranceWithFund()
+        val successor = postFor("/api/registry/parties", """{"entranceId":"$entranceId","fullName":"Мария Иванова"}""", "partyId")
+        val statements = "/api/money/entrances/$entranceId/fund/handover-statements"
+        val issued = body(
+            mvc.perform(
+                post(statements).header("Idempotency-Key", newKey()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"handoverOn":"2026-09-15","outgoingPartyId":"$chair","incomingPartyId":"$successor","bankBalanceMinor":0}"""),
+            ),
+        ).get("id").asText()
+        whenever(signer.provider).thenReturn("fake")
+        whenever(signer.sign(any())).thenAnswer { QesResult((it.arguments[0] as QesRequest).hash, "cert CN=Иван Петров", java.time.Instant.now()) }
+        mvc.perform(post("$statements/$issued/signatures").contentType(MediaType.APPLICATION_JSON).content("""{"side":"OUTGOING"}""")).andExpect(status().isCreated)
+        val signed = jdbc.queryForObject("SELECT id FROM fund_handover_signature WHERE statement_id = ?::uuid", UUID::class.java, issued)!!
+        assertThat(jdbc.asStored("money.fund_handover_signature", signed)).doesNotContain("Петров")
+
+        // rows written before the cipher: a signature, and a closed disbursement's reasons
+        val oldSignature = jdbc.legacyCopy(
+            "money.fund_handover_signature", signed,
+            mapOf("side" to "INCOMING", "signer_party" to successor.toString(), "signature" to "cert CN=Мария Иванова", "signature_sealed" to null),
+        )
+        val (open, day) = signedOff(entranceId, """{"amountMinor":100,"purpose":"WORKS","decisionId":"GA-2026-7"}""")
+        val oldDisbursement = jdbc.legacyCopy(
+            "money.fund_disbursement", open,
+            mapOf("status" to "CANCELLED", "cancelled_on" to day, "cancelled_by" to chair.toString(), "cancel_reason" to "Петров отказа"),
+        )
+        // neither a plaintext nor a sealed row takes another change, in the SYSTEM scope either
+        for (row in listOf(oldSignature, signed)) {
+            assertThat(jdbc.update("UPDATE fund_handover_signature SET provider = 'forged' WHERE id = ?", row)).isZero()
+            assertThat(jdbc.update("DELETE FROM fund_handover_signature WHERE id = ?", row)).isZero()
+        }
+        assertThatThrownBy { jdbc.update("UPDATE fund_disbursement SET cancel_reason = 'друго' WHERE id = ?", oldDisbursement) }
+            .hasMessageContaining("closes once")
+        assertThat(jdbc.update("DELETE FROM fund_disbursement WHERE id = ?", oldDisbursement)).isZero()
+        for (table in listOf("fund_handover_signature", "fund_disbursement")) {
+            assertThatThrownBy { jdbc.execute("TRUNCATE money.$table CASCADE") }.hasMessageContaining("not emptied")
+        }
+        // the sealing's own shape in the SYSTEM scope, with another column changed beside it: refused
+        val other = "decode(repeat('00', 40), 'hex')"
+        val system = EntranceScope.System("FundPersistenceIT: the one-off sealing")
+        EntranceScope.within(system) {
+            assertThat(
+                jdbc.update("UPDATE fund_handover_signature SET signature = NULL, signature_sealed = $other, provider = 'forged' WHERE id = ?", oldSignature),
+            ).isZero()
+            assertThatThrownBy {
+                jdbc.update("UPDATE fund_disbursement SET cancel_reason = NULL, cancel_reason_sealed = $other, amount_minor = 99 WHERE id = ?", oldDisbursement)
+            }.hasMessageContaining("closes once")
+        }
+        // the sealing's own shape from a request's scoped role: refused
+        EntranceScope.within(EntranceScope.of(entranceId)) {
+            assertThatThrownBy {
+                jdbc.update("UPDATE money.fund_handover_signature SET signature = NULL, signature_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", oldSignature)
+            }.hasStackTraceContaining("permission denied")
+            assertThatThrownBy {
+                jdbc.update("UPDATE money.fund_disbursement SET cancel_reason = NULL, cancel_reason_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", oldDisbursement)
+            }.hasStackTraceContaining("closes once")
+        }
+
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isGreaterThanOrEqualTo(2)
+        val once = listOf(jdbc.asStored("money.fund_handover_signature", oldSignature), jdbc.asStored("money.fund_disbursement", oldDisbursement))
+        assertThat(once.joinToString()).doesNotContain("Петров", "Иванова")
+        assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
+        assertThat(listOf(jdbc.asStored("money.fund_handover_signature", oldSignature), jdbc.asStored("money.fund_disbursement", oldDisbursement))).isEqualTo(once)
+        // a sealed value is not sealed again with other bytes
+        EntranceScope.within(system) {
+            for (row in listOf(oldSignature, signed)) {
+                assertThat(jdbc.update("UPDATE fund_handover_signature SET signature_sealed = $other WHERE id = ?", row)).isZero()
+            }
+            assertThatThrownBy { jdbc.update("UPDATE fund_disbursement SET cancel_reason_sealed = $other WHERE id = ?", oldDisbursement) }
+                .hasMessageContaining("closes once")
+        }
+        mvc.perform(get("$statements/$issued/signatures")).andExpect(jsonPath("$.signatures[1].signature").value("cert CN=Мария Иванова"))
     }
 
     @Test

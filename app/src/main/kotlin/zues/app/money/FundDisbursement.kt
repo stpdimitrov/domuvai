@@ -1,8 +1,5 @@
 package zues.app.money
 
-import org.springframework.data.annotation.Id
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.ListCrudRepository
 import java.time.LocalDate
 import java.util.UUID
 
@@ -14,9 +11,8 @@ import java.util.UUID
  * (Rule: PM-FUND-009). A payout is dated on the bank's value date and names who recorded it; a cancellation records
  * who withdrew it and why. It closes once, and the table refuses reopening it or rewriting what was signed off.
  */
-@Table("fund_disbursement")
 data class FundDisbursementRow(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val fundAccountId: UUID,
     val amountMinor: Long,
@@ -48,7 +44,3 @@ enum class DisbursementPurpose {
 }
 
 enum class DisbursementStatus { COMMITTED, PAID, CANCELLED }
-
-interface FundDisbursementRepository : ListCrudRepository<FundDisbursementRow, UUID> {
-    fun findByEntranceId(entranceId: UUID): List<FundDisbursementRow>
-}

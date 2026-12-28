@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
@@ -73,11 +74,12 @@ data class HandoverStatement(
     /**
      * The canonical basis — keys sorted, dates, times and ids as text — so its hash is byte-stable (ADR-006).
      * The holder's name is personal data (PM-SEC-010): a stored basis carries [holderSealed], the name sealed, under
-     * `holderNameSealed` and no plaintext name. Null only for a statement issued before the name was sealed, whose basis
-     * keeps the text it was hashed with.
+     * `holderNameSealed` and no plaintext name — and an inherited disbursement's emergency justification likewise, under
+     * `emergencyJustificationSealed`, from [justificationsSealed]. None only for a statement issued before the value was
+     * sealed, whose basis keeps the text it was hashed with.
      */
     // Rule: PM-SEC-010
-    fun basisJson(holderSealed: String?): String = BasisJson.canonical(
+    fun basisJson(holderSealed: String?, justificationsSealed: Map<UUID, String> = emptyMap()): String = BasisJson.canonical(
         sortedMapOf(
             "entranceId" to entranceId.toString(), "fundAccountId" to fundAccountId.toString(), "iban" to iban,
             holderSealed?.let { "holderNameSealed" to it } ?: ("holderName" to holderName), "from" to from?.toString(), "handoverOn" to handoverOn.toString(),
@@ -88,7 +90,9 @@ data class HandoverStatement(
             "inherited" to inherited.map {
                 sortedMapOf(
                     "disbursementId" to it.disbursementId.toString(), "amountMinor" to it.amountMinor, "purpose" to it.purpose,
-                    "decisionId" to it.decisionId, "emergencyJustification" to it.emergencyJustification,
+                    "decisionId" to it.decisionId,
+                    justificationsSealed[it.disbursementId]?.let { sealed -> "emergencyJustificationSealed" to sealed }
+                        ?: ("emergencyJustification" to it.emergencyJustification),
                     "passportMeasure" to it.passportMeasure, "committedOn" to it.committedOn.toString(),
                 )
             },
@@ -219,7 +223,12 @@ class FundHandoverService(
         val bank = postings.findByEntranceIdAndAccount(entranceId, Ledger.receivedAccount(ReceivedInto.REPAIR_RENEWAL))
         val statement = HandoverStatement.of(fund, bank, disbursements.findByEntranceId(entranceId), command, issuedAt)
         // Rule: PM-SEC-010 — the name goes into the append-only, hashed basis only sealed under the entrance's key
-        val basis = statement.basisJson(Base64.getEncoder().encodeToString(cipher.seal(entranceId, HOLDER_NAME, statement.holderName)))
+        val basis = statement.basisJson(
+            Base64.getEncoder().encodeToString(cipher.seal(entranceId, HOLDER_NAME, statement.holderName)),
+            statement.inherited.mapNotNull { d ->
+                d.emergencyJustification?.let { d.disbursementId to Base64.getEncoder().encodeToString(cipher.seal(entranceId, EMERGENCY_JUSTIFICATION, it)) }
+            }.toMap(),
+        )
         val row = aggregates.insert(
             FundHandoverRow(
                 UUID.randomUUID(), entranceId, fund.id, command.from, command.handoverOn, command.outgoingPartyId, command.incomingPartyId,
@@ -249,7 +258,7 @@ class FundHandoverService(
         "incomingPartyId" to incomingPartyId.toString(), "bankBalanceMinor" to bankBalanceMinor, "recordedBy" to recordedBy?.toString(),
     )
 
-    /** The stored basis with the holder's name opened for the read; the hash is checked over what is stored (PM-SEC-010). */
+    /** The stored basis with the holder's name and the inherited justifications opened for the read; the hash is checked over what is stored (PM-SEC-010). */
     // Rule: PM-SEC-010
     private fun asIssued(row: FundHandoverRow): HandoverStatementView {
         fun unreadable(e: Throwable) = StatementTampered("handover statement ${row.id} cannot be read back as issued: ${e.message}")
@@ -258,12 +267,18 @@ class FundHandoverService(
         // a basis carries one of the two: a plaintext name added beside the sealed one would else be dropped unnoticed
         if (sealed != null && stored.has("holderName")) throw StatementTampered("handover statement ${row.id} carries the holder's name twice")
         // outside runCatching: a key that will not open says so itself, it is not a changed statement
-        if (sealed != null) {
-            val bytes = runCatching { Base64.getDecoder().decode(sealed) }.getOrElse { throw unreadable(it) }
-            stored.put("holderName", cipher.open(row.entranceId, HOLDER_NAME, bytes))
+        fun open(field: PersonalField, value: String) =
+            cipher.open(row.entranceId, field, runCatching { Base64.getDecoder().decode(value) }.getOrElse { throw unreadable(it) })
+        if (sealed != null) stored.put("holderName", open(HOLDER_NAME, sealed))
+        val justifications = mutableMapOf<UUID, String>()
+        stored.path("inherited").filterIsInstance<ObjectNode>().forEach { inherited ->
+            val value = inherited.remove("emergencyJustificationSealed")?.asText() ?: return@forEach
+            if (inherited.has("emergencyJustification")) throw StatementTampered("handover statement ${row.id} carries a justification twice")
+            justifications[runCatching { UUID.fromString(inherited.path("disbursementId").asText()) }.getOrElse { throw unreadable(it) }] = value
+            inherited.put("emergencyJustification", open(EMERGENCY_JUSTIFICATION, value))
         }
         val statement = runCatching { json.treeToValue(stored, HandoverStatement::class.java) }.getOrElse { throw unreadable(it) }
-        val basis = statement.basisJson(sealed)
+        val basis = statement.basisJson(sealed, justifications)
         if (BasisJson.hash(basis) != row.basisHash) {
             throw StatementTampered("handover statement ${row.id} no longer matches the hash it was issued with")
         }

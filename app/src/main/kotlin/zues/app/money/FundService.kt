@@ -161,7 +161,7 @@ class FundService(
             }
             withinMark(entranceId, command.decisionId.orEmpty(), purpose, command.amountMinor)
         }
-        val row = aggregates.insert(
+        val row = disbursements.insert(
             FundDisbursementRow(
                 id = UUID.randomUUID(),
                 entranceId = entranceId,
@@ -200,7 +200,7 @@ class FundService(
         handoverBlock.refuseWhileOpen(entranceId, today, "pay out a disbursement")          // Rule: PM-GOV-018
         require(!command.paidOn.isAfter(today)) { "a payout cannot be dated after today ($today)" }
         require(!command.paidOn.isBefore(row.committedOn)) { "a payout cannot be dated before the sign-off (${row.committedOn})" }
-        val paid = aggregates.update(row.copy(status = DisbursementStatus.PAID.name, paidOn = command.paidOn, paidBy = paidBy))
+        val paid = disbursements.update(row.copy(status = DisbursementStatus.PAID.name, paidOn = command.paidOn, paidBy = paidBy))
         Ledger.forPayout(paid, command.paidOn, by).forEach { aggregates.insert(it) }   // Rule: PM-PMC-013
         keys.keep(entranceId, idempotencyKey, FundOperation.PAY, command.asRequest(disbursementId), paid.id)
         return DisbursementView.of(paid)
@@ -219,7 +219,7 @@ class FundService(
         val row = open(entranceId, disbursementId)
         val cancelledBy = holder(fundAccount(entranceId), command.cancelledBy, "cancel")
         require(command.reason.isNotBlank()) { "a cancellation gives its reason (PM-FUND-007)" }
-        val cancelled = aggregates.update(
+        val cancelled = disbursements.update(
             row.copy(
                 status = DisbursementStatus.CANCELLED.name, cancelledOn = today(),
                 cancelledBy = cancelledBy, cancelReason = command.reason,

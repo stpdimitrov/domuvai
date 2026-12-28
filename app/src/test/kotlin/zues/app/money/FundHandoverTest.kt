@@ -189,7 +189,8 @@ class FundHandoverTest {
     fun `PM-FUND-010 a statement is stored as issued, with the hash of its basis, and read back from what was stored`() {
         val issued = service.issue(entranceId, UUID.randomUUID().toString(), handover(bankBalance = 33_000))
         val row = stored.single()
-        assertThat(row.basis.json).isEqualTo(issued.basis).contains("\"holderNameSealed\"").doesNotContain("\"holderName\"", "Иван", "Петров")
+        assertThat(row.basis.json).isEqualTo(issued.basis).contains("\"holderNameSealed\"", "\"emergencyJustificationSealed\"")
+            .doesNotContain("\"holderName\"", "Иван", "Петров", "the roof leaks")          // PM-SEC-010
         assertThat(issued.statement.holderName).isEqualTo("Иван Петров")
         verify(cipher).seal(entranceId, HOLDER_NAME, "Иван Петров")          // the entrance's key, the account's field
         assertThat(row.basisHash).isEqualTo(BasisJson.hash(issued.basis!!)).isEqualTo(issued.basisHash)
@@ -260,7 +261,8 @@ class FundHandoverTest {
         val other = Base64.getEncoder().encodeToString("Мария Иванова".toByteArray().reversedArray())
         val renamed = row.copy(basis = JsonbValue(row.basis.json.replace(Regex("\"holderNameSealed\":\"[^\"]*\""), "\"holderNameSealed\":\"$other\"")))
         val both = row.copy(basis = JsonbValue(row.basis.json.replace("\"iban\":", "\"holderName\":\"Мария Иванова\",\"iban\":")))
-        for (changed in listOf(renamed, both)) {
+        val bothWhy = row.copy(basis = JsonbValue(row.basis.json.replace("\"emergencyJustificationSealed\":", "\"emergencyJustification\":\"x\",\"emergencyJustificationSealed\":")))
+        for (changed in listOf(renamed, both, bothWhy)) {
             assertThat(changed.basis.json).isNotEqualTo(row.basis.json)
             whenever(statements.findById(row.id)).thenReturn(Optional.of(changed))
             assertThatThrownBy { service.find(entranceId, row.id) }.isInstanceOf(StatementTampered::class.java)

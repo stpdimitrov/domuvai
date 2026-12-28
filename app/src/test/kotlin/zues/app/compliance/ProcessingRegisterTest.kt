@@ -611,4 +611,25 @@ class ProcessingRegisterTest {
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
         }
     }
+
+    @Test
+    fun `PM-SEC-005 money's personal fields are in the register and sealed`() {
+        val fields = listOf(
+            "money.fund_handover_signature.signature", "money.fund_disbursement.emergency_justification", "money.fund_disbursement.urgent_reason",
+            "money.fund_disbursement.cancel_reason", "money.charge_note.reason", "money.monthly_report_correction.reason",
+        )
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        fields.forEach { assertThat(Register.TABLES.getValue(DataCategory.PAYMENTS)).contains(it.substringBeforeLast('.')) }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: each new write is found, and the gate fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val table = field.substringBeforeLast('.')
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) ->
+                text.replace(Regex("""((?:INSERT INTO $table\s*\(|UPDATE $table SET)[^")]*)\b${column}_sealed\b"""), "$1$column")
+            }
+            assertThat(plain).describedAs(field).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
 }

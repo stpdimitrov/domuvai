@@ -103,8 +103,8 @@ class FundServiceTest {
         holding(inAccount = 50_000)
         whenever(decisions.passed(any(), any())).thenReturn(true)
         marked(SpendingPurpose.WORKS)
-        whenever(aggregates.insert(any<FundDisbursementRow>())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row } }
-        whenever(aggregates.update(any<FundDisbursementRow>())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> updated += row } }
+        whenever(disbursements.insert(any())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row } }
+        whenever(disbursements.update(any())).thenAnswer { (it.arguments[0] as FundDisbursementRow).also { row -> updated += row } }
         whenever(aggregates.insert(any<PostingRow>())).thenAnswer { (it.arguments[0] as PostingRow).also { row -> journal += row } }
     }
 
@@ -422,10 +422,10 @@ class FundServiceTest {
         whenever(aggregates.insert(any<FundRequestKeyRow>())).thenAnswer {
             (it.arguments[0] as FundRequestKeyRow).also { row -> whenever(keyRows.findByEntranceIdAndIdempotencyKey(row.entranceId, row.idempotencyKey)).thenReturn(row) }
         }
-        whenever(aggregates.insert(any<FundDisbursementRow>())).thenAnswer {
+        whenever(disbursements.insert(any())).thenAnswer {
             (it.arguments[0] as FundDisbursementRow).also { row -> inserted += row; whenever(disbursements.findById(row.id)).thenReturn(Optional.of(row)) }
         }
-        whenever(aggregates.update(any<FundDisbursementRow>())).thenAnswer {
+        whenever(disbursements.update(any())).thenAnswer {
             (it.arguments[0] as FundDisbursementRow).also { row -> updated += row; whenever(disbursements.findById(row.id)).thenReturn(Optional.of(row)) }
         }
     }
