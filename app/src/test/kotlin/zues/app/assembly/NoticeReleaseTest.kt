@@ -77,7 +77,7 @@ class NoticeReleaseTest {
         assertThat(release.content).isEqualTo(good)
         assertThat(release.contentHash).isEqualTo(draft.contentHash).isEqualTo(release.proposedHash)
         assertThat(release.basisHash).isEqualTo(draft.basisHash)
-        assertThat(release.states(assembly, items)).isTrue()                                             // what it states, as the records stood
+        assertThat(release.states(assembly, items, release.statedAgenda)).isTrue()                                             // what it states, as the records stood
         assertThat(release.statedAgenda).isEqualTo("1. Отчет на управителя")
         verify(aggregates).insert(release)
         val raised = argumentCaptor<NoticeReleased>().also { verify(events).publishEvent(it.capture()) }.firstValue

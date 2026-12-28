@@ -12,6 +12,9 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
+import zues.app.Keyring
+import zues.app.KeyringRow
+import zues.app.Kms
 import zues.app.SharedPostgres
 import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegistryService
@@ -21,7 +24,8 @@ import java.util.UUID
 
 /** The release of an agent-drafted notice on a real Postgres: kept as entered, and a notice of agent origin needs it. Docker-gated. */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = ["domuvai.auth.mode=off"])
+// no DEK kept in memory past a millisecond, so a rotated key is in force at once
+@SpringBootTest(properties = ["domuvai.auth.mode=off", "domuvai.keyring.dek-cache=1ms"])
 class NoticeReleasePersistenceIT {
 
     companion object {
@@ -43,6 +47,17 @@ class NoticeReleasePersistenceIT {
     @Autowired lateinit var releases: NoticeReleaseRepository
     @Autowired lateinit var rows: AssemblyRows
     @Autowired lateinit var registry: RegistryService
+    @Autowired lateinit var kms: Kms
+
+    /** A second key version for [entrance], wrapped under its own KEK: what a rotation leaves. */
+    private fun rotate(entrance: UUID) {
+        val keyId = jdbc.queryForObject("SELECT kms_key_id FROM app.entrance_key WHERE entrance_id = ? AND key_version = 1", String::class.java, entrance)!!
+        jdbc.update(
+            "INSERT INTO app.entrance_key (entrance_id, key_version, kms_key_id, wrapped_dek, algorithm, created_at, software_version) VALUES (?, 2, ?, ?, 'AES-256-GCM', now(), 'e')",
+            entrance, keyId, kms.wrap(keyId, ByteArray(Keyring.DEK_BYTES) { 7 }, KeyringRow.context(entrance, 2)),
+        )
+        Thread.sleep(5)
+    }
 
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
     private val text = "ПОКАНА: управителят свиква общо събрание на 15.01.2027 от 18:30 ч."
@@ -127,7 +142,7 @@ class NoticeReleasePersistenceIT {
         val (entrance, assembly, manager) = seeded()
         val kept = sealedRelease(entrance, assembly, manager)
         fun post(release: NoticeRelease?, agenda: String) =
-            scoped(entrance) { rows.insert(posting(entrance, assembly, manager, release?.proposalId, release?.id, agenda)) }
+            scoped(entrance) { rows.insert(posting(entrance, assembly, manager, release?.proposalId, release?.id, agenda), kept.statedAgendaSealed) }
         // Rule: PM-AI-002 — the digests of two sealed rows still tell one agenda from another
         assertThatThrownBy { post(kept, "1. Друго") }.hasStackTraceContaining("notice_posting_states_its_release")
         assertThatThrownBy { post(null, named) }.hasStackTraceContaining("notice_posting_names_its_release")
@@ -136,6 +151,22 @@ class NoticeReleasePersistenceIT {
         storedSealed("assembly.notice_posting", "stated_agenda", posted.id)
         val read = scoped(entrance) { rows.opened(aggregates.findById(posted.id, NoticePosting::class.java)!!) }
         assertThat(read.statedAgenda).isEqualTo(named)
+    }
+
+    @Test
+    fun `PM-AI-002 a posting after a key rotation still states its release`() {
+        val (entrance, assembly, manager) = seeded()
+        val kept = sealedRelease(entrance, assembly, manager)
+        rotate(entrance)
+        val stored = aggregates.findById(kept.id, NoticeRelease::class.java)!!
+        fun post(release: NoticeRelease?, agenda: String) =
+            scoped(entrance) { rows.insert(posting(entrance, assembly, manager, release?.proposalId, release?.id, agenda), stored.statedAgendaSealed) }
+        assertThatThrownBy { post(null, named) }.hasStackTraceContaining("notice_posting_names_its_release")
+        val posted = post(stored, named)
+        val (_, sealed) = raw("assembly.notice_posting", "stated_agenda", posted.id)
+        assertThat(sealed!![4].toInt()).isEqualTo(2)   // sealed under the new version, indexed under the release's
+        assertThat(jdbc.queryForObject("SELECT p.stated_agenda_hash = r.stated_agenda_hash FROM assembly.notice_posting p JOIN assembly.notice_release r ON r.id = p.notice_release_id WHERE p.id = ?",
+            Boolean::class.java, posted.id)).isTrue()
     }
 
     @Test

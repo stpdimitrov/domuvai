@@ -78,12 +78,15 @@ data class NoticeRelease(
     val engineVersion: String,
     val contentSealed: ByteArray? = null,
     val statedAgendaSealed: ByteArray? = null,
-    val statedAgendaHash: String? = null,
+    val statedAgendaHash: ByteArray? = null,
 ) {
-    /** Whether this release states the assembly as it stands — the meeting it was released for, not one it was moved to or re-agendaed into. */
-    fun states(assembly: Assembly, items: List<AgendaItem>): Boolean =
+    /**
+     * Whether this release states the assembly as it stands — the meeting it was released for, not one it was moved to or
+     * re-agendaed into. [agenda] is [statedAgenda] as opened.
+     */
+    fun states(assembly: Assembly, items: List<AgendaItem>, agenda: String?): Boolean =
         statedScheduledAt == assembly.scheduledAt && statedPlace == assembly.place &&
-            (statedAgendaHash ?: statedAgenda?.let(::sha256Of)) == sha256Of(agendaText(items)) && roleHeld == assembly.convenedAs
+            agenda == agendaText(items) && roleHeld == assembly.convenedAs
 }
 
 interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {

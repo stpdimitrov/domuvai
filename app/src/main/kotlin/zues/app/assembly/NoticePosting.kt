@@ -45,8 +45,8 @@ data class NoticePosting(
     val proposalId: UUID? = null,
     val noticeReleaseId: UUID? = null,
     val statedAgendaSealed: ByteArray? = null,
-    /** SHA-256 of the stated agenda: what the database compares with the release's, which it cannot read. */
-    val statedAgendaHash: String? = null,
+    /** The stated agenda's blind index (PM-SEC-010): what the database compares with the release's, which it cannot read. */
+    val statedAgendaHash: ByteArray? = null,
 )
 
 interface NoticePostingRepository : ListCrudRepository<NoticePosting, UUID> {
@@ -106,10 +106,10 @@ class NoticeService(
         val release = releaseId?.let { id ->
             released.firstOrNull { it.id == id } ?: throw NoSuchElementException("no release $id of this assembly's notice")
         }
-        if (release == null) released.firstOrNull { it.states(assembly, items) }?.let {
+        if (release == null) released.firstOrNull { it.states(assembly, items, rows.agendaStated(it)) }?.let {
             throw IllegalStateException("this notice was released from an agent draft (release ${it.id}): its posting names that release (PM-AI-002)")
         }
-        check(release?.states(assembly, items) ?: true) {
+        check(release?.let { it.states(assembly, items, rows.agendaStated(it)) } ?: true) {
             "the release states another meeting: the date, hour, place or agenda changed since it was released (PM-AI-002, PM-GA-006)"
         }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
@@ -124,7 +124,7 @@ class NoticeService(
             proposalId = release?.proposalId, noticeReleaseId = release?.id,
         )
         val stored = try {
-            rows.insert(act)
+            rows.insert(act, (release ?: released.maxByOrNull { it.releasedAt })?.statedAgendaSealed)
         } catch (e: DbActionExecutionException) {
             if (missingReference(e) != null) throw IllegalArgumentException("the signatory $coSignatoryPartyId is not a registered party")
             throw e
