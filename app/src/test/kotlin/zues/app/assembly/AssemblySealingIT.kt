@@ -95,7 +95,7 @@ class AssemblySealingIT {
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
                 s.execute("INSERT INTO assembly.agenda_item (id, entrance_id, assembly_id, ordinal, text, item_type, majority_rule_id, necessary_reason) " +
-                    "VALUES ('${necessary.id}', '$entrance', $x, 1, 'покривът над ап. на Стоян', 'MAJOR_REPAIR', 'r', '${necessary.value}')")
+                    "VALUES ('${necessary.id}', '$entrance', '${urgency.id}', 1, 'покривът над ап. на Стоян', 'MAJOR_REPAIR', 'r', '${necessary.value}')")
                 s.execute("INSERT INTO assembly.assembly (id, entrance_id, convened_by, convened_as, place, scheduled_at, mode, status, urgent, urgency_reason, convened_login_issuer, convened_login_subject, deciding_body) " +
                     "VALUES ('${urgency.id}', '$entrance', $x, 'BM', 'фоайе', now(), 'IN_PERSON', 'DRAFT', true, '${urgency.value}', 'i', 's', 'GENERAL_ASSEMBLY')")
             }
@@ -192,6 +192,11 @@ class AssemblySealingIT {
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
         }
         assertThat(all.map { raw(it).second!!.toList() }).isEqualTo(once)
+        // a sealed pending item takes no further change, in the SYSTEM scope neither
+        listOf("text_sealed = $shaped", "text = 'друг', text_sealed = NULL").forEach { set ->
+            assertThatThrownBy { asScope("SYSTEM", null, "UPDATE assembly.pending_agenda_item SET $set WHERE id = '${pending.id}'") }
+                .describedAs(set).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+        }
         // on a sealed row: neither another sealed value nor the plaintext back
         guarded.forEach {
             refused(it, "${it.column}_sealed = $shaped")
