@@ -237,7 +237,7 @@ class SharedFacilityService(private val store: SharedFacilityStore, private val 
         val d = shareAgreement(r, { jointMeetingMajorityOn(it.toString()) }, today)
         store.agree(entranceId, facilityId, ShareAgreement(
             UUID.randomUUID(), d.purpose, d.separateCondominiums, d.basis, d.meetingHeldOn, d.majority, d.participants, "PM-ORG-010",
-            "", CATALOGUE_VERSION, ENGINE_VERSION, now(),
+            "", CATALOGUE_VERSION, ENGINE_VERSION, now(),   // the store hashes the basis as it stores it
         ), by.party)
         return own(entranceId, facilityId)
     }
