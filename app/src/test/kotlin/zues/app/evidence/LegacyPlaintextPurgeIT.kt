@@ -23,6 +23,10 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.FieldCipher
 import zues.app.SharedPostgres
+import zues.kernel.toSofiaDate
+import zues.law.Constant
+import zues.law.documentRetentionCode
+import java.time.LocalDate
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.UUID
@@ -59,6 +63,7 @@ class LegacyPlaintextPurgeIT {
     @Autowired lateinit var fields: LegacyFieldsToSeal
     @Autowired lateinit var packs: LegacyPacksToSeal
     @Autowired internal lateinit var store: DocumentStore
+    @Autowired lateinit var retention: RetentionPass
     @Autowired lateinit var transactions: org.springframework.transaction.support.TransactionTemplate
 
     private fun created(path: String, body: String, field: String) = UUID.fromString(
@@ -417,5 +422,54 @@ class LegacyPlaintextPurgeIT {
         ).forEach { sql ->
             assertThatThrownBy { jdbc.update(sql, id) }.describedAs(sql).isInstanceOf(DataAccessException::class.java).hasMessageContaining("neither changed nor removed")
         }
+    }
+
+    /** Constative protocols are kept 12 months in these tests' law. */
+    private val periods = RetentionPeriods { kind, _ ->
+        if (kind != DocumentKind.CONSTATIVE_PROTOCOL) null
+        else Constant(documentRetentionCode(kind.name), "12", "2009-01-01", "a test's source", false, rule = "PM-DOC-005")
+    }
+
+    private fun lastDay(legacy: Legacy) = LocalDate.parse(toSofiaDate(system { documents.find(legacy.entranceId, legacy.id)!!.storedAt })).plusMonths(12)
+
+    /** The retention pass for [legacy]'s entrance on the day its period ends, in [scope]. */
+    private fun retain(legacy: Legacy, scope: EntranceScope): Pair<Int, Int> {
+        val day = lastDay(legacy)
+        return EntranceScope.within(scope) { transactions.execute { retention.pass(legacy.entranceId, day, periods) }!! }
+    }
+
+    @Test
+    fun `PM-DOC-001 retention under one entrance's scope keeps a legacy file another entrance still names`() {
+        val file = "стар общ файл ${UUID.randomUUID()}".toByteArray()
+        val a = legacyProtocol(file = file)
+        val b = legacyProtocol(file = file)
+        assertThat(retain(a, EntranceScope.of(a.entranceId)).second).isEqualTo(1)
+        assertThat(blobs(file)).isEqualTo(1)
+        assertThat(system { documents.content(b.entranceId, b.id) }).isEqualTo(file)
+
+        // one statement that takes A's document and the file together: the row is still visible to A, B's document is not
+        val c = legacyProtocol(file = file)
+        jdbc.update(
+            "INSERT INTO evidence.deletion_log (document_id, entrance_id, entity_ref, kind, content_hash, reason, retention_until, period, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, 'x', 'CONSTATIVE_PROTOCOL', ?, 'x', current_date, 'x', 'x', repeat('0', 64), '1.3', '0')",
+            c.id, c.entranceId, sha256(file),
+        )
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.of(c.entranceId)) {
+                jdbc.update(
+                    "WITH gone AS (DELETE FROM evidence.document WHERE id = ? RETURNING content_hash) " +
+                        "DELETE FROM evidence.blob b USING gone WHERE b.content_hash = gone.content_hash",
+                    c.id,
+                )
+            }
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("neither changed nor removed")
+        assertThat(blobs(file)).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-DOC-001 retention still removes a legacy file no document names any more`() {
+        val legacy = legacyProtocol()
+        assertThat(retain(legacy, EntranceScope.System("the night's retention pass, in a test")).second).isEqualTo(1)
+        assertThat(blobs(legacy.file)).isZero()
     }
 }
