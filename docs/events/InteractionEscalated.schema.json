@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domuvai.bg/events/InteractionEscalated.schema.json",
+  "title": "InteractionEscalated",
+  "description": "Produced by `agent`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "engine_version",
+    "entrance_id",
+    "escalated_at",
+    "escalation_id"
+  ],
+  "properties": {
+    "escalation_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "entrance_id": {
+      "$ref": "#/$defs/Uuid"
+    },
+    "escalated_at": {
+      "$ref": "#/$defs/Instant"
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "Instant": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant"
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

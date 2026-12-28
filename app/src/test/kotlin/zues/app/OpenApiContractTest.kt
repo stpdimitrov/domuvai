@@ -193,6 +193,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var agendaTemplate: zues.app.assembly.AgendaTemplate
     @MockitoBean lateinit var foundingFilings: zues.app.compliance.FoundingFilings
     @MockitoBean lateinit var obligations: zues.app.compliance.Obligations
+    @MockitoBean lateinit var escalationNotices: zues.app.compliance.EscalationNotices
     @MockitoBean lateinit var processingRegister: zues.app.compliance.ProcessingRegisterReading
     @MockitoBean lateinit var demotionNotices: zues.app.compliance.DemotionNotices
     @MockitoBean lateinit var declarations: DeclarationService

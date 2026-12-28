@@ -28,11 +28,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed */
+        /** The entrance's escalations from the assistant, open and closed, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when, when it was first marked read, and when and why it was closed — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed */
         get: operations["get_agent_entrances_entranceId_escalations"];
         put?: never;
         /** Hand one of one's own interactions with the assistant to the entrance's human manager, by the interactionId every answer carries in its disclosure — by whoever may ask the assistant there (403 otherwise, naming PM-AI-011), as the sign-in says who is asking. Another person's interaction is a 403 naming PM-AI-006; one not kept in this entrance is a 404. Once per interaction: the first is a 201, the same again writes nothing and is a 200 with the first escalation (created false). An escalated answer is counted in the capability's escalation rate per model version; an escalated refusal or failure is listed, not counted */
         post: operations["post_agent_entrances_entranceId_escalations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/entrances/{entranceId}/escalations/{escalationId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close one escalation with a reason, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited */
+        post: operations["post_agent_entrances_entranceId_escalations_escalationId_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/entrances/{entranceId}/escalations/{escalationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one escalation read, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): a 201 the first time, a 200 after, when that person's first mark stands. A row is added beside the escalation, which is never edited */
+        post: operations["post_agent_entrances_entranceId_escalations_escalationId_read"];
         delete?: never;
         options?: never;
         head?: never;
@@ -826,6 +860,23 @@ export interface paths {
         };
         /** The entrance's documented deviations from a statutory precondition, each with the act it let through, oldest first — compliance reporting, for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_deviations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/compliance/entrances/{entranceId}/escalation-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entrance's notices that an interaction was handed to its manager from the assistant, oldest first: the escalation's id and time, never what was asked, with the basis, its hash and versions — for whoever may read the entrance's escalations (403 otherwise, naming PM-AI-011). No email or SMS is sent */
+        get: operations["get_compliance_entrances_entranceId_escalation_notices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4685,6 +4736,9 @@ export interface components {
             rule: string;
             thresholdPct: string;
         };
+        CloseEscalationRequest: {
+            reason?: string;
+        };
         CloseItem: {
             absenteeHeld?: boolean;
             remission?: components["schemas"]["RemissionMark"];
@@ -5296,6 +5350,9 @@ export interface components {
         };
         Escalation: {
             capability: string;
+            closeReason?: string;
+            /** Format: date-time */
+            closedAt?: string;
             /** Format: date-time */
             escalatedAt: string;
             escalatedByIssuer: string;
@@ -5305,6 +5362,27 @@ export interface components {
             /** Format: uuid */
             interactionId: string;
             question?: string;
+            /** Format: date-time */
+            readAt?: string;
+        };
+        EscalationMarked: {
+            created: boolean;
+            /** Format: uuid */
+            escalationId: string;
+        };
+        EscalationNotice: {
+            basis: string;
+            basisHash: string;
+            /** Format: date-time */
+            createdAt: string;
+            engineVersion: string;
+            /** Format: date-time */
+            escalatedAt: string;
+            /** Format: uuid */
+            escalationId: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
         };
         EscalationRecorded: {
             created: boolean;
@@ -8580,6 +8658,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_agent_entrances_entranceId_escalations: {
@@ -8608,6 +8697,111 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_agent_entrances_entranceId_escalations_escalationId_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                escalationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseEscalationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationMarked"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_agent_entrances_entranceId_escalations_escalationId_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                escalationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationMarked"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12564,6 +12758,28 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_escalation_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationNotice"][];
                 };
             };
         };

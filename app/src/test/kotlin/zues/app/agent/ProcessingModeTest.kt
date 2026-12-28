@@ -115,10 +115,10 @@ class ProcessingModeTest {
         assertThat(each.getValue(ProcessingMode.LOCAL_ONLY)).isEqualTo(each.getValue(ProcessingMode.OFF))
         // and nothing deterministic can depend on the mode: no class outside the agent reaches the agent.
         // PM-AI-013, PR 1307: the one exception is the published event record CapabilityDemoted, which compliance consumes
-        // for the owner's notice (PM-AI-014). It carries no processing mode and no other agent type.
+        // for the owner's notice (PM-AI-014), and likewise InteractionEscalated (PM-AI-011). Neither carries a processing mode or another agent type.
         val all = ClassFileImporter().withImportOption(ImportOption.DoNotIncludeTests()).importPackages("zues")
         noClasses().that().resideOutsideOfPackage("zues.app.agent..").should().dependOnClassesThat(
-            resideInAPackage("zues.app.agent..").and(not(equivalentTo(CapabilityDemoted::class.java))),
+            resideInAPackage("zues.app.agent..").and(not(equivalentTo(CapabilityDemoted::class.java))).and(not(equivalentTo(InteractionEscalated::class.java))),
         )
             .because("PM-AI-013: charges, deadlines and tallies run identically in every processing mode").check(all)
     }
