@@ -1,5 +1,7 @@
 package zues.app.assembly
 
+import zues.app.opened
+import zues.app.FieldCipher
 import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -56,6 +58,7 @@ class ProxyPersistenceIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
 
     private fun created(path: String, body: String): JsonNode = json.readTree(
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -152,8 +155,8 @@ class ProxyPersistenceIT {
     private fun entranceOf(proxies: String) = UUID.fromString(Regex("entrances/([^/]+)").find(proxies)!!.groupValues[1])
 
     private fun householdChecks(entranceId: UUID): List<List<Any?>> =
-        jdbc.queryForList("SELECT actor, purpose, book_date, outcome, rule_id FROM registry.book_access WHERE entrance_id = ? AND kind = 'HOUSEHOLD_CHECK' ORDER BY at, id", entranceId)
-            .map { it.values.toList() }
+        jdbc.queryForList("SELECT actor, purpose_sealed, book_date, outcome, rule_id FROM registry.book_access WHERE entrance_id = ? AND kind = 'HOUSEHOLD_CHECK' ORDER BY at, id", entranceId)
+            .map { cipher.opened(entranceId, it).values.toList() }
 
     private fun proxiesOf(entranceId: UUID) = jdbc.queryForObject("SELECT count(*) FROM assembly.proxy WHERE entrance_id = ?", Int::class.java, entranceId)
 

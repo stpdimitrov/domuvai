@@ -1,5 +1,9 @@
 package zues.app.identity_org
 
+import zues.app.EntranceScope
+import zues.app.Keyring
+import zues.app.opened
+import zues.app.FieldCipher
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -47,16 +51,24 @@ class MandateNamesIT {
     @Autowired lateinit var reading: MandateReading
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
+    @Autowired lateinit var keyring: Keyring
 
     private fun entrance(): UUID {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка 1") }
-        return UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        return UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium)
+            key(it)
+        }
     }
 
     /** BOOK-02e: a party is registered in an entrance; these hold no title here, so they are registered in one aside. */
     private val aside: UUID by lazy {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Другаде 1") }
-        UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'Б', 'GA')", it, condominium) }
+        UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'Б', 'GA')", it, condominium)
+            key(it)
+        }
     }
 
     private fun party(name: String, egn: String? = null): UUID = UUID.randomUUID().also {
@@ -74,7 +86,11 @@ class MandateNamesIT {
     private val administrator = Asking(Login(REALM_NAMES, "operator-names"), null)
 
     private fun read(who: Asking, entranceId: UUID) = (reading.read(who, entranceId, null) as MandateAnswer.Done).value
+    /** An entrance made by SQL has its key made here, as a registration makes it (PM-SEC-010). */
+    private fun key(entrance: UUID) = EntranceScope.within(EntranceScope.System("test")) { keyring.provision(entrance) }
+
     private fun entries(entranceId: UUID) = jdbc.queryForList("SELECT * FROM registry.book_access WHERE entrance_id = ? AND kind = 'PARTY_NAMES' ORDER BY at", entranceId)
+        .map { cipher.opened(entranceId, it) }
 
     /** An entrance with a manager and a controller, and a hall beside it run by a board. */
     private inner class Block {
@@ -124,7 +140,7 @@ class MandateNamesIT {
         val entry = entries(b.entrance).single()
         assertThat(entry["actor"]).isEqualTo(b.controller)
         assertThat(entry["login_subject"]).isEqualTo("login-${b.controller}")
-        assertThat(entry["purpose"]).isEqualTo(MandateReading.PURPOSE)
+        assertThat(entry["purpose_sealed"]).isEqualTo(MandateReading.PURPOSE)
         assertThat(entry["outcome"]).isEqualTo("SERVED")
         assertThat(entry["book_date"].toString()).isEqualTo(toSofiaDate(Instant.now()))
         assertThat((entry["at"] as java.sql.Timestamp).toInstant()).isAfterOrEqualTo(before.minusSeconds(1))

@@ -7,7 +7,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -30,7 +29,7 @@ private const val AN_ISSUER = "https://id.example.test/realms/domuvai"
 class BookHouseholdsTest {
 
     private val holdings: Holdings = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
+    private val log: BookAccessRepository = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val now = Instant.parse("2026-05-31T21:30:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -39,7 +38,7 @@ class BookHouseholdsTest {
     private val entranceId = UUID.randomUUID()
     private val roles = mutableMapOf<UUID, Held>()
     private val policy = Policy(listOf(RoleSource { who, at, _ -> setOfNotNull(roles[who.party]?.takeIf { at == entranceId }) }))
-    private val households = BookHouseholdsAdapter(holdings, BookAccessService(mock(), mock(), mock(), mock(), aggregates, policy, clock))
+    private val households = BookHouseholdsAdapter(holdings, BookAccessService(mock(), mock(), mock(), log, policy, clock))
 
     private fun person(subject: String, role: Role? = null) =
         Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { who -> role?.let { roles[who.party!!] = Held(it, entranceId, setOf(UUID.randomUUID())) } }
@@ -59,7 +58,7 @@ class BookHouseholdsTest {
                 Resident(child, home, childUnder6 = true), Resident(elsewhere, UUID.randomUUID(), childUnder6 = false),
             ),
         )
-        whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
     private fun asked(who: Asking, agent: UUID, service: BookHouseholds = households) =
@@ -99,8 +98,8 @@ class BookHouseholdsTest {
     @Test
     fun `PM-BOOK-007 the entry is written before the book is read - no entry, no book`() {
         asked(principal, grown)
-        inOrder(aggregates, holdings) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, holdings) {
+            verify(log).insert(any<BookAccessRow>())
             verify(holdings).residents(entranceId, today)
         }
     }
@@ -138,7 +137,7 @@ class BookHouseholdsTest {
     @Test
     fun `PM-BOOK-006 an allowance with no party behind it tells nothing`() {
         val anyone = Policy(listOf(RoleSource { _, at, _ -> setOf(Held(Role.BM, at)) }))
-        val trusting = BookHouseholdsAdapter(holdings, BookAccessService(mock(), mock(), mock(), mock(), aggregates, anyone, clock))
+        val trusting = BookHouseholdsAdapter(holdings, BookAccessService(mock(), mock(), mock(), log, anyone, clock))
 
         assertThat(asked(Asking(Login(AN_ISSUER, "untied"), null), child, trusting)).isEqualTo(HouseholdAnswer.NOT_BORNE_OUT)
         assertThat(written.single().outcome).isEqualTo("REFUSED")

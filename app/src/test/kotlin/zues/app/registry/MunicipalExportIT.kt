@@ -1,5 +1,6 @@
 package zues.app.registry
 
+import zues.app.Keyring
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -57,6 +58,7 @@ class MunicipalExportIT {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var keyring: Keyring
     @Autowired lateinit var logins: Logins
     @MockitoBean lateinit var decisions: BindingDecisions
 
@@ -79,6 +81,7 @@ class MunicipalExportIT {
         system {
             val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Общинска 1')", it) }
             jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", entrance, condominium)
+            keyring.provision(entrance)
             val unit = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, 'ап. 1', 'APARTMENT', 0)", it, entrance) }
             repeat(2) { jdbc.update("INSERT INTO registry.household_member (id, entrance_id, unit_id, valid_from) VALUES (?, ?, ?, '2020-01-01')", UUID.randomUUID(), entrance, unit) }
         }

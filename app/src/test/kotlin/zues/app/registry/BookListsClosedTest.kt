@@ -93,7 +93,7 @@ class BookListsClosedTest {
         val base = "/api/registry/entrances/$entrance"
         for (request in listOf(get("$base/owners").param("on", "2026-05-01"), get("$base/book/declarations/overdue"), post("$base/book/retention")))
             mvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden)
-        verify(aggregates, times(3)).insert(argThat<BookAccessRow> { outcome == "REFUSED" && actor == party && loginSubject == "login-owner" })
+        verify(log, times(3)).insert(argThat<BookAccessRow> { outcome == "REFUSED" && actor == party && loginSubject == "login-owner" })
         verifyNoInteractions(ownership, declarations, retention, book)
     }
 }

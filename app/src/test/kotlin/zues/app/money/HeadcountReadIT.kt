@@ -1,5 +1,7 @@
 package zues.app.money
 
+import zues.app.opened
+import zues.app.FieldCipher
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -67,6 +69,7 @@ class HeadcountReadIT {
     @Autowired lateinit var registry: RegistryService
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
     @Autowired lateinit var logins: Logins
     @MockitoBean lateinit var decisions: GaDecisions
     @MockitoBean lateinit var floors: FundFloors     // not this IT's subject: no fund floor is checked (PM-FUND-002) — TariffVersionIT checks the law's
@@ -104,7 +107,8 @@ class HeadcountReadIT {
     }
 
     private fun entries(entrance: UUID): List<Map<String, Any?>> =
-        jdbc.queryForList("SELECT actor, purpose, book_date, outcome, rule_id FROM book_access WHERE entrance_id = ? AND kind = 'HEADCOUNT_READ' ORDER BY at, id", entrance)
+        jdbc.queryForList("SELECT actor, purpose_sealed AS purpose, book_date, outcome, rule_id FROM book_access WHERE entrance_id = ? AND kind = 'HEADCOUNT_READ' ORDER BY at, id", entrance)
+            .map { cipher.opened(entrance, it) }
 
     private fun report(entrance: UUID, period: String = "2026-05") = "/api/money/entrances/$entrance/charge-runs/$period/headcount"
 

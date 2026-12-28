@@ -1,5 +1,7 @@
 package zues.app.registry
 
+import zues.app.EntranceScope
+import zues.app.Keyring
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -40,6 +42,7 @@ class MunicipalWasteIT {
     }
 
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var keyring: Keyring
     @Autowired lateinit var waste: MunicipalWaste
     @MockitoBean lateinit var decisions: BindingDecisions
 
@@ -50,6 +53,7 @@ class MunicipalWasteIT {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Шипка 1')", it) }
         return UUID.randomUUID().also {
             jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium)
+            EntranceScope.within(EntranceScope.System("test")) { keyring.provision(it) }
         }
     }
 

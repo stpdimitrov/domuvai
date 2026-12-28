@@ -9,7 +9,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Decision
@@ -31,12 +30,12 @@ import java.util.UUID
 class PartyNamesAdapterTest {
 
     private val entrances: EntranceRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
+    private val log: BookAccessRepository = mock()
     private val policy: Policy = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val today = LocalDate.parse("2026-06-01")
-    private fun adapter(mode: String = "") = PartyNamesAdapter(BookAccessService(mock(), entrances, identities, mock(), aggregates, policy, clock, mode))
+    private fun adapter(mode: String = "") = PartyNamesAdapter(BookAccessService(mock(), entrances, identities, log, policy, clock, mode))
 
     private val entranceId = UUID.randomUUID()
     private val ivan = NewParty(UUID.randomUUID(), entranceId, "Иван Петров", "EGN", "7501020018")
@@ -48,7 +47,7 @@ class PartyNamesAdapterTest {
     @BeforeEach
     fun registered() {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
-        whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
     private fun decides(allowed: Boolean) =
@@ -88,7 +87,7 @@ class PartyNamesAdapterTest {
         decides(true)
         assertThat(adapter().named(entranceId, Asking(reader.login, null), listOf(ivan.id), purpose)).isNull()
         assertThat(adapter().named(UUID.randomUUID(), reader, listOf(ivan.id), purpose)).isNull()
-        verify(aggregates, never()).insert(any<BookAccessRow>())
+        verify(log, never()).insert(any<BookAccessRow>())
     }
 
     @Test

@@ -9,7 +9,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -35,7 +34,7 @@ class BookHeadcountsTest {
     private val units: Units = mock()
     private val household: HouseholdCounting = mock()
     private val entrances: EntranceRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
+    private val log: BookAccessRepository = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
     private val today = LocalDate.parse("2026-06-01")
@@ -45,7 +44,7 @@ class BookHeadcountsTest {
     private val policy = Policy(listOf(RoleSource { who, at, _ -> setOfNotNull(holdings[who.party]?.takeIf { at == entranceId }) }))
 
     private fun headcounts(mode: String = "") =
-        BookHeadcountsAdapter(units, household, BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode))
+        BookHeadcountsAdapter(units, household, BookAccessService(mock(), entrances, mock(), log, policy, clock, mode))
 
     private fun person(subject: String, role: Role) =
         Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { holdings[it.party!!] = Held(role, entranceId, setOf(UUID.randomUUID())) }
@@ -66,7 +65,7 @@ class BookHeadcountsTest {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
         whenever(units.forEntrance(entranceId, on)).thenReturn(listOf(flat))
         whenever(household.forPeriod(entranceId, YearMonth.parse("2026-05"), on)).thenReturn(residents)
-        whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
     @Test
@@ -91,8 +90,8 @@ class BookHeadcountsTest {
         assertThat(listOf(entry.entranceId, entry.actor, entry.purpose, entry.kind, entry.bookDate, entry.outcome, entry.ruleId, entry.loginSubject))
             .containsExactly(entranceId, manager.party, BookHeadcountsAdapter.PURPOSE, "HEADCOUNT_READ", on, "SERVED", "PM-BOOK-006", "login-manager")
         assertThat(entry.at).isEqualTo(clock.instant())
-        inOrder(aggregates, units) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, units) {
+            verify(log).insert(any<BookAccessRow>())
             verify(units).forEntrance(entranceId, on)
         }
     }
