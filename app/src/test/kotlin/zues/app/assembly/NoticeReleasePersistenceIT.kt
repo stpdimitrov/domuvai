@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.DataAccessException
+import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -135,6 +136,49 @@ class NoticeReleasePersistenceIT {
         val kept = sealedRelease(entrance, assembly, manager)
         assertThat(kept.statedAgenda).isEqualTo(named)
         storedSealed("assembly.notice_release", "stated_agenda", kept.id)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new notice_release content_hash is stored keyed, never the unkeyed hash of the text`() {
+        val (entrance, assembly, manager) = seeded()
+        fun released(content: String) = scoped(entrance) { rows.insert(release(entrance, assembly, manager, content).copy(statedAgenda = named)) }
+        fun hashes(id: UUID) = jdbc.queryForMap("SELECT proposed_hash, content_hash, hash_keyed FROM assembly.notice_release WHERE id = ?", id)
+        val unedited = released(text)
+        val row = hashes(unedited.id)
+        assertThat(row["hash_keyed"]).isEqualTo(true)
+        assertThat(row["content_hash"]).isEqualTo(unedited.contentHash).isNotEqualTo(sha256Of(text)).isEqualTo(row["proposed_hash"])
+        // Rule: PM-AI-002 — the exact content: an edit of white space alone is another one
+        val edited = hashes(released("$text ").id)
+        assertThat(edited["content_hash"]).isNotEqualTo(edited["proposed_hash"])
+        rotate(entrance)
+        val stored = aggregates.findById(unedited.id, NoticeRelease::class.java)!!
+        assertThat(scoped(entrance) { rows.holdsItsContent(stored) }).isTrue()   // checked under the version that sealed it
+        assertThat(scoped(entrance) { rows.holdsItsContent(stored.copy(contentHash = sha256Of(text))) }).isFalse()
+        assertThat(scoped(entrance) { rows.holdsItsContent(stored.copy(contentHash = edited["content_hash"] as String)) }).isFalse()
+    }
+
+    @Test
+    fun `PM-AI-002 a tampered release no longer holds its content, sealed or plaintext`() {
+        val (entrance, assembly, manager) = seeded()
+        val sealed = sealedRelease(entrance, assembly, manager)
+        val other = scoped(entrance) { rows.insert(release(entrance, assembly, manager, "$text\n2. Друго").copy(statedAgenda = named)) }
+        val plain = aggregates.insert(release(entrance, assembly, manager))
+        fun tamper(set: String, id: UUID) = jdbc.execute(ConnectionCallback { c ->
+            c.createStatement().use { s ->
+                s.execute("SET session_replication_role = replica")
+                // the connection goes back to the pool: triggers on again, whether or not the update was refused
+                try { s.executeUpdate("UPDATE assembly.notice_release SET $set WHERE id = '$id'") } finally { s.execute("SET session_replication_role = origin") }
+            }
+        })
+        fun holds(id: UUID) = scoped(entrance) { rows.holdsItsContent(aggregates.findById(id, NoticeRelease::class.java)!!) }
+        tamper("content_sealed = (SELECT content_sealed FROM assembly.notice_release WHERE id = '${other.id}')", sealed.id)   // another release's words
+        assertThat(holds(sealed.id)).isFalse()
+        tamper("content_hash = '${"00".repeat(32)}'", other.id)
+        assertThat(holds(other.id)).isFalse()
+        // a plaintext row is the database's to check, even with its triggers off; it is never marked keyed
+        assertThatThrownBy { tamper("content = 'друг'", plain.id) }.hasStackTraceContaining("notice_release_hash_is_the_content")
+        assertThatThrownBy { tamper("hash_keyed = true", plain.id) }.hasStackTraceContaining("notice_release_keyed_is_sealed")
+        assertThat(holds(plain.id)).isTrue()
     }
 
     @Test
