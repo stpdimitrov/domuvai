@@ -138,7 +138,8 @@ expect_reject_by "an ack reference without an ack timestamp is rejected" registr
 
 echo "PM-DOC-001 — documents are immutable"
 expect_accept "a delete is silently ignored, not applied" "
-  INSERT INTO evidence.blob(content_hash,bytes) VALUES (encode(sha256('n'::bytea),'hex'),'n'::bytea);
+  INSERT INTO evidence.sealed_blob(entrance_id,content_hash,bytes_sealed,stored_hash)
+   VALUES ('22222222-0000-4000-8000-000000000001',encode(sha256('n'::bytea),'hex'),'s'::bytea,encode(sha256('s'::bytea),'hex'));
   INSERT INTO evidence.document(id,entrance_id,entity_ref,kind,content_hash,author_party_id,media_type,document_key,version_no)
    VALUES ('aaaaaaaa-0000-4000-8000-000000000001','22222222-0000-4000-8000-000000000001',
      'assembly:99999999-0000-4000-8000-000000000001','NOTICE',encode(sha256('n'::bytea),'hex'),

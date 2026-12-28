@@ -10,6 +10,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
+import zues.app.SealedValueRefused
 import zues.app.SharedPostgres
 import zues.app.registry.OwnershipService
 import zues.app.registry.RegisterEntrance
@@ -45,6 +46,7 @@ class EvidenceIsolationIT {
     @Autowired lateinit var ownership: OwnershipService
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var documents: Documents
+    @Autowired lateinit var cipher: zues.app.FieldCipher
 
     private class Entrance(val id: UUID, val author: UUID, val document: StoredDocument)
 
@@ -100,7 +102,7 @@ class EvidenceIsolationIT {
         String::class.java,
     )
 
-    private fun blobs(): List<String> = jdbc.queryForList("SELECT content_hash FROM evidence.blob", String::class.java)
+    private fun blobs(): List<String> = jdbc.queryForList("SELECT content_hash FROM evidence.sealed_blob", String::class.java)
 
     @Test
     fun `PM-PMC-007 every evidence table is under a forced policy, and A's scope reads none of B's rows - zero, not filtered in code`() {
@@ -112,7 +114,7 @@ class EvidenceIsolationIT {
                  AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))""",
             String::class.java,
         )
-        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export",
+        assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export", "evidence.sealed_blob",
             "evidence.constative_protocol", "evidence.constative_protocol_signature",
         )
         assertThat(bare).describedAs("every evidence table is under a policy: blob through its documents").isEmpty()
@@ -133,14 +135,21 @@ class EvidenceIsolationIT {
     }
 
     @Test
-    fun `PM-PMC-007 bytes two entrances both hold are one row, and each scope reaches it through its own document`() {
+    fun `PM-SEC-010 the same file in two entrances is sealed twice, each under its own key`() {
         val same = "един и същ файл ${UUID.randomUUID()}".toByteArray()
         val a = entranceWithEvidence(same)
-        val b = entranceWithEvidence(same)                        // B's write meets A's row, unseen: kept once, not refused
+        val b = entranceWithEvidence(same)
         assertThat(b.document.contentHash).isEqualTo(a.document.contentHash)
+        val rows = jdbc.queryForList("SELECT entrance_id, bytes_sealed FROM evidence.sealed_blob WHERE content_hash = ?", a.document.contentHash)
+        assertThat(rows.map { it["entrance_id"] }).containsExactlyInAnyOrder(a.id, b.id)
+        val (inA, inB) = listOf(a.id, b.id).map { id -> rows.single { it["entrance_id"] == id }["bytes_sealed"] as ByteArray }
+        assertThat(inA).isNotEqualTo(inB)
+        // each opens under its own entrance's key only: A's copy, read as B's, is refused
+        assertThatThrownBy { EntranceScope.within(EntranceScope.of(b.id)) { cipher.openBytes(b.id, UPLOADED_FILE, inA) } }.isInstanceOf(SealedValueRefused::class.java)
         EntranceScope.within(EntranceScope.of(b.id)) {
             assertThat(documents.content(b.id, b.document.id)).isEqualTo(same)
             assertThat(documents.find(a.id, a.document.id)).isNull()
+            assertThat(blobs()).containsOnlyOnce(a.document.contentHash)        // B's scope sees B's copy, not A's
         }
     }
 
@@ -150,7 +159,7 @@ class EvidenceIsolationIT {
         val b = entranceWithEvidence()
         EntranceScope.within(EntranceScope.of(a.id)) {
             assertThatThrownBy {
-                documents.store(StoreDocument(b.id, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", "чужд".toByteArray(), b.author, paper))
+                documents.store(StoreDocument(b.id, "assembly:${UUID.randomUUID()}", "NOTICE", "application/pdf", "чужд".toByteArray(), b.author))
             }.hasStackTraceContaining("violates row-level security policy")
             assertThatThrownBy {
                 jdbc.update(
@@ -167,15 +176,18 @@ class EvidenceIsolationIT {
 
     @Test
     fun `PM-SEC-001 a connection that names no entrance sees no evidence row at all, and keeps no bytes`() {
-        entranceWithEvidence()
-        val tables = scopedTables() + "evidence.blob"
+        val held = entranceWithEvidence()
+        val tables = scopedTables()
         EntranceScope.within(EntranceScope.None) {
             tables.forEach { table ->
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java)).describedAs(table).isZero()
             }
             val bytes = "без обхват".toByteArray()
             assertThatThrownBy {
-                jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?)", bytes, bytes)
+                jdbc.update(
+                    "INSERT INTO evidence.sealed_blob (entrance_id, content_hash, bytes_sealed, stored_hash) VALUES (?, encode(sha256(?), 'hex'), ?, encode(sha256(?), 'hex'))",
+                    held.id, bytes, bytes, bytes,
+                )
             }.hasStackTraceContaining("violates row-level security policy")
         }
         EntranceScope.within(EntranceScope.System("test: the rows are there")) {

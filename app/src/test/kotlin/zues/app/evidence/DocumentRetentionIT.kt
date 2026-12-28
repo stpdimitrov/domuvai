@@ -94,7 +94,10 @@ class DocumentRetentionIT {
         assertThat(documents.find(entranceId, second.id)).isNull()
         assertThat(documents.find(entranceId, held.id)).isNotNull()
         assertThat(documents.content(entranceId, notice.id)).isEqualTo(shared)                               // bytes another document names are kept
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.blob WHERE content_hash = ?", Int::class.java, first.contentHash)).isZero()
+        // the entrance's sealed copies: the file no document names is gone, the one the notice names is kept (PM-SEC-010)
+        val sealed = "SELECT count(*) FROM evidence.sealed_blob WHERE entrance_id = ? AND content_hash = ?"
+        assertThat(jdbc.queryForObject(sealed, Int::class.java, entranceId, first.contentHash)).isZero()
+        assertThat(jdbc.queryForObject(sealed, Int::class.java, entranceId, notice.contentHash)).isEqualTo(1)
 
         val logged = jdbc.queryForList(
             "SELECT document_id, kind, content_hash, deleted_by, retention_until, period, basis, basis_hash, engine_version FROM evidence.deletion_log WHERE entrance_id = ? ORDER BY deleted_at, document_id",
@@ -118,7 +121,7 @@ class DocumentRetentionIT {
         val stored = documents.store(StoreDocument(entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", "без лог ${UUID.randomUUID()}".toByteArray(), party(entranceId), paper))
         assertThatThrownBy { jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id) }
             .isInstanceOf(DataAccessException::class.java).hasMessageContaining("until its deletion is logged")
-        assertThatThrownBy { jdbc.update("DELETE FROM evidence.blob WHERE content_hash = ?", stored.contentHash) }
+        assertThatThrownBy { jdbc.update("DELETE FROM evidence.sealed_blob WHERE content_hash = ?", stored.contentHash) }
             .isInstanceOf(DataAccessException::class.java).hasMessageContaining("while a document names it")
         // a row for the pass carries its basis: none is refused
         assertThatThrownBy {

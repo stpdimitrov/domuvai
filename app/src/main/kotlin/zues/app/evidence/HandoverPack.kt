@@ -151,7 +151,7 @@ internal class StoredDocumentsHandover(private val store: DocumentStore) : Hando
     override fun files(entranceId: UUID, on: LocalDate, who: Asking): List<PackFile> = store.allOf(entranceId).flatMap { d ->
         val part = if (d.kind == DocumentKind.PROTOCOL) HandoverPart.PROTOCOLS else HandoverPart.DOCUMENTS
         listOfNotNull(
-            store.bytes(d.contentHash)?.let { PackFile(part, "documents/${d.id}.${d.kind.name.lowercase()}", it) }, PackFile(part, "documents/${d.id}.json", d),
+            store.bytes(d.entranceId, d.contentHash)?.let { PackFile(part, "documents/${d.id}.${d.kind.name.lowercase()}", it) }, PackFile(part, "documents/${d.id}.json", d),
             // Rule: PM-DOC-008 — a signed document goes with the validation report stored with it
             store.reportBytes(entranceId, d.id)?.let { PackFile(part, "documents/${d.id}.signature-report", it) },
         )

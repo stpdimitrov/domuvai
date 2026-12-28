@@ -130,6 +130,11 @@ internal class DeletionStore(private val jdbc: JdbcClient) {
                 "DELETE FROM evidence.blob b WHERE b.content_hash = ? AND NOT EXISTS " +
                     "(SELECT 1 FROM evidence.document x WHERE x.content_hash = b.content_hash OR x.display_copy_hash = b.content_hash)",
             ).param(hash).update()
+            // Rule: PM-SEC-010 — the entrance's sealed copy, once no document of the entrance names it
+            jdbc.sql(
+                "DELETE FROM evidence.sealed_blob s WHERE s.entrance_id = ? AND s.content_hash = ? AND NOT EXISTS " +
+                    "(SELECT 1 FROM evidence.document x WHERE x.entrance_id = s.entrance_id AND (x.content_hash = s.content_hash OR x.display_copy_hash = s.content_hash))",
+            ).params(d.entranceId, hash).update()
         }
     }
 

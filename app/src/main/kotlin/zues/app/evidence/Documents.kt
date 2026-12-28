@@ -3,10 +3,12 @@ package zues.app.evidence
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import zues.app.FieldCipher
 import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.sql.ResultSet
@@ -55,10 +57,10 @@ class Documents internal constructor(
             request.photoMetadata, request.breach,
         )
         try {
-            // Rule: PM-PMC-007 — the document first, then its bytes: the bytes are seen and written only where a document
-            // of the scope names them (RLS-07); the document's foreign key to them is checked at commit
+            // Rule: PM-PMC-007 — the document first, then its bytes, sealed in the document's own entrance (PM-SEC-010);
+            // that the document names bytes its entrance holds is checked at commit (document_names_its_bytes)
             store.add(document, request.signatureReport?.content)
-            store.keepBytes(hash, request.content)
+            store.keepBytes(request.entranceId, hash, request.content)
             // Rule: PM-DOC-009 — for photos with a display copy, store that too (caller must have computed it)
             request.photoMetadata?.displayCopyHash?.let { displayHash ->
                 // The display copy bytes must be provided separately; this slice stores the schema only
@@ -83,7 +85,7 @@ class Documents internal constructor(
     /** The bytes as stored — never a re-encoded copy. Null when the entrance has no such document. */
     @Transactional(readOnly = true)
     fun content(entranceId: UUID, documentId: UUID): ByteArray? =
-        store.find(entranceId, documentId)?.let { store.bytes(it.contentHash) }
+        store.find(entranceId, documentId)?.let { store.bytes(entranceId, it.contentHash) }
 
     /** The signature validation report as uploaded with the document — never a fresh validation. Null when it has none. */
     // Rule: PM-DOC-008
@@ -111,30 +113,80 @@ class Documents internal constructor(
 /** The signature validation report as uploaded (PM-DOC-008): an uploaded file that names a signer. */
 internal val SIGNATURE_REPORT = PersonalField("evidence.document.signature_report")
 
+/** An uploaded file (PM-DOC-001): it may carry anyone's personal data, so it is stored only sealed (ADR-017 §2.3). */
+internal val UPLOADED_FILE = PersonalField("evidence.sealed_blob.bytes")
+
+/** Who keeps a paper original (PM-DOC-007) — a person's name — and what a recorded breach was (PM-DOC-004). */
+internal val PAPER_CUSTODIAN = PersonalField("evidence.document.paper_custodian")
+internal val BREACH_DESCRIPTION = PersonalField("evidence.document.breach_description")
+
 /** This module's own tables, written once and read. What a document must satisfy is [admit]'s and [Documents]'. */
 @Repository
 internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
-    /** The bytes, once per content: a file stored twice is one row. */
-    fun keepBytes(hash: String, bytes: ByteArray) {
-        jdbc.sql("INSERT INTO evidence.blob (content_hash, bytes) VALUES (?, ?) ON CONFLICT (content_hash) DO NOTHING").params(hash, bytes).update()
+    /**
+     * The bytes, once per file per entrance, sealed under that entrance's key: a file its entrance stores twice is one
+     * row; the same file in two entrances is two, so each entrance's key reaches only its own copy. Returns whether a
+     * row was written.
+     */
+    // Rule: PM-SEC-010
+    // Rule: PM-DOC-001
+    fun keepBytes(entranceId: UUID, hash: String, bytes: ByteArray): Boolean {
+        if (sealedBytes(entranceId, hash) != null) return false
+        val sealed = cipher.sealBytes(entranceId, UPLOADED_FILE, bytes)
+        return jdbc.sql(
+            "INSERT INTO evidence.sealed_blob (entrance_id, content_hash, bytes_sealed, stored_hash) VALUES (?, ?, ?, ?) " +
+                "ON CONFLICT (entrance_id, content_hash) DO NOTHING",
+        ).params(entranceId, hash, sealed, sha256(sealed)).update() == 1
     }
 
-    // Rule: PM-SEC-010 — the report names who signed: stored only sealed, under the document's entrance
+    private fun sealedBytes(entranceId: UUID, hash: String): ByteArray? =
+        jdbc.sql("SELECT bytes_sealed, stored_hash FROM evidence.sealed_blob WHERE entrance_id = ? AND content_hash = ?").params(entranceId, hash)
+            .query { rs, _ ->
+                rs.getBytes("bytes_sealed").also { check(sha256(it) == rs.getString("stored_hash")) { "the sealed bytes of $hash are not the bytes stored" } }
+            }.optional().orElse(null)
+
+    /**
+     * The file as uploaded: the entrance's sealed copy, opened and checked against the hash the document names
+     * (PM-DOC-001); else the plaintext row written before files were sealed, which the database checks of its bytes.
+     */
+    // Rule: PM-SEC-010
+    // Rule: PM-DOC-001
+    fun bytes(entranceId: UUID, hash: String): ByteArray? =
+        sealedBytes(entranceId, hash)?.let { sealed ->
+            cipher.openBytes(entranceId, UPLOADED_FILE, sealed).also { check(sha256(it) == hash) { "the file opened is not the file $hash names" } }
+        } ?: legacyBytes(hash)
+
+    /** A plaintext file kept from before sealing (V202612272336), or null. */
+    fun legacyBytes(hash: String): ByteArray? =
+        jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
+
+    /** Every file a document of an entrance names that is kept only in plaintext, with no sealed copy in that entrance. */
+    fun legacyToSeal(): List<Pair<UUID, String>> = jdbc.sql(
+        "SELECT DISTINCT d.entrance_id, b.content_hash FROM evidence.document d " +
+            "JOIN evidence.blob b ON b.content_hash = d.content_hash OR b.content_hash = d.display_copy_hash " +
+            "WHERE NOT EXISTS (SELECT 1 FROM evidence.sealed_blob s WHERE s.entrance_id = d.entrance_id AND s.content_hash = b.content_hash) " +
+            "ORDER BY 1, 2",
+    ).query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getString(2) }.list()
+
+    // Rule: PM-SEC-010 — the report names who signed, the custodian is a person, the breach is what a person did: each
+    // stored only sealed, under the document's entrance
     fun add(d: StoredDocument, report: ByteArray?) {
         val sealed = report?.let { cipher.sealBytes(d.entranceId, SIGNATURE_REPORT, it) }
+        val custodian = d.paperOriginal?.let { cipher.seal(d.entranceId, PAPER_CUSTODIAN, it.custodian) }
+        val breach = d.breach?.let { cipher.seal(d.entranceId, BREACH_DESCRIPTION, it.description) }
         jdbc.sql(
             "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, " +
-                "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, " +
-                "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
+                "document_key, version_no, supersedes, paper_location, paper_custodian_sealed, retention_until, " +
+                "captured_at, display_copy_hash, breach_party_id, breach_description_sealed, breach_occurred_at, breach_location, " +
                 "signature_report_media_type, signature_report_sealed, signature_report_hash, signature_validator, signature_validated_at, signature_result) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).params(
             d.id, d.entranceId, d.entityRef, d.kind.name, d.contentHash, d.mediaType, d.authorPartyId, Timestamp.from(d.storedAt),
-            d.documentKey, d.versionNo, d.supersedes, d.paperOriginal?.location, d.paperOriginal?.custodian,
+            d.documentKey, d.versionNo, d.supersedes, d.paperOriginal?.location, custodian,
             d.retentionUntil?.let { java.sql.Date.valueOf(it) },
             d.photoMetadata?.capturedAt?.let { Timestamp.from(it) }, d.photoMetadata?.displayCopyHash,
-            d.breach?.partyId, d.breach?.description, d.breach?.occurredAt?.let { Timestamp.from(it) }, d.breach?.location,
+            d.breach?.partyId, breach, d.breach?.occurredAt?.let { Timestamp.from(it) }, d.breach?.location,
             d.signatureReport?.mediaType, sealed, d.signatureReport?.contentHash, d.signatureReport?.validator,
             d.signatureReport?.validatedAt?.let { Timestamp.from(it) }, d.signatureReport?.result,
         ).update()
@@ -191,7 +243,7 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
         DocumentKind.valueOf(rs.getString("kind")), rs.getString("content_hash"), rs.getString("media_type"),
         rs.getObject("author_party_id", UUID::class.java), rs.getTimestamp("stored_at").toInstant(),
         rs.getObject("document_key", UUID::class.java), rs.getInt("version_no"), rs.getObject("supersedes", UUID::class.java),
-        rs.getString("paper_location")?.let { PaperOriginal(it, rs.getString("paper_custodian")) },
+        rs.getString("paper_location")?.let { PaperOriginal(it, opened(rs, "paper_custodian", PAPER_CUSTODIAN)) },
         rs.getDate("retention_until")?.toLocalDate(),
         rs.getString("signature_report_hash")?.let { hash ->
             SignatureEvidence(
@@ -205,18 +257,42 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
         rs.getObject("breach_party_id", UUID::class.java)?.let { partyId ->
             BreachRecord(
                 partyId,
-                rs.getString("breach_description"),
+                opened(rs, "breach_description", BREACH_DESCRIPTION),
                 rs.getTimestamp("breach_occurred_at").toInstant(),
                 rs.getString("breach_location"),
             )
         },
     )
 
+    /** The value as written: opened where sealed; a row written before sealing is read as it is. */
+    private fun opened(rs: ResultSet, column: String, field: PersonalField): String =
+        rs.getString(column) ?: cipher.open(rs.getObject("entrance_id", UUID::class.java), field, rs.getBytes("${column}_sealed"))
+
     private companion object {
         const val COLUMNS = "id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, stored_at, " +
-            "document_key, version_no, supersedes, paper_location, paper_custodian, retention_until, " +
-            "captured_at, display_copy_hash, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
+            "document_key, version_no, supersedes, paper_location, paper_custodian, paper_custodian_sealed, retention_until, " +
+            "captured_at, display_copy_hash, breach_party_id, breach_description, breach_description_sealed, breach_occurred_at, breach_location, " +
             "signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result"
+    }
+}
+
+/**
+ * The files kept in plaintext before uploads were sealed (PM-SEC-010, ADR-017 §2.3), copied sealed by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command: one copy for each entrance a document of which names the file, under that
+ * entrance's key, opened again to prove it. A second run finds none to copy. The plaintext row stays: it is evidence
+ * (PM-DOC-001), and the retention delete (PM-DOC-005) removes it once no document names it, as before.
+ */
+@Component
+class LegacyFilesToSeal internal constructor(private val store: DocumentStore) : PlaintextToSeal {
+    override val what = "evidence.blob (bytes), copied sealed into evidence.sealed_blob per entrance"
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = store.legacyToSeal().count { (entranceId, hash) ->
+        val bytes = checkNotNull(store.legacyBytes(hash)) { "file $hash is gone while it is sealed" }
+        check(store.keepBytes(entranceId, hash, bytes)) { "file $hash was not sealed for entrance $entranceId; nothing is sealed" }
+        check(store.bytes(entranceId, hash).contentEquals(bytes)) { "file $hash, sealed for entrance $entranceId, does not open to what was sealed; nothing is sealed" }
+        true
     }
 }
 
