@@ -29,8 +29,9 @@ data class InteractionEvidence(
 
 /**
  * The audited read of one interaction's evidence (#1369; ADR-016 §2.7): for whom the policy's matrix lets read it in the
- * path's entrance (ADR-002) — the manager or the board — and every read kept, who read which interaction and when
- * (PM-SEC-004). A refused read shows nothing and is not a read. Its screen is another slice's.
+ * path's entrance (ADR-002) — the manager or the board, a recommended reading without legal sign-off — and every attempt
+ * kept, who asked for which interaction, how it was decided and when (PM-SEC-004). A refused one shows nothing. Its screen
+ * is another slice's.
  */
 @RestController
 @RequestMapping("/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence")

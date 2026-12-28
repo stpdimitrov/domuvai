@@ -35,8 +35,8 @@ import java.util.UUID
 
 /**
  * The audited read of an interaction's evidence against real PostgreSQL (#1369; PM-AI-007, PM-SEC-004): the entrance's
- * manager or board reads it opened through the cipher, through the policy's matrix alone (ADR-002); every read is kept,
- * who read which interaction and when; a refused read shows nothing and is not kept. The model is off. Docker-gated.
+ * manager or board reads it opened through the cipher, through the policy's matrix alone (ADR-002); every attempt is
+ * kept, who asked for which interaction, how it was decided and when; a refused one shows nothing. The model is off. Docker-gated.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
@@ -132,6 +132,7 @@ class AgentInteractionReadIT {
         assertThat(read["interaction_id"]).isEqualTo(asked)
         assertThat(read["read_by_issuer"] to read["read_by_subject"]).isEqualTo(realm to "R1-manager")
         assertThat(read["role"]).isEqualTo("BM")
+        assertThat(read["outcome"] to read["rule_id"]).isEqualTo("SERVED" to "PM-AI-007")
         assertThat((read["read_at"] as java.sql.Timestamp).toInstant()).isAfterOrEqualTo(before.minusSeconds(1))
         // the second read is a second row: every read is kept, never folded into the first
         assertThat(rows(a).map { it["read_by_subject"] }).containsExactly("R1-manager", "R1-manager")
@@ -145,18 +146,30 @@ class AgentInteractionReadIT {
     }
 
     @Test
-    fun `PM-AI-007 a refused reader is shown nothing and leaves no read`() {
+    fun `PM-AI-007 a refused reader is shown nothing, and the refusal is kept - who, which, the rule and when`() {
         val a = entrance("R3")
         val b = entrance("R4")
         val asked = ask(a, "R3-owner-1")
+        val refused = listOf("R3-owner-1", "R3-owner-2", "R4-manager", "a-login-tied-to-nobody")
         // the asker as such, another owner, another entrance's manager and a login tied to nobody: refused before any read, naming the rule
-        for (subject in listOf("R3-owner-1", "R3-owner-2", "R4-manager", "a-login-tied-to-nobody"))
+        for (subject in refused)
             evidence(a, asked, subject).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-007"))
                 .andExpect(jsonPath("$.question").doesNotExist())
-        // from another entrance's path the interaction is not there, even for that entrance's own manager
+        // each refusal is committed, though the request failed: one row per attempt, with no role and the rule that refused it
+        val kept = rows(a)
+        assertThat(kept.map { it["read_by_subject"] }).containsExactlyInAnyOrderElementsOf(refused)
+        assertThat(kept).allSatisfy {
+            assertThat(it["outcome"]).isEqualTo("REFUSED")
+            assertThat(it["interaction_id"]).isEqualTo(asked)
+            assertThat(it["read_by_issuer"]).isEqualTo(realm)
+            assertThat(it["rule_id"]).isEqualTo("PM-AI-007")
+            assertThat(it["role"]).isNull()
+            assertThat(it["read_at"]).isNotNull()
+        }
+        // from another entrance's path the interaction is not there, even for that entrance's own manager: nothing was read
         evidence(b, asked, "R4-manager").andExpect(status().isNotFound)
         evidence(a, UUID.randomUUID(), "R3-manager").andExpect(status().isNotFound)
-        assertThat(rows(a)).isEmpty()
+        assertThat(rows(a).map { it["outcome"] }.distinct()).containsExactly("REFUSED")
         assertThat(rows(b)).isEmpty()
     }
 

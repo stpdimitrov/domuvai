@@ -1,6 +1,9 @@
 -- SEC10-21 — the audited read path for an interaction's evidence (#1369).
 -- Rule: PM-AI-007 — the evidence of an interaction is opened for the entrance's manager or board (Policy.MATRIX, READ_INTERACTION_EVIDENCE).
--- Rule: PM-SEC-004 — every read is a row: who read it, in which derived role, which interaction, and when; added, never changed nor removed.
+-- Rule: PM-SEC-004 — every attempt is a row, as assembly.minutes_read keeps one: who asked (the login), which interaction of
+--                    which entrance, when, and how it was decided — SERVED in the derived role that carried it, or REFUSED
+--                    citing its rule. The interaction is what was asked: a refused reader may ask under any id, so it is no
+--                    reference. Added, never changed nor removed.
 -- Rule: PM-PMC-007 — entrance_id under forced row-level security, as agent.escalation_read.
 CREATE TABLE agent.interaction_read (
   id                    uuid PRIMARY KEY,
@@ -8,13 +11,14 @@ CREATE TABLE agent.interaction_read (
   entrance_id           uuid NOT NULL,
   read_by_issuer        text NOT NULL CHECK (read_by_issuer ~ '\S'),
   read_by_subject       text NOT NULL CHECK (read_by_subject ~ '\S'),
-  role                  text NOT NULL CHECK (role ~ '^[A-Z][A-Z_]*$'),   -- the derived role that carried the read
+  outcome               text NOT NULL CHECK (outcome IN ('SERVED', 'REFUSED')),
+  role                  text CHECK (role ~ '^[A-Z][A-Z_]*$'),   -- the derived role that carried a served read
+  rule_id               text NOT NULL CHECK (rule_id ~ '^PM-[A-Z]+-[0-9]{3}$'),   -- the rule that decided it
   read_at               timestamptz NOT NULL,
-  -- a read lies in its interaction's entrance: no row can name another entrance's interaction
-  CONSTRAINT interaction_read_interaction FOREIGN KEY (interaction_id, entrance_id) REFERENCES agent.interaction (id, entrance_id)
+  CONSTRAINT interaction_read_served_names_its_role CHECK ((outcome = 'SERVED') = (role IS NOT NULL))
 );
 CREATE INDEX interaction_read_by_interaction ON agent.interaction_read (interaction_id);
-COMMENT ON TABLE agent.interaction_read IS 'Every read of an interaction''s evidence (PM-AI-007, PM-SEC-004); added, never changed.';
+COMMENT ON TABLE agent.interaction_read IS 'Every attempt to read an interaction''s evidence, served or refused (PM-AI-007, PM-SEC-004); added, never changed.';
 CREATE TRIGGER interaction_read_kept BEFORE UPDATE OR DELETE ON agent.interaction_read
   FOR EACH ROW EXECUTE FUNCTION agent.interaction_is_kept();
 CREATE TRIGGER interaction_read_not_emptied BEFORE TRUNCATE ON agent.interaction_read

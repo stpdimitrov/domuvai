@@ -636,9 +636,9 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ESCALATE_TO_MANAGER, Role.CSH, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.BM, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.MB, "PM-AI-011"),   // an entrance run by a board has no BM: the board reads them
-            // an interaction's evidence (PM-AI-007) — words that may name anyone: the manager or the board, who answer for the entrance's data
-            // (PM-BOOK-006) and release what the assistant drafts (PM-AI-002); every read kept (PM-SEC-004). Not the controller nor the asker:
-            // no rule names them a reader of the evidence — the asker's own data is theirs through a subject request (PM-SEC-007)
+            // an interaction's evidence (PM-AI-007), every attempt kept (PM-SEC-004): no rule names its reader. The manager and the board
+            // alone is the recommended reading, taken under the owner's standing release ("take all recommended answers", Stoyan
+            // 2026-12-26) — no legal sign-off (#1369). Not the controller, the asker as such, nor a firm's staff (HELD_FROM_STAFF)
             Permit(Action.READ_INTERACTION_EVIDENCE, Role.BM, "PM-AI-007"),
             Permit(Action.READ_INTERACTION_EVIDENCE, Role.MB, "PM-AI-007"),
             // the entrance's processing mode (PM-AI-013): its manager or board, and a firm's staff where the checklist delegates it

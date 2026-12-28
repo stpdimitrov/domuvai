@@ -46,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every read is kept, append-only: who read it, in which role, which interaction and when. A refused read shows nothing and is not a read */
+        /** One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every attempt by a signed-in person is kept, append-only: who asked, which interaction, when, and how it was decided — served in its role, or refused citing its rule. A refused one shows nothing */
         get: operations["get_agent_entrances_entranceId_interactions_interactionId_evidence"];
         put?: never;
         post?: never;
