@@ -1,9 +1,17 @@
 package zues.app.maintenance
 
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.evidence.DocumentKind
 import zues.app.evidence.Documents
 import zues.app.evidence.StoredDocument
@@ -14,12 +22,6 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** The works an owner must not carry out (PM-MNT-011, чл. 6 ал. 1 т. 3, 5, 19 ЗУЕС). */
 enum class ViolationKind { LOAD_BEARING_STRUCTURE, ARCHITECTURAL_APPEARANCE, SEIZURE_OF_COMMON_PARTS }
@@ -57,29 +59,35 @@ fun violationMayMove(from: ViolationStatus, to: ViolationStatus): Boolean = when
     ViolationStatus.REMEDIED, ViolationStatus.REFERRED -> false
 }
 
+// Rule: PM-SEC-010
+internal val VIOLATION_DESCRIPTION = PersonalField("maintenance.violation.description")
+internal val VIOLATION_NOTE = PersonalField("maintenance.violation_step.note")
+
 /** The module's violation tables, added to and read; both append-only — the database sees to that. */
 @Repository
-class ViolationStore(private val jdbc: JdbcClient) {
+class ViolationStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, v: Violation, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.violation (id, entrance_id, unit_id, kind, description, observed_on, photo_document_ids, house_rules_version_id, house_rules_number, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?, ?, ?)")
-            .params(v.violationId, entranceId, v.unitId, v.kind.name, v.description, v.observedOn, v.photoDocumentIds.joinToString(",", "{", "}"), v.houseRules?.versionId, v.houseRules?.number, Timestamp.from(v.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.violation (id, entrance_id, unit_id, kind, description_sealed, observed_on, photo_document_ids, house_rules_version_id, house_rules_number, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?, ?, ?)")
+            .params(v.violationId, entranceId, v.unitId, v.kind.name, cipher.seal(entranceId, VIOLATION_DESCRIPTION, v.description), v.observedOn, v.photoDocumentIds.joinToString(",", "{", "}"), v.houseRules?.versionId, v.houseRules?.number, Timestamp.from(v.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun step(entranceId: UUID, violationId: UUID, s: ViolationStep, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.violation_step (violation_id, entrance_id, status, on_day, protocol_document_id, note, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(violationId, entranceId, s.status.name, s.on, s.protocolDocumentId, s.note, Timestamp.from(s.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.violation_step (violation_id, entrance_id, status, on_day, protocol_document_id, note_sealed, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(violationId, entranceId, s.status.name, s.on, s.protocolDocumentId, s.note?.let { cipher.seal(entranceId, VIOLATION_NOTE, it) }, Timestamp.from(s.recordedAt), actedBy).update()
     }
 
     fun violations(entranceId: UUID): List<Violation> {
-        val steps = jdbc.sql("SELECT violation_id, status, on_day, protocol_document_id, note, recorded_at FROM maintenance.violation_step WHERE entrance_id = ? ORDER BY recorded_at")
+        val steps = jdbc.sql("SELECT violation_id, status, on_day, protocol_document_id, note, note_sealed, recorded_at FROM maintenance.violation_step WHERE entrance_id = ? ORDER BY recorded_at")
             .param(entranceId).query { rs, _ ->
                 rs.getObject("violation_id", UUID::class.java) to ViolationStep(
                     ViolationStatus.valueOf(rs.getString("status")), rs.getObject("on_day", LocalDate::class.java), rs.getObject("protocol_document_id", UUID::class.java),
-                    rs.getString("note"), rs.getTimestamp("recorded_at").toInstant(),
+                    rs.personal(cipher, entranceId, VIOLATION_NOTE), rs.getTimestamp("recorded_at").toInstant(),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        return jdbc.sql("SELECT id, unit_id, kind, description, observed_on, photo_document_ids, house_rules_version_id, house_rules_number, recorded_at FROM maintenance.violation WHERE entrance_id = ? ORDER BY recorded_at, id")
+        return jdbc.sql("SELECT id, unit_id, kind, description, description_sealed, observed_on, photo_document_ids, house_rules_version_id, house_rules_number, recorded_at FROM maintenance.violation WHERE entrance_id = ? ORDER BY recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
                 @Suppress("UNCHECKED_CAST")
@@ -87,7 +95,7 @@ class ViolationStore(private val jdbc: JdbcClient) {
                 val rules = rs.getObject("house_rules_version_id", UUID::class.java)?.let { CitedHouseRules(it, rs.getInt("house_rules_number")) }
                 val own = steps[id].orEmpty()
                 Violation(
-                    id, rs.getObject("unit_id", UUID::class.java), ViolationKind.valueOf(rs.getString("kind")), rs.getString("description"),
+                    id, rs.getObject("unit_id", UUID::class.java), ViolationKind.valueOf(rs.getString("kind")), rs.personal(cipher, entranceId, VIOLATION_DESCRIPTION)!!,
                     rs.getObject("observed_on", LocalDate::class.java), photos, rules, rs.getTimestamp("recorded_at").toInstant(), own, violationStatus(own),
                 )
             }.list()
