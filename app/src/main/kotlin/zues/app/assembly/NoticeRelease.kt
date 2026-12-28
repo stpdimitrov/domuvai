@@ -98,12 +98,16 @@ interface NoticeReleaseRepository : ListCrudRepository<NoticeRelease, UUID> {
 
 /**
  * Raised with the release, in its transaction (the outbox): how the agent learns the outcome (ADR-016 §2.4 step 5),
- * the releasing person's sign-in with it, for the agent's evidence of the interaction (PM-AI-007).
+ * the releasing person's sign-in with it, for the agent's evidence of the interaction (PM-AI-007). [proposedHash] and
+ * [contentHash] are the release's as stored: keyed under the entrance's key when [hashKeyed] (PM-SEC-010, #1411), so the
+ * outbox keeps no hash a guessed text could confirm once the key is destroyed; equal only when released as drafted.
+ * An event raised before carries the plain SHA-256 of both texts, and no [hashKeyed].
  */
 data class NoticeReleased(
     val releaseId: UUID, val entranceId: UUID, val assemblyId: UUID, val proposalId: UUID,
     val proposedHash: String, val contentHash: String, val releasedAt: Instant,
     val releasedByIssuer: String, val releasedBySubject: String,
+    val hashKeyed: Boolean = false,
 )
 
 /** [content] is the person's edited text; none releases the draft as the agent wrote it. */
@@ -235,9 +239,9 @@ class NoticeReleases(
         )
         check(!releases.existsByProposalId(proposal.id)) { "this draft is already released" }
         val stored = rows.insert(release)
-        // the event carries the texts' plain SHA-256, not the stored keyed ones: the agent compares it with its proposal's
-        events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, release.proposedHash, release.contentHash, release.releasedAt,
-            release.loginIssuer, release.loginSubject))
+        // Rule: PM-SEC-010 — the event carries the hashes as stored, keyed, never the texts' plain SHA-256 (#1411)
+        events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, stored.proposedHash, stored.contentHash, release.releasedAt,
+            release.loginIssuer, release.loginSubject, stored.hashKeyed))
         return stored
     }
 

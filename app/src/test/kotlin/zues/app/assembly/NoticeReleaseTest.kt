@@ -88,6 +88,19 @@ class NoticeReleaseTest {
     }
 
     @Test
+    fun `PM-SEC-010 the release event carries the hashes as stored, keyed, never the texts' plain SHA-256`() {
+        val keyed: JdbcAggregateTemplate = mock {
+            on { insert(any<Any>()) } doAnswer { (it.arguments[0] as NoticeRelease).copy(proposedHash = "ab".repeat(32), contentHash = "cd".repeat(32), hashKeyed = true) }
+        }
+        val draft = proposal(good)
+        NoticeReleases(acts, assemblies, agenda, RowsOnAggregates(keyed), proposals, releases, events, clock)
+            .release(who(manager), entranceId, assembly.id, ReleaseNoticeRequest(draft.id))
+        val raised = argumentCaptor<NoticeReleased>().also { verify(events).publishEvent(it.capture()) }.firstValue
+        assertThat(listOf(raised.proposedHash, raised.contentHash, raised.hashKeyed)).containsExactly("ab".repeat(32), "cd".repeat(32), true)
+        assertThat(raised.contentHash).isNotEqualTo(sha256Of(good))
+    }
+
+    @Test
     fun `PM-AI-002 an edited release keeps both hashes - the content released is the edited text`() {
         val draft = proposal(good)
         val edited = "$good\n2. Разни"

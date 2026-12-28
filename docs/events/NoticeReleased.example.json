@@ -16,6 +16,7 @@
     "content_hash": "example",
     "released_at": "2026-09-13T08:00:00Z",
     "released_by_issuer": "example",
-    "released_by_subject": "example"
+    "released_by_subject": "example",
+    "hash_keyed": true
   }
 }

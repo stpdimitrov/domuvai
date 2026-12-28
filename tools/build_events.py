@@ -66,7 +66,7 @@ C = {
  "PaymentInitiated":          ("rail", {"intent_id":U,"unit_id":U,"amount":M,"destination_iban_last4":"str","initiated_at":IN}),
  "BankEventReceived":         ("rail", {"bank_event_id":U,"amount":M,"value_date":LD,"reference":"str"}),
  "BankEventMatched":          ("rail", {"bank_event_id":U,"intent_id":U+"?","unit_id":U,"amount":M,"confidence":"str"}),
- "NoticeReleased":            ("assembly", {"release_id":U,"assembly_id":U,"proposal_id":U,"proposed_hash":"str","content_hash":"str","released_at":IN,"released_by_issuer":"str","released_by_subject":"str"}),
+ "NoticeReleased":            ("assembly", {"release_id":U,"assembly_id":U,"proposal_id":U,"proposed_hash":"str","content_hash":"str","released_at":IN,"released_by_issuer":"str","released_by_subject":"str","hash_keyed":"bool"}),
  "ProposalCreated":           ("agent", {"proposal_id":U,"capability":"str","target_kind":"str","content_hash":"str","basis_hash":"str","engine_version":"str"}),
  "CapabilityDemoted":         ("agent", {"class_log_id":U,"capability":"str","cls":"str","in_force_from":LD,"model_provider":"str","model_id":"str","model_version":"str","released":"int","corrected":"int","correction_threshold":"str","window":"str","engine_version":"str"}),
  "ImportCommitted":           ("intake", {"import_id":U,"source_document_id":U,"rows_created":"int","rows_changed":"int","committed_by":U}),

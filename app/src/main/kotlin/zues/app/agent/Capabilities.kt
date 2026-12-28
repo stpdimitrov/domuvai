@@ -150,6 +150,7 @@ sealed interface Dispatched {
 /**
  * Raised once a proposal is stored, in the same transaction: the outbox (the event publication registry) delivers it to
  * the owning module of [targetKind]. The entrance and the catalogue version ride in the envelope (docs/events).
+ * [contentHash] is the hash as stored, keyed under the entrance's key (PM-SEC-010); the port reads the plain one.
  */
 data class ProposalCreated(
     val proposalId: UUID,

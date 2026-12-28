@@ -19,6 +19,11 @@ import zues.app.agent.internal.ProcessingModeLog
 import zues.app.agent.internal.ProposalsToSeal
 import zues.app.agent.internal.CONTENT
 import zues.app.agent.internal.QUESTION as QUESTION_FIELD
+import zues.app.agent.internal.PROMPT
+import zues.app.agent.internal.REPLY
+import zues.app.agent.internal.OUTPUT
+import zues.app.agent.internal.RELEASED
+import zues.app.agent.internal.keyedHash
 import zues.app.FieldCipher
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import zues.app.agent.internal.sha256Hex
@@ -133,7 +138,12 @@ class AgentSealingIT {
         val words = listOf("question", "prompt", "reply", "output", "released")
         words.forEach { assertThat(row[it]).describedAs(it).isNull() }
         assertOpaque(*words.map { row["${it}_sealed"] }.toTypedArray())
-        assertThat(row["question_hash"]).isEqualTo(sha256Hex(QUESTION))   // the hash stays the plaintext's (PM-AI-007)
+        // the hashes are keyed under the key that sealed each text (#1411): none is the plain SHA-256 a guess would confirm
+        assertThat(row["hashes_keyed"]).isEqualTo(true)
+        mapOf("question" to QUESTION_FIELD, "prompt" to PROMPT, "reply" to REPLY, "output" to OUTPUT, "released" to RELEASED).forEach { (column, field) ->
+            assertThat(row["${column}_hash"]).describedAs(column).isNotEqualTo(sha256Hex(QUESTION))
+                .isEqualTo(within(e) { keyedHash(cipher, e, field, QUESTION, row["${column}_sealed"] as ByteArray) })
+        }
         // a sealed row takes no change: neither its plaintext back, nor its sealed value emptied
         assertThat(refused("UPDATE agent.interaction SET question = 'x' WHERE id = ?", kept.interactionId)).contains("none is changed or removed")
         assertThat(refused("UPDATE agent.interaction SET question_sealed = NULL WHERE id = ?", kept.interactionId)).contains("none is changed or removed")
@@ -150,13 +160,16 @@ class AgentSealingIT {
     fun `PM-SEC-010 a new draft's content is stored sealed, never in plaintext`() {
         val e = entrance()
         val id = (drafted(e).dispatched as Dispatched.Done).proposalId!!
-        val row = sql("SELECT content, content_sealed, content_hash FROM agent.proposal WHERE id = ?", id).single()
+        val row = sql("SELECT content, content_sealed, content_hash, hash_keyed FROM agent.proposal WHERE id = ?", id).single()
         assertThat(row["content"]).isNull()
         assertOpaque(row["content_sealed"])
-        // Rule: PM-AI-002 — read through the agent's port, the exact content its hash is of
+        // the hash kept is keyed (#1411); read through the agent's port, the exact content and its plain SHA-256, as before (PM-AI-002)
+        assertThat(row["hash_keyed"]).isEqualTo(true)
+        assertThat(row["content_hash"]).isNotEqualTo(sha256Hex(QUESTION))
+            .isEqualTo(within(e) { keyedHash(cipher, e, CONTENT, QUESTION, row["content_sealed"] as ByteArray) })
         val stored = within(e) { proposals.find(id) }!!
         assertThat(stored.content).isEqualTo(QUESTION)
-        assertThat(stored.contentHash).isEqualTo(row["content_hash"]).isEqualTo(sha256Hex(QUESTION))
+        assertThat(stored.contentHash).isEqualTo(sha256Hex(QUESTION))
         assertThat(refused("UPDATE agent.proposal SET content_sealed = NULL WHERE id = ?", id)).contains("none is changed or removed")
     }
 
@@ -177,8 +190,8 @@ class AgentSealingIT {
         val kept = drafted(e)
         val text = within(e) { interactions.text(kept.interactionId) }!!
         assertThat(text).isEqualTo(InteractionText(QUESTION, QUESTION, QUESTION, QUESTION, QUESTION))
-        val hashes = sql("SELECT question_hash, prompt_hash, reply_hash, output_hash FROM agent.interaction WHERE id = ?", kept.interactionId).single()
-        assertThat(hashes.values.toSet()).containsExactly(sha256Hex(QUESTION))
+        val hashes = sql("SELECT question_hash, prompt_hash, reply_hash, output_hash, released_hash FROM agent.interaction WHERE id = ?", kept.interactionId).single()
+        assertThat(hashes.values.toSet()).describedAs("keyed per field").hasSize(5).doesNotContain(sha256Hex(QUESTION))
         assertThat(within(other) { interactions.text(kept.interactionId) }).describedAs("another entrance reads none of it").isNull()
     }
 
@@ -233,9 +246,17 @@ class AgentSealingIT {
         // a row sealed when written is not sealed again
         assertThat(sql("SELECT question_sealed FROM agent.interaction WHERE id = ?", fresh.interactionId).single()["question_sealed"] as ByteArray).isEqualTo(freshSealed)
 
+        // the rows hashed before the keying keep their hashes, and are named once in the log of what is left (#1411)
+        val left = "SELECT what, row_id FROM agent.unkeyed_hash_log WHERE entrance_id = ? ORDER BY what"
+        assertThat(sql(left, e).map { it["what"] to it["row_id"] })
+            .containsExactly("agent.interaction.hashes" to interaction, "agent.proposal.content_hash" to proposal)
+        assertThat(sql("SELECT prompt_hash FROM agent.interaction WHERE id = ?", interaction).single()["prompt_hash"]).isEqualTo(sha256Hex(QUESTION))
+
         val once = sealedBytes(e)
+        val logged = sql("SELECT id, run_id FROM agent.unkeyed_hash_log WHERE entrance_id = ? ORDER BY id", e)
         assertThat(sealAll()).containsExactly(0, 0, 0)
         assertThat(sealedBytes(e)).isEqualTo(once)
+        assertThat(sql("SELECT id, run_id FROM agent.unkeyed_hash_log WHERE entrance_id = ? ORDER BY id", e)).isEqualTo(logged)
     }
 
     @Test
@@ -270,7 +291,9 @@ class AgentSealingIT {
         val rows = sql("SELECT question, question_sealed, question_hash, prompt_sealed, output_sealed FROM agent.interaction WHERE entrance_id = ? ORDER BY created_at", a)
         assertThat(rows).hasSize(2)
         assertThat(rows.map { it["question"] }).containsOnly(null)
-        assertThat(rows.map { it["question_hash"] }).containsOnly(sha256Hex(QUESTION))   // the attempt stays evidence either way (PM-AI-007)
+        // the attempt stays evidence either way (PM-AI-007): keyed where the key was in scope, the unkeyed hash alone where not
+        assertThat(rows[0]["question_hash"]).isEqualTo(within(a) { keyedHash(cipher, a, QUESTION_FIELD, QUESTION, rows[0]["question_sealed"] as ByteArray) })
+        assertThat(rows[1]["question_hash"]).isEqualTo(sha256Hex(QUESTION))
         assertThat(rows.map { it["prompt_sealed"] to it["output_sealed"] }).containsOnly(null to null)
         assertOpaque(rows[0]["question_sealed"])
         assertThat(within(a) { cipher.open(a, QUESTION_FIELD, rows[0]["question_sealed"] as ByteArray) }).isEqualTo(QUESTION)
@@ -314,6 +337,62 @@ class AgentSealingIT {
         )
         assertThatThrownBy { within(e) { interactions.text(id) } }.isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("question").hasMessageNotContaining("друг")
+    }
+
+    @Test
+    fun `PM-AI-002 a keyed draft that does not open to its keyed hash is never read`() {
+        val e = entrance()
+        val other = within(e) { cipher.seal(e, CONTENT, "друга покана") }
+        // the hash keyed for another text, under the right key; and the opened text's plain hash on a row that says keyed
+        listOf(within(e) { keyedHash(cipher, e, CONTENT, QUESTION, other) }, sha256Hex("друга покана")).forEach { hash ->
+            val id = UUID.randomUUID()
+            sql(
+                """INSERT INTO agent.proposal (id, entrance_id, capability, target_kind, content_sealed, content_hash, basis, basis_hash, law_version,
+                     engine_version, requested_by_issuer, requested_by_subject, created_at, hash_keyed)
+                   VALUES (?, ?, 'DRAFT_NOTICE', 'assembly.notice', ?, ?, ?::json, ?, '1.9', '0', 'i', 's', now(), true)""",
+                id, e, other, hash, BASIS, sha256Hex(BASIS),
+            )
+            assertThatThrownBy { within(e) { proposals.find(id) } }.describedAs(hash).isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining(id.toString()).hasMessageNotContaining("друга")
+        }
+        // a keyed hash on a plaintext row is refused by the table: the database checks a plaintext row's hash itself
+        assertThat(refused(
+            """INSERT INTO agent.proposal (id, entrance_id, capability, target_kind, content, content_hash, basis, basis_hash, law_version,
+                 engine_version, requested_by_issuer, requested_by_subject, created_at, hash_keyed)
+               VALUES (?, ?, 'DRAFT_NOTICE', 'assembly.notice', ?, ?, ?::json, ?, '1.9', '0', 'i', 's', now(), true)""",
+            UUID.randomUUID(), e, QUESTION, sha256Hex(QUESTION), BASIS, sha256Hex(BASIS),
+        )).contains("proposal_keyed_is_sealed")
+    }
+
+    @Test
+    fun `PM-AI-007 a keyed interaction that does not open to its keyed hash is never read`() {
+        val e = entrance()
+        val other = within(e) { cipher.seal(e, QUESTION_FIELD, "друг въпрос") }
+        val insert = """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, retrieved, basis, basis_hash,
+                 model_provider, model_id, model_version, law_version, engine_version, verdict, created_at, question_sealed, question, question_hash, hashes_keyed)
+               VALUES (?, ?, 'i', 's', 'DISPLAY_TALLY', 'AUTONOMOUS', '[]', ?::json, ?, 'off', 'm', '1', '1.9', '0', 'NOT_RUN', now(), ?, ?, ?, true)"""
+        listOf(within(e) { keyedHash(cipher, e, QUESTION_FIELD, QUESTION, other) }, sha256Hex("друг въпрос")).forEach { hash ->
+            val id = UUID.randomUUID()
+            sql(insert, id, e, BASIS, sha256Hex(BASIS), other, null, hash)
+            assertThatThrownBy { within(e) { interactions.text(id) } }.describedAs(hash).isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("question").hasMessageNotContaining("друг")
+        }
+        assertThat(refused(insert, UUID.randomUUID(), e, BASIS, sha256Hex(BASIS), null, QUESTION, sha256Hex(QUESTION))).contains("interaction_keyed_is_sealed")
+        // and a keyed row takes no change: not its flag, not its hash
+        val kept = drafted(e).interactionId
+        assertThat(refused("UPDATE agent.interaction SET hashes_keyed = false WHERE id = ?", kept)).contains("none is changed or removed")
+        assertThat(refused("UPDATE agent.proposal SET hash_keyed = false WHERE entrance_id = ?", e)).contains("none is changed or removed")
+    }
+
+    @Test
+    fun `PM-SEC-010 the agent's rows are sealed in a SYSTEM scope only`() {
+        val e = entrance()
+        val (interaction, _, _) = legacy(e)
+        listOf<() -> Int>(sealInteractions::sealExisting, sealProposals::sealExisting, sealReasons::sealExisting).forEach { seal ->
+            assertThatThrownBy { within(e) { seal() } }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("SYSTEM scope only")
+        }
+        assertThat(sql("SELECT num_nonnulls(prompt, question, reply, output, released) AS n FROM agent.interaction WHERE id = ?", interaction).single()["n"]).isEqualTo(5)
+        assertThat(sql("SELECT count(*) AS n FROM agent.unkeyed_hash_log WHERE entrance_id = ?", e).single()["n"]).isEqualTo(0L)
     }
 
     @Test

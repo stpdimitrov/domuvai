@@ -248,6 +248,7 @@ object Register {
         "assembly.notice_posting.stated_agenda", "assembly.notice_release.stated_agenda", "assembly.notice_release.content",
         // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
+        // (SEC10-27: each one's hash is keyed under the key version that sealed it, as the released notice's are)
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
         "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
         "policy.subject_request.reference", "policy.breach_incident.description",
@@ -270,6 +271,7 @@ object Register {
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
         "money.plaintext_left_log",   // which bases the one-off sealing left as written: row ids, no value (PM-SEC-004)
         "assembly.plaintext_kept_log",   // which paper decisions keep plaintext in their hashed basis: ids only (PM-SEC-004)
+        "agent.unkeyed_hash_log",   // which agent rows keep an unkeyed hash of their text, written before the keying: ids only (PM-SEC-004)
         "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)
         "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)
     )

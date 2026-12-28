@@ -116,8 +116,13 @@ class AgentProposalIT {
         assertThat(stored.basisHash).isEqualTo(sha256Hex(stored.grounding.canonical()))
         assertThat(stored.lawVersion).isEqualTo(CATALOGUE_VERSION)
         assertThat(stored.engineVersion).isEqualTo(ENGINE_VERSION)
+        // the event carries the hash as stored — keyed, never the plain SHA-256 the outbox would keep (PM-SEC-010, #1411)
+        val kept = EntranceScope.within(EntranceScope.System("test: the stored hash")) {
+            jdbc.queryForObject("SELECT content_hash FROM agent.proposal WHERE id = ?", String::class.java, id)!!
+        }
+        assertThat(kept).isNotEqualTo(stored.contentHash).hasSize(64)
         assertThat(events.stream(ProposalCreated::class.java).toList()).containsExactly(
-            ProposalCreated(id, a, Capability.DRAFT_NOTICE, "assembly.notice", stored.contentHash, stored.basisHash, ENGINE_VERSION),
+            ProposalCreated(id, a, Capability.DRAFT_NOTICE, "assembly.notice", kept, stored.basisHash, ENGINE_VERSION),
         )
         // a hash that is not the content's is refused by the database itself, even from the agent's role
         assertThatThrownBy { insertAsAgent(EntranceScope.of(a), a, content = "друго", hash = stored.contentHash) }
@@ -192,7 +197,7 @@ class AgentProposalIT {
                 .hasStackTraceContaining("none is changed or removed")
             assertThatThrownBy { jdbc.update("DELETE FROM agent.proposal WHERE entrance_id = ?", a) }
                 .hasStackTraceContaining("none is changed or removed")
-            assertThatThrownBy { jdbc.execute("TRUNCATE agent.proposal") }.hasStackTraceContaining("none is changed or removed")
+            assertThatThrownBy { jdbc.execute("TRUNCATE agent.proposal CASCADE") }.hasStackTraceContaining("none is changed or removed")   // CASCADE past the foreign keys, to the trigger
         }
         assertThat(count(a)).isEqualTo(1)
     }

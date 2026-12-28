@@ -8,6 +8,7 @@
   "required": [
     "assembly_id",
     "content_hash",
+    "hash_keyed",
     "proposal_id",
     "proposed_hash",
     "release_id",
@@ -43,6 +44,9 @@
     "released_by_subject": {
       "type": "string",
       "minLength": 1
+    },
+    "hash_keyed": {
+      "type": "boolean"
     }
   },
   "$defs": {
