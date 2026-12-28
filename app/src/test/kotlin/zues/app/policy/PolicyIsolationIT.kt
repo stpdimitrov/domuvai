@@ -52,13 +52,15 @@ class PolicyIsolationIT {
     /** An entrance with a row in every policy table. */
     private fun entranceWithRecords(): UUID {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 1", "А", "GA")).entranceId
-        val request = UUID.randomUUID()
-        store.addRequest(entrance, request, SubjectRight.ACCESS, received, "вх. № 1", at)
-        store.addAnswer(entrance, request, received, at)
-        val incident = UUID.randomUUID()
-        store.addIncident(entrance, incident, at, "изгубен лаптоп", at)
-        store.addReport(entrance, incident, at, at)
-        store.act("REQUEST_RECORDED", entrance, request, login, "PM-SEC-007", at)
+        EntranceScope.within(EntranceScope.of(entrance)) {   // the sealed columns are written under the entrance's key
+            val request = UUID.randomUUID()
+            store.addRequest(entrance, request, SubjectRight.ACCESS, received, "вх. № 1", at)
+            store.addAnswer(entrance, request, received, at)
+            val incident = UUID.randomUUID()
+            store.addIncident(entrance, incident, at, "изгубен лаптоп", at)
+            store.addReport(entrance, incident, at, at)
+            store.act("REQUEST_RECORDED", entrance, request, login, "PM-SEC-007", at)
+        }
         return entrance
     }
 
@@ -102,11 +104,17 @@ class PolicyIsolationIT {
     fun `PM-PMC-007 a policy row naming entrance B, written under A's scope, is refused by the database`() {
         val a = entranceWithRecords()
         val b = entranceWithRecords()
+        val sealed = "decode(repeat('00', 40), 'hex')"
         EntranceScope.within(EntranceScope.of(a)) {
+            // a sealed value of B is refused before the database: B's key is not used under A's scope
             listOf<() -> Unit>(
                 { store.addRequest(b, UUID.randomUUID(), SubjectRight.ERASURE, received, "чуждо", at) },
-                { store.addAnswer(b, UUID.randomUUID(), received, at) },
                 { store.addIncident(b, UUID.randomUUID(), at, "чуждо", at) },
+            ).forEach { write -> assertThatThrownBy { write() }.hasMessageContaining("outside this work's scope") }
+            listOf<() -> Unit>(
+                { jdbc.update("INSERT INTO policy.subject_request (id, entrance_id, kind, received_on, reference_sealed, recorded_at) VALUES (?, ?, 'ERASURE', '2026-03-02', $sealed, now())", UUID.randomUUID(), b) },
+                { jdbc.update("INSERT INTO policy.breach_incident (id, entrance_id, detected_at, description_sealed, recorded_at) VALUES (?, ?, '2026-03-02T10:00:00Z', $sealed, now())", UUID.randomUUID(), b) },
+                { store.addAnswer(b, UUID.randomUUID(), received, at) },
                 { store.addReport(b, UUID.randomUUID(), at, at) },
                 { store.act("REFUSED", b, null, login, "PM-SEC-007", at) },
             ).forEach { write ->
