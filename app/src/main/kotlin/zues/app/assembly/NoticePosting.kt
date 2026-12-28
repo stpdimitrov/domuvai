@@ -63,6 +63,7 @@ class NoticeService(
     private val aggregates: JdbcAggregateTemplate,
     private val assemblies: AssemblyRepository,
     private val agenda: AgendaItemRepository,
+    private val rows: AssemblyRows,
     private val holdings: Holdings,
     private val clock: Clock,
 ) {
@@ -92,7 +93,7 @@ class NoticeService(
         val ownersThatDay = holdings.inForce(entranceId, LocalDate.parse(toSofiaDate(postedAt)), TitleRole.OWN).holdings.map { it.partyId }
         require(coSignatoryPartyId in ownersThatDay) { "the posting act is co-signed by an owner in the entrance on the day of posting (PM-GA-007)" }
         require(SHA256_HEX.matches(photoHash)) { "the photograph of the posted notice is given by its SHA-256, in lower-case hex (PM-GA-004)" }
-        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened)
         check(items.isNotEmpty()) { "a notice states the full agenda, and this assembly has none (PM-GA-006)" }
         // Rule: PM-AI-002 — origin is not the caller's to declare: a release that states this assembly as it stands must be named,
         // and the one named must state exactly what is posted — moved, or an item added or taken off since, it is another meeting

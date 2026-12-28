@@ -57,7 +57,7 @@ class NoticeReleaseTest {
         override fun citing(entranceId: UUID, sourceId: UUID) = drafts.values.filter { it.entranceId == entranceId && cites[it.id] == sourceId }
     }
     private val acts = AssemblyActs(acting, assemblies, mock(), mock(), mock(), mock(), mock(), mock(), mock())
-    private val service = NoticeReleases(acts, assemblies, agenda, proposals, aggregates, releases, events, clock)
+    private val service = NoticeReleases(acts, assemblies, agenda, RowsOnAggregates(aggregates), proposals, aggregates, releases, events, clock)
 
     private fun who(party: UUID) = Asking(Login(issuer, "login-$party"), party)
 

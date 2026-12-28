@@ -24,6 +24,8 @@ internal val DECISION_TEXT = PersonalField("assembly.paper_decision.decision_tex
 internal val CORRECTION_REASON = PersonalField("assembly.paper_decision.correction_reason")
 internal val NECESSARY_REASON = PersonalField("assembly.agenda_item.necessary_reason")
 internal val URGENCY_REASON = PersonalField("assembly.assembly.urgency_reason")
+internal val AGENDA_TEXT = PersonalField("assembly.agenda_item.text")
+internal val PENDING_TEXT = PersonalField("assembly.pending_agenda_item.text")
 
 /**
  * The writes of assembly's rows that hold personal data, and the one way such a value is read back (Rule: PM-SEC-010).
@@ -44,6 +46,13 @@ interface AssemblyRows {
 
     // Rule: PM-SEC-010
     fun decisionText(row: PaperDecision): String = checkNotNull(open(row.entranceId, DECISION_TEXT, row.decisionTextSealed, row.decisionText))
+
+    // Rule: PM-SEC-010
+    fun itemText(row: AgendaItem): String = checkNotNull(open(row.entranceId, AGENDA_TEXT, row.textSealed, row.text))
+
+    /** [row] with its words in plaintext, for the papers and notices that state them; never one to save back. */
+    // Rule: PM-SEC-010
+    fun opened(row: AgendaItem): AgendaItem = row.copy(text = itemText(row))
 }
 
 internal fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -86,10 +95,13 @@ class SealedAssemblyRows(private val jdbc: JdbcTemplate, private val cipher: Fie
         row.copy(urgencyReason = null, urgencyReasonSealed = row.urgencyReason?.let { cipher.seal(row.entranceId, URGENCY_REASON, it) }),
     )
 
-    // Rule: PM-SEC-010 — why an item is necessary is stored only sealed
+    // Rule: PM-SEC-010 — the item's words and why it is necessary are stored only sealed; the row answered keeps the words
     override fun insert(row: AgendaItem): AgendaItem = aggregates.insert(
-        row.copy(necessaryReason = null, necessaryReasonSealed = row.necessaryReason?.let { cipher.seal(row.entranceId, NECESSARY_REASON, it) }),
-    )
+        row.copy(
+            text = null, textSealed = cipher.seal(row.entranceId, AGENDA_TEXT, row.words),
+            necessaryReason = null, necessaryReasonSealed = row.necessaryReason?.let { cipher.seal(row.entranceId, NECESSARY_REASON, it) },
+        ),
+    ).copy(text = row.text)
 
     // Rule: PM-SEC-010
     override fun insert(row: ProtocolArchive): ProtocolArchive {
@@ -160,6 +172,35 @@ class AgendaRemovalStore(private val jdbc: JdbcClient, private val cipher: Field
 }
 
 /**
+ * Keeps the pending items, added to and never changed — the database sees to that; an agenda item says which one it
+ * carries. Their words repeat what another module wrote and may name a person, so they are stored only sealed.
+ */
+@Repository
+class PendingAgendaStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
+
+    // Rule: PM-SEC-010
+    fun add(entranceId: UUID, item: PendingAgendaItem) {
+        jdbc.sql("INSERT INTO assembly.pending_agenda_item (id, entrance_id, source_ref, text_sealed, rule_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .params(item.pendingItemId, entranceId, item.sourceRef, cipher.seal(entranceId, PENDING_TEXT, item.text), item.rule, Timestamp.from(item.proposedAt)).update()
+    }
+
+    private val select = """
+        SELECT p.id, p.source_ref, p.text, p.text_sealed, p.rule_id, p.recorded_at, a.assembly_id, a.id AS agenda_item_id
+          FROM assembly.pending_agenda_item p LEFT JOIN assembly.agenda_item a ON a.pending_item_id = p.id
+         WHERE p.entrance_id = ?"""
+
+    fun all(entranceId: UUID): List<PendingAgendaItem> =
+        jdbc.sql("$select ORDER BY p.recorded_at, p.id").param(entranceId).query { rs, _ ->
+            PendingAgendaItem(
+                rs.getObject("id", UUID::class.java), rs.getString("source_ref"),
+                // Rule: PM-SEC-010 — opened under the entrance's key; a row not yet sealed is read as it stands
+                rs.getBytes("text_sealed")?.let { cipher.open(entranceId, PENDING_TEXT, it) } ?: rs.getString("text"), rs.getString("rule_id"),
+                rs.getTimestamp("recorded_at").toInstant(), rs.getObject("assembly_id", UUID::class.java), rs.getObject("agenda_item_id", UUID::class.java),
+            )
+        }.list()
+}
+
+/**
  * Assembly's personal values written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by
  * the one-off `DOMUVAI_SEAL_EXISTING=1` command — once each. A second run finds none. A paper decision's basis recorded
  * before this repeats its text (and, older, the custodian's name) in plaintext: basis_hash covers those bytes and the row
@@ -168,7 +209,7 @@ class AgendaRemovalStore(private val jdbc: JdbcClient, private val cipher: Field
 @Component
 class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
     override val what = "assembly (paper_decision.custodian, .decision_text, .correction_reason, protocol_archive.custodian, proxy.bar_registration, " +
-        "vote.correction, agenda_removal.reason, agenda_item.necessary_reason, assembly.urgency_reason)"
+        "vote.correction, agenda_removal.reason, agenda_item.necessary_reason, assembly.urgency_reason, agenda_item.text, pending_agenda_item.text)"
 
     private class Plain(val id: UUID, val entranceId: UUID, val value: String)
 
@@ -225,6 +266,16 @@ class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: F
             jdbc.update(
                 "UPDATE assembly.assembly SET urgency_reason = NULL, urgency_reason_sealed = ? WHERE id = ? AND urgency_reason_sealed IS NULL",
                 sealedAndOpened(it, URGENCY_REASON), it.id,
+            )
+        } + each("assembly.agenda_item", "id", "text") {
+            jdbc.update(
+                "UPDATE assembly.agenda_item SET text = NULL, text_sealed = ? WHERE id = ? AND text_sealed IS NULL",
+                sealedAndOpened(it, AGENDA_TEXT), it.id,
+            )
+        } + each("assembly.pending_agenda_item", "id", "text") {
+            jdbc.update(
+                "UPDATE assembly.pending_agenda_item SET text = NULL, text_sealed = ? WHERE id = ? AND text_sealed IS NULL",
+                sealedAndOpened(it, PENDING_TEXT), it.id,
             )
         }
     }

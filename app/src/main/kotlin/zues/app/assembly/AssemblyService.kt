@@ -191,7 +191,7 @@ class AssemblyService(
         check(item.templateRef != null) { "only an item the agenda template put there is taken off" }
         agenda.delete(item)
         noticeContentChanged(assembly)
-        return item
+        return rows.opened(item)
     }
 
     /**
@@ -276,6 +276,6 @@ class AssemblyService(
     fun read(entranceId: UUID, assemblyId: UUID): Pair<Assembly, List<AgendaItem>> {
         val assembly = assemblies.findById(assemblyId).filter { it.entranceId == entranceId }
             .orElseThrow { NoSuchElementException("no assembly $assemblyId in entrance $entranceId") }
-        return assembly to agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        return assembly to agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened)
     }
 }

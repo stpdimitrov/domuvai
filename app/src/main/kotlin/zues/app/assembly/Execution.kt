@@ -182,7 +182,7 @@ class ExecutionTasks(
             val its = acted[t.id].orEmpty()
             val d = t.decisionId?.let { decided.getValue(it) }
             val p = t.paperDecisionId?.let { onPaper.getValue(it) }
-            ExecutionTaskView(t.id, t.assemblyId, d?.id ?: p!!.id, d?.agendaItemId, d?.let { items.getValue(it.agendaItemId).text } ?: rows.decisionText(p!!),
+            ExecutionTaskView(t.id, t.assemblyId, d?.id ?: p!!.id, d?.agendaItemId, d?.let { rows.itemText(items.getValue(it.agendaItemId)) } ?: rows.decisionText(p!!),
                 d?.statedTerm ?: p?.statedTerm, t.dueOn, t.basis, t.basisHash, t.lawVersion, t.engineVersion,
                 executionStatus(its, today), its.map { it.view() }, latest[t.id]?.view())
         }

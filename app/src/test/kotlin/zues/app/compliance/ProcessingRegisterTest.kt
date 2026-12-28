@@ -497,6 +497,7 @@ class ProcessingRegisterTest {
             "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
             "assembly.vote.correction", "assembly.agenda_removal.reason", "assembly.paper_decision.decision_text",
             "assembly.paper_decision.correction_reason", "assembly.agenda_item.necessary_reason", "assembly.assembly.urgency_reason",
+            "assembly.agenda_item.text", "assembly.pending_agenda_item.text",
         )
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
         fields.forEach { assertThat(Register.TABLES.values.flatten()).contains(it.substringBeforeLast('.')) }

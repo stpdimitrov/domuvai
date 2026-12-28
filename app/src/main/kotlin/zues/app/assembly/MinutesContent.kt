@@ -63,7 +63,7 @@ data class MinutesContent(
                 when (it) {
                     MinutesPart.DATE -> date.isBlank()
                     MinutesPart.PLACE -> place.isBlank()
-                    MinutesPart.AGENDA -> agenda.isEmpty() || agenda.any { line -> line.item.text.isBlank() }
+                    MinutesPart.AGENDA -> agenda.isEmpty() || agenda.any { line -> line.item.words.isBlank() }
                     MinutesPart.ATTENDANCE -> representedPct == null || attendance.isEmpty() || attendance.any { line -> line.idealParts == null }
                     MinutesPart.VOTES, MinutesPart.DECISIONS -> undecided
                 }
@@ -124,6 +124,7 @@ class MinutesRecord(
     private val sittings: SittingRepository,
     private val attendance: AttendanceService,
     private val agenda: AgendaItemRepository,
+    private val rows: AssemblyRows,
     private val decisions: DecisionRepository,
     private val holdings: Holdings,
     private val archive: ProtocolArchiveRepository,
@@ -152,7 +153,7 @@ class MinutesRecord(
         return MinutesContent(
             sitting.sessionNo, sitting.weighedOn.toString(), assembly.place, sitting.represented,
             broughtParts(attendance.register(entranceId, assemblyId, sitting.sessionNo), held(TitleRole.OWN), held(TitleRole.USR)),
-            agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map { MinutesItem(it, decisions.findByAgendaItemId(it.id)) },
+            agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened).map { MinutesItem(it, decisions.findByAgendaItemId(it.id)) },
             assembly.decidingBody,
             assembly.scheduledAt,
             archiveMissing = !archive.existsByAssemblyId(assemblyId),
@@ -244,7 +245,7 @@ class MinutesController(private val minutes: MinutesRecord, private val who: Who
     }
 
     private fun view(line: MinutesItem) = MinutesItemView(
-        line.item.id, line.item.ordinal, line.item.text,
+        line.item.id, line.item.ordinal, line.item.words,
         line.decision?.let { MinutesVotesView(it.represented.percent(), it.tallyFor.percent(), it.tallyAgainst.percent(), it.tallyAbstain.percent()) },
         line.decision?.let { MinutesDecisionView(it.id, it.majorityRuleId, resultOf(it), it.outcome, it.absenteeHeld) },
     )

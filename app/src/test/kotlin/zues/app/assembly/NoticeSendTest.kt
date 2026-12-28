@@ -79,7 +79,7 @@ class NoticeSendTest {
     }
 
     private val convening = AssemblyService(aggregates, assemblies, agenda, LawMajorities(), clock, { "GA" }, RowsOnAggregates(aggregates))
-    private val notices = NoticeService(aggregates, assemblies, agenda, book, clock)
+    private val notices = NoticeService(aggregates, assemblies, agenda, RowsOnAggregates(aggregates), book, clock)
     private val electronic = NoticeSends(mock(), assemblies, postings, sends, aggregates, VoteRequestKeys(keyRows, aggregates, clock), clock, protocols, mock(), mock(), mock())
     private val reader = Asking(null, UUID.randomUUID())
 

@@ -43,6 +43,7 @@ class AssemblySealingIT {
     @Autowired lateinit var registry: RegistryService
     @Autowired lateinit var sealing: AssemblyFieldsToSeal
     @Autowired lateinit var rows: AssemblyRows
+    @Autowired lateinit var pendingAgenda: PendingAgenda
 
     /** One legacy row: its table, key column, sealed column, field and plaintext. */
     private class Legacy(val table: String, val key: String, val column: String, val field: PersonalField, val value: String, val id: UUID = UUID.randomUUID())
@@ -94,7 +95,7 @@ class AssemblySealingIT {
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
                 s.execute("INSERT INTO assembly.agenda_item (id, entrance_id, assembly_id, ordinal, text, item_type, majority_rule_id, necessary_reason) " +
-                    "VALUES ('${necessary.id}', '$entrance', $x, 1, 'покрив', 'MAJOR_REPAIR', 'r', '${necessary.value}')")
+                    "VALUES ('${necessary.id}', '$entrance', '${urgency.id}', 1, 'покривът над ап. на Стоян', 'MAJOR_REPAIR', 'r', '${necessary.value}')")
                 s.execute("INSERT INTO assembly.assembly (id, entrance_id, convened_by, convened_as, place, scheduled_at, mode, status, urgent, urgency_reason, convened_login_issuer, convened_login_subject, deciding_body) " +
                     "VALUES ('${urgency.id}', '$entrance', $x, 'BM', 'фоайе', now(), 'IN_PERSON', 'DRAFT', true, '${urgency.value}', 'i', 's', 'GENERAL_ASSEMBLY')")
             }
@@ -102,7 +103,13 @@ class AssemblySealingIT {
         // the same paper row also holds its text and why it corrected another (replica: the other need not exist)
         val text = Legacy("assembly.paper_decision", "id", "decision_text", DECISION_TEXT, "т", paper.id)
         val why = Legacy("assembly.paper_decision", "id", "correction_reason", CORRECTION_REASON, "Петър сгреши", paper.id)
-        return all + text + why
+        val pending = Legacy("assembly.pending_agenda_item", "id", "text", PENDING_TEXT, "Ратифициране: теч над Петър")
+        update(
+            "INSERT INTO assembly.pending_agenda_item (id, entrance_id, source_ref, text, rule_id, recorded_at) " +
+                "VALUES ('${pending.id}', '$entrance', 'wo-1', '${pending.value}', 'PM-MNT-003', now())",
+        )
+        val words = Legacy("assembly.agenda_item", "id", "text", AGENDA_TEXT, "покривът над ап. на Стоян", necessary.id)
+        return all + text + why + words + pending
     }
 
     /** [statement] on a connection scoped as [entrances] names, as [role] where one is given. */
@@ -122,11 +129,33 @@ class AssemblySealingIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new pending_agenda_item text is stored sealed, never in plaintext`() {
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка ${UUID.randomUUID()}", "А", "GA")).entranceId
+        val item = EntranceScope.within(EntranceScope.of(entrance)) { pendingAgenda.propose(entrance, "wo-new", "Ратифициране: теч над Петър", "PM-MNT-003") }
+        assertThat(item.text).isEqualTo("Ратифициране: теч над Петър")
+        val (plain, sealed) = raw(Legacy("assembly.pending_agenda_item", "id", "text", PENDING_TEXT, "", item.pendingItemId))
+        assertThat(plain).isNull()
+        assertThat(String(sealed!!, Charsets.UTF_8)).doesNotContain("Петър")
+    }
+
+    @Test
     fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка ${UUID.randomUUID()}", "А", "GA")).entranceId
         val all = legacy(entrance)
         val guarded = all.filter { it.table !in setOf("assembly.proxy", "assembly.agenda_item", "assembly.assembly") }   // a proxy's table never refused an update
         val shaped = "'\\x${"00".repeat(40)}'::bytea"
+        val pending = all.last()
+        // Rule: PM-SEC-010 — a pending item lets through the sealing alone: in the SYSTEM scope, nothing else changed, never deleted
+        val sealPending = "UPDATE assembly.pending_agenda_item SET text = NULL, text_sealed = $shaped"
+        refused(pending, "text = NULL, text_sealed = $shaped")
+        listOf("$sealPending, source_ref = 'друг'", "$sealPending, rule_id = 'PM-GA-001'", "$sealPending, entrance_id = '${UUID.randomUUID()}'").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, "$statement WHERE id = '${pending.id}'") }.describedAs(statement).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+        }
+        listOf("DELETE FROM assembly.pending_agenda_item WHERE id = '${pending.id}'", "TRUNCATE assembly.pending_agenda_item CASCADE").forEach { statement ->
+            assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+            assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
+        }
+        assertThat(raw(pending).first).isEqualTo(pending.value)
         // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
         guarded.forEach {
             refused(it, "${it.column} = 'друг'")
@@ -163,6 +192,11 @@ class AssemblySealingIT {
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
         }
         assertThat(all.map { raw(it).second!!.toList() }).isEqualTo(once)
+        // a sealed pending item takes no further change, in the SYSTEM scope neither
+        listOf("text_sealed = $shaped", "text = 'друг', text_sealed = NULL").forEach { set ->
+            assertThatThrownBy { asScope("SYSTEM", null, "UPDATE assembly.pending_agenda_item SET $set WHERE id = '${pending.id}'") }
+                .describedAs(set).isInstanceOf(SQLException::class.java).hasMessageContaining("append-only")
+        }
         // on a sealed row: neither another sealed value nor the plaintext back
         guarded.forEach {
             refused(it, "${it.column}_sealed = $shaped")

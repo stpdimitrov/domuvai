@@ -244,6 +244,18 @@ class AssemblyPersistenceIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new agenda_item text is stored sealed, never in plaintext`() {
+        val entranceId = entrance()
+        val base = "/api/assembly/entrances/$entranceId/assemblies"
+        val id = created(base, convening(manager(entranceId))).get("id").asText()
+        created("$base/$id/agenda", """{"text":"Отчет на управителя","itemType":"GENERAL"}""")
+        val raw = jdbc.queryForMap("SELECT text, text_sealed FROM assembly.agenda_item WHERE assembly_id = ?::uuid", id)
+        assertThat(raw["text"]).isNull()
+        assertThat(String(raw["text_sealed"] as ByteArray, Charsets.UTF_8)).doesNotContain("управителя")
+        assertThat(read(base, id).get("agenda").map { it.get("text").asText() }).containsExactly("Отчет на управителя")
+    }
+
+    @Test
     fun `PM-VOTE-004 an item typed COMMON_PART_USE_RIGHT is stored bound to all of the ideal parts, a luxury work refused and nothing stored`() {
         val entranceId = entrance()
         val base = "/api/assembly/entrances/$entranceId/assemblies"

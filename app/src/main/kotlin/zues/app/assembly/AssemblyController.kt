@@ -149,7 +149,7 @@ class AssemblyController(
     ): AgendaItemAdded =
         acts.addAgendaItem(who.of(signedIn), entranceId, assemblyId, request.text, request.itemType, request.absenteeEligible ?: false, request.respondentPartyId, request.necessaryReason)
             .let { (item, majority, noticeVoided) ->
-                AgendaItemAdded(item.id, item.ordinal, item.text, item.itemType, view(majority), noticeVoided, item.absenteeEligible, item.respondentPartyId, necessary(item))
+                AgendaItemAdded(item.id, item.ordinal, item.words, item.itemType, view(majority), noticeVoided, item.absenteeEligible, item.respondentPartyId, necessary(item))
         }
 
     // Rule: PM-GOV-007
@@ -209,7 +209,7 @@ class AssemblyController(
     // Rule: PM-GA-005
     private fun view(a: Assembly, agenda: List<AgendaItem>, minutes: Minutes? = null) = AssemblyView(
         a.id, a.entranceId, a.convenedBy, a.convenedAs, a.scheduledAt, a.place, a.mode, a.status, a.urgent, rows.open(a.entranceId, URGENCY_REASON, a.urgencyReasonSealed, a.urgencyReason), a.noticePostedAt,
-        agenda.map { AgendaItemView(it.id, it.ordinal, it.text, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, necessary(it), it.templateRef, it.citedReportId) },
+        agenda.map { AgendaItemView(it.id, it.ordinal, it.words, it.itemType, it.majorityRuleId, it.absenteeEligible, it.respondentPartyId, necessary(it), it.templateRef, it.citedReportId) },
         a.decidingBody, minutes?.dueOn, minutes?.overdue, minutes?.late,
         latestNoticeDay = if (unposted(a) && !a.urgent) latestNoticeDay(a.scheduledAt) else null,
         latestNoticeAt = if (unposted(a) && a.urgent) latestNoticeAt(a.scheduledAt) else null,

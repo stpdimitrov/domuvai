@@ -262,7 +262,7 @@ class GaDecisionsAdapter(
         )
         val posting = postings.findByAssemblyId(taken.assemblyId)?.takeIf { it.entranceId == entranceId }
             ?.let { PostingAct(it.postedOn, it.place, it.postedBy, it.recordedAt) }
-        val text = agenda.findById(taken.agendaItemId).orElseThrow().text
+        val text = rows.itemText(agenda.findById(taken.agendaItemId).orElseThrow())
         return DecisionAnnouncement(taken.id.toString(), text, LocalDate.parse(toSofiaDate(taken.decidedAt)), tally, null, posting, taken.statedTerm)
     }
 
@@ -335,7 +335,7 @@ class BindingDecisionsAdapter(
     // ponytail: one standing lookup per decision; batch it if an entrance's history grows past a few hundred
     override fun of(entranceId: UUID): List<BindingDecision> {
         val sitting = decisions.findByEntranceId(entranceId)
-        val texts = agenda.findAllById(sitting.map { it.agendaItemId }).associate { it.id to it.text }
+        val texts = agenda.findAllById(sitting.map { it.agendaItemId }).associate { it.id to rows.itemText(it) }
         val mergedOutcome = merged.findByEntranceId(entranceId).associate { it.supersedes to it.outcome }
         return sitting.map {
             BindingDecision(

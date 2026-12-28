@@ -149,8 +149,8 @@ internal fun noticeLacks(text: String, assembly: Assembly, items: List<AgendaIte
     if (assembly.place !in text) lacks += "мястото на събранието (${assembly.place})"
     if (items.isEmpty()) lacks += "дневният ред"
     val lines = text.lines().map { it.trim() }.toSet()
-    val agendaLines = items.sortedBy { it.ordinal }.map { it to "${it.ordinal}. ${it.text}" }   // as the posting act renders it (agendaText)
-    agendaLines.filter { (_, line) -> line !in lines }.forEach { (it, _) -> lacks += "точка ${it.ordinal} от дневния ред (${it.text})" }
+    val agendaLines = items.sortedBy { it.ordinal }.map { it to "${it.ordinal}. ${it.words}" }   // as the posting act renders it (agendaText)
+    agendaLines.filter { (_, line) -> line !in lines }.forEach { (it, _) -> lacks += "точка ${it.ordinal} от дневния ред (${it.words})" }
     val own = listOf(assembly.place).fold(text.lines().filterNot { it.trim() in agendaLines.map { (_, l) -> l } }.joinToString("\n")) { left, quoted -> left.replace(quoted, " ") }
     if (CONVENOR_WORDS[assembly.convenedAs]?.containsMatchIn(own) != true) lacks += "кой свиква събранието"   // not an item's word
     if (LATIN.containsMatchIn(own) || !CYRILLIC.containsMatchIn(own)) lacks += "текст на български език"
@@ -171,6 +171,7 @@ class NoticeReleases(
     private val acts: AssemblyActs,
     private val assemblies: AssemblyRepository,
     private val agenda: AgendaItemRepository,
+    private val rows: AssemblyRows,
     private val proposals: NoticeDrafts,
     private val aggregates: JdbcAggregateTemplate,
     private val releases: NoticeReleaseRepository,
@@ -197,7 +198,7 @@ class NoticeReleases(
     fun drafts(who: Asking, entranceId: UUID, assemblyId: UUID): List<ListedNoticeDraft> {
         acts.releaser(who, entranceId, assemblyId)
         val assembly = assemblies.findById(assemblyId).orElseThrow()
-        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened)
         val released = releases.findByAssemblyId(assemblyId).filter { it.entranceId == entranceId }.associateBy { it.proposalId }
         val cited = proposals.citing(entranceId, assemblyId)
         val uncited = (released.keys - cited.map { it.id }.toSet()).mapNotNull { proposals.find(it) }
@@ -239,7 +240,7 @@ class NoticeReleases(
             ?: throw NoSuchElementException("no draft $proposalId in entrance $entranceId")
         require(proposal.targetKind == NOTICE_KIND && proposal.capability == DRAFTED_BY) { "draft $proposalId is not a notice" }
         require(edited == null || edited.isNotBlank()) { "an edited notice has text" }
-        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId)
+        val items = agenda.findByAssemblyIdOrderByOrdinal(assemblyId).map(rows::opened)
         val lacks = noticeLacks(edited ?: proposal.content, assembly, items)
         if (lacks.isNotEmpty()) throw NoticeDraftIncomplete(lacks)
         return Triple(proposal, assembly, items)
