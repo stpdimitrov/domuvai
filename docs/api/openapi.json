@@ -2682,6 +2682,14 @@
         ],
         "type": "object"
       },
+      "CloseEscalationRequest": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CloseItem": {
         "properties": {
           "absenteeHeld": {
@@ -4600,6 +4608,13 @@
           "capability": {
             "type": "string"
           },
+          "closeReason": {
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "escalatedAt": {
             "format": "date-time",
             "type": "string"
@@ -4620,6 +4635,10 @@
           },
           "question": {
             "type": "string"
+          },
+          "readAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -4629,6 +4648,65 @@
           "escalatedBySubject",
           "escalationId",
           "interactionId"
+        ],
+        "type": "object"
+      },
+      "EscalationMarked": {
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "escalationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "escalationId"
+        ],
+        "type": "object"
+      },
+      "EscalationNotice": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "escalatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "escalationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "createdAt",
+          "engineVersion",
+          "escalatedAt",
+          "escalationId",
+          "id",
+          "lawVersion"
         ],
         "type": "object"
       },
@@ -14952,7 +15030,7 @@
             "description": "Bad Request"
           }
         },
-        "summary": "The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
+        "summary": "The entrance's escalations from the assistant, open and closed, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when, when it was first marked read, and when and why it was closed — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
         "tags": [
           "agent"
         ],
@@ -15018,6 +15096,135 @@
           "PM-AI-011",
           "PM-AI-006",
           "PM-AI-014"
+        ]
+      }
+    },
+    "/api/agent/entrances/{entranceId}/escalations/{escalationId}/close": {
+      "post": {
+        "operationId": "post_agent_entrances_entranceId_escalations_escalationId_close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "escalationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseEscalationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscalationMarked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason; 404 for one not of this entrance): once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-011",
+          "PM-SEC-004",
+          "PM-SEC-010",
+          "PM-PMC-005"
+        ]
+      }
+    },
+    "/api/agent/entrances/{entranceId}/escalations/{escalationId}/read": {
+      "post": {
+        "operationId": "post_agent_entrances_entranceId_escalations_escalationId_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "escalationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscalationMarked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Mark one escalation read, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): a 201 the first time, a 200 after, when the asker's first mark stands. A row is added beside the escalation, which is never edited",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-011",
+          "PM-SEC-004",
+          "PM-PMC-005"
         ]
       }
     },
@@ -21051,6 +21258,45 @@
         "x-rules": [
           "PM-SYS-006",
           "PM-GOV-008"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/escalation-notices": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_escalation_notices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EscalationNotice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "The entrance's notices that an interaction was handed to its manager from the assistant, oldest first: the escalation's id and time, never what was asked, with the basis, its hash and versions — for whoever may read the entrance's escalations (403 otherwise, naming PM-AI-011). No email or SMS is sent",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-AI-011",
+          "PM-SEC-010"
         ]
       }
     },

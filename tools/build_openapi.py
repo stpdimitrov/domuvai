@@ -137,6 +137,10 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/notices'):
    ("The entrance's notices that an assistant capability was demoted, oldest first: the capability, the class before and after, the day, the releases corrected over the window and the threshold passed, the basis with its hash and versions, and when the asker marked it seen — for whoever may read the entrance's escalations: the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011). Not a legal obligation: no due date, on no calendar. No email or SMS is sent",
     ['PM-AI-014', 'PM-SEC-001']),
+ ('get', '/api/compliance/entrances/{entranceId}/escalation-notices'):
+   ("The entrance's notices that an interaction was handed to its manager from the assistant, oldest first: the escalation's id and time, never what was asked, with the basis, its hash and versions — "
+    "for whoever may read the entrance's escalations (403 otherwise, naming PM-AI-011). No email or SMS is sent",
+    ['PM-AI-011', 'PM-SEC-010']),
  ('post', '/api/compliance/entrances/{entranceId}/notices/{noticeId}/seen'):
    ("Mark one demotion notice seen, by whoever may read it (403 otherwise; 404 for a notice not of this entrance): a 201 the first time, a 200 after, when the first mark stands. A row is added beside the notice, which is never edited",
     ['PM-AI-014', 'PM-SEC-004']),
@@ -729,9 +733,17 @@ RUNNING = {
     "(created false). An escalated answer is counted in the capability's escalation rate per model version; an escalated refusal or failure is listed, not counted",
     ['PM-AI-011', 'PM-AI-006', 'PM-AI-014']),
  ('get', '/api/agent/entrances/{entranceId}/escalations'):
-   ("The entrance's open escalations from the assistant, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when — for the manager or the board, "
-    "or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
+   ("The entrance's escalations from the assistant, open and closed, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when, when it was first marked read, "
+    "and when and why it was closed — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
+ ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/read'):
+   ("Mark one escalation read, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): "
+    "a 201 the first time, a 200 after, when the asker's first mark stands. A row is added beside the escalation, which is never edited",
+    ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
+ ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/close'):
+   ("Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason; 404 for one not of this entrance): "
+    "once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
+    ['PM-AI-011', 'PM-SEC-004', 'PM-SEC-010', 'PM-PMC-005']),
  ('get', '/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence'):
    ("One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened "
     "and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). "

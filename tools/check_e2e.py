@@ -609,6 +609,15 @@ CALLS[("GET", NOTICES)] = lambda e: (f"/api/compliance/entrances/{e}/notices", N
 CALLS[("POST", NOTICES + "/{noticeId}/seen")] = lambda e: (f"/api/compliance/entrances/{e}/notices/{NO_ONE}/seen", {})
 KEPT_BY_THE_BOARD |= {("GET", NOTICES), ("POST", NOTICES + "/{noticeId}/seen")}
 REFUSED_BY_DESIGN[("POST", NOTICES + "/{noticeId}/seen")] = 404
+# AGT-ESC-NOTICE (PM-AI-011): the escalation notices are the board's to read; the marks are asked on an escalation nothing
+# has, the API's 404, nothing recorded (REFUSED_BY_DESIGN).
+ESCALATION_NOTICES = "/api/compliance/entrances/{entranceId}/escalation-notices"
+CALLS[("GET", ESCALATION_NOTICES)] = lambda e: (f"/api/compliance/entrances/{e}/escalation-notices", None)
+MARKS = {AGENT + "/escalations/{escalationId}/read": {}, AGENT + "/escalations/{escalationId}/close": {"reason": "e2e"}}
+CALLS.update({("POST", path): lambda e, path=path, body=body: (path.replace("{entranceId}", str(e)).replace("{escalationId}", NO_ONE), body)
+              for path, body in MARKS.items()})
+KEPT_BY_THE_BOARD |= {("GET", ESCALATION_NOTICES)} | {("POST", path) for path in MARKS}
+REFUSED_BY_DESIGN.update({("POST", path): 404 for path in MARKS})
 # WEB-139 (PM-AI-013): the providers' agreements are the administrator's: asked with the controller's token the read is the API's
 # 403, and the POST names no provider, its 400 — nothing recorded (REFUSED_BY_DESIGN).
 PROVIDERS = "/api/agent/provider-agreements"

@@ -616,7 +616,7 @@ class ProcessingRegisterTest {
     fun `PM-SEC-005 agent's personal fields are in the register and sealed`() {
         val fields = listOf(
             "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
-            "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
+            "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason", "agent.escalation_mark.reason",
         )
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
@@ -629,6 +629,7 @@ class ProcessingRegisterTest {
             "released?.let { cipher.seal(r.entranceId, RELEASED, it) }" to "released?.toByteArray()",
             "cipher.seal(request.entranceId, CONTENT, proposal.text)" to "proposal.text.toByteArray()",
             "cipher.seal(entranceId, MODE_REASON, reason)" to "reason.toByteArray()",
+            "cipher.seal(entranceId, CLOSE_REASON, reason)" to "reason.toByteArray()",
         ).entries.zip(fields).forEach { (swap, field) ->
             val plain = sources.mapValues { (_, text) -> text.replace(swap.key, swap.value) }
             assertThat(plain).describedAs(field).isNotEqualTo(sources)

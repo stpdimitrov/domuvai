@@ -190,6 +190,7 @@ object Register {
             "agent.interaction_release",   // who released an assistant's output, and where (PM-AI-007)
             "agent.escalation",   // who handed their interaction with the assistant to the manager, and when (PM-AI-011)
             "agent.escalation_read",   // who of the entrance read its escalations, and which (PM-SEC-004)
+            "agent.escalation_mark",   // who of the entrance marked an escalation read or closed it, and when (PM-AI-011)
             "agent.interaction_read",   // who of the entrance read an interaction's evidence, which and when (PM-AI-007, PM-SEC-004)
             "agent.processing_mode_log",   // who set where the entrance's personal data may meet a model, and when (PM-AI-013)
             "agent.provider_agreement",   // who of the deployment recorded a model provider's processing agreement, and when (PM-AI-013)
@@ -250,7 +251,7 @@ object Register {
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
         // (SEC10-27: each one's hash is keyed under the key version that sealed it, as the released notice's are)
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
-        "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
+        "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason", "agent.escalation_mark.reason",   // why an escalation was closed (PM-AI-011)
         "policy.subject_request.reference", "policy.breach_incident.description",
         // who composes an association's body, and a named person's ground (health) for refusing to serve (SEC10-12); a
         // firm's insurance policy number and register number name no person, and stay plaintext
@@ -267,7 +268,7 @@ object Register {
         "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.agenda_binding",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
         "identity_org.house_rules_version", "compliance.sweep_run",
-        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.plaintext_left_log", "maintenance.passport_measure", "maintenance.repair_plan_item",
+        "compliance.registry_filing", "compliance.demotion_notice", "compliance.escalation_notice", "maintenance.plaintext_left_log", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
         "money.plaintext_left_log",   // which bases the one-off sealing left as written: row ids, no value (PM-SEC-004)
         "assembly.plaintext_kept_log",   // which paper decisions keep plaintext in their hashed basis: ids only (PM-SEC-004)

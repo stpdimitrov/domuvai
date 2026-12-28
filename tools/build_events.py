@@ -69,6 +69,7 @@ C = {
  "NoticeReleased":            ("assembly", {"release_id":U,"assembly_id":U,"proposal_id":U,"proposed_hash":"str","content_hash":"str","released_at":IN,"released_by_issuer":"str","released_by_subject":"str","hash_keyed":"bool?"}),
  "ProposalCreated":           ("agent", {"proposal_id":U,"capability":"str","target_kind":"str","content_hash":"str","basis_hash":"str","engine_version":"str","hash_keyed":"bool?"}),
  "CapabilityDemoted":         ("agent", {"class_log_id":U,"capability":"str","cls":"str","in_force_from":LD,"model_provider":"str","model_id":"str","model_version":"str","released":"int","corrected":"int","correction_threshold":"str","window":"str","engine_version":"str"}),
+ "InteractionEscalated":      ("agent", {"escalation_id":U,"entrance_id":U,"escalated_at":IN,"engine_version":"str"}),
  "ImportCommitted":           ("intake", {"import_id":U,"source_document_id":U,"rows_created":"int","rows_changed":"int","committed_by":U}),
  "ImportReverted":            ("intake", {"import_id":U,"reverted_by":U,"reverted_at":IN,"reason":"str"}),
 }

@@ -3,6 +3,7 @@ package zues.app.agent
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -166,7 +167,7 @@ class AgentEscalationIT {
         list(a, "I-manager").andExpect(status().isOk)
         EntranceScope.within(EntranceScope.System("test: even the login cannot change a row")) {
             for (table in listOf("agent.escalation", "agent.escalation_read")) {
-                for (sql in listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table", "TRUNCATE $table")) {
+                for (sql in listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table", "TRUNCATE $table CASCADE")) {
                     assertThatThrownBy { jdbc.execute(sql) }.describedAs(sql).hasStackTraceContaining("none is changed or removed")
                 }
             }
@@ -197,6 +198,74 @@ class AgentEscalationIT {
         escalate(a, "a-login-tied-to-nobody", asked).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-011"))
         assertThat(rows(a, "escalation")).isEmpty()
         assertThat(rows(b, "escalation")).isEmpty()
+    }
+
+    private fun escalationId(entrance: UUID, subject: String, question: UUID): UUID =
+        UUID.fromString(json.readTree(escalate(entrance, subject, question).andExpect(status().isCreated).andReturn().response.contentAsString)["escalationId"].asText())
+
+    private fun mark(entrance: UUID, subject: String, escalation: UUID, what: String, reason: String? = null) = mvc.perform(
+        post("/api/agent/entrances/$entrance/escalations/$escalation/$what").contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(mapOf("reason" to reason))).with(signedIn(subject)),
+    )
+
+    private fun notices(entrance: UUID, subject: String) = mvc.perform(get("/api/compliance/entrances/$entrance/escalation-notices").with(signedIn(subject)))
+
+    /** The listener runs after the commit, off the request's thread. */
+    private fun awaitNotice(entrance: UUID) = await().until {
+        EntranceScope.within(EntranceScope.of(entrance)) {
+            jdbc.queryForObject("SELECT count(*) FROM compliance.escalation_notice WHERE entrance_id = ?", Int::class.java, entrance)
+        } == 1
+    }
+
+    @Test
+    fun `PM-AI-011 an escalation is delivered to the manager as a notice naming its id and time, never the question`() {
+        val a = entrance("J")
+        val id = escalationId(a, "J-owner-1", ask(a, "J-owner-1"))
+        awaitNotice(a)
+        val body = notices(a, "J-manager").andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].escalationId").value(id.toString()))
+            .andExpect(jsonPath("$[0].escalatedAt").isNotEmpty)
+            .andReturn().response.contentAsString
+        assertThat(body).doesNotContain("Кога е събранието?", "J-owner-1")
+    }
+
+    @Test
+    fun `PM-AI-011 a reader who is not the entrance's manager or board is refused the notices and the marks`() {
+        val a = entrance("K")
+        val other = entrance("L")
+        val id = escalationId(a, "K-owner-1", ask(a, "K-owner-1"))
+        for (subject in listOf("K-owner-1", "L-manager")) {
+            notices(a, subject).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-011"))
+            mark(a, subject, id, "read").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-011"))
+            mark(a, subject, id, "close", "x").andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-AI-011"))
+        }
+        // another entrance's manager, on their own path, finds no such escalation
+        mark(other, "L-manager", id, "read").andExpect(status().isNotFound)
+        assertThat(rows(a, "escalation_mark")).isEmpty()
+    }
+
+    @Test
+    fun `PM-AI-011 a read mark and a close are added once each, the reason sealed, and never changed`() {
+        val a = entrance("M")
+        val id = escalationId(a, "M-owner-1", ask(a, "M-owner-1"))
+        mark(a, "M-manager", id, "read").andExpect(status().isCreated)
+        mark(a, "M-manager", id, "read").andExpect(status().isOk).andExpect(jsonPath("$.created").value(false))
+        mark(a, "M-manager", id, "close", " ").andExpect(status().isBadRequest)
+        mark(a, "M-manager", id, "close", "Отговорено по телефона").andExpect(status().isCreated)
+        mark(a, "M-manager", id, "close", "друга причина").andExpect(status().isOk).andExpect(jsonPath("$.created").value(false))
+        list(a, "M-manager").andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].readAt").isNotEmpty)
+            .andExpect(jsonPath("$[0].closedAt").isNotEmpty)
+            .andExpect(jsonPath("$[0].closeReason").value("Отговорено по телефона"))
+        val marks = rows(a, "escalation_mark")
+        assertThat(marks.map { it["kind"] }).containsExactlyInAnyOrder("READ", "CLOSED")
+        assertThat(marks.mapNotNull { it["reason_sealed"] as ByteArray? }.single().toString(Charsets.UTF_8)).doesNotContain("Отговорено")
+        EntranceScope.within(EntranceScope.System("test: even the login cannot change a row")) {
+            for (sql in listOf("UPDATE agent.escalation_mark SET role = role", "DELETE FROM agent.escalation_mark", "TRUNCATE agent.escalation_mark")) {
+                assertThatThrownBy { jdbc.execute(sql) }.describedAs(sql).hasStackTraceContaining("none is changed or removed")
+            }
+        }
     }
 
     @Test
