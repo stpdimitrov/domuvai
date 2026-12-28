@@ -55,8 +55,14 @@ interface FieldCipher {
 }
 
 /** A sealed value that does not open here: named by entrance and field, never by what it holds. */
-class SealedValueRefused(entranceId: UUID, field: PersonalField, why: String) :
+open class SealedValueRefused(entranceId: UUID, field: PersonalField, why: String) :
     IllegalStateException("a sealed ${field.qualified} of entrance $entranceId does not open: $why (PM-SEC-010)")
+
+/**
+ * The entrance's key itself is gone — no key in the keyring, or its KEK destroyed in the KMS (ADR-017 §2.5) — not a value
+ * changed or misplaced: a reader may show its row without the value. Every other refusal stays a failure.
+ */
+class EntranceKeyGone(entranceId: UUID, field: PersonalField) : SealedValueRefused(entranceId, field, "the entrance's key is gone")
 
 /**
  * The envelope cipher over the per-entrance keyring. A sealed value is a header — the format byte, the DEK's version and
@@ -91,6 +97,8 @@ class EnvelopeFieldCipher(private val keyring: Keyring) : FieldCipher {
         inScope(entranceId)
         if (sealed.size < HEADER + TAG || sealed[0] != FORMAT) throw SealedValueRefused(entranceId, field, "not a sealed value of this format")
         val version = ByteBuffer.wrap(sealed, 1, 4).int
+        // Rule: PM-SEC-010 — a shredded key is told apart from a changed value: a version the header misnames is not "gone"
+        try { keyring.current(entranceId).key.fill(0) } catch (e: NoSuchElementException) { throw EntranceKeyGone(entranceId, field) }
         val key = try { keyring.dek(entranceId, version) } catch (e: NoSuchElementException) {
             throw SealedValueRefused(entranceId, field, "it names key version $version, which the entrance does not hold")
         }

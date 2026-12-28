@@ -64,6 +64,23 @@ class FieldCipherTest {
     }
 
     @Test
+    fun `PM-SEC-010 a key that is gone is told apart from a value that was changed`() { system {
+        val kept = row(a)
+        val sealed = cipher(kept, row(b)).seal(a, phone, "+359 88 123 4567")
+        // no keyring row, or a KEK the KMS no longer holds (ADR-017 §2.5): the key is gone
+        assertThrows<EntranceKeyGone> { cipher(row(b)).open(a, phone, sealed) }
+        val destroyed = KeyringRow(a, 1, "local:entrance:destroyed", kept.wrappedDek)
+        assertThrows<EntranceKeyGone> { cipher(destroyed).open(a, phone, sealed) }
+        // a changed byte, or a header naming a version the entrance never held, is refused — never read as a key gone
+        val changed = sealed.copyOf().also { it[it.size - 1] = (it.last() + 1).toByte() }
+        val misnamed = sealed.copyOf().also { it[4] = 9 }
+        for (value in listOf(changed, misnamed)) {
+            val refused = assertThrows<SealedValueRefused> { cipher(kept).open(a, phone, value) }
+            assertThat(refused).isNotInstanceOf(EntranceKeyGone::class.java)
+        }
+    } }
+
+    @Test
     fun `PM-SEC-010 a ciphertext moved to another field does not open`() { system {
         val cipher = cipher(row(a))
         val sealed = cipher.seal(a, phone, "anna@example.bg")

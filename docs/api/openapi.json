@@ -5191,6 +5191,9 @@
           "description": {
             "type": "string"
           },
+          "descriptionWithheld": {
+            "type": "boolean"
+          },
           "entranceId": {
             "format": "uuid",
             "type": "string"
@@ -5221,7 +5224,7 @@
           "amountMinor",
           "billedTo",
           "currency",
-          "description",
+          "descriptionWithheld",
           "entranceId",
           "firmId",
           "invoiceId",

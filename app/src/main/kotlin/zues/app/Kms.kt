@@ -40,6 +40,7 @@ interface Kms {
      */
     fun wrap(keyId: String, dek: ByteArray, context: ByteArray): ByteArray
 
+    /** A KEK the KMS does not hold (destroyed, ADR-017 §2.5) is a [NoSuchElementException]; no answer is [KmsUnavailable]. */
     fun unwrap(keyId: String, wrapped: ByteArray, context: ByteArray): ByteArray
 }
 
