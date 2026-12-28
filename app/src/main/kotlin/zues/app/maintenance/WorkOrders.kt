@@ -1,11 +1,20 @@
 package zues.app.maintenance
 
+import java.sql.SQLException
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.assembly.GaDecisions
 import zues.app.assembly.PendingAgenda
 import zues.app.assembly.PendingAgendaItem
@@ -14,13 +23,6 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
-import java.sql.SQLException
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** A work order as raised: what is to be done, and its class — required (PM-MNT-001); [defectOf], the completed works it is a defect of (PM-MNT-016). */
 data class RaiseWorkOrder(val description: String? = null, val workClass: WorkClass? = null, val defectOf: UUID? = null)
@@ -59,9 +61,12 @@ data class WorkOrder(
 /** The policy refused the caller → 403 naming the rule. */
 class WorkOrderForbidden(val ruleId: String) : RuntimeException("refused by $ruleId")
 
+// Rule: PM-SEC-010
+internal val CONTRACTOR_OF_COMPLETION = PersonalField("maintenance.work_completion.contractor")
+
 /** The module's own tables, added to and read; both append-only — the database sees to that. */
 @Repository
-class WorkOrderStore(private val jdbc: JdbcClient) {
+class WorkOrderStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun add(entranceId: UUID, id: UUID, description: String, workClass: WorkClass, raisedOn: LocalDate, at: Instant, defectOf: UUID? = null) {
         jdbc.sql("INSERT INTO maintenance.work_order (id, entrance_id, description, work_class, raised_on, recorded_at, defect_of) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -69,8 +74,8 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
     }
 
     fun complete(entranceId: UUID, orderId: UUID, completion: Completion, at: Instant, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor, completed_on, warranty_months, works_category, commissioned_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(orderId, entranceId, completion.contractor, completion.completedOn, completion.warrantyMonths, completion.worksCategory?.name, completion.commissionedOn, Timestamp.from(at), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor_sealed, completed_on, warranty_months, works_category, commissioned_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(orderId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_COMPLETION, completion.contractor), completion.completedOn, completion.warrantyMonths, completion.worksCategory?.name, completion.commissionedOn, Timestamp.from(at), actedBy).update()
     }
 
     fun addEntry(entranceId: UUID, orderId: UUID, seq: Int, status: WorkStatus, decisionId: String?, rule: String, at: Instant, actedBy: UUID?, fundedFrom: Funding? = null) {
@@ -86,9 +91,9 @@ class WorkOrderStore(private val jdbc: JdbcClient) {
                     WorkOrderEntry(rs.getInt("seq"), WorkStatus.valueOf(rs.getString("status")), rs.getString("decision_id"), rs.getString("rule_id"), rs.getTimestamp("recorded_at").toInstant(),
                         rs.getString("funded_from")?.let(Funding::valueOf), rs.getObject("acted_by", UUID::class.java))
             }.list().groupBy({ it.first }, { it.second })
-        val completions = jdbc.sql("SELECT work_order_id, contractor, completed_on, warranty_months, works_category, commissioned_on FROM maintenance.work_completion WHERE entrance_id = ?")
+        val completions = jdbc.sql("SELECT work_order_id, contractor, contractor_sealed, completed_on, warranty_months, works_category, commissioned_on FROM maintenance.work_completion WHERE entrance_id = ?")
             .param(entranceId).query { rs, _ ->
-                rs.getObject("work_order_id", UUID::class.java) to Completion(rs.getString("contractor"), rs.getObject("completed_on", LocalDate::class.java), rs.getInt("warranty_months"),
+                rs.getObject("work_order_id", UUID::class.java) to Completion(rs.personal(cipher, entranceId, CONTRACTOR_OF_COMPLETION)!!, rs.getObject("completed_on", LocalDate::class.java), rs.getInt("warranty_months"),
                     rs.getString("works_category")?.let(WorksCategory::valueOf), rs.getObject("commissioned_on", LocalDate::class.java))
             }.list().toMap()
         return jdbc.sql("SELECT id, description, work_class, raised_on, defect_of FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")

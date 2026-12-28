@@ -2,10 +2,19 @@ package zues.app.maintenance
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.evidence.Documents
 import zues.app.identity_org.AssociationReading
 import zues.app.policy.Action
@@ -15,13 +24,6 @@ import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
-import java.security.MessageDigest
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** Who runs the programme the entrance applies to (PM-MNT-012: "state or EU programmes"). */
 enum class ProgrammeSource { STATE, EU }
@@ -70,9 +72,12 @@ internal object ProgrammeBasis {
     fun hash(basis: String): String = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
+// Rule: PM-SEC-010
+internal val STAGE_NOTE = PersonalField("maintenance.energy_programme_stage.note")
+
 /** The module's programme tables, added to and read; both append-only — the database sees to that. */
 @Repository
-class EnergyProgrammeStore(private val jdbc: JdbcClient) {
+class EnergyProgrammeStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun add(entranceId: UUID, p: EnergyProgramme, basis: String, actedBy: UUID?) {
         jdbc.sql(
@@ -85,18 +90,18 @@ class EnergyProgrammeStore(private val jdbc: JdbcClient) {
     }
 
     fun stage(entranceId: UUID, programmeId: UUID, s: ProgrammeStageEntry, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.energy_programme_stage (programme_id, entrance_id, stage, on_day, document_ids, work_order_ids, note, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?::uuid[], ?::uuid[], ?, ?, ?)")
-            .params(programmeId, entranceId, s.stage.name, s.on, s.documentIds.joinToString(",", "{", "}"), s.workOrderIds.joinToString(",", "{", "}"), s.note, Timestamp.from(s.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.energy_programme_stage (programme_id, entrance_id, stage, on_day, document_ids, work_order_ids, note_sealed, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?::uuid[], ?::uuid[], ?, ?, ?)")
+            .params(programmeId, entranceId, s.stage.name, s.on, s.documentIds.joinToString(",", "{", "}"), s.workOrderIds.joinToString(",", "{", "}"), s.note?.let { cipher.seal(entranceId, STAGE_NOTE, it) }, Timestamp.from(s.recordedAt), actedBy).update()
     }
 
     @Suppress("UNCHECKED_CAST")
     fun programmes(entranceId: UUID): List<EnergyProgramme> {
-        val stages = jdbc.sql("SELECT programme_id, stage, on_day, document_ids, work_order_ids, note, recorded_at FROM maintenance.energy_programme_stage WHERE entrance_id = ?")
+        val stages = jdbc.sql("SELECT programme_id, stage, on_day, document_ids, work_order_ids, note, note_sealed, recorded_at FROM maintenance.energy_programme_stage WHERE entrance_id = ?")
             .param(entranceId).query { rs, _ ->
                 rs.getObject("programme_id", UUID::class.java) to ProgrammeStageEntry(
                     ProgrammeStage.valueOf(rs.getString("stage")), rs.getObject("on_day", LocalDate::class.java),
                     (rs.getArray("document_ids").array as Array<UUID>).toList(), (rs.getArray("work_order_ids").array as Array<UUID>).toList(),
-                    rs.getString("note"), rs.getTimestamp("recorded_at").toInstant(),
+                    rs.personal(cipher, entranceId, STAGE_NOTE), rs.getTimestamp("recorded_at").toInstant(),
                 )
             }.list().groupBy({ it.first }, { it.second }).mapValues { (_, v) -> v.sortedBy { it.stage.ordinal } }
         return jdbc.sql(

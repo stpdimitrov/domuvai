@@ -1,10 +1,18 @@
 package zues.app.maintenance
 
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.evidence.Documents
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -13,12 +21,6 @@ import zues.app.policy.Resource
 import zues.app.registry.Units
 import zues.kernel.addCalendarDays
 import zues.kernel.toSofiaDate
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** How urgent the manager finds a reported defect (PM-MNT-014) — the class its SLA is set for. */
 enum class UrgencyClass { EMERGENCY, URGENT, ROUTINE }
@@ -59,13 +61,16 @@ fun defectDue(reportedOn: LocalDate, sla: DefectSla?, resolvedOn: LocalDate?, to
     return due to (resolvedOn ?: today).isAfter(due)
 }
 
+// Rule: PM-SEC-010
+internal val DEFECT_DESCRIPTION = PersonalField("maintenance.defect_report.description")
+
 /** The module's defect tables, added to and read; all append-only — the database sees to that. */
 @Repository
-class DefectStore(private val jdbc: JdbcClient) {
+class DefectStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun add(entranceId: UUID, id: UUID, by: UUID, r: ReportDefect, description: String, photos: List<UUID>, on: LocalDate, at: Instant) {
-        jdbc.sql("INSERT INTO maintenance.defect_report (id, entrance_id, reported_by, unit_id, common_part, description, photo_document_ids, reported_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?)")
-            .params(id, entranceId, by, r.unitId, r.commonPart, description, photos.joinToString(",", "{", "}"), on, Timestamp.from(at)).update()
+        jdbc.sql("INSERT INTO maintenance.defect_report (id, entrance_id, reported_by, unit_id, common_part, description_sealed, photo_document_ids, reported_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?)")
+            .params(id, entranceId, by, r.unitId, r.commonPart, cipher.seal(entranceId, DEFECT_DESCRIPTION, description), photos.joinToString(",", "{", "}"), on, Timestamp.from(at)).update()
     }
 
     fun addEntry(entranceId: UUID, reportId: UUID, e: DefectEntry, actedBy: UUID?) {
@@ -100,7 +105,7 @@ class DefectStore(private val jdbc: JdbcClient) {
             }.list().groupBy({ it.first }, { it.second })
         val slas = slas(entranceId)
         return jdbc.sql(
-            "SELECT id, reported_by, unit_id, common_part, description, photo_document_ids, reported_on FROM maintenance.defect_report " +
+            "SELECT id, reported_by, unit_id, common_part, description, description_sealed, photo_document_ids, reported_on FROM maintenance.defect_report " +
                 "WHERE entrance_id = ? AND (?::uuid IS NULL OR reported_by = ?::uuid) ORDER BY reported_on, recorded_at, id",
         ).params(entranceId, reportedBy, reportedBy).query { rs, _ ->
             val id = rs.getObject("id", UUID::class.java)
@@ -111,7 +116,7 @@ class DefectStore(private val jdbc: JdbcClient) {
             val (due, overdue) = defectDue(on, urgency?.let { defectSlaOn(slas, it, on) }, resolvedOn, today)
             @Suppress("UNCHECKED_CAST")
             DefectReport(
-                id, rs.getObject("reported_by", UUID::class.java), rs.getObject("unit_id", UUID::class.java), rs.getString("common_part"), rs.getString("description"),
+                id, rs.getObject("reported_by", UUID::class.java), rs.getObject("unit_id", UUID::class.java), rs.getString("common_part"), rs.personal(cipher, entranceId, DEFECT_DESCRIPTION)!!,
                 (rs.getArray("photo_document_ids").array as Array<UUID>).toList(), on, history.lastOrNull()?.status ?: DefectStatus.REPORTED, urgency,
                 history.firstNotNullOfOrNull { it.workOrderId }, due, overdue, history,
             )

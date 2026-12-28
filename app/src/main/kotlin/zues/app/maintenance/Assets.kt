@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.assembly.GaDecisions
 import zues.app.compliance.ScheduleTask
 import zues.app.compliance.ScheduledTasks
@@ -280,12 +282,15 @@ fun nextDue(type: AssetType, inspectedOn: LocalDate, stated: LocalDate?, kind: I
     return stated ?: held(type.checkDefaultCode)?.let { LocalDate.parse(statutoryDeadline(inspectedOn.toString(), it, inspectedOn.toString())) } ?: most
 }
 
-/** The calendar task an inspection's next obligation becomes (Rule: PM-MNT-006): owed by the manager, due its next-due day. */
+/**
+ * The calendar task an inspection's next obligation becomes (Rule: PM-MNT-006): owed by the manager, due its next-due day.
+ * Its text names no inspector: who that was is personal and stored only sealed, on the inspection (PM-SEC-010).
+ */
 // Rule: PM-MNT-006
 fun inspectionTask(asset: Asset, i: Inspection): ScheduleTask = ScheduleTask(
     asset.type.ruleId, "${asset.assetId}/${i.inspectionId}", i.nextDueOn,
     "next ${i.kind.label} of the ${asset.type} ${asset.assetId} (${asset.description}), owed by the entrance's manager: the inspection of " +
-        "${i.inspectedOn} by ${i.inspector} (${i.outcome}, certificate ${i.documentId}) states it due ${i.nextDueOn}",
+        "${i.inspectedOn} (${i.outcome}, certificate ${i.documentId}) states it due ${i.nextDueOn}",
 )
 
 /**
@@ -303,9 +308,13 @@ fun firstInspectionTask(asset: Asset, registeredOn: LocalDate): ScheduleTask {
     )
 }
 
+// Rule: PM-SEC-010
+internal val CONTRACTOR_OF_CONTRACT = PersonalField("maintenance.asset_contract.contractor")
+internal val INSPECTOR = PersonalField("maintenance.asset_inspection.inspector")
+
 /** The module's asset tables, added to and read; all append-only — the database sees to that. */
 @Repository
-class AssetStore(private val jdbc: JdbcClient) {
+class AssetStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun addAsset(entranceId: UUID, a: Asset, actedBy: UUID?) {
         val v = a.surveillance
@@ -328,27 +337,27 @@ class AssetStore(private val jdbc: JdbcClient) {
             }.optional().orElse(null)
 
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.asset_contract (id, asset_id, entrance_id, contractor, licence_ref, valid_from, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(c.contractId, assetId, entranceId, c.contractor, c.licenceRef, c.validFrom, c.validUntil, Timestamp.from(c.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.asset_contract (id, asset_id, entrance_id, contractor_sealed, licence_ref, valid_from, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(c.contractId, assetId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_CONTRACT, c.contractor), c.licenceRef, c.validFrom, c.validUntil, Timestamp.from(c.recordedAt), actedBy).update()
     }
 
     fun addInspection(entranceId: UUID, assetId: UUID, i: Inspection, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.asset_inspection (id, asset_id, entrance_id, inspected_on, inspector, document_id, outcome, next_due_on, task_id, recorded_at, acted_by, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(i.inspectionId, assetId, entranceId, i.inspectedOn, i.inspector, i.documentId, i.outcome.name, i.nextDueOn, i.taskId, Timestamp.from(i.recordedAt), actedBy, i.kind.name).update()
+        jdbc.sql("INSERT INTO maintenance.asset_inspection (id, asset_id, entrance_id, inspected_on, inspector_sealed, document_id, outcome, next_due_on, task_id, recorded_at, acted_by, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(i.inspectionId, assetId, entranceId, i.inspectedOn, cipher.seal(entranceId, INSPECTOR, i.inspector), i.documentId, i.outcome.name, i.nextDueOn, i.taskId, Timestamp.from(i.recordedAt), actedBy, i.kind.name).update()
     }
 
     fun assets(entranceId: UUID): List<Asset> {
-        val contracts = jdbc.sql("SELECT id, asset_id, contractor, licence_ref, valid_from, valid_until, recorded_at FROM maintenance.asset_contract WHERE entrance_id = ? ORDER BY valid_from, recorded_at")
+        val contracts = jdbc.sql("SELECT id, asset_id, contractor, contractor_sealed, licence_ref, valid_from, valid_until, recorded_at FROM maintenance.asset_contract WHERE entrance_id = ? ORDER BY valid_from, recorded_at")
             .param(entranceId).query { rs, _ ->
                 rs.getObject("asset_id", UUID::class.java) to ServiceContract(
-                    rs.getObject("id", UUID::class.java), rs.getString("contractor"), rs.getString("licence_ref"), rs.getObject("valid_from", LocalDate::class.java),
+                    rs.getObject("id", UUID::class.java), rs.personal(cipher, entranceId, CONTRACTOR_OF_CONTRACT)!!, rs.getString("licence_ref"), rs.getObject("valid_from", LocalDate::class.java),
                     rs.getObject("valid_until", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant(),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        val inspections = jdbc.sql("SELECT id, asset_id, inspected_on, inspector, document_id, outcome, next_due_on, task_id, recorded_at, kind FROM maintenance.asset_inspection WHERE entrance_id = ? ORDER BY inspected_on, recorded_at")
+        val inspections = jdbc.sql("SELECT id, asset_id, inspected_on, inspector, inspector_sealed, document_id, outcome, next_due_on, task_id, recorded_at, kind FROM maintenance.asset_inspection WHERE entrance_id = ? ORDER BY inspected_on, recorded_at")
             .param(entranceId).query { rs, _ ->
                 rs.getObject("asset_id", UUID::class.java) to Inspection(
-                    rs.getObject("id", UUID::class.java), rs.getObject("inspected_on", LocalDate::class.java), rs.getString("inspector"), rs.getObject("document_id", UUID::class.java),
+                    rs.getObject("id", UUID::class.java), rs.getObject("inspected_on", LocalDate::class.java), rs.personal(cipher, entranceId, INSPECTOR)!!, rs.getObject("document_id", UUID::class.java),
                     InspectionOutcome.valueOf(rs.getString("outcome")), rs.getObject("next_due_on", LocalDate::class.java), rs.getObject("task_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant(),
                     kind = InspectionKind.valueOf(rs.getString("kind")),
                 )

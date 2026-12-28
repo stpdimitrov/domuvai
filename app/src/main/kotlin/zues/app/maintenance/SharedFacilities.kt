@@ -1,10 +1,21 @@
 package zues.app.maintenance
 
+import java.math.BigDecimal
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Base64
+import java.util.UUID
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.EntranceScope
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Policy
@@ -16,14 +27,6 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import zues.law.JointMeetingMajority
 import zues.law.jointMeetingMajorityOn
-import java.math.BigDecimal
-import java.security.MessageDigest
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** What an agreement is for: a repair of a shared part (чл. 18, чл. 48 ал. 4 ЗУЕС), or any other shared matter. */
 enum class SharePurpose { SHARED_PART_REPAIR, OTHER }
@@ -124,26 +127,41 @@ fun allocateAcrossEntrances(total: Money, agreement: ShareAgreement): Map<UUID, 
     agreement.participants.zip(allocateByWeight(total, agreement.participants.map { it.sharePct.movePointRight(4).longValueExact() }))
         .associate { (p, m) -> p.entranceId to m }
 
+// Rule: PM-SEC-010
+internal val REPRESENTATIVE_NAME = PersonalField("maintenance.joint_meeting_representative.name")
+
+private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
 @Repository
-class SharedFacilityStore(private val jdbc: JdbcClient) {
+class SharedFacilityStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun add(entranceId: UUID, id: UUID, assetId: UUID, name: String, at: Instant, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.shared_facility (id, entrance_id, asset_id, name, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?)")
             .params(id, entranceId, assetId, name, Timestamp.from(at), actedBy).update()
     }
 
+    // Rule: PM-SEC-010 — a representative's name is stored only sealed, in its row and in the agreement's basis, which
+    // is kept as long as the agreement: basis_hash covers the basis as stored.
     fun agree(entranceId: UUID, facilityId: UUID, a: ShareAgreement, actedBy: UUID?) {
+        val sealed = a.participants.map { p -> p.representatives.map { cipher.seal(entranceId, REPRESENTATIVE_NAME, it.name) } }
+        val basis = basisOf(a.copy(participants = a.participants.mapIndexed { i, p ->
+            p.copy(representatives = p.representatives.mapIndexed { j, x -> x.copy(name = "sealed:" + Base64.getEncoder().encodeToString(sealed[i][j])) })
+        }))
         jdbc.sql("INSERT INTO maintenance.share_agreement (id, facility_id, entrance_id, purpose, separate_condominiums, basis_kind, meeting_held_on, majority, rule_id, basis, basis_hash, law_version, engine_version, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(a.agreementId, facilityId, entranceId, a.purpose.name, a.separateCondominiums, a.basis.name, a.meetingHeldOn, a.majority, a.ruleId, basisOf(a), a.basisHash, a.lawVersion, a.engineVersion, Timestamp.from(a.recordedAt), actedBy).update()
-        a.participants.forEach { p ->
+            .params(a.agreementId, facilityId, entranceId, a.purpose.name, a.separateCondominiums, a.basis.name, a.meetingHeldOn, a.majority, a.ruleId, basis, sha256(basis), a.lawVersion, a.engineVersion, Timestamp.from(a.recordedAt), actedBy).update()
+        a.participants.forEachIndexed { at, p ->
             jdbc.sql("INSERT INTO maintenance.share_participant (agreement_id, entrance_id, participant_entrance_id, share_pct, decision_id) VALUES (?, ?, ?, ?, ?)")
                 .params(a.agreementId, entranceId, p.entranceId, p.sharePct, p.decisionId).update()
             p.representatives.forEachIndexed { i, x ->
-                jdbc.sql("INSERT INTO maintenance.joint_meeting_representative (agreement_id, entrance_id, participant_entrance_id, seq, name, present, vote) VALUES (?, ?, ?, ?, ?, ?, ?)")
-                    .params(a.agreementId, entranceId, p.entranceId, i + 1, x.name, x.present, x.vote?.name).update()
+                jdbc.sql("INSERT INTO maintenance.joint_meeting_representative (agreement_id, entrance_id, participant_entrance_id, seq, name_sealed, present, vote) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                    .params(a.agreementId, entranceId, p.entranceId, i + 1, sealedAt(sealed, at, i, REPRESENTATIVE_NAME), x.present, x.vote?.name).update()
             }
         }
     }
+
+    /** The name of participant [at]'s representative [seq] as [agree] sealed it: the very bytes the basis names. */
+    private fun sealedAt(sealed: List<List<ByteArray>>, at: Int, seq: Int, field: PersonalField): ByteArray =
+        sealed[at][seq].also { check(field == REPRESENTATIVE_NAME) }
 
     fun disclosed(entranceId: UUID, facilityId: UUID, to: UUID, readBy: UUID?, at: Instant) {
         jdbc.sql("INSERT INTO maintenance.shared_facility_disclosure (id, entrance_id, facility_id, to_entrance_id, read_by, read_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -156,10 +174,10 @@ class SharedFacilityStore(private val jdbc: JdbcClient) {
             .params(entranceId, entranceId).query(UUID::class.java).list()
 
     fun facilities(entranceId: UUID): List<SharedFacility> {
-        val reps = jdbc.sql("SELECT agreement_id, participant_entrance_id, name, present, vote FROM maintenance.joint_meeting_representative WHERE entrance_id = ? ORDER BY seq")
+        val reps = jdbc.sql("SELECT agreement_id, participant_entrance_id, name, name_sealed, present, vote FROM maintenance.joint_meeting_representative WHERE entrance_id = ? ORDER BY seq")
             .param(entranceId).query { rs, _ ->
                 (rs.getObject("agreement_id", UUID::class.java) to rs.getObject("participant_entrance_id", UUID::class.java)) to
-                    Representative(rs.getString("name"), rs.getBoolean("present"), rs.getString("vote")?.let(RepresentativeVote::valueOf))
+                    Representative(rs.personal(cipher, entranceId, REPRESENTATIVE_NAME)!!, rs.getBoolean("present"), rs.getString("vote")?.let(RepresentativeVote::valueOf))
             }.list().groupBy({ it.first }, { it.second })
         val participants = jdbc.sql("SELECT agreement_id, participant_entrance_id, share_pct, decision_id FROM maintenance.share_participant WHERE entrance_id = ? ORDER BY share_pct DESC, participant_entrance_id")
             .param(entranceId).query { rs, _ ->
@@ -219,7 +237,7 @@ class SharedFacilityService(private val store: SharedFacilityStore, private val 
         val d = shareAgreement(r, { jointMeetingMajorityOn(it.toString()) }, today)
         store.agree(entranceId, facilityId, ShareAgreement(
             UUID.randomUUID(), d.purpose, d.separateCondominiums, d.basis, d.meetingHeldOn, d.majority, d.participants, "PM-ORG-010",
-            sha256(d.text), CATALOGUE_VERSION, ENGINE_VERSION, now(),
+            "", CATALOGUE_VERSION, ENGINE_VERSION, now(),
         ), by.party)
         return own(entranceId, facilityId)
     }
@@ -249,8 +267,6 @@ class SharedFacilityService(private val store: SharedFacilityStore, private val 
         if (by.login == null || !policy.decide(by, action, Resource.OfEntrance(entranceId), today).allowed) throw WorkOrderForbidden(action.governedBy)
         return today
     }
-
-    private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MICROS)
 }

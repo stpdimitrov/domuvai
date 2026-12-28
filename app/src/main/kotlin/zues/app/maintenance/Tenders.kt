@@ -2,11 +2,20 @@ package zues.app.maintenance
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.assembly.GaDecisions
 import zues.app.evidence.Documents
 import zues.app.policy.Action
@@ -16,13 +25,6 @@ import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
-import java.security.MessageDigest
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** Who approved a tender: the general assembly, by its decision, or the board, by its own. */
 enum class ApprovingBody { GENERAL_ASSEMBLY, BOARD }
@@ -77,9 +79,12 @@ internal object TenderBasis {
     fun hash(basis: String): String = MessageDigest.getInstance("SHA-256").digest(basis.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
+// Rule: PM-SEC-010
+internal val CONTRACTOR_OF_QUOTE = PersonalField("maintenance.work_quote.contractor")
+
 /** The module's tender tables, added to and read; all append-only — the database sees to that. */
 @Repository
-class TenderStore(private val jdbc: JdbcClient) {
+class TenderStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     fun addSetting(entranceId: UUID, s: TenderSetting, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.tender_setting (id, entrance_id, effective_from, threshold_minor, quotes_required, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -93,14 +98,14 @@ class TenderStore(private val jdbc: JdbcClient) {
             }.list()
 
     fun addQuote(entranceId: UUID, workOrderId: UUID, q: Quote, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.work_quote (id, work_order_id, entrance_id, contractor, amount_minor, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(q.quoteId, workOrderId, entranceId, q.contractor, q.amountMinor, q.documentId, Timestamp.from(q.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.work_quote (id, work_order_id, entrance_id, contractor_sealed, amount_minor, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(q.quoteId, workOrderId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_QUOTE, q.contractor), q.amountMinor, q.documentId, Timestamp.from(q.recordedAt), actedBy).update()
     }
 
     fun quotes(entranceId: UUID, workOrderId: UUID): List<Quote> =
-        jdbc.sql("SELECT id, contractor, amount_minor, document_id, recorded_at FROM maintenance.work_quote WHERE entrance_id = ? AND work_order_id = ? ORDER BY amount_minor, recorded_at, id")
+        jdbc.sql("SELECT id, contractor, contractor_sealed, amount_minor, document_id, recorded_at FROM maintenance.work_quote WHERE entrance_id = ? AND work_order_id = ? ORDER BY amount_minor, recorded_at, id")
             .params(entranceId, workOrderId).query { rs, _ ->
-                Quote(rs.getObject("id", UUID::class.java), rs.getString("contractor"), rs.getLong("amount_minor"), rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant())
+                Quote(rs.getObject("id", UUID::class.java), rs.personal(cipher, entranceId, CONTRACTOR_OF_QUOTE)!!, rs.getLong("amount_minor"), rs.getObject("document_id", UUID::class.java), rs.getTimestamp("recorded_at").toInstant())
             }.list()
 
     fun approve(entranceId: UUID, workOrderId: UUID, a: TenderApproval, basis: String, actedBy: UUID?) {
