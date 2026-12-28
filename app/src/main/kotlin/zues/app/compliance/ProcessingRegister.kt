@@ -195,7 +195,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation report, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -204,6 +204,7 @@ object Register {
         "money.fund_account.holder_name",
         "evidence.handover_pack.archive", "evidence.document.signature_report",
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
+        "evidence.document.signature_validation_report",
     )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */
@@ -218,6 +219,7 @@ object Register {
         "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
         "compliance.registry_filing", "compliance.demotion_notice", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
+        "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)
         "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)
     )
 }

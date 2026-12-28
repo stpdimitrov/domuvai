@@ -58,6 +58,8 @@ class LegacyPlaintextPurgeIT {
     @Autowired lateinit var files: LegacyFilesToSeal
     @Autowired lateinit var fields: LegacyFieldsToSeal
     @Autowired lateinit var packs: LegacyPacksToSeal
+    @Autowired internal lateinit var store: DocumentStore
+    @Autowired lateinit var transactions: org.springframework.transaction.support.TransactionTemplate
 
     private fun created(path: String, body: String, field: String) = UUID.fromString(
         json.readTree(
@@ -83,20 +85,20 @@ class LegacyPlaintextPurgeIT {
     private class Legacy(val entranceId: UUID, val id: UUID, val file: ByteArray)
 
     /** A constative protocol written before sealing: its file, custodian, breach and report all in plaintext. */
-    private fun legacyProtocol(entranceId: UUID = entrance(), file: ByteArray = "стар протокол ${UUID.randomUUID()}".toByteArray()): Legacy {
+    private fun legacyProtocol(entranceId: UUID = entrance(), file: ByteArray = "стар протокол ${UUID.randomUUID()}".toByteArray(), display: ByteArray? = null): Legacy {
         val author = party(entranceId)
         val id = UUID.randomUUID()
         val report = "<signer>Иван Петров</signer>".toByteArray()
         pastTriggers("evidence.blob", "blob_is_sealed") {
-            pastTriggers("evidence.document", "document_is_not_legacy", "document_names_are_sealed", "document_report_is_sealed") {
-                jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?) ON CONFLICT DO NOTHING", file, file)
+            pastTriggers("evidence.document", "document_is_not_legacy", "document_names_are_sealed", "document_report_is_sealed", "document_validation_report_is_sealed") {
+                listOfNotNull(file, display).forEach { jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?) ON CONFLICT DO NOTHING", it, it) }
                 jdbc.update(
-                    "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no, legacy_plaintext, " +
+                    "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, display_copy_hash, media_type, author_party_id, document_key, version_no, legacy_plaintext, " +
                         "paper_location, paper_custodian, breach_party_id, breach_description, breach_occurred_at, breach_location, " +
-                        "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result) " +
-                        "VALUES (?, ?, ?, 'CONSTATIVE_PROTOCOL', encode(sha256(?), 'hex'), 'application/pdf', ?, ?, 1, true, " +
-                        "'архив', 'Мария Иванова', ?, 'паркира в общия двор', now(), 'двора', ?, 'application/xml', encode(sha256(?), 'hex'), 'Валидатор', now(), 'TOTAL-PASSED')",
-                    id, entranceId, "party:$author", file, author, id, author, report, report,
+                        "signature_report, signature_report_media_type, signature_report_hash, signature_validator, signature_validated_at, signature_result, signature_validation_report) " +
+                        "VALUES (?, ?, ?, 'CONSTATIVE_PROTOCOL', encode(sha256(?), 'hex'), encode(sha256(?), 'hex'), 'application/pdf', ?, ?, 1, true, " +
+                        "'архив', 'Мария Иванова', ?, 'паркира в общия двор', now(), 'двора', ?, 'application/xml', encode(sha256(?), 'hex'), 'Валидатор', now(), 'TOTAL-PASSED', '{\"signer\": \"Иван Петров\"}')",
+                    id, entranceId, "party:$author", file, display, author, id, author, report, report,
                 )
             }
         }
@@ -152,6 +154,113 @@ class LegacyPlaintextPurgeIT {
         assertThat(read.paperOriginal!!.custodian).isEqualTo("Мария Иванова")
         assertThat(read.breach!!.description).isEqualTo("паркира в общия двор")
         assertThat(system { documents.signatureReport(legacy.entranceId, legacy.id) }).isEqualTo("<signer>Иван Петров</signer>".toByteArray())
+        // the older json report too, sealed as written
+        val older = jdbc.queryForMap("SELECT signature_validation_report::text AS plain, signature_validation_report_sealed AS sealed FROM evidence.document WHERE id = ?", legacy.id)
+        assertThat(older["plain"]).isNull()
+        assertThat(system { cipher.open(legacy.entranceId, VALIDATION_REPORT, older["sealed"] as ByteArray) }).isEqualTo("""{"signer": "Иван Петров"}""")
+        // a plaintext one is refused from now on
+        assertThatThrownBy {
+            jdbc.update("UPDATE evidence.document SET signature_validation_report = '{}' WHERE id = ?", legacy.id).also { check(it == 0) }
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no, signature_validation_report) " +
+                    "SELECT gen_random_uuid(), entrance_id, entity_ref, 'NOTICE', content_hash, media_type, author_party_id, gen_random_uuid(), 1, '{}' FROM evidence.document WHERE id = ?",
+                legacy.id,
+            )
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("stored only sealed")
+    }
+
+    @Test
+    fun `PM-SEC-010 a blob named only as a display copy is sealed and removed`() {
+        val display = "умален стар файл ${UUID.randomUUID()}".toByteArray()
+        val legacy = legacyProtocol(display = display)
+        sealAll()
+        assertThat(blobs(display)).isZero()
+        assertThat(EntranceScope.within(EntranceScope.of(legacy.entranceId)) { store.bytes(legacy.entranceId, sha256(display)) }).isEqualTo(display)
+    }
+
+    @Test
+    fun `PM-DOC-001 an entrance's own scope cannot remove a plaintext file another entrance still reads`() {
+        val file = "общ файл ${UUID.randomUUID()}".toByteArray()
+        val a = legacyProtocol(file = file)
+        legacyProtocol(file = file)                      // B names it too, and holds no sealed copy
+        EntranceScope.within(EntranceScope.of(a.entranceId)) { store.keepBytes(a.entranceId, sha256(file), file) }
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.of(a.entranceId)) {
+                transactions.execute { jdbc.update("DELETE FROM evidence.blob WHERE content_hash = ?", sha256(file)) }
+            }
+        }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("neither changed nor removed")
+        assertThat(blobs(file)).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-SEC-010 the copy of an entrance whose document is not of before is opened too`() {
+        val a = legacyProtocol()
+        val hash = sha256(a.file)
+        val b = entrance()
+        val author = party(b)
+        val wrong = system { cipher.sealBytes(b, UPLOADED_FILE, "подменен".toByteArray()) }
+        EntranceScope.within(EntranceScope.of(b)) {
+            transactions.execute {
+                jdbc.update("INSERT INTO evidence.sealed_blob (entrance_id, content_hash, bytes_sealed, stored_hash) VALUES (?, ?, ?, encode(sha256(?), 'hex'))", b, hash, wrong, wrong)
+                val id = UUID.randomUUID()
+                jdbc.update(
+                    "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no) " +
+                        "VALUES (?, ?, ?, 'NOTICE', ?, 'application/pdf', ?, ?, 1)",
+                    id, b, "assembly:${UUID.randomUUID()}", hash, author, id,
+                )
+            }
+        }
+        try {
+            assertThatThrownBy { system { files.sealExisting() } }.hasMessageContaining("the sealed copy of entrance $b")
+            assertThat(blobs(a.file)).isEqualTo(1)
+        } finally {
+            // B's copy made the file it names, so later runs go on
+            val right = system { cipher.sealBytes(b, UPLOADED_FILE, a.file) }
+            pastTriggers("evidence.sealed_blob", "sealed_blob_no_change") {
+                jdbc.update("UPDATE evidence.sealed_blob SET bytes_sealed = ?, stored_hash = encode(sha256(?), 'hex') WHERE entrance_id = ? AND content_hash = ?", right, right, b, hash)
+            }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-010 a mismatch on a later file rolls back the removal of an earlier one`() {
+        // two files, the good one first in the command's order (by hash)
+        val (good, bad) = generateSequence { "файл ${UUID.randomUUID()}".toByteArray() to "файл ${UUID.randomUUID()}".toByteArray() }
+            .first { (g, b) -> sha256(g) < sha256(b) }
+        legacyProtocol(file = good)
+        val wrongly = legacyProtocol(file = bad)
+        val wrong = system { cipher.sealBytes(wrongly.entranceId, UPLOADED_FILE, "подменен".toByteArray()) }
+        jdbc.update("INSERT INTO evidence.sealed_blob (entrance_id, content_hash, bytes_sealed, stored_hash) VALUES (?, ?, ?, encode(sha256(?), 'hex'))", wrongly.entranceId, sha256(bad), wrong, wrong)
+        try {
+            assertThatThrownBy { system { files.sealExisting() } }.hasMessageContaining("is missing or is not the file")
+            assertThat(blobs(good)).isEqualTo(1)
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.sealed_blob WHERE content_hash = ?", Int::class.java, sha256(good))).isZero()
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.plaintext_purge_log WHERE content_hash = ?", Int::class.java, sha256(good))).isZero()
+        } finally {
+            pastTriggers("evidence.sealed_blob", "sealed_blob_deleted_only_when_unnamed_and_logged") {
+                jdbc.update("DELETE FROM evidence.sealed_blob WHERE entrance_id = ? AND content_hash = ?", wrongly.entranceId, sha256(bad))
+            }
+        }
+    }
+
+    @Test
+    fun `PM-DOC-008 a report that is not the one its hash names keeps its plaintext`() {
+        val legacy = legacyProtocol()
+        val constraint = "document_signature_report_whole"
+        val definition = jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ?", String::class.java, constraint)!!
+        fun setHash(sql: String) = pastTriggers("evidence.document", "document_changes_only_its_retention") {
+            jdbc.update("UPDATE evidence.document SET signature_report_hash = $sql WHERE id = ?", legacy.id)
+        }
+        jdbc.execute("ALTER TABLE evidence.document DROP CONSTRAINT $constraint")
+        try {
+            setHash("repeat('0', 64)")
+            assertThatThrownBy { system { fields.sealExisting() } }.hasMessageContaining("is not the one its hash names")
+            assertThat(jdbc.queryForObject("SELECT signature_report FROM evidence.document WHERE id = ?", ByteArray::class.java, legacy.id))
+                .isEqualTo("<signer>Иван Петров</signer>".toByteArray())
+        } finally {
+            setHash("encode(sha256(signature_report), 'hex')")
+            jdbc.execute("ALTER TABLE evidence.document ADD CONSTRAINT $constraint $definition")
+        }
     }
 
     @Test
@@ -185,6 +294,18 @@ class LegacyPlaintextPurgeIT {
         assertThat(lines).anyMatch { it.contains("plaintext file(s) removed") && it.contains(sha256(legacy.file)) && it.contains(legacy.entranceId.toString()) }
         assertThat(lines).anyMatch { it.contains("sealed in place") && it.contains(legacy.id.toString()) }
         assertThat(lines.joinToString()).doesNotContain(String(legacy.file), "Мария Иванова", "паркира", "Иван Петров")
+        // the durable record, written with the change: the file by its hash in its entrance, the document by its id
+        val rows = jdbc.queryForList(
+            "SELECT what, row_id, content_hash, array_to_string(columns, ',') AS columns FROM evidence.plaintext_purge_log WHERE entrance_id = ? ORDER BY what", legacy.entranceId,
+        )
+        assertThat(rows.map { listOf(it["what"], it["row_id"], it["content_hash"], it["columns"]) }).containsExactly(
+            listOf("evidence.blob", null, sha256(legacy.file), "bytes"),
+            listOf("evidence.document", legacy.id, sha256(legacy.file), "paper_custodian,breach_description,signature_report,signature_validation_report"),
+        )
+        // and it is kept as written
+        listOf("UPDATE evidence.plaintext_purge_log SET columns = ARRAY['x'] WHERE entrance_id = ?", "DELETE FROM evidence.plaintext_purge_log WHERE entrance_id = ?").forEach { sql ->
+            assertThatThrownBy { jdbc.update(sql, legacy.entranceId) }.describedAs(sql).isInstanceOf(DataAccessException::class.java).hasMessageContaining("neither changed nor removed")
+        }
     }
 
     @Test

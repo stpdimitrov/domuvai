@@ -531,7 +531,7 @@ class DocumentsPersistenceIT {
         val authorB = party(b)
         fun named(sealedCopy: Boolean) = EntranceScope.within(EntranceScope.of(b)) {
             transactions.execute {
-                if (sealedCopy) sealedRow(b, hash, "не е файлът".toByteArray())
+                if (sealedCopy) sealedRow(b, hash, cipher.sealBytes(b, UPLOADED_FILE, file))
                 val id = UUID.randomUUID()
                 jdbc.update(
                     "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no) " +
