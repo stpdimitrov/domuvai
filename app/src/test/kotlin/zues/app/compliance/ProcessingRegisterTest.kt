@@ -636,4 +636,16 @@ class ProcessingRegisterTest {
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
         }
     }
+
+    @Test
+    fun `PM-SEC-005 money's personal fields are in the register and sealed - the firm invoice's description`() {
+        val field = "money.firm_invoice.description"
+        assertThat(Register.PERSONAL_FIELDS).contains(field)
+        assertThat(Register.TABLES.getValue(DataCategory.PAYMENTS)).contains("money.firm_invoice")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the ledger's write is found, and the gate fires when it writes the plaintext column instead
+        val plain = sources.mapValues { (_, text) -> text.replace("mandate_id, period, description_sealed,", "mandate_id, period, description,") }
+        assertThat(plain).isNotEqualTo(sources)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+    }
 }

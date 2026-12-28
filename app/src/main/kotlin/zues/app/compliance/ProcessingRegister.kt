@@ -201,7 +201,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda, a paper decision's text and why it was corrected, why an item is necessary and a meeting urgent; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. In the book, an animal's passport number, a management contract's notary deed, the agreed owner–user terms and the reason of an answered declaration. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; a handover signature, why a disbursement was urgent, an emergency or cancelled, why a charge or a report was corrected; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda, a paper decision's text and why it was corrected, why an item is necessary and a meeting urgent; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board; and, in the access rules' records, a data subject's request reference and what a recorded breach was. In maintenance, the names and free text listed below. In the book, an animal's passport number, a management contract's notary deed, the agreed owner–user terms and the reason of an answered declaration. In money also, what a management-fee invoice is for. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -218,6 +218,7 @@ object Register {
         "money.fund_handover_signature.signature", "money.fund_disbursement.emergency_justification",
         "money.fund_disbursement.urgent_reason", "money.fund_disbursement.cancel_reason",
         "money.charge_note.reason", "money.monthly_report_correction.reason",
+        "money.firm_invoice.description",
         "evidence.handover_pack.archive", "evidence.document.signature_report",
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
         "evidence.document.signature_validation_report",
@@ -258,6 +259,7 @@ object Register {
         "identity_org.house_rules_version", "compliance.sweep_run",
         "compliance.registry_filing", "compliance.demotion_notice", "maintenance.plaintext_left_log", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
+        "money.plaintext_left_log",   // which bases the one-off sealing left as written: row ids, no value (PM-SEC-004)
         "assembly.plaintext_kept_log",   // which paper decisions keep plaintext in their hashed basis: ids only (PM-SEC-004)
         "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)
         "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)
