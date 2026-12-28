@@ -1,5 +1,8 @@
 package zues.app.money
 
+import zues.app.FieldCipher
+import org.springframework.jdbc.core.JdbcTemplate
+import org.mockito.Mockito.mockingDetails
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -68,7 +71,24 @@ class EnforcementPacketTest {
         }
     }
     private val names = PartyNames { _, _, ids, _ -> ids.associateWith { "Иван Петров" } }
-    private val service = EnforcementPacketService(packets, ArrearsService(postings) { 30L }, decisions, holdings, names, units, aggregates, mock(), clock)
+    private val cipher: FieldCipher = mock {
+        on { seal(any(), any(), any()) } doAnswer { it.getArgument<String>(2).reversed().toByteArray() }
+        on { open(any(), any(), any()) } doAnswer { String(it.getArgument<ByteArray>(2)).reversed() }
+    }
+    private val jdbc: JdbcTemplate = mock()
+    private val writer = EnforcementPacketWriter(jdbc, cipher)
+    private val service = EnforcementPacketService(packets, ArrearsService(postings) { 30L }, decisions, holdings, names, units, aggregates, jdbc, clock, writer)
+
+    /** The packets written, rebuilt from what the insert bound, in its column order. */
+    private fun rows(): List<EnforcementPacketRow> = mockingDetails(jdbc).invocations
+        .filter { it.method.name == "update" }
+        .map { call ->
+            val a = call.arguments.drop(1).flatMap { if (it is Array<*>) it.toList() else listOf(it) }
+            EnforcementPacketRow(
+                a[0] as UUID, a[1] as UUID, a[2] as UUID, a[3] as String, a[4] as LocalDate, a[5] as Long,
+                JsonbValue(a[6] as String), a[7] as String, a[8] as String, a[9] as String, a[10] as String, a[11] as UUID?,
+            )
+        }
 
     private fun posted(date: String, amountMinor: Long) {
         ledger += PostingRow(UUID.randomUUID(), entranceId, UUID.randomUUID(), Ledger.RECEIVABLE, unitId, amountMinor, "EUR", LocalDate.parse(date), null)
@@ -77,7 +97,7 @@ class EnforcementPacketTest {
 
     private fun issue(key: String): EnforcementPacketView {
         val view = service.issue(entranceId, unitId, decisionId, key, manager, "PM-SEC-001")
-        stored += inserted.filterIsInstance<EnforcementPacketRow>().last()
+        stored += rows().last()
         whenever(packets.findById(stored.last().id)).thenReturn(Optional.of(stored.last()))
         whenever(packets.findByUnitId(unitId)).thenReturn(stored.toList())
         return view
@@ -114,12 +134,14 @@ class EnforcementPacketTest {
         assertThat(c.debtors).containsExactly(PacketDebtor(owner, "1", "Иван Петров"))
         assertThat(c.announcement).isEqualTo(PacketAnnouncement("2026-04-05", "входа", act.recordedBy, "2026-04-05T08:00:00Z"))
         assertThat(stored.single().basis.json).doesNotContain("Иван Петров")   // the name is served from the book, never copied
+        // Rule: PM-SEC-010 — the decision's words are not in the basis
+        assertThat(stored.single().basis.json).contains("textSealed").doesNotContain("Месечна вноска")
 
         announced = announced!!.copy(posting = null, tally = null, protocolRef = "Протокол 3")   // a paper decision records no act
         assertThatThrownBy { issue("k-2") }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("announcement")
         announced = null                                                                          // not passed, or not this entrance's
         assertThatThrownBy { issue("k-3") }.isInstanceOf(PacketRefused::class.java)
-        assertThat(inserted.filterIsInstance<EnforcementPacketRow>()).hasSize(1)
+        assertThat(rows()).hasSize(1)
     }
 
     @Test
@@ -129,7 +151,7 @@ class EnforcementPacketTest {
         posted("2026-07-01", 10_000)
         whenever(holdings.inForce(entranceId, LocalDate.parse("2026-09-10"), TitleRole.OWN)).thenReturn(HeldOn(emptyList(), emptyList()))
         assertThatThrownBy { issue("k-2") }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("no owner")
-        assertThat(inserted.filterIsInstance<EnforcementPacketRow>()).isEmpty()
+        assertThat(rows()).isEmpty()
     }
 
     @Test
