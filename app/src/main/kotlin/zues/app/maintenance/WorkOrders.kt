@@ -62,15 +62,17 @@ data class WorkOrder(
 class WorkOrderForbidden(val ruleId: String) : RuntimeException("refused by $ruleId")
 
 // Rule: PM-SEC-010
+internal val ORDER_DESCRIPTION = PersonalField("maintenance.work_order.description")
 internal val CONTRACTOR_OF_COMPLETION = PersonalField("maintenance.work_completion.contractor")
 
 /** The module's own tables, added to and read; both append-only — the database sees to that. */
 @Repository
 class WorkOrderStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, id: UUID, description: String, workClass: WorkClass, raisedOn: LocalDate, at: Instant, defectOf: UUID? = null) {
-        jdbc.sql("INSERT INTO maintenance.work_order (id, entrance_id, description, work_class, raised_on, recorded_at, defect_of) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .params(id, entranceId, description, workClass.name, raisedOn, Timestamp.from(at), defectOf).update()
+        jdbc.sql("INSERT INTO maintenance.work_order (id, entrance_id, description_sealed, work_class, raised_on, recorded_at, defect_of) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(id, entranceId, cipher.seal(entranceId, ORDER_DESCRIPTION, description), workClass.name, raisedOn, Timestamp.from(at), defectOf).update()
     }
 
     // Rule: PM-SEC-010
@@ -97,7 +99,7 @@ class WorkOrderStore(private val jdbc: JdbcClient, private val cipher: FieldCiph
                 rs.getObject("work_order_id", UUID::class.java) to Completion(rs.personal(cipher, entranceId, CONTRACTOR_OF_COMPLETION)!!, rs.getObject("completed_on", LocalDate::class.java), rs.getInt("warranty_months"),
                     rs.getString("works_category")?.let(WorksCategory::valueOf), rs.getObject("commissioned_on", LocalDate::class.java))
             }.list().toMap()
-        return jdbc.sql("SELECT id, description, work_class, raised_on, defect_of FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")
+        return jdbc.sql("SELECT id, description, description_sealed, work_class, raised_on, defect_of FROM maintenance.work_order WHERE entrance_id = ? ORDER BY raised_on, recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
                 val workClass = WorkClass.valueOf(rs.getString("work_class"))
@@ -106,7 +108,7 @@ class WorkOrderStore(private val jdbc: JdbcClient, private val cipher: FieldCiph
                 val history = entries[id].orEmpty()
                 // a defect's works were completed before it was raised, and neither is ever changed: its route is as it was routed
                 val route = if (defectOf == null) routeOf(workClass, raised) else defectRouteOf(workClass, raised, completions[defectOf])
-                WorkOrder(id, rs.getString("description"), workClass, raised, history.last().status, route, history, defectOf = defectOf, completion = completions[id])
+                WorkOrder(id, rs.personal(cipher, entranceId, ORDER_DESCRIPTION)!!, workClass, raised, history.last().status, route, history, defectOf = defectOf, completion = completions[id])
             }.list()
     }
 }

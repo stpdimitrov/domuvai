@@ -72,6 +72,7 @@ object Register {
             listOf(
                 Purpose("кой заема длъжност в органите на управление към дата", listOf("PM-GOV-002", "PM-GOV-004", "PM-SEC-011")),
                 Purpose("календарът на законовите задължения", listOf("PM-SYS-011")),
+                Purpose("основанието на задача от календара, записана преди шифроването, назовава проверяващия или издателя на техническия паспорт", listOf("PM-SYS-011", "PM-SEC-010")),
                 Purpose("вписването на отказ да се участва в управителния съвет и законовото му основание, което може да е здравословно състояние", listOf("PM-GOV-009")),
                 Purpose("договорът за управление на затворения комплекс и вписването му в Агенцията по вписванията", listOf("PM-ORG-006", "PM-ORG-007")),
                 Purpose("подаването на данните на етажната собственост в общинския регистър и потвърждението му", listOf("PM-REG-001", "PM-REG-002", "PM-REG-008")),
@@ -85,6 +86,7 @@ object Register {
                 Purpose("упълномощаването на представител", listOf("PM-GA-009")),
                 Purpose("искането на собствениците за свикване", listOf("PM-GA-003")),
                 Purpose("неизменимият запис на гласуването", listOf("PM-VOTE-014")),
+                Purpose("точката за утвърждаване на неотложни работи повтаря описанието им, което може да назовава лице", listOf("PM-MNT-003")),
             ),
         ),
         RegisterEntry(
@@ -125,6 +127,7 @@ object Register {
         DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
+            "compliance.statutory_task", "compliance.statutory_task_met",   // a basis of before SEC10-11 names an inspector or a passport's issuer (PM-SYS-011)
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.pm_data_agreement", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "identity_org.service_level", "compliance.task",
             "registry.management_contract",
             "identity_org.municipal_access", "identity_org.municipal_access_end", "identity_org.municipal_access_act",   // name the party given the municipality's export and the login that recorded it (PM-SEC-001)
@@ -136,6 +139,7 @@ object Register {
             "compliance.obligation_record",   // names who reassigned an obligation or named its evidence (PM-MNT-006)
             "registry.party_contact_entry", "registry.container_application", "registry.container_acknowledgement",
             "registry.common_part_entry",   // names who entered each part of the catalogue of common parts (PM-ORG-008)
+            "maintenance.work_order",   // the free text of the works, which may name or describe a person (PM-MNT-001)
             "maintenance.work_order_entry",   // names the manager or board member who recorded each step (PM-MNT-003)
             "maintenance.work_completion",   // names who recorded it, and the contractor — a sole trader is a person (PM-MNT-016)
             "maintenance.technical_passport",   // names who recorded it, and its issuer — an engineer may be a person (PM-MNT-005)
@@ -150,6 +154,7 @@ object Register {
             "maintenance.shared_facility", "maintenance.share_agreement", "maintenance.share_participant", "maintenance.joint_meeting_representative",   // name who recorded them, and each entrance's representatives at a joint meeting with their votes (PM-ORG-010)
         ),
         DataCategory.VOTES_AND_PROXIES to setOf(
+            "assembly.pending_agenda_item",   // its text repeats a work order's description, which may name a person (PM-MNT-003, #1389)
             "assembly.vote", "assembly.absentee_ballot", "assembly.proxy", "assembly.attendance", "assembly.identity_verification",
             "assembly.petition", "assembly.petition_signature", "assembly.petition_unlock", "assembly.assembly", "assembly.notice_posting",
             "assembly.notice_send", "assembly.protocol_posting", "assembly.paper_protocol_posting", "assembly.merged_decision",
@@ -218,6 +223,9 @@ object Register {
         // be a person, a sole trader included — and the free text written about a defect, a violation, access or a stage
         "maintenance.joint_meeting_representative.name", "maintenance.asset_contract.contractor", "maintenance.asset_inspection.inspector",
         "maintenance.work_quote.contractor", "maintenance.work_completion.contractor", "maintenance.defect_report.description",
+        // SEC10-17: a work order's description copies a defect's. Left plaintext: a passport measure's, an asset's and a
+        // plan item's text (the building's works and equipment), a defect's common_part and a shared facility's name (places)
+        "maintenance.work_order.description",
         "maintenance.violation.description", "maintenance.violation_step.note", "maintenance.access_answer.refusal_reason",
         "maintenance.access_escalation.note", "maintenance.energy_programme_stage.note", "maintenance.technical_passport.issuer",
         "assembly.paper_decision.custodian", "assembly.protocol_archive.custodian", "assembly.proxy.bar_registration",
@@ -242,10 +250,10 @@ object Register {
     val NO_PERSONAL_DATA: Set<String> = setOf(
         "registry.condominium", "registry.entrance", "registry.reverted_import",
         "assembly.protocol", "assembly.execution_task",
-        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.pending_agenda_item", "assembly.agenda_binding",
+        "assembly.execution_due_recomputed", "assembly.standing_authorisation", "assembly.vote_request_key", "assembly.agenda_binding",
         "money.charge_run", "money.tariff_version", "money.budget", "money.annual_accounts", "money.fund_measure", "money.fund_request_key",
-        "identity_org.house_rules_version", "compliance.sweep_run", "compliance.statutory_task", "compliance.statutory_task_met",
-        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.work_order", "maintenance.passport_measure", "maintenance.repair_plan_item",
+        "identity_org.house_rules_version", "compliance.sweep_run",
+        "compliance.registry_filing", "compliance.demotion_notice", "maintenance.plaintext_left_log", "maintenance.passport_measure", "maintenance.repair_plan_item",
         "law.source_document", "law.source_retrieval", "law.review_task", "law.source_incident", "law.watch_item",   // the statute as published
         "assembly.plaintext_kept_log",   // which paper decisions keep plaintext in their hashed basis: ids only (PM-SEC-004)
         "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)

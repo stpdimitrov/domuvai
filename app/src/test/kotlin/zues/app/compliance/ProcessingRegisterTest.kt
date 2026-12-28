@@ -539,6 +539,7 @@ class ProcessingRegisterTest {
             "maintenance.work_quote.contractor", "maintenance.work_completion.contractor", "maintenance.defect_report.description",
             "maintenance.violation.description", "maintenance.violation_step.note", "maintenance.access_answer.refusal_reason",
             "maintenance.access_escalation.note", "maintenance.energy_programme_stage.note", "maintenance.technical_passport.issuer",
+            "maintenance.work_order.description",
         )
         assertThat(Register.PERSONAL_FIELDS.filter { it.startsWith("maintenance.") }).containsExactlyInAnyOrderElementsOf(fields)
         fields.forEach { assertThat(Register.TABLES.values.flatten()).contains(it.substringBeforeLast('.')) }
