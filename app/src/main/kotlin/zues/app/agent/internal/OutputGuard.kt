@@ -27,7 +27,7 @@ class OutputGuard(private val law: (String, LegalDate) -> Constant? = { code, on
         val cited = output.grounding.ruleIds.toSet()
         val fills = HashMap<String, String>()
         for (slot in ANY_SLOT.findAll(output.text).map { it.value }.distinct()) {
-            val (rule, code) = SLOT.matchEntire(slot)?.destructured ?: return Guarded.Blocked("not a slot: $slot")
+            val (rule, code) = SLOT.matchEntire(slot)?.destructured ?: return Guarded.Blocked("not a slot")   // the slot is the model's text: never quoted in a plaintext reason (PM-SEC-010)
             if (rule !in cited) return Guarded.Blocked("a slot of $rule, which the output does not cite")
             val row = law(code, on)
             if (row == null || row.rule != rule) return Guarded.Blocked("no constant $code of $rule in force on $on")

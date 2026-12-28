@@ -495,6 +495,34 @@ class ProcessingRegisterTest {
     }
 
     @Test
+    fun `PM-SEC-005 agent's personal fields are in the register and sealed`() {
+        val fields = listOf(
+            "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
+            "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
+        )
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: each new write is found, and the gate fires when its value is not the cipher's
+        mapOf(
+            "prompt?.let { cipher.seal(r.entranceId, PROMPT, it) }" to "prompt?.toByteArray()",
+            "question?.let { cipher.seal(r.entranceId, QUESTION, it) }" to "question?.toByteArray()",
+            "reply?.let { cipher.seal(r.entranceId, REPLY, it) }" to "reply?.toByteArray()",
+            "output?.let { cipher.seal(r.entranceId, OUTPUT, it) }" to "output?.toByteArray()",
+            "released?.let { cipher.seal(r.entranceId, RELEASED, it) }" to "released?.toByteArray()",
+            "cipher.seal(request.entranceId, CONTENT, proposal.text)" to "proposal.text.toByteArray()",
+            "cipher.seal(entranceId, MODE_REASON, reason)" to "reason.toByteArray()",
+        ).entries.zip(fields).forEach { (swap, field) ->
+            val plain = sources.mapValues { (_, text) -> text.replace(swap.key, swap.value) }
+            assertThat(plain).describedAs(field).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field)
+                .singleElement().asString().endsWith("writes ${field}_sealed, not through the field cipher")
+        }
+        // and when a write gives the plaintext column the value again
+        val unsealed = sources.mapValues { (_, text) -> text.replace("cls, prompt_sealed,", "cls, prompt,") }
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), unsealed)).singleElement().asString().endsWith("writes agent.interaction.prompt in plaintext")
+    }
+
+    @Test
     fun `PM-SEC-005 evidence's personal fields are in the register and sealed`() {
         val evidence = Register.PERSONAL_FIELDS.filter { it.startsWith("evidence.") }
         assertThat(evidence).contains("evidence.document.signed_by")

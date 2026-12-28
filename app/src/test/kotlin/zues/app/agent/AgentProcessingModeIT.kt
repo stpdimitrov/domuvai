@@ -81,6 +81,7 @@ class AgentProcessingModeIT {
     @Autowired lateinit var dispatcher: CapabilityDispatcher
     @Autowired lateinit var model: LocalEcho
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var cipher: zues.app.FieldCipher
 
     private val by = Login("https://id.example.test/realms/domuvai", "manager")
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -94,7 +95,8 @@ class AgentProcessingModeIT {
         within(a) { log.record(a, ProcessingMode.LOCAL_ONLY, today, "само локален модел", by, "BM") }
         assertThat(within(a) { modes.inForce(a, today) to modes.inForce(a, today.minusDays(1)) }).isEqualTo(ProcessingMode.LOCAL_ONLY to ProcessingMode.OFF)
         assertThat(within(b) { modes.inForce(a, today) }).isEqualTo(ProcessingMode.OFF)   // row-level security hides another entrance's
-        assertThatThrownBy { within(b) { log.record(a, ProcessingMode.LOCAL_ONLY, today, "чужд вход", by, "BM") } }.rootCause().hasMessageContaining("row-level security")
+        // refused before row-level security is reached: the cipher uses no key outside the work's scope (PM-SEC-010)
+        assertThatThrownBy { within(b) { log.record(a, ProcessingMode.LOCAL_ONLY, today, "чужд вход", by, "BM") } }.hasMessageContaining("outside this work's scope")
         within(a) { log.record(a, ProcessingMode.OFF, today, "изключен", by, "BM") }   // the later of one day's rows stands
         assertThat(within(a) { modes.inForce(a, today) }).isEqualTo(ProcessingMode.OFF)
         assertThatThrownBy { jdbc.update("UPDATE agent.processing_mode_log SET mode = 'EXTERNAL_EU' WHERE entrance_id = ?", a) }.hasMessageContaining("none is changed")
@@ -111,9 +113,10 @@ class AgentProcessingModeIT {
         val done = within(e) { dispatcher.kept(CapabilityRequest(Capability.DISPLAY_TALLY, e, RequestingSubject(by.issuer, by.subject), question)) }
         assertThat((done.dispatched as Dispatched.Done).output.text).isEqualTo(question)   // re-filled locally
         assertThat(model.sent.last()).doesNotContain(IBAN, EGN)
-        val row = jdbc.queryForMap("SELECT prompt, reply, output, released, question, token_map_hash FROM agent.interaction WHERE id = ?", done.interactionId)
+        val row = within(e) { cipher.opened("agent.interaction", jdbc.queryForMap("SELECT * FROM agent.interaction WHERE id = ?", done.interactionId)) }
         listOf("prompt", "reply", "output", "released", "question").forEach { column ->
             assertThat(row[column] as String?).describedAs(column).isNotNull().doesNotContain(IBAN).doesNotContain(EGN)
+            assertThat(row["${column}_sealed"]).describedAs("$column, sealed").isNotNull()   // and kept only sealed (PM-SEC-010)
         }
         assertThat(row["token_map_hash"] as String).matches("[0-9a-f]{64}")
     }
