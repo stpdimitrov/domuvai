@@ -44,8 +44,29 @@ CREATE POLICY entrance_scope ON evidence.sealed_blob
   USING (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system())
   WITH CHECK (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system());
 
+-- Rule: PM-PMC-007 — which entrance held a plaintext file is what its documents written before this file say. They are
+-- marked here (a new column's default fills every row there is, past the update trigger) and no row written after can
+-- claim it (a trigger below). evidence.blob is then seen only through those documents: an entrance that writes a
+-- document naming another entrance's hash reaches no plaintext file.
+ALTER TABLE evidence.document ADD COLUMN legacy_plaintext boolean NOT NULL DEFAULT true;
+ALTER TABLE evidence.document ALTER COLUMN legacy_plaintext SET DEFAULT false;
+CREATE FUNCTION evidence.document_is_not_legacy() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'a document written now names sealed bytes, never a plaintext file of before' USING ERRCODE = 'check_violation';
+END $$;
+CREATE TRIGGER document_is_not_legacy BEFORE INSERT ON evidence.document
+  FOR EACH ROW WHEN (NEW.legacy_plaintext) EXECUTE FUNCTION evidence.document_is_not_legacy();
+DROP POLICY entrance_scope ON evidence.blob;
+CREATE POLICY entrance_scope ON evidence.blob
+  USING (app.scope_is_system()
+         OR EXISTS (SELECT 1 FROM evidence.document d WHERE d.legacy_plaintext
+                      AND (d.content_hash = blob.content_hash OR d.display_copy_hash = blob.content_hash)))
+  WITH CHECK (app.scope_is_system());
+
 -- Rule: PM-DOC-001 — a document names its bytes. A foreign key reaches one table only: a document's bytes are now its
--- entrance's sealed row, or a row of evidence.blob written before this file. Checked at commit, as the key was.
+-- entrance's sealed row, or a plaintext row written before this file that a document of the same entrance, written
+-- before it too, names. Checked at commit, as the key was. The writers serialise on the file with an advisory lock
+-- (DocumentStore.lockFile): the key locked the bytes' row, a trigger does not.
 ALTER TABLE evidence.document DROP CONSTRAINT document_names_its_bytes;
 ALTER TABLE evidence.document DROP CONSTRAINT document_display_copy_hash_fkey;
 CREATE FUNCTION evidence.document_names_its_bytes() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -53,7 +74,9 @@ DECLARE hash text;
 BEGIN
   FOREACH hash IN ARRAY array_remove(ARRAY[NEW.content_hash, NEW.display_copy_hash], NULL) LOOP
     IF NOT EXISTS (SELECT 1 FROM evidence.sealed_blob s WHERE s.entrance_id = NEW.entrance_id AND s.content_hash = hash)
-       AND NOT EXISTS (SELECT 1 FROM evidence.blob b WHERE b.content_hash = hash) THEN
+       AND NOT (EXISTS (SELECT 1 FROM evidence.blob b WHERE b.content_hash = hash)
+                AND EXISTS (SELECT 1 FROM evidence.document d WHERE d.entrance_id = NEW.entrance_id AND d.legacy_plaintext
+                              AND (d.content_hash = hash OR d.display_copy_hash = hash))) THEN
       RAISE EXCEPTION 'document % names bytes % its entrance does not hold (document_names_its_bytes)', NEW.id, hash
         USING ERRCODE = 'foreign_key_violation';
     END IF;

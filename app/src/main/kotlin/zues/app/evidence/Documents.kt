@@ -132,12 +132,23 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
     // Rule: PM-SEC-010
     // Rule: PM-DOC-001
     fun keepBytes(entranceId: UUID, hash: String, bytes: ByteArray): Boolean {
+        lockFile(entranceId, hash)
         if (sealedBytes(entranceId, hash) != null) return false
         val sealed = cipher.sealBytes(entranceId, UPLOADED_FILE, bytes)
         return jdbc.sql(
             "INSERT INTO evidence.sealed_blob (entrance_id, content_hash, bytes_sealed, stored_hash) VALUES (?, ?, ?, ?) " +
                 "ON CONFLICT (entrance_id, content_hash) DO NOTHING",
         ).params(entranceId, hash, sealed, sha256(sealed)).update() == 1
+    }
+
+    /**
+     * Writers of a file's rows take their turn, until their transaction ends (Rule: PM-DOC-001): an upload that finds the
+     * entrance's copy and the retention delete of that copy, which would otherwise both commit and leave a document
+     * with no bytes; the seal command too. [hash] alone for the plaintext row, which no one entrance holds. Always the
+     * entrance's first, then the hash's.
+     */
+    fun lockFile(entranceId: UUID?, hash: String) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").param("evidence.file:${entranceId ?: "*"}:$hash").query { _, _ -> 1 }.list()
     }
 
     private fun sealedBytes(entranceId: UUID, hash: String): ByteArray? =
@@ -157,14 +168,14 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
             cipher.openBytes(entranceId, UPLOADED_FILE, sealed).also { check(sha256(it) == hash) { "the file opened is not the file $hash names" } }
         } ?: legacyBytes(hash)
 
-    /** A plaintext file kept from before sealing (V202612272336), or null. */
+    /** A plaintext file kept from before sealing (V202612272336), or null; seen only through a document that names it. */
     fun legacyBytes(hash: String): ByteArray? =
         jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
 
     /** Every file a document of an entrance names that is kept only in plaintext, with no sealed copy in that entrance. */
     fun legacyToSeal(): List<Pair<UUID, String>> = jdbc.sql(
         "SELECT DISTINCT d.entrance_id, b.content_hash FROM evidence.document d " +
-            "JOIN evidence.blob b ON b.content_hash = d.content_hash OR b.content_hash = d.display_copy_hash " +
+            "JOIN evidence.blob b ON (b.content_hash = d.content_hash OR b.content_hash = d.display_copy_hash) AND d.legacy_plaintext " +
             "WHERE NOT EXISTS (SELECT 1 FROM evidence.sealed_blob s WHERE s.entrance_id = d.entrance_id AND s.content_hash = b.content_hash) " +
             "ORDER BY 1, 2",
     ).query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getString(2) }.list()
@@ -203,9 +214,6 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
 
     fun versions(entranceId: UUID, documentKey: UUID): List<StoredDocument> =
         jdbc.sql("SELECT $COLUMNS FROM evidence.document WHERE document_key = ? AND entrance_id = ? ORDER BY version_no").params(documentKey, entranceId).query { rs, _ -> row(rs) }.list()
-
-    fun bytes(hash: String): ByteArray? =
-        jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
 
     /**
      * The report as issued: opened where sealed, and checked against its stored hash — the check the database made of
@@ -279,8 +287,9 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
 /**
  * The files kept in plaintext before uploads were sealed (PM-SEC-010, ADR-017 §2.3), copied sealed by the one-off
  * `DOMUVAI_SEAL_EXISTING=1` command: one copy for each entrance a document of which names the file, under that
- * entrance's key, opened again to prove it. A second run finds none to copy. The plaintext row stays: it is evidence
- * (PM-DOC-001), and the retention delete (PM-DOC-005) removes it once no document names it, as before.
+ * entrance's key, opened again to prove it. A second run finds none to copy. A file an upload sealed meanwhile, or the
+ * retention pass deleted meanwhile, is skipped and counted, not a failure of the run. The plaintext row stays: it is
+ * evidence (PM-DOC-001), and the retention delete (PM-DOC-005) removes it once no document names it, as before.
  */
 @Component
 class LegacyFilesToSeal internal constructor(private val store: DocumentStore) : PlaintextToSeal {
@@ -288,11 +297,23 @@ class LegacyFilesToSeal internal constructor(private val store: DocumentStore) :
 
     // Rule: PM-SEC-010
     @Transactional
-    override fun sealExisting(): Int = store.legacyToSeal().count { (entranceId, hash) ->
-        val bytes = checkNotNull(store.legacyBytes(hash)) { "file $hash is gone while it is sealed" }
-        check(store.keepBytes(entranceId, hash, bytes)) { "file $hash was not sealed for entrance $entranceId; nothing is sealed" }
-        check(store.bytes(entranceId, hash).contentEquals(bytes)) { "file $hash, sealed for entrance $entranceId, does not open to what was sealed; nothing is sealed" }
-        true
+    override fun sealExisting(): Int {
+        var skipped = 0
+        val sealed = store.legacyToSeal().count { (entranceId, hash) ->
+            store.lockFile(entranceId, hash)
+            store.lockFile(null, hash)
+            val bytes = store.legacyBytes(hash)
+            // gone (its documents' retention ended) or sealed by an upload meanwhile: nothing left to do for it
+            if (bytes == null || !store.keepBytes(entranceId, hash, bytes)) { skipped++; return@count false }
+            check(store.bytes(entranceId, hash).contentEquals(bytes)) { "file $hash, sealed for entrance $entranceId, does not open to what was sealed; nothing is sealed" }
+            true
+        }
+        if (skipped > 0) log.warn("cipher: {} file(s) already sealed or deleted meanwhile, skipped (PM-SEC-010)", skipped)
+        return sealed
+    }
+
+    private companion object {
+        val log = org.slf4j.LoggerFactory.getLogger(LegacyFilesToSeal::class.java)
     }
 }
 

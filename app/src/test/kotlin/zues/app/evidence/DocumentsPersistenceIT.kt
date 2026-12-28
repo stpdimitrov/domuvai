@@ -51,6 +51,7 @@ class DocumentsPersistenceIT {
     @Autowired lateinit var cipher: FieldCipher
     @Autowired internal lateinit var store: DocumentStore
     @Autowired lateinit var legacy: LegacyFilesToSeal
+    @Autowired lateinit var transactions: org.springframework.transaction.support.TransactionTemplate
 
     private fun created(path: String, body: String, field: String) = UUID.fromString(
         json.readTree(
@@ -461,16 +462,21 @@ class DocumentsPersistenceIT {
     }
 
     /** A protocol whose file was kept in plaintext before sealing, written past the trigger that now refuses it. */
-    private fun legacyProtocol(entranceId: UUID, author: UUID, file: ByteArray): UUID {
+    private fun legacyProtocol(entranceId: UUID, author: UUID, file: ByteArray, display: ByteArray? = null): UUID {
         val id = UUID.randomUUID()
         jdbc.execute("ALTER TABLE evidence.blob DISABLE TRIGGER blob_is_sealed")
-        try { jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?) ON CONFLICT DO NOTHING", file, file) }
-        finally { jdbc.execute("ALTER TABLE evidence.blob ENABLE TRIGGER blob_is_sealed") }
-        jdbc.update(
-            "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no) " +
-                "VALUES (?, ?, ?, 'NOTICE', encode(sha256(?), 'hex'), 'application/pdf', ?, ?, 1)",
-            id, entranceId, "assembly:${UUID.randomUUID()}", file, author, id,
-        )
+        jdbc.execute("ALTER TABLE evidence.document DISABLE TRIGGER document_is_not_legacy")
+        try {
+            listOfNotNull(file, display).forEach { jdbc.update("INSERT INTO evidence.blob (content_hash, bytes) VALUES (encode(sha256(?), 'hex'), ?) ON CONFLICT DO NOTHING", it, it) }
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, display_copy_hash, media_type, author_party_id, document_key, version_no, legacy_plaintext) " +
+                    "VALUES (?, ?, ?, 'NOTICE', encode(sha256(?), 'hex'), encode(sha256(?), 'hex'), 'application/pdf', ?, ?, 1, true)",
+                id, entranceId, "assembly:${UUID.randomUUID()}", file, display, author, id,
+            )
+        } finally {
+            jdbc.execute("ALTER TABLE evidence.blob ENABLE TRIGGER blob_is_sealed")
+            jdbc.execute("ALTER TABLE evidence.document ENABLE TRIGGER document_is_not_legacy")
+        }
         return id
     }
 
@@ -494,7 +500,8 @@ class DocumentsPersistenceIT {
         val a = entrance()
         val b = entrance()
         val file = "стар общ файл ${UUID.randomUUID()}".toByteArray()
-        val inA = legacyProtocol(a, party(a), file)
+        val display = "стар умален файл ${UUID.randomUUID()}".toByteArray()
+        val inA = legacyProtocol(a, party(a), file, display)
         val inB = legacyProtocol(b, party(b), file)
         val hash = sha256(file)
         val sealedRows = "SELECT entrance_id, bytes_sealed FROM evidence.sealed_blob WHERE content_hash = ? ORDER BY entrance_id"
@@ -502,6 +509,8 @@ class DocumentsPersistenceIT {
         assertThat(legacy.sealExisting()).isGreaterThanOrEqualTo(2)
         val first = jdbc.queryForList(sealedRows, hash)
         assertThat(first.map { it["entrance_id"] }).containsExactlyInAnyOrder(a, b)       // one copy for each entrance that names it
+        // the legacy display copy is sealed too, in the entrance whose document names it
+        assertThat(jdbc.queryForList("SELECT entrance_id FROM evidence.sealed_blob WHERE content_hash = ?", UUID::class.java, sha256(display))).containsExactly(a)
         assertThat(legacy.sealExisting()).isZero()
         val second = jdbc.queryForList(sealedRows, hash)
         assertThat(second.map { it["entrance_id"] }).isEqualTo(first.map { it["entrance_id"] })
@@ -510,5 +519,39 @@ class DocumentsPersistenceIT {
         assertThat(EntranceScope.within(EntranceScope.of(a)) { documents.content(a, inA) }).isEqualTo(file)
         assertThat(EntranceScope.within(EntranceScope.of(b)) { documents.content(b, inB) }).isEqualTo(file)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.blob WHERE content_hash = ?", Int::class.java, hash)).isEqualTo(1)
+    }
+
+    @Test
+    fun `PM-PMC-007 a document naming another entrance's plaintext file reaches none of it`() {
+        val a = entrance()
+        val b = entrance()
+        val file = "стар файл на А ${UUID.randomUUID()}".toByteArray()
+        legacyProtocol(a, party(a), file)
+        val hash = sha256(file)
+        val authorB = party(b)
+        fun named(sealedCopy: Boolean) = EntranceScope.within(EntranceScope.of(b)) {
+            transactions.execute {
+                if (sealedCopy) sealedRow(b, hash, "не е файлът".toByteArray())
+                val id = UUID.randomUUID()
+                jdbc.update(
+                    "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no) " +
+                        "VALUES (?, ?, ?, 'NOTICE', ?, 'application/pdf', ?, ?, 1)",
+                    id, b, "assembly:${UUID.randomUUID()}", hash, authorB, id,
+                )
+                jdbc.queryForList("SELECT content_hash FROM evidence.blob WHERE content_hash = ?", String::class.java, hash)
+            }
+        }
+        // with no bytes of its own, B's document is refused at commit: A's plaintext row is not B's to name
+        assertThatThrownBy { named(sealedCopy = false) }.hasStackTraceContaining("document_names_its_bytes")
+        // with a sealed row of its own under A's hash, B's document stands, and still sees no plaintext row
+        assertThat(named(sealedCopy = true)).isEmpty()
+        // nor can a row written now claim to be one of before
+        refused("never a plaintext file of before") {
+            jdbc.update(
+                "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no, legacy_plaintext) " +
+                    "SELECT gen_random_uuid(), ?, ?, 'NOTICE', ?, 'application/pdf', ?, gen_random_uuid(), 1, true",
+                b, "assembly:${UUID.randomUUID()}", hash, authorB,
+            )
+        }
     }
 }
