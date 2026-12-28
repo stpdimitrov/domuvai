@@ -472,4 +472,16 @@ class ProcessingRegisterTest {
                 .singleElement().asString().endsWith("writes ${field.substringBeforeLast('.')}.${field.substringAfterLast('.')}_sealed, not through the field cipher")
         }
     }
+
+    @Test
+    fun `PM-SEC-005 evidence's personal fields are in the register and sealed`() {
+        val evidence = Register.PERSONAL_FIELDS.filter { it.startsWith("evidence.") }
+        assertThat(evidence).contains("evidence.document.signed_by")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: who signed has one write, the one-off sealing, and the gate fires when it is not the cipher's
+        val plain = sources.mapValues { (_, text) -> text.replace("sealedAndOpened(row.entranceId, SIGNED_BY, it)", "it.toByteArray()") }
+        assertThat(plain).isNotEqualTo(sources)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).singleElement().asString()
+            .endsWith("writes evidence.document.signed_by_sealed, not through the field cipher")
+    }
 }
