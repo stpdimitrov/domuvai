@@ -1,11 +1,20 @@
 package zues.app.maintenance
 
+import java.sql.SQLException
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
 import zues.app.assembly.GaDecisions
 import zues.app.compliance.PassportOnDay
 import zues.app.compliance.PassportStandingSource
@@ -19,13 +28,6 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
-import java.sql.SQLException
-import java.sql.Timestamp
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 /** A remedial measure as the passport prescribes it: what, by when the passport says, and its fund estimate in EUR minor units. */
 data class PrescribedMeasure(val description: String? = null, val dueOn: LocalDate? = null, val fundEstimateMinor: Long? = null)
@@ -68,23 +70,30 @@ fun passportStanding(entranceId: UUID, passports: List<TechnicalPassport>, on: L
     return PassportStanding(entranceId, on, status, current?.passportId, passports)
 }
 
-/** A measure's compliance task (Rule: PM-MNT-005): once per passport and measure, due the day the passport states, with its fund estimate in its basis. */
+/**
+ * A measure's compliance task (Rule: PM-MNT-005): once per passport and measure, due the day the passport states, with its
+ * fund estimate in its basis. Its text names no issuer: that is personal and stored only sealed, on the passport (PM-SEC-010).
+ */
 // Rule: PM-MNT-005
-fun measureTask(passportId: UUID, decisionId: String, issuedOn: LocalDate, issuer: String, documentId: UUID, seq: Int, m: PassportMeasure): ScheduleTask =
+fun measureTask(passportId: UUID, decisionId: String, issuedOn: LocalDate, documentId: UUID, seq: Int, m: PassportMeasure): ScheduleTask =
     ScheduleTask(
         ScheduledTasks.MNT_PASSPORT_MEASURE, "$passportId/$seq", m.dueOn,
-        "remedial measure $seq of the technical passport $passportId (issued on $issuedOn by $issuer, document $documentId; " +
+        "remedial measure $seq of the technical passport $passportId (issued on $issuedOn, document $documentId; " +
             "commissioned by the general assembly's decision $decisionId): ${m.description}; fund estimate ${m.fundEstimateMinor} EUR minor units; " +
             "due ${m.dueOn} as the passport states",
     )
 
+// Rule: PM-SEC-010
+internal val PASSPORT_ISSUER = PersonalField("maintenance.technical_passport.issuer")
+
 /** The module's passport tables, added to and read; both append-only — the database sees to that. */
 @Repository
-class PassportStore(private val jdbc: JdbcClient) {
+class PassportStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, p: TechnicalPassport, actedBy: UUID?) {
-        jdbc.sql("INSERT INTO maintenance.technical_passport (id, entrance_id, decision_id, issued_on, issuer, document_id, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(p.passportId, entranceId, p.decisionId, p.issuedOn, p.issuer, p.documentId, p.validUntil, Timestamp.from(p.recordedAt), actedBy).update()
+        jdbc.sql("INSERT INTO maintenance.technical_passport (id, entrance_id, decision_id, issued_on, issuer_sealed, document_id, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(p.passportId, entranceId, p.decisionId, p.issuedOn, cipher.seal(entranceId, PASSPORT_ISSUER, p.issuer), p.documentId, p.validUntil, Timestamp.from(p.recordedAt), actedBy).update()
         for (m in p.measures) {
             jdbc.sql("INSERT INTO maintenance.passport_measure (passport_id, entrance_id, seq, description, due_on, fund_estimate_minor, task_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
                 .params(p.passportId, entranceId, m.seq, m.description, m.dueOn, m.fundEstimateMinor, m.taskId).update()
@@ -98,11 +107,11 @@ class PassportStore(private val jdbc: JdbcClient) {
                     rs.getInt("seq"), rs.getString("description"), rs.getObject("due_on", LocalDate::class.java), rs.getLong("fund_estimate_minor"), rs.getObject("task_id", UUID::class.java),
                 )
             }.list().groupBy({ it.first }, { it.second })
-        return jdbc.sql("SELECT id, decision_id, issued_on, issuer, document_id, valid_until, recorded_at FROM maintenance.technical_passport WHERE entrance_id = ? ORDER BY issued_on, recorded_at, id")
+        return jdbc.sql("SELECT id, decision_id, issued_on, issuer, issuer_sealed, document_id, valid_until, recorded_at FROM maintenance.technical_passport WHERE entrance_id = ? ORDER BY issued_on, recorded_at, id")
             .param(entranceId).query { rs, _ ->
                 val id = rs.getObject("id", UUID::class.java)
                 TechnicalPassport(
-                    id, rs.getString("decision_id"), rs.getObject("issued_on", LocalDate::class.java), rs.getString("issuer"), rs.getObject("document_id", UUID::class.java),
+                    id, rs.getString("decision_id"), rs.getObject("issued_on", LocalDate::class.java), rs.personal(cipher, entranceId, PASSPORT_ISSUER)!!, rs.getObject("document_id", UUID::class.java),
                     rs.getObject("valid_until", LocalDate::class.java), rs.getTimestamp("recorded_at").toInstant(), measures[id].orEmpty(),
                 )
             }.list()
@@ -145,7 +154,7 @@ class TechnicalPassports(
             val estimate = requireNotNull(m.fundEstimateMinor) { "measure ${i + 1}: its fund estimate, in EUR minor units, is required (PM-MNT-005)" }
             require(estimate > 0) { "measure ${i + 1}: a fund estimate is above zero EUR minor units (PM-MNT-005)" }
             val measure = PassportMeasure(i + 1, description, due, estimate, UUID(0, 0))
-            measure.copy(taskId = calendar.schedule(entranceId, measureTask(id, decisionId, issuedOn, issuer, documentId, i + 1, measure)).id)
+            measure.copy(taskId = calendar.schedule(entranceId, measureTask(id, decisionId, issuedOn, documentId, i + 1, measure)).id)
         }
         try {
             store.add(entranceId, TechnicalPassport(id, decisionId, issuedOn, issuer, documentId, passport.validUntil, now(), measures), by.party)
