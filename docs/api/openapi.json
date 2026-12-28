@@ -15028,6 +15028,19 @@
               }
             },
             "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
         "summary": "The entrance's escalations from the assistant, open and closed, oldest first: the interaction, the capability, the asker's own question (never the answer they were told), who handed it on and when, when it was first marked read, and when and why it was closed — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
@@ -15086,6 +15099,19 @@
               }
             },
             "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
         "summary": "Hand one of one's own interactions with the assistant to the entrance's human manager, by the interactionId every answer carries in its disclosure — by whoever may ask the assistant there (403 otherwise, naming PM-AI-011), as the sign-in says who is asking. Another person's interaction is a 403 naming PM-AI-006; one not kept in this entrance is a 404. Once per interaction: the first is a 201, the same again writes nothing and is a 200 with the first escalation (created false). An escalated answer is counted in the capability's escalation rate per model version; an escalated refusal or failure is listed, not counted",
@@ -15155,17 +15181,29 @@
               }
             },
             "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
-        "summary": "Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
+        "summary": "Close one escalation with a reason, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
         "tags": [
           "agent"
         ],
         "x-rules": [
           "PM-AI-011",
           "PM-SEC-004",
-          "PM-SEC-010",
-          "PM-PMC-005"
+          "PM-SEC-010"
         ]
       }
     },
@@ -15215,16 +15253,28 @@
               }
             },
             "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
-        "summary": "Mark one escalation read, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): a 201 the first time, a 200 after, when that person's first mark stands. A row is added beside the escalation, which is never edited",
+        "summary": "Mark one escalation read, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): a 201 the first time, a 200 after, when that person's first mark stands. A row is added beside the escalation, which is never edited",
         "tags": [
           "agent"
         ],
         "x-rules": [
           "PM-AI-011",
-          "PM-SEC-004",
-          "PM-PMC-005"
+          "PM-SEC-004"
         ]
       }
     },

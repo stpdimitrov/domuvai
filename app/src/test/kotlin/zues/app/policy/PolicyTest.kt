@@ -250,7 +250,7 @@ class PolicyTest {
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
                 "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
                 "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL", "RECORD_PAPER_HANDOVER",
-                "RECORD_MUNICIPAL_ACCESS", "ASK_AGENT", "ESCALATE_TO_MANAGER", "READ_ESCALATIONS", "MARK_ESCALATION_READ", "CLOSE_ESCALATION", "SET_PROCESSING_MODE", "READ_PROCESSING_MODE",
+                "RECORD_MUNICIPAL_ACCESS", "ASK_AGENT", "ESCALATE_TO_MANAGER", "READ_ESCALATIONS", "SET_PROCESSING_MODE", "READ_PROCESSING_MODE",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },
         )
         assertThat(Policy.ADMINISTERED.mapValues { it.value.simpleName }).isEqualTo(mapOf(
@@ -288,6 +288,12 @@ class PolicyTest {
                 .isEqualTo(Decision(false, "PM-AI-007", null, Policy.MATRIX_VERSION))
         assertThat(policy.decide(holder(Role.BM), Action.READ_INTERACTION_EVIDENCE, Resource.OfEntrance(another), day).allowed).describedAs("another entrance").isFalse()
         assertThat(Policy.MATRIX.filter { it.action == Action.READ_INTERACTION_EVIDENCE }.map { it.role }).containsExactly(Role.BM, Role.MB)
+    }
+
+    @Test
+    fun `PM-AI-011 an escalation is marked read and closed by the manager or the board, never a firm's staff`() {
+        for (action in listOf(Action.MARK_ESCALATION_READ, Action.CLOSE_ESCALATION))
+            assertThat(Policy.MATRIX.filter { it.action == action }.map { it.role }).containsExactly(Role.BM, Role.MB)
     }
 
     @Test

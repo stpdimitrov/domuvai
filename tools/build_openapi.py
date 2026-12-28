@@ -737,13 +737,13 @@ RUNNING = {
     "and when and why it was closed — for the manager or the board, or a firm's staff member where the firm's checklist delegates it (403 otherwise, naming PM-AI-011). Every read is kept with the escalations it showed",
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
  ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/read'):
-   ("Mark one escalation read, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): "
+   ("Mark one escalation read, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): "
     "a 201 the first time, a 200 after, when that person's first mark stands. A row is added beside the escalation, which is never edited",
-    ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
+    ['PM-AI-011', 'PM-SEC-004']),
  ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/close'):
-   ("Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): "
+   ("Close one escalation with a reason, by the manager or the board; not a firm's staff (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): "
     "once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
-    ['PM-AI-011', 'PM-SEC-004', 'PM-SEC-010', 'PM-PMC-005']),
+    ['PM-AI-011', 'PM-SEC-004', 'PM-SEC-010']),
  ('get', '/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence'):
    ("One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened "
     "and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). "

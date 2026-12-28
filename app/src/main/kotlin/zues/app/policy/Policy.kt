@@ -437,7 +437,7 @@ class Policy(private val sources: List<RoleSource>) {
          * with the manager and the board (PM-PMC-017: an act not delegated stays with the chair).
          */
         // Rule: PM-PMC-005, PM-PMC-017
-        private val HELD_FROM_STAFF: Set<Action> = setOf(Action.READ_INTERACTION_EVIDENCE)
+        private val HELD_FROM_STAFF: Set<Action> = setOf(Action.READ_INTERACTION_EVIDENCE, Action.MARK_ESCALATION_READ, Action.CLOSE_ESCALATION)
 
         // Rule: PM-PMC-005
         // Rule: PM-PMC-017
@@ -642,7 +642,8 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.ESCALATE_TO_MANAGER, Role.CSH, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.BM, "PM-AI-011"),
             Permit(Action.READ_ESCALATIONS, Role.MB, "PM-AI-011"),   // an entrance run by a board has no BM: the board reads them
-            // who reads them answers them: the manager or the board marks one read and closes it with a reason (#1308)
+            // the manager or the board marks one read and closes it with a reason (#1308). Not a firm's staff (HELD_FROM_STAFF): the
+            // acts are on no delegable list, and adding them takes a sign-off row of their own (PM-LAW-006) — the strictest reading
             Permit(Action.MARK_ESCALATION_READ, Role.BM, "PM-AI-011"),
             Permit(Action.MARK_ESCALATION_READ, Role.MB, "PM-AI-011"),
             Permit(Action.CLOSE_ESCALATION, Role.BM, "PM-AI-011"),

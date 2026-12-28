@@ -101,7 +101,7 @@ class EscalationController(private val escalations: EscalationStore, private val
     }
 
     private fun marked(escalationId: UUID, created: Boolean?): ResponseEntity<EscalationMarked> {
-        created ?: throw EscalationRefused(HttpStatus.NOT_FOUND, "PM-AI-011", "no escalation $escalationId in this entrance")
+        created ?: throw NoSuchElementException("no escalation $escalationId in this entrance")
         return ResponseEntity.status(if (created) HttpStatus.CREATED else HttpStatus.OK).body(EscalationMarked(escalationId, created))
     }
 
@@ -112,6 +112,12 @@ class EscalationController(private val escalations: EscalationStore, private val
     @ExceptionHandler(EscalationRefused::class)
     fun onRefused(e: EscalationRefused): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(e.status).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
+
+    /** An escalation not of this entrance. Its status is annotated, so the published contract names the 404. */
+    // Rule: PM-AI-011
+    @ExceptionHandler(NoSuchElementException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: NoSuchElementException): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-AI-011")
 
     @ExceptionHandler(IllegalArgumentException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
