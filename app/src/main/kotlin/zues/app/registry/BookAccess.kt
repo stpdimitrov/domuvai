@@ -1,6 +1,8 @@
 package zues.app.registry
 
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -87,15 +89,32 @@ interface BookAccessRepository {
 class JdbcBookAccess(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : BookAccessRepository {
     // Rule: PM-BOOK-007
     // Rule: PM-SEC-010 — the purpose sealed under the entry's entrance's key
+    // Rule: PM-SEC-004, PM-BOOK-006 — a refusal is entered even when its purpose cannot be sealed: with a fixed marker that
+    // names nobody, never with what was typed. Any other entry that cannot be sealed is no entry, and nothing is served.
     override fun insert(row: BookAccessRow): BookAccessRow {
+        try {
+            val sealed = cipher.seal(row.entranceId, BOOK_ACCESS_PURPOSE, row.purpose)
+            jdbc.update(
+                """INSERT INTO registry.book_access (id, entrance_id, actor, purpose_sealed, kind, book_date, at, outcome, rule_id,
+                       login_issuer, login_subject)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                row.id, row.entranceId, row.actor, sealed, row.kind, row.bookDate, Timestamp.from(row.at), row.outcome, row.ruleId,
+                row.loginIssuer, row.loginSubject,
+            )
+            return row
+        } catch (e: Exception) {
+            // a failure of the database itself is no failure to seal: it is not answered with a second write
+            if (row.outcome != BookAccessOutcome.REFUSED.name || e is DataAccessException) throw e
+            log.warn("book access {}: a refusal's purpose was not sealed and is not kept ({})", row.id, e.javaClass.simpleName)
+        }
         jdbc.update(
-            """INSERT INTO registry.book_access (id, entrance_id, actor, purpose_sealed, kind, book_date, at, outcome, rule_id,
+            """INSERT INTO registry.book_access (id, entrance_id, actor, purpose, kind, book_date, at, outcome, rule_id,
                    login_issuer, login_subject)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            row.id, row.entranceId, row.actor, cipher.seal(row.entranceId, BOOK_ACCESS_PURPOSE, row.purpose), row.kind, row.bookDate,
-            Timestamp.from(row.at), row.outcome, row.ruleId, row.loginIssuer, row.loginSubject,
+               VALUES (?, ?, ?, 'not sealed', ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.actor, row.kind, row.bookDate, Timestamp.from(row.at), row.outcome, row.ruleId,
+            row.loginIssuer, row.loginSubject,
         )
-        return row
+        return row.copy(purpose = "not sealed")
     }
 
     // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
@@ -113,6 +132,10 @@ class JdbcBookAccess(private val jdbc: JdbcTemplate, private val cipher: FieldCi
         },
         entranceId,
     )
+
+    private companion object {
+        val log = LoggerFactory.getLogger(JdbcBookAccess::class.java)
+    }
 }
 
 /**
@@ -128,7 +151,8 @@ class BookPurposesToSeal(private val jdbc: JdbcTemplate, private val cipher: Fie
     // Rule: PM-SEC-010
     @Transactional
     override fun sealExisting(): Int = jdbc.query(
-        "SELECT id, entrance_id, purpose FROM registry.book_access WHERE purpose IS NOT NULL ORDER BY at, id FOR UPDATE",
+        // a refusal's marker names nobody and stays as it is: its entrance may hold no key to seal it under
+        "SELECT id, entrance_id, purpose FROM registry.book_access WHERE purpose IS NOT NULL AND purpose <> 'not sealed' ORDER BY at, id FOR UPDATE",
         { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
     ).sumOf { row ->
         val updated = jdbc.update(

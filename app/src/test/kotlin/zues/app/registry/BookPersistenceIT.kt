@@ -98,6 +98,21 @@ class BookPersistenceIT {
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
 
     @Test
+    fun `PM-SEC-004 PM-BOOK-006 a refused read of an entrance with no key is a 403 and is entered, without what was typed`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Без ключ 1')", it) }
+        val entrance = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium)
+        }
+        val stranger = person("Иван Петров", "login-keyless")
+
+        mvc.perform(get("/api/registry/entrances/$entrance/book").param("purpose", "кой живее в ап. 2").by("login-keyless"))
+            .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-BOOK-006"))
+
+        assertThat(jdbc.queryForMap("SELECT actor, purpose, purpose_sealed, outcome FROM book_access WHERE entrance_id = ?", entrance).values)
+            .containsExactly(stranger, "not sealed", null, "REFUSED")
+    }
+
+    @Test
     fun `PM-BOOK-003 PM-BOOK-004 a filed declaration persists with its template version and clears what was owed`() {
         val entrance = registry.registerEntrance(RegisterEntrance("ул. Раковски 3", "А", "GA")).entranceId
         val unit = registry.registerUnits(entrance, listOf(RegisterUnit("ап. 1", "APARTMENT", idealParts = "100.0000"))).single()
