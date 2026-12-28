@@ -195,7 +195,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; and who signed a document. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -205,6 +205,7 @@ object Register {
         "evidence.handover_pack.archive", "evidence.document.signature_report",
         "evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description",
         "evidence.document.signature_validation_report",
+        "evidence.document.signed_by",
         // the agent's words and what it said back, its drafts, and a mode's reason (SEC10-10); its basis, retrieved ids
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",

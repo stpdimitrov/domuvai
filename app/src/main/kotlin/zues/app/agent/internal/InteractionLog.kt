@@ -107,7 +107,8 @@ class InteractionLog(
         val basis = (interaction.output?.grounding ?: Grounding(emptyList(), emptyList())).canonical()
         val r = interaction.request
         // Rule: PM-SEC-010 — no key outside the work's scope is used: a refusal out of its one entrance (PM-AI-006) keeps
-        // the question only where its scope holds that entrance, and otherwise keeps no content at all
+        // the question only where its scope holds that entrance; otherwise its hash alone, which needs no key (PM-AI-007)
+        val questionHash = interaction.question?.let(::sha256Hex)
         val question = interaction.question.takeIf { keyInScope(r.entranceId) }   // what the person asked, model or not
         val prompt = interaction.prompt
         val reply = interaction.reply
@@ -124,15 +125,15 @@ class InteractionLog(
             jdbc.sql(
                 """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, prompt_sealed,
                      prompt_hash, reply_sealed, reply_hash, retrieved, basis, basis_hash, model_provider, model_id, model_version, law_version, engine_version, output_sealed,
-                     output_hash, verdict, reason, released_sealed, proposal_id, created_at, question_sealed, question_hash, token_map_hash)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?::json, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     output_hash, verdict, reason, released_sealed, released_hash, proposal_id, created_at, question_sealed, question_hash, token_map_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?::json, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             ).params(
                 id, r.entranceId, r.onBehalfOf.issuer, r.onBehalfOf.subject, r.capability.name, interaction.cls.name, promptSealed,
                 prompt?.let(::sha256Hex), replySealed, reply?.let(::sha256Hex),
                 interaction.retrieved.joinToString(",", "[", "]") { "\"$it\"" }, basis, sha256Hex(basis), interaction.model.provider, interaction.model.modelId,
                 interaction.model.version, CATALOGUE_VERSION, ENGINE_VERSION, outputSealed, output?.let(::sha256Hex),
-                interaction.verdict.name, interaction.reason, releasedSealed, interaction.proposalId, Timestamp.from(clock.instant()),
-                questionSealed, question?.let(::sha256Hex), interaction.tokenMapHash,
+                interaction.verdict.name, interaction.reason, releasedSealed, released?.let(::sha256Hex), interaction.proposalId, Timestamp.from(clock.instant()),
+                questionSealed, questionHash, interaction.tokenMapHash,
             ).update()
             // back to the scope's role: the dispatch's transaction may go on (ProposalStore does the same)
             jdbc.sql("SELECT set_config('role', ?, true)").param(EntranceScope.current().role).query(String::class.java).single()
@@ -147,15 +148,19 @@ class InteractionLog(
     // Rule: PM-AI-007, PM-SEC-010 — reconstructible years later, through the cipher
     fun text(interactionId: UUID): InteractionText? = jdbc.sql(
         """SELECT entrance_id, question, question_sealed, question_hash, prompt, prompt_sealed, prompt_hash, reply, reply_sealed, reply_hash,
-                  output, output_sealed, output_hash, released, released_sealed FROM agent.interaction WHERE id = ?""",
+                  output, output_sealed, output_hash, released, released_sealed, released_hash FROM agent.interaction WHERE id = ?""",
     ).param(interactionId).query { rs, _ ->
         val entrance = rs.getObject("entrance_id", UUID::class.java)
-        fun read(column: String, field: PersonalField, hashed: Boolean = true): String? {
-            val text = rs.getString(column) ?: rs.getBytes("${column}_sealed")?.let { cipher.open(entrance, field, it) }
-            if (hashed) check(text?.let(::sha256Hex) == rs.getString("${column}_hash")) { "the $column of interaction $interactionId does not match its kept hash" }
+        fun read(column: String, field: PersonalField): String? {
+            val sealed = rs.getBytes("${column}_sealed")
+            val text = rs.getString(column) ?: sealed?.let { cipher.open(entrance, field, it) } ?: return null   // a hash alone opens to nothing
+            val hash = rs.getString("${column}_hash")
+            // read only as the text its hash is of — but for an answer kept in plaintext before released_hash, which the
+            // sealing command hashes as it seals it
+            if (sealed != null || hash != null) check(sha256Hex(text) == hash) { "the $column of interaction $interactionId does not match its kept hash" }
             return text
         }
-        InteractionText(read("question", QUESTION), read("prompt", PROMPT), read("reply", REPLY), read("output", OUTPUT), read("released", RELEASED, hashed = false))
+        InteractionText(read("question", QUESTION), read("prompt", PROMPT), read("reply", REPLY), read("output", OUTPUT), read("released", RELEASED))
     }.optional().orElse(null)
 
     private fun keyInScope(entranceId: UUID) = when (val scope = EntranceScope.current()) {
@@ -189,11 +194,11 @@ class InteractionsToSeal(private val jdbc: JdbcTemplate, private val cipher: Fie
         plain.forEach { row ->
             val updated = jdbc.update(
                 """UPDATE agent.interaction SET prompt = NULL, question = NULL, reply = NULL, output = NULL, released = NULL,
-                     prompt_sealed = ?, question_sealed = ?, reply_sealed = ?, output_sealed = ?, released_sealed = ?
+                     prompt_sealed = ?, question_sealed = ?, reply_sealed = ?, output_sealed = ?, released_sealed = ?, released_hash = ?
                    WHERE id = ? AND num_nonnulls(prompt_sealed, question_sealed, reply_sealed, output_sealed, released_sealed) = 0""",
                 row.prompt?.let { sealed(row.entranceId, PROMPT, it) }, row.question?.let { sealed(row.entranceId, QUESTION, it) },
                 row.reply?.let { sealed(row.entranceId, REPLY, it) }, row.output?.let { sealed(row.entranceId, OUTPUT, it) },
-                row.released?.let { sealed(row.entranceId, RELEASED, it) }, row.id,
+                row.released?.let { sealed(row.entranceId, RELEASED, it) }, row.released?.let(::sha256Hex), row.id,
             )
             // a row the table's trigger let nothing through for stops the command, and the transaction rolls every row back
             check(updated == 1) { "the interaction ${row.id} was not sealed: the table let no change through; nothing is sealed" }

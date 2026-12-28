@@ -10,7 +10,8 @@
 -- capability_class_log.reason (composed by code from rule ids, record ids, counts and dates).
 ALTER TABLE agent.interaction
   ADD COLUMN prompt_sealed bytea, ADD COLUMN question_sealed bytea, ADD COLUMN reply_sealed bytea,
-  ADD COLUMN output_sealed bytea, ADD COLUMN released_sealed bytea;
+  ADD COLUMN output_sealed bytea, ADD COLUMN released_sealed bytea,
+  ADD COLUMN released_hash text;   -- Rule: PM-AI-007 — what reached the person, checked when it is opened, as the others are
 ALTER TABLE agent.proposal ADD COLUMN content_sealed bytea;
 ALTER TABLE agent.proposal ALTER COLUMN content DROP NOT NULL;
 ALTER TABLE agent.processing_mode_log ADD COLUMN reason_sealed bytea;
@@ -37,9 +38,18 @@ ALTER TABLE agent.interaction
     AND reply_hash ~ '^[0-9a-f]{64}$' AND (reply IS NULL OR reply_hash = encode(sha256(convert_to(reply, 'UTF8')), 'hex'))),
   ADD CONSTRAINT interaction_output_hash CHECK ((output_hash IS NULL) = (output IS NULL AND output_sealed IS NULL)
     AND output_hash ~ '^[0-9a-f]{64}$' AND (output IS NULL OR output_hash = encode(sha256(convert_to(output, 'UTF8')), 'hex'))),
-  ADD CONSTRAINT interaction_question_hash CHECK ((question_hash IS NULL) = (question IS NULL AND question_sealed IS NULL)
+  -- the question's hash alone, no text, on a row with no content: a refusal out of its one entrance, in a scope that holds
+  -- no key of the entrance asked about (PM-AI-006, PM-SEC-010) — the attempt stays evidence without its words
+  ADD CONSTRAINT interaction_question_hash CHECK ((question_hash IS NOT NULL OR (question IS NULL AND question_sealed IS NULL))
+    AND (question_hash IS NULL OR question IS NOT NULL OR question_sealed IS NOT NULL OR (verdict = 'NOT_RUN'
+         AND num_nonnulls(prompt, prompt_sealed, output, output_sealed, released, released_sealed, proposal_id) = 0))
     AND question_hash ~ '^[0-9a-f]{64}$' AND (question IS NULL OR question_hash = encode(sha256(convert_to(question, 'UTF8')), 'hex'))),
   ADD CONSTRAINT interaction_verdict CHECK ((verdict = 'NOT_RUN') = (output IS NULL AND output_sealed IS NULL) AND (verdict <> 'BLOCKED' OR reason IS NOT NULL));
+-- a sealed answer always has its hash; one kept in plaintext before this file has none until the sealing command seals
+-- it and gives it one (the trigger checks that hash is the plaintext's)
+ALTER TABLE agent.interaction ADD CONSTRAINT interaction_released_hash CHECK ((released_sealed IS NULL OR released_hash IS NOT NULL)
+    AND (released_hash IS NULL OR released IS NOT NULL OR released_sealed IS NOT NULL) AND released_hash ~ '^[0-9a-f]{64}$'
+    AND (released IS NULL OR released_hash IS NULL OR released_hash = encode(sha256(convert_to(released, 'UTF8')), 'hex')));
 ALTER TABLE agent.proposal DROP CONSTRAINT proposal_content_hash;
 ALTER TABLE agent.proposal
   ADD CONSTRAINT proposal_content_hash CHECK (content IS NULL OR content_hash = encode(sha256(convert_to(content, 'UTF8')), 'hex'));
@@ -73,7 +83,7 @@ CREATE FUNCTION agent.interaction_sealed_once() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   sealable CONSTANT text[] := ARRAY['prompt', 'prompt_sealed', 'question', 'question_sealed', 'reply', 'reply_sealed',
-                                    'output', 'output_sealed', 'released', 'released_sealed'];
+                                    'output', 'output_sealed', 'released', 'released_sealed', 'released_hash'];
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF (to_jsonb(NEW) - sealable) = (to_jsonb(OLD) - sealable)
@@ -84,6 +94,7 @@ BEGIN
        AND (OLD.prompt IS NULL) = (NEW.prompt_sealed IS NULL) AND (OLD.question IS NULL) = (NEW.question_sealed IS NULL)
        AND (OLD.reply IS NULL) = (NEW.reply_sealed IS NULL) AND (OLD.output IS NULL) = (NEW.output_sealed IS NULL)
        AND (OLD.released IS NULL) = (NEW.released_sealed IS NULL)
+       AND OLD.released_hash IS NULL AND NEW.released_hash IS NOT DISTINCT FROM encode(sha256(convert_to(OLD.released, 'UTF8')), 'hex')
     THEN
       RETURN NEW;
     END IF;

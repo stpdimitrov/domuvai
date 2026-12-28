@@ -17,6 +17,10 @@ import zues.app.agent.internal.InteractionsToSeal
 import zues.app.agent.internal.ModeReasonsToSeal
 import zues.app.agent.internal.ProcessingModeLog
 import zues.app.agent.internal.ProposalsToSeal
+import zues.app.agent.internal.CONTENT
+import zues.app.agent.internal.QUESTION as QUESTION_FIELD
+import zues.app.FieldCipher
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import zues.app.agent.internal.sha256Hex
 import zues.app.policy.Login
 import zues.app.registry.RegisterEntrance
@@ -88,6 +92,7 @@ class AgentSealingIT {
     @Autowired lateinit var sealInteractions: InteractionsToSeal
     @Autowired lateinit var sealProposals: ProposalsToSeal
     @Autowired lateinit var sealReasons: ModeReasonsToSeal
+    @Autowired lateinit var cipher: FieldCipher
 
     private val by = Login("https://id.example.test/realms/domuvai", "manager")
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -222,6 +227,7 @@ class AgentSealingIT {
         assertThat(sealAll()).containsExactly(1, 1, 1)
         assertThat(sql("SELECT num_nonnulls(prompt, question, reply, output, released) AS n FROM agent.interaction WHERE id = ?", interaction).single()["n"]).isEqualTo(0)
         assertThat(within(e) { interactions.text(interaction) }).isEqualTo(InteractionText(QUESTION, QUESTION, QUESTION, QUESTION, QUESTION))
+        assertThat(sql("SELECT released_hash FROM agent.interaction WHERE id = ?", interaction).single()["released_hash"]).isEqualTo(sha256Hex(QUESTION))
         assertThat(within(e) { proposals.find(proposal) }!!.content).isEqualTo(QUESTION)
         assertThat(within(e) { modes.history(e) }.map { it.reason }).containsOnly("по искане на $NAME")
         // a row sealed when written is not sealed again
@@ -253,5 +259,96 @@ class AgentSealingIT {
         assertThat(refused("DELETE FROM agent.interaction WHERE id = ?", interaction)).contains("none is changed or removed")
         // nothing changed: the rows are still whole, in plaintext
         assertThat(sql("SELECT num_nonnulls(prompt, question, reply, output, released) AS n FROM agent.interaction WHERE id = ?", interaction).single()["n"]).isEqualTo(5)
+    }
+
+    @Test
+    fun `PM-AI-006 a refusal out of its one entrance keeps its question sealed where the scope holds the key, and its hash alone where not`() {
+        val (a, b) = entrance() to entrance()
+        val request = CapabilityRequest(Capability.DISPLAY_TALLY, a, RequestingSubject(by.issuer, by.subject), QUESTION)
+        EntranceScope.within(EntranceScope.Entrances(setOf(a, b))) { dispatcher.dispatch(request) }   // a firm's scope: A's key is in it
+        EntranceScope.within(EntranceScope.of(b)) { dispatcher.dispatch(request) }                    // B's alone: A's key is not
+        val rows = sql("SELECT question, question_sealed, question_hash, prompt_sealed, output_sealed FROM agent.interaction WHERE entrance_id = ? ORDER BY created_at", a)
+        assertThat(rows).hasSize(2)
+        assertThat(rows.map { it["question"] }).containsOnly(null)
+        assertThat(rows.map { it["question_hash"] }).containsOnly(sha256Hex(QUESTION))   // the attempt stays evidence either way (PM-AI-007)
+        assertThat(rows.map { it["prompt_sealed"] to it["output_sealed"] }).containsOnly(null to null)
+        assertOpaque(rows[0]["question_sealed"])
+        assertThat(within(a) { cipher.open(a, QUESTION_FIELD, rows[0]["question_sealed"] as ByteArray) }).isEqualTo(QUESTION)
+        assertThat(rows[1]["question_sealed"]).isNull()
+        assertThat(within(a) { interactions.text(sql("SELECT id FROM agent.interaction WHERE entrance_id = ? AND question_sealed IS NULL", a).single()["id"] as UUID) })
+            .isEqualTo(InteractionText(null, null, null, null, null))
+        // the lone hash is for a row with no content only
+        assertThat(refused(
+            """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, retrieved, basis, basis_hash,
+                 model_provider, model_id, model_version, law_version, engine_version, output_hash, output_sealed, verdict, created_at, question_hash)
+               VALUES (?, ?, 'i', 's', 'DISPLAY_TALLY', 'AUTONOMOUS', '[]', ?::json, ?, 'off', 'm', '1', '1.9', '0', ?, ?, 'PASSED', now(), ?)""",
+            UUID.randomUUID(), a, BASIS, sha256Hex(BASIS), sha256Hex("x"), byteArrayOf(1), sha256Hex(QUESTION),
+        )).contains("interaction_question_hash")
+    }
+
+    @Test
+    fun `PM-AI-002 a sealed draft that does not open to its hash is never read`() {
+        val e = entrance()
+        val id = UUID.randomUUID()
+        val other = within(e) { cipher.seal(e, CONTENT, "друга покана") }
+        sql(
+            """INSERT INTO agent.proposal (id, entrance_id, capability, target_kind, content_sealed, content_hash, basis, basis_hash, law_version,
+                 engine_version, requested_by_issuer, requested_by_subject, created_at)
+               VALUES (?, ?, 'DRAFT_NOTICE', 'assembly.notice', ?, ?, ?::json, ?, '1.9', '0', 'i', 's', now())""",
+            id, e, other, sha256Hex(QUESTION), BASIS, sha256Hex(BASIS),
+        )
+        assertThatThrownBy { within(e) { proposals.find(id) } }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining(id.toString()).hasMessageNotContaining("друга")
+    }
+
+    @Test
+    fun `PM-AI-007 a sealed interaction that does not open to its hash is never read`() {
+        val e = entrance()
+        val id = UUID.randomUUID()
+        val other = within(e) { cipher.seal(e, QUESTION_FIELD, "друг въпрос") }
+        sql(
+            """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, retrieved, basis, basis_hash,
+                 model_provider, model_id, model_version, law_version, engine_version, verdict, created_at, question_sealed, question_hash)
+               VALUES (?, ?, 'i', 's', 'DISPLAY_TALLY', 'AUTONOMOUS', '[]', ?::json, ?, 'off', 'm', '1', '1.9', '0', 'NOT_RUN', now(), ?, ?)""",
+            id, e, BASIS, sha256Hex(BASIS), other, sha256Hex(QUESTION),
+        )
+        assertThatThrownBy { within(e) { interactions.text(id) } }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("question").hasMessageNotContaining("друг")
+    }
+
+    @Test
+    fun `PM-SEC-004 the login seals in a SYSTEM scope through the sealed_once policy alone, row-level security applying`() {
+        val e = entrance()
+        val (interaction, _, _) = legacy(e)
+        // an owner that is not a superuser, as the production login is: row-level security is forced on it
+        val owner = "agent_owner_" + UUID.randomUUID().toString().take(8)
+        sql("CREATE ROLE $owner LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'it'")
+        sql("GRANT USAGE ON SCHEMA agent, app TO $owner")
+        sql("ALTER TABLE agent.interaction OWNER TO $owner")
+        val x = byteArrayOf(1, 2, 3)
+        val seal = """UPDATE agent.interaction SET prompt = NULL, question = NULL, reply = NULL, output = NULL, released = NULL, prompt_sealed = ?,
+                 question_sealed = ?, reply_sealed = ?, output_sealed = ?, released_sealed = ?, released_hash = ? WHERE id = ?"""
+        try {
+            DriverManager.getConnection(postgres.jdbcUrl, owner, "it").use { c ->
+                c.autoCommit = false
+                // SET is undone by a rollback: each attempt names its SYSTEM scope afresh
+                fun sealed(): Int = c.createStatement().use { it.execute("SET app.entrances = 'SYSTEM'") }.let { c.prepareStatement(seal) }.use { st ->
+                    listOf(x, x, x, x, x, sha256Hex(QUESTION), interaction).forEachIndexed { i, v -> st.setObject(i + 1, v) }
+                    st.executeUpdate()
+                }
+                // without the policy the update is refused: no other policy lets a SYSTEM scope write a row
+                c.createStatement().use { it.execute("DROP POLICY sealed_once ON agent.interaction") }
+                assertThatThrownBy { sealed() }.hasMessageContaining("row-level security")
+                c.rollback()
+                // with it, the one sealing change goes through
+                assertThat(sealed()).isEqualTo(1)
+                c.commit()
+            }
+            assertThat(sql("SELECT num_nonnulls(prompt, question, reply, output, released) AS n FROM agent.interaction WHERE id = ?", interaction).single()["n"]).isEqualTo(0)
+        } finally {
+            sql("ALTER TABLE agent.interaction OWNER TO ${postgres.username}")
+            sql("REVOKE USAGE ON SCHEMA agent, app FROM $owner")
+            sql("DROP ROLE $owner")
+        }
     }
 }
