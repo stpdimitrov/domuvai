@@ -69,14 +69,16 @@ class MaintenanceFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher
         val sealed: (Named) -> String = { "sealed:" + Base64.getEncoder().encodeToString(it.sealed) }
         if (seats.values.all { segment(it, sealed) in a.basis }) return false
         var basis = a.basis
-        val verified = sha256(a.basis) == a.hash && seats.all { (participant, reps) ->
+        // a text already holding the token's mark cannot be told from a re-stored one, so the table would refuse it
+        val verified = "[sealed:" !in a.basis && sha256(a.basis) == a.hash && seats.all { (participant, reps) ->
             val own = basis.indexOf("$participant ")
             val plain = segment(reps) { cipher.open(a.entranceId, REPRESENTATIVE_NAME, it.sealed) }
             val at = if (own < 0) -1 else basis.indexOf(plain, own)
             if (at >= 0) basis = basis.replaceRange(at, at + plain.length, segment(reps, sealed))
             at >= 0
         }
-        if (!verified) {
+        // as the table asks: nothing outside the representatives' segments changes
+        if (!verified || SEGMENTS.replace(basis, "") != SEGMENTS.replace(a.basis, "")) {
             jdbc.update(
                 "INSERT INTO maintenance.plaintext_left_log (id, entrance_id, what, row_id, columns) VALUES (?, ?, 'maintenance.share_agreement', ?, ARRAY['basis']) ON CONFLICT (what, row_id) DO NOTHING",
                 UUID.randomUUID(), a.entranceId, a.id,
@@ -87,6 +89,8 @@ class MaintenanceFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher
         check(updated == 1) { "a share agreement of entrance ${a.entranceId} was not re-stored: the table let no change through; nothing is sealed" }
         return true
     }
+
+    private val SEGMENTS = Regex(""" \[.*?](?=; |$)""", RegexOption.DOT_MATCHES_ALL)
 
     private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 

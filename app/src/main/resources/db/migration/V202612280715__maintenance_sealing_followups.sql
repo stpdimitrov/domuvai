@@ -40,6 +40,8 @@ BEGIN
        AND to_jsonb(NEW) - 'basis' - 'basis_restored_at' = to_jsonb(OLD) - 'basis' - 'basis_restored_at'
        AND OLD.basis_kind = 'JOINT_MEETING' AND OLD.basis_restored_at IS NULL AND NEW.basis_restored_at IS NOT NULL
        AND NEW.basis <> OLD.basis AND strpos(OLD.basis, '[sealed:') = 0 AND strpos(NEW.basis, '[sealed:') > 0
+       -- nothing but the representatives' " [...]" segments differs
+       AND regexp_replace(NEW.basis, ' \[.*?\](?=; |$)', '', 'g') = regexp_replace(OLD.basis, ' \[.*?\](?=; |$)', '', 'g')
     THEN
       RETURN NEW;
     END IF;
@@ -58,7 +60,7 @@ CREATE TABLE maintenance.plaintext_left_log (
   entrance_id uuid NOT NULL REFERENCES registry.entrance (id),
   what        text NOT NULL CHECK (what IN ('maintenance.share_agreement', 'compliance.statutory_task', 'compliance.statutory_task_met')),
   row_id      uuid NOT NULL,
-  columns     text[] NOT NULL CHECK (cardinality(columns) > 0),
+  columns     text[] NOT NULL CHECK (cardinality(columns) > 0 AND columns <@ ARRAY['basis']),
   UNIQUE (what, row_id)
 );
 CREATE TRIGGER plaintext_left_log_kept BEFORE UPDATE OR DELETE ON maintenance.plaintext_left_log
@@ -92,5 +94,6 @@ CREATE FUNCTION maintenance.log_named_calendar_rows() RETURNS integer LANGUAGE s
   )
   SELECT count(*)::int FROM logged
 $$;
-REVOKE ALL ON FUNCTION maintenance.log_named_calendar_rows() FROM PUBLIC;
 SELECT maintenance.log_named_calendar_rows();
+-- the one use: no function that reads another schema stays behind
+DROP FUNCTION maintenance.log_named_calendar_rows();

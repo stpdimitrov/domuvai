@@ -284,10 +284,10 @@ class MaintenanceSealingIT {
     private fun <T> one(sql: String, read: (java.sql.ResultSet) -> T): T = connected { c -> c.createStatement().use { s -> s.executeQuery(sql).use { it.next(); read(it) } } }
 
     /** A joint meeting's agreement as recorded before SEC10-11: the names in the rows and in the hashed basis; its id. */
-    private fun legacyAgreement(entrance: UUID, hash: (String) -> String = ::sha): UUID {
+    private fun legacyAgreement(entrance: UUID, decision: String = "ОС-1", hash: (String) -> String = ::sha): UUID {
         val agreement = UUID.randomUUID()
         val facility = UUID.randomUUID()
-        val basis = "JOINT_MEETING OTHER separate=false held=$day majority=m; $entrance 100% by ОС-1 [$value:FORДруг:absent]"
+        val basis = "JOINT_MEETING OTHER separate=false held=$day majority=m; $entrance 100% by $decision [$value:FORДруг:absent]"
         connected { c ->
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
@@ -337,9 +337,33 @@ class MaintenanceSealingIT {
     }
 
     @Test
+    fun `PM-SEC-004 the re-storing changes the representatives' segments of a basis alone`() {
+        val entrance = entrance()
+        val agreement = legacyAgreement(entrance) { "0".repeat(64) }
+        val shaped = basisOf(agreement).first.replace("[$value:FORДруг:absent]", "[sealed:eA==:FORsealed:eA==:absent]")
+        EntranceScope.within(system) {
+            fun restore(basis: String) = jdbc.update("UPDATE maintenance.share_agreement SET basis = ?, basis_restored_at = now() WHERE id = ?", basis, agreement)
+            assertThatThrownBy { restore(shaped.replace("100%", "90%")) }.rootCause().hasMessageContaining("append-only")
+            assertThat(restore(shaped)).isEqualTo(1)
+        }
+        EntranceScope.within(system) { sealing.sealExisting() }
+    }
+
+    @Test
+    fun `PM-SEC-010 a legacy basis already holding the token's mark is left and recorded, and the rest is still sealed`() {
+        val entrance = entrance()
+        val marked = legacyAgreement(entrance, decision = "[sealed:x")
+        val plain = legacyAgreement(entrance)
+        EntranceScope.within(system) { sealing.sealExisting() }
+        assertThat(basisOf(marked).third).isFalse()
+        assertThat(basisOf(plain).third).isTrue()
+        assertThat(one("SELECT count(*) FROM maintenance.plaintext_left_log WHERE row_id = '$marked'") { it.getInt(1) }).isEqualTo(1)
+    }
+
+    @Test
     fun `PM-SEC-004 no work order, share agreement or log row is removed or changed otherwise, as the scoped role or as SYSTEM`() {
         val entrance = entrance()
-        val agreement = legacyAgreement(entrance, { "0".repeat(64) })
+        val agreement = legacyAgreement(entrance) { "0".repeat(64) }
         connected { c ->
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
@@ -352,9 +376,15 @@ class MaintenanceSealingIT {
             EntranceScope.within(scope) {
                 tables.forEach { t ->
                     assertThatThrownBy { jdbc.update("DELETE FROM maintenance.$t WHERE entrance_id = ?", entrance) }.describedAs("DELETE $t").isInstanceOf(Exception::class.java)
-                    assertThatThrownBy { jdbc.execute("TRUNCATE maintenance.$t CASCADE") }.describedAs("TRUNCATE $t").isInstanceOf(Exception::class.java)
+                    // the refusal names the table itself, not one the cascade reaches
+                    assertThatThrownBy { jdbc.execute("TRUNCATE maintenance.$t CASCADE") }.describedAs("TRUNCATE $t").rootCause()
+                        .hasMessageContaining(if (scope == system) "maintenance.$t is append-only" else "permission denied for table $t")
                 }
             }
+        }
+        EntranceScope.within(system) {
+            assertThatThrownBy { jdbc.update("UPDATE maintenance.plaintext_left_log SET logged_at = now() WHERE row_id = ?", agreement) }
+                .rootCause().hasMessageContaining("append-only")
         }
         // as SYSTEM, a sealing-shaped change that also changes another column is refused
         val shaped = "'\\x${"00".repeat(40)}'::bytea"
@@ -376,6 +406,16 @@ class MaintenanceSealingIT {
             }
         }
         EntranceScope.within(system) { sealing.sealExisting() }   // the class's database is shared: nothing is left to seal
+        // as SYSTEM, a row already sealed or re-stored takes no second change
+        val restored = legacyAgreement(entrance)
+        EntranceScope.within(system) {
+            sealing.sealExisting()
+            assertThat(basisOf(restored).third).isTrue()
+            assertThatThrownBy { jdbc.update("UPDATE maintenance.share_agreement SET basis = basis || 'x', basis_restored_at = now() WHERE id = ?", restored) }
+                .rootCause().hasMessageContaining("append-only")
+            assertThatThrownBy { jdbc.update("UPDATE maintenance.work_order SET description_sealed = $shaped WHERE entrance_id = ?", entrance) }
+                .rootCause().hasMessageContaining("append-only")
+        }
     }
 
     @Test
@@ -398,9 +438,15 @@ class MaintenanceSealingIT {
                 s.execute("INSERT INTO compliance.statutory_task_met (task_id, met_on, basis, recorded_at) SELECT id, current_date, 'met by the inspection of 2026-03-14 by $value (PASSED, certificate z)', now() FROM compliance.statutory_task WHERE entrance_id = '$entrance' AND subject = 's0'")
             }
         }
+        // the migration drops its function after the one use: the test makes it again from the file's own text
+        val migration = java.io.File(javaClass.getResource("/db/migration")!!.toURI()).listFiles()!!.single { it.name.endsWith("__maintenance_sealing_followups.sql") }.readText()
+        val function = migration.substring(migration.indexOf("CREATE FUNCTION maintenance.log_named_calendar_rows")).substringBefore("\n\$\$;") + "\n\$\$"
+        assertThat(one("SELECT to_regproc('maintenance.log_named_calendar_rows') IS NULL") { it.getBoolean(1) }).isTrue()
+        connected { c -> c.createStatement().use { it.execute(function) } }
         fun log() = one("SELECT maintenance.log_named_calendar_rows()") { it.getInt(1) }
         assertThat(log()).isGreaterThanOrEqualTo(3)
         assertThat(log()).isZero()
         assertThat(one("SELECT count(*) FROM maintenance.plaintext_left_log WHERE entrance_id = '$entrance'") { it.getInt(1) }).isEqualTo(3)
+        update("DROP FUNCTION maintenance.log_named_calendar_rows()")
     }
 }
