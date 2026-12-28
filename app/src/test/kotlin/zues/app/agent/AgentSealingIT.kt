@@ -294,6 +294,10 @@ class AgentSealingIT {
         // the attempt stays evidence either way (PM-AI-007): keyed where the key was in scope, the unkeyed hash alone where not
         assertThat(rows[0]["question_hash"]).isEqualTo(within(a) { keyedHash(cipher, a, QUESTION_FIELD, QUESTION, rows[0]["question_sealed"] as ByteArray) })
         assertThat(rows[1]["question_hash"]).isEqualTo(sha256Hex(QUESTION))
+        // the lone unkeyed hash is named in the log of what is left as it is written, before any sealing; the keyed one is not
+        val ids = sql("SELECT id, question_sealed IS NULL AS lone FROM agent.interaction WHERE entrance_id = ?", a).associate { it["lone"] to it["id"] }
+        assertThat(sql("SELECT what, row_id FROM agent.unkeyed_hash_log WHERE entrance_id = ?", a).map { it["what"] to it["row_id"] })
+            .containsExactly("agent.interaction.hashes" to ids[true])
         assertThat(rows.map { it["prompt_sealed"] to it["output_sealed"] }).containsOnly(null to null)
         assertOpaque(rows[0]["question_sealed"])
         assertThat(within(a) { cipher.open(a, QUESTION_FIELD, rows[0]["question_sealed"] as ByteArray) }).isEqualTo(QUESTION)
@@ -392,7 +396,7 @@ class AgentSealingIT {
             assertThatThrownBy { within(e) { seal() } }.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("SYSTEM scope only")
         }
         assertThat(sql("SELECT num_nonnulls(prompt, question, reply, output, released) AS n FROM agent.interaction WHERE id = ?", interaction).single()["n"]).isEqualTo(5)
-        assertThat(sql("SELECT count(*) AS n FROM agent.unkeyed_hash_log WHERE entrance_id = ?", e).single()["n"]).isEqualTo(0L)
+        assertThat(sql("SELECT count(*) AS n FROM agent.unkeyed_hash_log WHERE entrance_id = ? AND what = 'agent.proposal.content_hash'", e).single()["n"]).isEqualTo(0L)
     }
 
     @Test

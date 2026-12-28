@@ -109,7 +109,7 @@ class ProposalStore(
             ).update()
             // back to the scope's role for the rest of the transaction: the outbox row is the application's, not the agent's
             jdbc.sql("SELECT set_config('role', ?, true)").param(EntranceScope.current().role).query(String::class.java).single()
-            events.publishEvent(ProposalCreated(id, request.entranceId, request.capability, proposal.targetKind, contentHash, basisHash, ENGINE_VERSION))
+            events.publishEvent(ProposalCreated(id, request.entranceId, request.capability, proposal.targetKind, contentHash, basisHash, ENGINE_VERSION, hashKeyed = true))
         }
         return id
     }

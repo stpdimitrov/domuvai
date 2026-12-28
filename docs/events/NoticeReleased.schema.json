@@ -8,7 +8,6 @@
   "required": [
     "assembly_id",
     "content_hash",
-    "hash_keyed",
     "proposal_id",
     "proposed_hash",
     "release_id",

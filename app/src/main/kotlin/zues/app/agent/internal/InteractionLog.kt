@@ -107,7 +107,8 @@ class InteractionLog(
         val basis = (interaction.output?.grounding ?: Grounding(emptyList(), emptyList())).canonical()
         val r = interaction.request
         // Rule: PM-SEC-010 — no key outside the work's scope is used: a refusal out of its one entrance (PM-AI-006) keeps
-        // the question only where its scope holds that entrance; otherwise its unkeyed hash alone, which needs no key (PM-AI-007)
+        // the question only where its scope holds that entrance; otherwise its unkeyed hash alone, which needs no key (PM-AI-007),
+        // and the table's trigger names that row in agent.unkeyed_hash_log as it is added
         val question = interaction.question.takeIf { keyInScope(r.entranceId) }   // what the person asked, model or not
         val prompt = interaction.prompt
         val reply = interaction.reply

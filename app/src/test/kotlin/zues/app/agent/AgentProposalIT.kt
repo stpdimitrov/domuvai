@@ -122,7 +122,7 @@ class AgentProposalIT {
         }
         assertThat(kept).isNotEqualTo(stored.contentHash).hasSize(64)
         assertThat(events.stream(ProposalCreated::class.java).toList()).containsExactly(
-            ProposalCreated(id, a, Capability.DRAFT_NOTICE, "assembly.notice", kept, stored.basisHash, ENGINE_VERSION),
+            ProposalCreated(id, a, Capability.DRAFT_NOTICE, "assembly.notice", kept, stored.basisHash, ENGINE_VERSION, hashKeyed = true),
         )
         // a hash that is not the content's is refused by the database itself, even from the agent's role
         assertThatThrownBy { insertAsAgent(EntranceScope.of(a), a, content = "друго", hash = stored.contentHash) }

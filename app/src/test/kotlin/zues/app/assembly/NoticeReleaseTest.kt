@@ -101,6 +101,18 @@ class NoticeReleaseTest {
     }
 
     @Test
+    fun `PM-AI-007 a NoticeReleased published before the keying, with no hashKeyed, still reads - unkeyed`() {
+        // as the outbox kept it before SEC10-27: the event's own fields, camelCase, no hashKeyed
+        val old = """{"releaseId":"${UUID.randomUUID()}","entranceId":"$entranceId","assemblyId":"${assembly.id}","proposalId":"${UUID.randomUUID()}",
+            "proposedHash":"${sha256Of(good)}","contentHash":"${sha256Of(good)}","releasedAt":"2027-01-04T09:15:00Z",
+            "releasedByIssuer":"$issuer","releasedBySubject":"login-x"}"""
+        val read = org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json().build<com.fasterxml.jackson.databind.ObjectMapper>()
+            .readValue(old, NoticeReleased::class.java)
+        assertThat(read.hashKeyed).isFalse()
+        assertThat(read.contentHash).isEqualTo(sha256Of(good)).isEqualTo(read.proposedHash)
+    }
+
+    @Test
     fun `PM-AI-002 an edited release keeps both hashes - the content released is the edited text`() {
         val draft = proposal(good)
         val edited = "$good\n2. Разни"
