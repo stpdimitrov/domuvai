@@ -2,10 +2,16 @@ package zues.app.identity_org
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
 import zues.app.policy.Action
 import zues.app.policy.Asking
 import zues.app.policy.Login
@@ -37,25 +43,35 @@ class RefusalGroundUnlawful(message: String) : RuntimeException(message)
 /** A refusal to serve recorded: who refused, on which day, on which ground, from which protocol, and when it was recorded. */
 data class BoardServiceRefusal(val refusalId: UUID, val partyId: UUID, val on: LocalDate, val protocolRef: String, val reason: RefusalGround, val recordedAt: Instant)
 
+/**
+ * The ground of a named person's refusal can say they are ill: health data the register marks (PM-SEC-005), stored only
+ * sealed under the entrance's key (PM-SEC-010), padded to one width so its length does not say which ground it is.
+ */
+internal val REFUSAL_REASON = PersonalField("identity_org.board_service_refusal.reason")
+internal const val GROUND_WIDTH = 20
+
 /** This module's own table of refusals to serve, added to and read. [RefusalToServe] is its only writer. */
 @Repository
-class RefusalStore(private val jdbc: JdbcClient) {
+class RefusalStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
     // Rule: PM-GOV-009
     fun add(entranceId: UUID, refusal: BoardServiceRefusal, by: Login?) {
-        jdbc.sql("INSERT INTO identity_org.board_service_refusal (id, entrance_id, party_id, on_day, protocol_ref, reason, by_issuer, by_subject, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(refusal.refusalId, entranceId, refusal.partyId, refusal.on, refusal.protocolRef, refusal.reason.name, by?.issuer, by?.subject, Timestamp.from(refusal.recordedAt))
+        // Rule: PM-SEC-010 — the ground is stored only sealed
+        jdbc.sql("INSERT INTO identity_org.board_service_refusal (id, entrance_id, party_id, on_day, protocol_ref, reason_sealed, by_issuer, by_subject, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(refusal.refusalId, entranceId, refusal.partyId, refusal.on, refusal.protocolRef, cipher.seal(entranceId, REFUSAL_REASON, refusal.reason.name.padEnd(GROUND_WIDTH)), by?.issuer, by?.subject, Timestamp.from(refusal.recordedAt))
             .update()
     }
 
     /** Every refusal of the entrance, the earliest day first. */
     fun ofEntrance(entranceId: UUID): List<BoardServiceRefusal> =
-        jdbc.sql("SELECT id, party_id, on_day, protocol_ref, reason, at FROM identity_org.board_service_refusal WHERE entrance_id = ? ORDER BY on_day, at, id")
+        jdbc.sql("SELECT id, party_id, on_day, protocol_ref, reason, reason_sealed, at FROM identity_org.board_service_refusal WHERE entrance_id = ? ORDER BY on_day, at, id")
             .param(entranceId)
             .query { rs, _ ->
+                // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+                val ground = rs.getBytes("reason_sealed")?.let { cipher.open(entranceId, REFUSAL_REASON, it).trimEnd() } ?: rs.getString("reason")
                 BoardServiceRefusal(
                     rs.getObject("id", UUID::class.java), rs.getObject("party_id", UUID::class.java), rs.getObject("on_day", LocalDate::class.java),
-                    rs.getString("protocol_ref"), RefusalGround.valueOf(rs.getString("reason")), rs.getTimestamp("at").toInstant(),
+                    rs.getString("protocol_ref"), RefusalGround.valueOf(ground), rs.getTimestamp("at").toInstant(),
                 )
             }.list()
 }
@@ -127,5 +143,40 @@ class RefusalToServe(
     private companion object {
         val GOVERNED_BY = Action.RECORD_MANDATE.governedBy
         const val FOREIGN_KEY_VIOLATION = "23503"
+    }
+}
+
+/**
+ * The grounds written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command under their own entrance's key, opened again to prove it, the plaintext emptied —
+ * the one change the table's trigger lets through, once. A second run finds none.
+ */
+@Component
+class RefusalReasonsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "identity_org.board_service_refusal (reason)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val reason: String)
+
+    // Rule: PM-SEC-010, PM-SEC-004
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.query(
+            "SELECT id, entrance_id, reason FROM identity_org.board_service_refusal WHERE reason IS NOT NULL ORDER BY id FOR UPDATE",
+            RowMapper { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+        )
+        plain.forEach { row ->
+            val updated = jdbc.update(
+                "UPDATE identity_org.board_service_refusal SET reason = NULL, reason_sealed = ? WHERE id = ? AND reason_sealed IS NULL",
+                sealed(row.entranceId, REFUSAL_REASON, row.reason.padEnd(GROUND_WIDTH)), row.id,
+            )
+            // a row the table's trigger let nothing through for stops the command, and the transaction rolls every row back
+            check(updated == 1) { "the refusal ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        }
+        return plain.size
+    }
+
+    /** Sealed, and opened again before the plaintext is let go: a value that does not round-trip stops the command. */
+    private fun sealed(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+        check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
     }
 }

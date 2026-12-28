@@ -195,7 +195,7 @@ object Register {
      * only sealed, through the field cipher (PM-SEC-010), as `<column>_sealed bytea`. The register is the one home of
      * this list; a test keeps it and the migrations and the writes equal, both ways. Marked so far: a party's contacts
      * as entered, its current contact document, its name and its identity number, a temporary occupant's display name
-     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; and who signed a document. Each table's other personal columns follow, one module a slice.
+     * and the officer named in a disclosure of the book; the name a fund account is held in; the handover pack's archive and a document's signature validation reports, the older one too, which carry names; an uploaded file, who keeps a document's paper original and what a recorded breach was; in the assembly, who keeps a paper decision's and a protocol's original, a lawyer's bar registration, why a vote was corrected and why a report left an agenda; who signed a document; who composes a body of an association and the ground of a refusal to serve on the board. Each table's other personal columns follow, one module a slice.
      */
     val PERSONAL_FIELDS: Set<String> = setOf(
         "registry.party_contact_entry.phone", "registry.party_contact_entry.email", "registry.party.contact",
@@ -212,6 +212,9 @@ object Register {
         // and the reasons code composes (interaction.reason, capability_class_log.reason) name no person, and stay plaintext
         "agent.interaction.prompt", "agent.interaction.question", "agent.interaction.reply", "agent.interaction.output",
         "agent.interaction.released", "agent.proposal.content", "agent.processing_mode_log.reason",
+        // who composes an association's body, and a named person's ground (health) for refusing to serve (SEC10-12); a
+        // firm's insurance policy number and register number name no person, and stay plaintext
+        "identity_org.association_body.composition", "identity_org.board_service_refusal.reason",
     )
 
     /** Tables the framework creates at start, not a migration: the outbox, in the first schema of the search path. */

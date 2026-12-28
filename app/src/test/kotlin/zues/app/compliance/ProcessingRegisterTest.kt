@@ -533,4 +533,23 @@ class ProcessingRegisterTest {
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).singleElement().asString()
             .endsWith("writes evidence.document.signed_by_sealed, not through the field cipher")
     }
+
+    @Test
+    fun `PM-SEC-005 identity_org's personal fields are in the register and sealed`() {
+        val fields = listOf("identity_org.association_body.composition", "identity_org.board_service_refusal.reason")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(Register.PERSONAL_FIELDS.filter { it.startsWith("identity_org.") }).containsExactlyInAnyOrderElementsOf(fields)
+        assertThat(Register.TABLES.getValue(DataCategory.MANAGEMENT_BODIES)).contains("identity_org.association_body", "identity_org.board_service_refusal")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: each write is found, and the gate fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val table = field.substringBeforeLast('.')
+            val column = field.substringAfterLast('.')
+            val plain = sources.mapValues { (_, text) ->
+                text.replace(Regex("""(INSERT INTO $table\s*\([^)]*)\b${column}_sealed\b"""), "$1$column")
+            }
+            assertThat(plain).describedAs(field).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
 }
