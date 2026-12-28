@@ -287,7 +287,8 @@ class ProcessingRegisterTest {
         // each marked field is a column of a table the register files under a category of personal data
         Register.PERSONAL_FIELDS.forEach { field ->
             assertThat(Register.TABLES.values.flatten()).describedAs("the table of $field").contains(field.substringBeforeLast('.'))
-            assertThat(tables.getValue(field.substringBeforeLast('.'))).contains(field.substringAfterLast('.'))
+            // the plaintext column, or — on a table created sealed, which never held plaintext — the sealed one alone
+            assertThat(tables.getValue(field.substringBeforeLast('.'))).containsAnyOf(field.substringAfterLast('.'), "${field.substringAfterLast('.')}_sealed")
         }
         assertThat(Register.PERSONAL_FIELDS).contains("registry.party_contact_entry.phone", "registry.party_contact_entry.email")
     }
@@ -450,6 +451,25 @@ class ProcessingRegisterTest {
             val column = field.substringAfterLast('.')
             val plain = sources.mapValues { (_, text) -> text.replace(Regex("""\b${column}_sealed(?=[,)])"""), column) }
             assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
+
+    @Test
+    fun `PM-SEC-005 the blob and the custodian are in the register and sealed`() {
+        val fields = listOf("evidence.sealed_blob.bytes", "evidence.document.paper_custodian", "evidence.document.breach_description")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(Register.TABLES.getValue(DataCategory.DOCUMENTS)).contains("evidence.sealed_blob", "evidence.blob", "evidence.document")
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: each write is found, and the gate fires when it is not the cipher's
+        mapOf(
+            "cipher.sealBytes(entranceId, UPLOADED_FILE, bytes)" to "bytes",
+            "cipher.seal(d.entranceId, PAPER_CUSTODIAN, it.custodian)" to "it.custodian.toByteArray()",
+            "cipher.seal(d.entranceId, BREACH_DESCRIPTION, it.description)" to "it.description.toByteArray()",
+        ).entries.zip(fields).forEach { (swap, field) ->
+            val plain = sources.mapValues { (_, text) -> text.replace(swap.key, swap.value) }
+            assertThat(plain).describedAs(field).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field)
+                .singleElement().asString().endsWith("writes ${field.substringBeforeLast('.')}.${field.substringAfterLast('.')}_sealed, not through the field cipher")
         }
     }
 }

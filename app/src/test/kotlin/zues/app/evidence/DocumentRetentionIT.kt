@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.kernel.toSofiaDate
 import zues.law.Constant
@@ -94,7 +95,10 @@ class DocumentRetentionIT {
         assertThat(documents.find(entranceId, second.id)).isNull()
         assertThat(documents.find(entranceId, held.id)).isNotNull()
         assertThat(documents.content(entranceId, notice.id)).isEqualTo(shared)                               // bytes another document names are kept
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.blob WHERE content_hash = ?", Int::class.java, first.contentHash)).isZero()
+        // the entrance's sealed copies: the file no document names is gone, the one the notice names is kept (PM-SEC-010)
+        val sealed = "SELECT count(*) FROM evidence.sealed_blob WHERE entrance_id = ? AND content_hash = ?"
+        assertThat(jdbc.queryForObject(sealed, Int::class.java, entranceId, first.contentHash)).isZero()
+        assertThat(jdbc.queryForObject(sealed, Int::class.java, entranceId, notice.contentHash)).isEqualTo(1)
 
         val logged = jdbc.queryForList(
             "SELECT document_id, kind, content_hash, deleted_by, retention_until, period, basis, basis_hash, engine_version FROM evidence.deletion_log WHERE entrance_id = ? ORDER BY deleted_at, document_id",
@@ -118,7 +122,7 @@ class DocumentRetentionIT {
         val stored = documents.store(StoreDocument(entranceId, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", "без лог ${UUID.randomUUID()}".toByteArray(), party(entranceId), paper))
         assertThatThrownBy { jdbc.update("DELETE FROM evidence.document WHERE id = ?", stored.id) }
             .isInstanceOf(DataAccessException::class.java).hasMessageContaining("until its deletion is logged")
-        assertThatThrownBy { jdbc.update("DELETE FROM evidence.blob WHERE content_hash = ?", stored.contentHash) }
+        assertThatThrownBy { jdbc.update("DELETE FROM evidence.sealed_blob WHERE content_hash = ?", stored.contentHash) }
             .isInstanceOf(DataAccessException::class.java).hasMessageContaining("while a document names it")
         // a row for the pass carries its basis: none is refused
         assertThatThrownBy {
@@ -129,5 +133,63 @@ class DocumentRetentionIT {
             )
         }.isInstanceOf(DataAccessException::class.java).hasMessageContaining("deletion_log_someone_or_its_basis")
         assertThat(documents.find(entranceId, stored.id)).isEqualTo(stored)
+    }
+
+    private fun sealedCopies(hash: String): List<UUID> =
+        jdbc.queryForList("SELECT entrance_id FROM evidence.sealed_blob WHERE content_hash = ?", UUID::class.java, hash)
+
+    @Test
+    fun `PM-DOC-005 one entrance's retention removes its own sealed copy and keeps another entrance's copy of the same file`() {
+        val a = entrance()
+        val b = entrance()
+        val file = "общ файл ${UUID.randomUUID()}".toByteArray()
+        val inA = documents.store(StoreDocument(a, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", file, party(a), paper))
+        val inB = documents.store(StoreDocument(b, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", file, party(b), paper))
+        assertThat(sealedCopies(inA.contentHash)).containsExactlyInAnyOrder(a, b)
+
+        val day = LocalDate.parse(toSofiaDate(inA.storedAt)).plusMonths(12)
+        pass(a, day.minusDays(1))                                             // marks it
+        assertThat(pass(a, day)).isEqualTo(0 to 1)
+        assertThat(documents.find(a, inA.id)).isNull()
+        assertThat(sealedCopies(inA.contentHash)).containsExactly(b)          // A's copy gone while B still holds the file
+        assertThat(documents.content(b, inB.id)).isEqualTo(file)
+    }
+
+    @Test
+    fun `PM-DOC-001 an upload that finds its entrance's copy and the retention delete of that copy take turns - the document keeps its bytes`() {
+        val e = entrance()
+        val author = party(e)
+        val file = "в надпревара ${UUID.randomUUID()}".toByteArray()
+        val old = documents.store(StoreDocument(e, "assembly:${UUID.randomUUID()}", "PROTOCOL", "application/pdf", file, author, paper))
+        val day = LocalDate.parse(toSofiaDate(old.storedAt)).plusMonths(12)
+        pass(e, day.minusDays(1))
+        val system = EntranceScope.System("test: two transactions on one file")
+        val stored = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            // the upload: its document written and its entrance's copy found, not yet committed
+            val upload = pool.submit<StoredDocument> {
+                EntranceScope.within(system) {
+                    transactions.execute {
+                        documents.store(StoreDocument(e, "assembly:${UUID.randomUUID()}", "NOTICE", "application/pdf", file, author))
+                            .also { stored.countDown(); release.await() }
+                    }!!
+                }
+            }
+            assertThat(stored.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+            // the retention pass deletes the old document and would delete the copy the upload counts on: it waits
+            val retention = pool.submit<Pair<Int, Int>> { EntranceScope.within(system) { pass(e, day) } }
+            assertThatThrownBy { retention.get(2, java.util.concurrent.TimeUnit.SECONDS) }.isInstanceOf(java.util.concurrent.TimeoutException::class.java)
+            release.countDown()
+            val notice = upload.get(30, java.util.concurrent.TimeUnit.SECONDS)
+            assertThat(retention.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(0 to 1)
+            assertThat(documents.find(e, old.id)).isNull()
+            assertThat(sealedCopies(old.contentHash)).containsExactly(e)      // kept: the upload's document names it
+            assertThat(documents.content(e, notice.id)).isEqualTo(file)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
     }
 }

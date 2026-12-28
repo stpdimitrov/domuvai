@@ -46,6 +46,8 @@ class AssociationIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var logins: Logins
+    @Autowired lateinit var documents: zues.app.evidence.Documents
+    @Autowired lateinit var keys: zues.app.Keyring
 
     private fun admin() = jwt().jwt { it.subject("operator-as").issuer(AS_REALM_IT) }
     private fun record(entrance: UUID, founders: List<UUID>) = mvc.perform(
@@ -59,6 +61,7 @@ class AssociationIT {
     fun `PM-GOV-011 PM-GOV-013 PM-REG-005 founders short of the threshold store nothing, at it the agreement is stored and read back with its BULSTAT, and never changed`() {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Изгрев 5") }
         val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'ASSOCIATION')", it, condominium) }
+        keys.provision(entrance)                                    // written past the registry: its key too (PM-SEC-010)
         // the four units in one statement: the entrance's ideal parts sum to 100 at every commit (PM-ORG-002)
         val parts = listOf("40", "26.99", "0.01", "33")
         val parties = parts.map { UUID.randomUUID().also { p -> jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, 'Собственик')", p, entrance) } }
@@ -104,8 +107,11 @@ class AssociationIT {
             .andExpect(jsonPath("$.stored").value(true)).andReturn().response.contentAsString.substringAfter("\"contentHash\":\"").substringBefore("\"")
         mvc.perform(post("/api/identity/entrances/$entrance/association/document").with(manager)).andExpect(status().isOk).andExpect(jsonPath("$.contentHash").value(hash))
         val row = jdbc.queryForMap(
-            "SELECT d.kind, d.content_hash, d.author_party_id, convert_from(b.bytes, 'UTF8') AS text, encode(sha256(b.bytes), 'hex') AS taken FROM evidence.document d JOIN evidence.blob b USING (content_hash) WHERE d.entrance_id = ?", entrance,
+            "SELECT d.id, d.kind, d.content_hash, d.author_party_id FROM evidence.document d WHERE d.entrance_id = ?", entrance,
         )
+        val bytes = documents.content(entrance, row["id"] as UUID)!!     // the file is stored sealed (PM-SEC-010): read through evidence's API
+        row["text"] = String(bytes, Charsets.UTF_8)
+        row["taken"] = jdbc.queryForObject("SELECT encode(sha256(?), 'hex')", String::class.java, bytes)
         assertThat(row["kind"]).isEqualTo("ASSOCIATION_AGREEMENT"); assertThat(row["content_hash"]).isEqualTo(hash); assertThat(row["taken"]).isEqualTo(hash)
         assertThat(row["author_party_id"]).isEqualTo(managerParty)
         assertThat(row["text"] as String).contains("Наименование: Сдружение Изгрев", "Седалище: София", "Цел: обновяване", "Ред за вземане на решения: с мнозинство", "Състав: трима", "Мандат: управлява")

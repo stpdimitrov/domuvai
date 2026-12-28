@@ -139,7 +139,7 @@ class DocumentUploads internal constructor(
         val document = store.find(entranceId, documentId)
             ?.takeIf { !mine || it.authorPartyId == who.party || protocols.asSignatory(who, entranceId, documentId) != null }
             ?: throw NoSuchElementException("no document $documentId in entrance $entranceId")
-        return document to checkNotNull(store.bytes(document.contentHash)) { "the bytes of document $documentId are missing" }
+        return document to checkNotNull(store.bytes(entranceId, document.contentHash)) { "the bytes of document $documentId are missing" }
     }
 
     /** The validation report as stored at upload, to whoever reads the document itself. */

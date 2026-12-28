@@ -105,7 +105,7 @@ class RetentionPass internal constructor(
 
 /** The deletion log and the deletes it lets through (V202612251753__document_retention_deletion). */
 @Repository
-internal class DeletionStore(private val jdbc: JdbcClient) {
+internal class DeletionStore(private val jdbc: JdbcClient, private val files: DocumentStore) {
 
     fun entrancesWithDocuments(): List<UUID> =
         jdbc.sql("SELECT DISTINCT entrance_id FROM evidence.document ORDER BY entrance_id").query(UUID::class.java).list()
@@ -126,10 +126,18 @@ internal class DeletionStore(private val jdbc: JdbcClient) {
         ).update()
         jdbc.sql("DELETE FROM evidence.document WHERE id = ? AND entrance_id = ?").params(d.id, d.entranceId).update()
         listOfNotNull(d.contentHash, d.photoMetadata?.displayCopyHash).distinct().forEach { hash ->
+            // Rule: PM-DOC-001 — after any upload that holds the file, before the next one (DocumentStore.lockFile)
+            files.lockFile(d.entranceId, hash)
+            files.lockFile(null, hash)
             jdbc.sql(
                 "DELETE FROM evidence.blob b WHERE b.content_hash = ? AND NOT EXISTS " +
                     "(SELECT 1 FROM evidence.document x WHERE x.content_hash = b.content_hash OR x.display_copy_hash = b.content_hash)",
             ).param(hash).update()
+            // Rule: PM-SEC-010 — the entrance's sealed copy, once no document of the entrance names it
+            jdbc.sql(
+                "DELETE FROM evidence.sealed_blob s WHERE s.entrance_id = ? AND s.content_hash = ? AND NOT EXISTS " +
+                    "(SELECT 1 FROM evidence.document x WHERE x.entrance_id = s.entrance_id AND (x.content_hash = s.content_hash OR x.display_copy_hash = s.content_hash))",
+            ).params(d.entranceId, hash).update()
         }
     }
 
