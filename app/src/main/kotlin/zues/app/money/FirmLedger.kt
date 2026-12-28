@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import zues.app.EntranceKeyGone
 import zues.app.EntranceScope
 import zues.app.FieldCipher
 import zues.app.PersonalField
@@ -39,7 +40,8 @@ data class IssueFirmInvoiceRequest(
 
 /**
  * An invoice of the firm's own series (Rule: PM-PMC-009): its number in the firm's series, gapless from 1, and what it
- * bills. [vat] is always null — no VAT rate or tax treatment is applied: an accountant must confirm it first.
+ * bills. [description] is null, and [descriptionWithheld] true, only where the billed entrance's key is gone
+ * (PM-SEC-010): the number, amount and date stand. [vat] is always null — no VAT rate or tax treatment is applied: an accountant must confirm it first.
  */
 data class FirmInvoiceView(
     val invoiceId: UUID,
@@ -48,11 +50,12 @@ data class FirmInvoiceView(
     val entranceId: UUID,
     val billedTo: BilledTo,
     val period: String,
-    val description: String,
+    val description: String?,
     val amountMinor: Long,
     val currency: String,
     val issuedOn: String,
     val vat: String? = null,
+    val descriptionWithheld: Boolean = false,
 )
 
 /** The entrance invoiced is not managed by the firm on the day of issue → 409: a firm invoices only an entrance it manages. */
@@ -97,7 +100,7 @@ class FirmLedger(
                 jdbc.sql("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(?, 0))").param("firm-invoice:$firmId").query().singleValue()
                 prior(firmId, idempotencyKey)?.let { p ->
                     if (p.entranceId != request.entranceId || p.billedTo != request.billedTo || p.period != request.period ||
-                        p.description != request.description || p.amountMinor != request.amountMinor
+                        (!p.descriptionWithheld && p.description != request.description) || p.amountMinor != request.amountMinor
                     ) throw IdempotencyKeyReused("Idempotency-Key $idempotencyKey was used for a different invoice")
                     return@execute p
                 }
@@ -143,14 +146,20 @@ class FirmLedger(
     private fun prior(firmId: UUID, key: String): FirmInvoiceView? =
         jdbc.sql("$SELECT WHERE firm_party_id = ? AND idempotency_key = ?").params(firmId, key).query(::view).optional().orElse(null)
 
+    // Rule: PM-PMC-009 — one entrance's shredded key never takes the rest of the firm's series with it
     // Rule: PM-SEC-010 — a row written before the cipher is read as it stands until the one-off command seals it
     private fun view(rs: java.sql.ResultSet, @Suppress("UNUSED_PARAMETER") n: Int): FirmInvoiceView {
         val entrance = rs.getObject("billed_entrance_id", UUID::class.java)
+        var withheld = false
+        // only a key that is gone withholds the words; a changed or misplaced value still fails the read
+        val description = rs.getBytes("description_sealed")?.let {
+            try { cipher.open(entrance, FIRM_DESCRIPTION, it) } catch (e: EntranceKeyGone) { withheld = true; null }
+        } ?: rs.getString("description")
         return FirmInvoiceView(
             rs.getObject("id", UUID::class.java), rs.getObject("firm_party_id", UUID::class.java), rs.getLong("seq"),
             entrance, BilledTo.valueOf(rs.getString("billed_to")), rs.getString("period"),
-            rs.getBytes("description_sealed")?.let { cipher.open(entrance, FIRM_DESCRIPTION, it) } ?: rs.getString("description"),
-            rs.getLong("amount_minor"), rs.getString("currency"), rs.getObject("issued_on", LocalDate::class.java).toString(),
+            description, rs.getLong("amount_minor"), rs.getString("currency"), rs.getObject("issued_on", LocalDate::class.java).toString(),
+            descriptionWithheld = withheld,
         )
     }
 

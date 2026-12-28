@@ -6,6 +6,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.SecureRandom
 import java.time.Clock
@@ -62,6 +63,36 @@ class FieldCipherTest {
         assertThrows<SealedValueRefused> { system { cipher.open(a, phone, sealed.copyOf().also { it[it.size - 1] = (it.last() + 1).toByte() }) } }
         assertThrows<SealedValueRefused> { system { cipher.open(a, phone, "+359 88 123 4567".toByteArray()) } }
     }
+
+    @Test
+    fun `PM-SEC-010 a key that is gone is told apart from a value that was changed`() { system {
+        val kept = row(a)
+        val sealed = cipher(kept, row(b)).seal(a, phone, "+359 88 123 4567")
+        // no keyring row, or a KEK the KMS no longer holds (ADR-017 §2.5): the key is gone
+        assertThrows<EntranceKeyGone> { cipher(row(b)).open(a, phone, sealed) }
+        val destroyed = KeyringRow(a, 1, "local:entrance:destroyed", kept.wrappedDek)
+        assertThrows<EntranceKeyGone> { cipher(destroyed).open(a, phone, sealed) }
+        // a changed byte, or a header naming a version the entrance never held, is refused — never read as a key gone
+        val changed = sealed.copyOf().also { it[it.size - 1] = (it.last() + 1).toByte() }
+        val misnamed = sealed.copyOf().also { it[4] = 9 }
+        for (value in listOf(changed, misnamed)) {
+            val refused = assertThrows<SealedValueRefused> { cipher(kept).open(a, phone, value) }
+            assertThat(refused).isNotInstanceOf(EntranceKeyGone::class.java)
+        }
+    } }
+
+    @Test
+    fun `PM-SEC-010 a key file that is gone or emptied is an outage, never a shredded key`() { system {
+        val kept = row(a)
+        val sealed = cipher(kept).seal(a, phone, "+359 88 123 4567")
+        val file = dir.resolve("keys")
+        Files.delete(file)
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
+        Files.write(file, ByteArray(0))
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
+        kms.createKey(b)   // a file made anew by a later write holds none of the old keys, and is no more believed
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
+    } }
 
     @Test
     fun `PM-SEC-010 a ciphertext moved to another field does not open`() { system {

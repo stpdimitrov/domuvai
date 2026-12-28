@@ -40,6 +40,7 @@ interface Kms {
      */
     fun wrap(keyId: String, dek: ByteArray, context: ByteArray): ByteArray
 
+    /** A KEK the KMS does not hold (destroyed, ADR-017 §2.5) is a [NoSuchElementException]; no answer is [KmsUnavailable]. */
     fun unwrap(keyId: String, wrapped: ByteArray, context: ByteArray): ByteArray
 }
 
@@ -75,7 +76,10 @@ class LocalDevKms(private val file: Path, private val random: SecureRandom = Sec
 
     // Rule: PM-SEC-010
     private fun cipher(mode: Int, keyId: String, nonce: ByteArray, context: ByteArray): Cipher {
-        val kek = read()[keyId] ?: throw NoSuchElementException("the local KMS holds no key $keyId")
+        // Rule: PM-SEC-010 — a key file absent, emptied or made anew (no canary) is an outage, never every KEK destroyed
+        val keys = read()
+        if (CANARY !in keys) throw KmsUnavailable("the local KMS's key file $file is missing or is not the one it made: no key in it is read as destroyed")
+        val kek = keys[keyId] ?: throw NoSuchElementException("the local KMS holds no key $keyId")
         return Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(mode, SecretKeySpec(kek, "AES"), GCMParameterSpec(TAG * 8, nonce))
             updateAAD(context)

@@ -19,6 +19,13 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Testcontainers
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.whenever
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import zues.app.EntranceKeyGone
+import zues.app.SealedValueRefused
 import zues.app.EntranceScope
 import zues.app.FieldCipher
 import zues.app.Keyring
@@ -62,7 +69,7 @@ class FirmLedgerIT {
     @Autowired lateinit var clock: Clock
     @Autowired lateinit var keys: Keyring
     @Autowired lateinit var sealing: FirmDescriptionsToSeal
-    @Autowired lateinit var cipher: FieldCipher
+    @MockitoSpyBean lateinit var cipher: FieldCipher   // the real cipher; two tests make it refuse one entrance
 
     private fun admin() = jwt().jwt { it.subject("operator-firm").issuer(FIRM_REALM_IT) }
     private fun stranger() = jwt().jwt { it.subject("not-an-operator").issuer(FIRM_REALM_IT) }
@@ -147,6 +154,37 @@ class FirmLedgerIT {
         } finally {
             system { jdbc.execute("REVOKE SELECT ON money.firm_invoice FROM domuvai_scoped") }
         }
+    }
+
+    /** Entrance [a] and entrance [b] of one firm, an invoice to each, and the cipher refusing [b]'s values with [refusal]. */
+    private fun billedTwiceThenRefused(refusal: (UUID) -> SealedValueRefused): Triple<UUID, UUID, String> {
+        val (a, firm) = managed()
+        val (b, _) = managed(firm)
+        issue(firm, a, 12_000).andExpect(status().isCreated)
+        val key = UUID.randomUUID().toString()
+        issue(firm, b, 8_000, key).andExpect(status().isCreated)
+        doThrow(refusal(b)).whenever(cipher).open(eq(b), any(), any())
+        return Triple(firm, b, key)
+    }
+
+    @Test
+    fun `PM-PMC-009 the series still lists when one billed entrance's key is gone - its row keeps number, amount and date, its description withheld`() {
+        val (firm, b, key) = billedTwiceThenRefused { EntranceKeyGone(it, FIRM_DESCRIPTION) }
+        mvc.perform(get("/api/money/firms/$firm/invoices").with(admin())).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].description").value(description)).andExpect(jsonPath("$[0].descriptionWithheld").value(false))
+            .andExpect(jsonPath("$[1].number").value(2)).andExpect(jsonPath("$[1].amountMinor").value(8_000))
+            .andExpect(jsonPath("$[1].issuedOn").isNotEmpty).andExpect(jsonPath("$[1].description").doesNotExist())
+            .andExpect(jsonPath("$[1].descriptionWithheld").value(true))
+        // a retry of that invoice's request answers with it and takes no new number
+        issue(firm, b, 8_000, key).andExpect(status().isCreated).andExpect(jsonPath("$.number").value(2)).andExpect(jsonPath("$.descriptionWithheld").value(true))
+        issue(firm, b, 9_000, key).andExpect(status().isConflict)
+        assertThat(count("SELECT count(*) FROM money.firm_invoice WHERE firm_party_id = ?", firm)).isEqualTo(2)
+    }
+
+    @Test
+    fun `PM-SEC-010 a description that was changed or misplaced still fails the read, never shown as withheld`() {
+        val (firm, _, _) = billedTwiceThenRefused { SealedValueRefused(it, FIRM_DESCRIPTION, "its tag fails") }
+        assertThatThrownBy { mvc.perform(get("/api/money/firms/$firm/invoices").with(admin())) }.hasRootCauseInstanceOf(SealedValueRefused::class.java)
     }
 
     private val description = "Управление за ноември"

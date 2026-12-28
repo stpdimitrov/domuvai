@@ -30,7 +30,10 @@ export function invoiceOf(t: Record<string, string>): NewInvoice | { refused: st
   return { entranceId, billedTo: billedTo as BilledTo, period, description, amountMinor };
 }
 
-type Invoice = NewInvoice & { invoiceId: string; number: number; issuedOn: string };
+type Invoice = Omit<NewInvoice, "description"> & {
+  invoiceId: string; number: number; issuedOn: string; description?: string; descriptionWithheld?: boolean;
+};
+export const WITHHELD = "Описанието не е достъпно: ключът на входа вече го няма.";
 
 /** Rule: PM-PMC-009 — the firm's series as the API returns it, in its order; `names` are the entrances' own labels. */
 // Rule: PM-PMC-009
@@ -41,7 +44,7 @@ export const invoiceRows = (series: Invoice[], names: Record<string, string>) =>
     entrance: names[i.entranceId] ?? i.entranceId,
     billedTo: BILLED_TO[i.billedTo] ?? i.billedTo,
     period: i.period,
-    description: i.description,
+    description: i.descriptionWithheld ? WITHHELD : i.description,
     amount: eur(i.amountMinor),
     issuedOn: shown(i.issuedOn),
   }));

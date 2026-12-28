@@ -5483,7 +5483,8 @@ export interface components {
             /** @enum {string} */
             billedTo: "CONDOMINIUM" | "ASSOCIATION";
             currency: string;
-            description: string;
+            description?: string;
+            descriptionWithheld: boolean;
             /** Format: uuid */
             entranceId: string;
             /** Format: uuid */

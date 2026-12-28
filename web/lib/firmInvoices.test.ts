@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { firmsOf, invoiceOf, invoiceRows, issueRefused } from "./firmInvoices.ts";
+import { firmsOf, invoiceOf, invoiceRows, issueRefused, WITHHELD } from "./firmInvoices.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const firm = "../app/(console)/(firm)";
@@ -20,6 +20,13 @@ test("PM-PMC-009 the firm's series is listed with amounts from minor units, its 
   assert.deepEqual([unnamed.entrance, unnamed.amount], ["gone", "€0,07"]);
   assert.match(page, /api\.GET\("\/api\/money\/firms\/\{firmId\}\/invoices"/);
   assert.doesNotMatch(read("./firmInvoices.ts") + page + actions, /parseFloat|toFixed|\/ 100/);
+});
+
+test("PM-SEC-010 a description withheld because its key is gone is marked, the amount and number kept", () => {
+  const [row] = invoiceRows([
+    { invoiceId: "a", number: 2, entranceId: entrance, billedTo: "CONDOMINIUM", period: "2026-12", amountMinor: 8000, issuedOn: "2026-12-27", descriptionWithheld: true },
+  ], {});
+  assert.deepEqual([row.number, row.amount, row.description], [2, "€80,00", WITHHELD]);
 });
 
 test("PM-PMC-009 the firm is read from the entrance's mandate, never typed", () => {
