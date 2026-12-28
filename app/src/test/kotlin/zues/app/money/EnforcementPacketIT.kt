@@ -258,6 +258,11 @@ class EnforcementPacketIT {
                 val again = jdbc.queryForObject("SELECT basis::text FROM money.enforcement_packet WHERE id = ?", String::class.java, id)!!
                     .replace(Regex("\"textSealed\":\"[^\"]*\""), "\"textSealed\":\"${Base64.getEncoder().encodeToString(bytes)}\"")
                 assertThat(jdbc.update("$sealing WHERE id = ?", again, id)).isZero()
+                // a second textSealed put in front of a sealed basis, the column untouched: the hash would stop verifying
+                val prepended = jdbc.queryForObject("SELECT basis::text FROM money.enforcement_packet WHERE id = ?", String::class.java, id)!!
+                    .replaceFirst("{", "{\"textSealed\":\"AAAA\",")
+                assertThat(jdbc.update("UPDATE money.enforcement_packet SET basis = CAST(? AS json) WHERE id = ?", prepended, id))
+                    .describedAs("prepended").isZero()
                 assertThat(jdbc.update("DELETE FROM money.enforcement_packet WHERE id = ?", id)).isZero()
             }
             assertThatThrownBy { jdbc.execute("TRUNCATE money.enforcement_packet CASCADE") }.hasStackTraceContaining("holds the packets issued")

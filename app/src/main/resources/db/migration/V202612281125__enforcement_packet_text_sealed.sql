@@ -22,7 +22,8 @@ DECLARE
 BEGIN
   IF app.scope_is_system()
      AND to_jsonb(NEW) - cols = to_jsonb(OLD) - cols
-     -- only a basis still holding `text` can match below, so a row is sealed once; the column is the constraint's
+     -- an unsealed row only, so once: on a sealed one the cut below would pass a second `textSealed` put in front
+     AND OLD.decision_text_sealed IS NULL AND NEW.decision_text_sealed IS NOT NULL
      -- with that one member (its first occurrence; the constraint places it under `decision`) cut out of each, the
      -- stored text is the same, byte for byte
      AND regexp_replace(NEW.basis::text, '"textSealed":"[A-Za-z0-9+/=]*",?', '')
