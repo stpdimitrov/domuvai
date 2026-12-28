@@ -462,8 +462,9 @@ function NoticeDraft({ draft, entrance, assembly, released }: { draft: Shown["dr
 
 /**
  * Rule: PM-AI-002 — the assembly's notice drafts as the API lists them, newest first: each one's validation and, once
- * released, who released it, in which office, when and the hash of the exact text. A draft is opened only while the
- * assembly is a draft; whether it may be released is the API's.
+ * released, who released it, in which office, when and whether the text differs from the proposed one. The release's
+ * hashes are compared, not shown: they are keyed (PM-SEC-010), so they would not match the draft's own fingerprint.
+ * A draft is opened only while the assembly is a draft; whether it may be released is the API's.
  */
 // Rule: PM-AI-002
 function NoticeDrafts({ drafts, entrance, assembly, draft }: { drafts: Shown["drafts"]; entrance: string; assembly: string; draft: boolean }) {
@@ -477,8 +478,8 @@ function NoticeDrafts({ drafts, entrance, assembly, draft }: { drafts: Shown["dr
           <div key={d.id} data-draft={d.id}>
             <span className="k">Чернова <span className="mono" title={d.id}>{d.id.slice(0, 8)}</span></span>{d.proposed} · {d.validation}
             {d.release ? (
-              <> · освободена от <Party id={d.release.by} /> ({word(OFFICE, d.release.role)}) на {d.release.at} · отпечатък <span className="mono">{d.release.hash}</span>
-                {d.release.hash !== d.release.proposedHash && <> · освободеният текст се различава от предложения (<span className="mono">{d.release.proposedHash}</span>)</>}</>
+              <> · освободена от <Party id={d.release.by} /> ({word(OFFICE, d.release.role)}) на {d.release.at}
+                {d.release.hash !== d.release.proposedHash && <> · освободеният текст се различава от предложения</>}</>
             ) : " · не е освободена"}
             {draft && <> · <Link href={`/entrance/assembly?entrance=${entrance}&assembly=${assembly}&draft=${d.id}`}>отвори</Link></>}
           </div>
