@@ -6,6 +6,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.SecureRandom
 import java.time.Clock
@@ -78,6 +79,19 @@ class FieldCipherTest {
             val refused = assertThrows<SealedValueRefused> { cipher(kept).open(a, phone, value) }
             assertThat(refused).isNotInstanceOf(EntranceKeyGone::class.java)
         }
+    } }
+
+    @Test
+    fun `PM-SEC-010 a key file that is gone or emptied is an outage, never a shredded key`() { system {
+        val kept = row(a)
+        val sealed = cipher(kept).seal(a, phone, "+359 88 123 4567")
+        val file = dir.resolve("keys")
+        Files.delete(file)
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
+        Files.write(file, ByteArray(0))
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
+        kms.createKey(b)   // a file made anew by a later write holds none of the old keys, and is no more believed
+        assertThrows<KmsUnavailable> { cipher(kept).open(a, phone, sealed) }
     } }
 
     @Test
