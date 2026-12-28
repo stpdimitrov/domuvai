@@ -91,6 +91,12 @@ class EvidenceIsolationIT {
             "INSERT INTO evidence.constative_protocol_signature (document_id, entrance_id, party_id, capacity, signed_hash, signed_at) VALUES (?, ?, ?, 'MANAGER', ?, now())",
             document.id, entrance, author, document.contentHash,
         )
+        // what the one-off sealing command emptied (PM-SEC-004): ids and hashes only
+        jdbc.update(
+            "INSERT INTO evidence.plaintext_purge_log (id, run_id, run_at, entrance_id, what, row_id, content_hash, columns) " +
+                "VALUES (?, ?, now(), ?, 'evidence.document', ?, ?, ARRAY['paper_custodian'])",
+            UUID.randomUUID(), UUID.randomUUID(), entrance, document.id, document.contentHash,
+        )
         return Entrance(entrance, author, document)
     }
 
@@ -115,7 +121,7 @@ class EvidenceIsolationIT {
             String::class.java,
         )
         assertThat(tables).containsExactlyInAnyOrder("evidence.document", "evidence.deletion_log", "evidence.handover_pack", "evidence.case_file_export", "evidence.sealed_blob",
-            "evidence.constative_protocol", "evidence.constative_protocol_signature",
+            "evidence.constative_protocol", "evidence.constative_protocol_signature", "evidence.plaintext_purge_log",
         )
         assertThat(bare).describedAs("every evidence table is under a policy: blob through its documents").isEmpty()
 

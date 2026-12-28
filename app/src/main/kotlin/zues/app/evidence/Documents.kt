@@ -14,6 +14,7 @@ import java.security.MessageDigest
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.HexFormat
 import java.util.UUID
@@ -120,6 +121,9 @@ internal val UPLOADED_FILE = PersonalField("evidence.sealed_blob.bytes")
 internal val PAPER_CUSTODIAN = PersonalField("evidence.document.paper_custodian")
 internal val BREACH_DESCRIPTION = PersonalField("evidence.document.breach_description")
 
+/** The older validation report (json, written no more): it names a signer, as the report that replaced it (PM-DOC-008). */
+internal val VALIDATION_REPORT = PersonalField("evidence.document.signature_validation_report")
+
 /** This module's own tables, written once and read. What a document must satisfy is [admit]'s and [Documents]'. */
 @Repository
 internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
@@ -171,6 +175,28 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
     /** A plaintext file kept from before sealing (V202612272336), or null; seen only through a document that names it. */
     fun legacyBytes(hash: String): ByteArray? =
         jdbc.sql("SELECT bytes FROM evidence.blob WHERE content_hash = ?").param(hash).query { rs, _ -> rs.getBytes("bytes") }.optional().orElse(null)
+
+    /** The entrance's sealed copy of [hash], opened — never the plaintext row; null when the entrance holds none. */
+    // Rule: PM-SEC-010
+    fun sealedOpened(entranceId: UUID, hash: String): ByteArray? =
+        sealedBytes(entranceId, hash)?.let { cipher.openBytes(entranceId, UPLOADED_FILE, it) }
+
+    /** Every plaintext file of before, with every entrance a document of which names it, of before or not. */
+    fun legacyFiles(hash: String? = null): Map<String, List<UUID>> = jdbc.sql(
+        "SELECT DISTINCT b.content_hash, d.entrance_id FROM evidence.blob b JOIN evidence.document d " +
+            "ON d.content_hash = b.content_hash OR d.display_copy_hash = b.content_hash " +
+            "WHERE ?::text IS NULL OR b.content_hash = ? ORDER BY 1, 2",
+    ).params(hash, hash).query { rs, _ -> rs.getString(1) to rs.getObject(2, UUID::class.java) }.list()
+        .groupBy({ it.first }, { it.second })
+
+    /** The plaintext files no document names: no entrance holds them, so no sealed copy can vouch for them. */
+    fun unnamedLegacyFiles(): List<String> = jdbc.sql(
+        "SELECT b.content_hash FROM evidence.blob b WHERE NOT EXISTS " +
+            "(SELECT 1 FROM evidence.document d WHERE d.content_hash = b.content_hash OR d.display_copy_hash = b.content_hash) ORDER BY 1",
+    ).query(String::class.java).list()
+
+    /** The plaintext row of [hash], once every entrance naming it holds a sealed copy (the table's trigger checks it). */
+    fun removeLegacy(hash: String): Int = jdbc.sql("DELETE FROM evidence.blob WHERE content_hash = ?").param(hash).update()
 
     /** Every file a document of an entrance names that is kept only in plaintext, with no sealed copy in that entrance. */
     fun legacyToSeal(): List<Pair<UUID, String>> = jdbc.sql(
@@ -287,13 +313,14 @@ internal class DocumentStore(private val jdbc: JdbcClient, private val cipher: F
 /**
  * The files kept in plaintext before uploads were sealed (PM-SEC-010, ADR-017 §2.3), copied sealed by the one-off
  * `DOMUVAI_SEAL_EXISTING=1` command: one copy for each entrance a document of which names the file, under that
- * entrance's key, opened again to prove it. A second run finds none to copy. A file an upload sealed meanwhile, or the
- * retention pass deleted meanwhile, is skipped and counted, not a failure of the run. The plaintext row stays: it is
- * evidence (PM-DOC-001), and the retention delete (PM-DOC-005) removes it once no document names it, as before.
+ * entrance's key, opened again to prove it. A file an upload sealed meanwhile, or the retention pass deleted meanwhile,
+ * is skipped and counted, not a failure of the run. Then the plaintext row goes, once every entrance's sealed copy
+ * opens to the file its hash names (ADR-017 §2.5): the record is unchanged, only its storage form (PM-DOC-001). A copy
+ * missing or not the file stops the command, and the transaction keeps every row as it was. A second run finds none.
  */
 @Component
-class LegacyFilesToSeal internal constructor(private val store: DocumentStore) : PlaintextToSeal {
-    override val what = "evidence.blob (bytes), copied sealed into evidence.sealed_blob per entrance"
+class LegacyFilesToSeal internal constructor(private val store: DocumentStore, private val audit: PlaintextPurgeLog) : PlaintextToSeal {
+    override val what = "evidence.blob (bytes), copied sealed into evidence.sealed_blob per entrance, then removed"
 
     // Rule: PM-SEC-010
     @Transactional
@@ -309,11 +336,126 @@ class LegacyFilesToSeal internal constructor(private val store: DocumentStore) :
             true
         }
         if (skipped > 0) log.warn("cipher: {} file(s) already sealed or deleted meanwhile, skipped (PM-SEC-010)", skipped)
-        return sealed
+        return sealed + removeVerified()
+    }
+
+    /**
+     * Each plaintext file whose every naming entrance's sealed copy opens to it is removed, and each removal recorded in
+     * the same transaction (Rule: PM-SEC-004): the file's hash and the entrance whose copy was opened, never a byte of it.
+     */
+    // Rule: PM-SEC-010
+    // Rule: PM-DOC-001
+    private fun removeVerified(): Int {
+        val run = audit.run()
+        val removed = store.legacyFiles().keys.mapNotNull { hash ->
+            store.legacyFiles(hash)[hash].orEmpty().forEach { store.lockFile(it, hash) }
+            store.lockFile(null, hash)
+            // read again under the locks: the retention pass may have taken a document, or the file, meanwhile
+            val entrances = store.legacyFiles(hash)[hash] ?: return@mapNotNull null
+            entrances.forEach { entranceId ->
+                val opened = store.sealedOpened(entranceId, hash)
+                check(opened != null && sha256(opened) == hash) {
+                    "file $hash: the sealed copy of entrance $entranceId is missing or is not the file; no plaintext file is removed (PM-SEC-010)"
+                }
+            }
+            check(store.removeLegacy(hash) == 1) { "file $hash: the plaintext row was not removed; nothing is removed" }
+            entrances.forEach { audit.record(run, it, "evidence.blob", null, hash, listOf("bytes")) }
+            "$hash sealed in $entrances"
+        }
+        if (removed.isNotEmpty()) log.warn("evidence: {} plaintext file(s) removed, each verified in its entrances' sealed copies (PM-SEC-010, PM-SEC-004): {}", removed.size, removed)
+        val unnamed = store.unnamedLegacyFiles()
+        if (unnamed.isNotEmpty()) log.warn("evidence: {} plaintext file(s) no document names are left as they are: no sealed copy vouches for them (PM-DOC-005): {}", unnamed.size, unnamed)
+        return removed.size
     }
 
     private companion object {
         val log = org.slf4j.LoggerFactory.getLogger(LegacyFilesToSeal::class.java)
+    }
+}
+
+/**
+ * A document's values written in plaintext before they were sealed (PM-SEC-010, ADR-017 §2.3, §2.5) — who keeps the
+ * paper (PM-DOC-007), what the breach was (PM-DOC-004), either signature report (PM-DOC-008) — sealed in place by the
+ * one-off `DOMUVAI_SEAL_EXISTING=1` command: each under its document's entrance key, opened again to prove it, and the
+ * plaintext emptied in the one update the table's trigger lets through (V202612280029). The record is unchanged, only
+ * its storage form (PM-DOC-001). What is sealed is recorded by document id, never a value (PM-SEC-004). A second run
+ * finds no row.
+ */
+@Component
+class LegacyFieldsToSeal internal constructor(private val jdbc: JdbcClient, private val cipher: FieldCipher, private val audit: PlaintextPurgeLog) : PlaintextToSeal {
+    override val what = "evidence.document (paper_custodian, breach_description, signature_report, signature_validation_report)"
+
+    private class Plain(
+        val id: UUID, val entranceId: UUID, val contentHash: String, val custodian: String?, val breach: String?,
+        val report: ByteArray?, val reportHash: String?, val validation: String?,
+    )
+
+    // Rule: PM-SEC-010
+    // Rule: PM-SEC-004
+    @Transactional
+    override fun sealExisting(): Int {
+        val plain = jdbc.sql(
+            "SELECT id, entrance_id, content_hash, paper_custodian, breach_description, signature_report, signature_report_hash, " +
+                "signature_validation_report::text FROM evidence.document WHERE paper_custodian IS NOT NULL OR breach_description IS NOT NULL " +
+                "OR signature_report IS NOT NULL OR signature_validation_report IS NOT NULL ORDER BY id FOR UPDATE",
+        ).query { rs, _ ->
+            Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getBytes(6), rs.getString(7), rs.getString(8))
+        }.list()
+        val run = audit.run()
+        plain.forEach { row ->
+            row.report?.let { check(sha256(it) == row.reportHash) { "the report of document ${row.id} is not the one its hash names; nothing is sealed" } }
+            val updated = jdbc.sql(
+                "UPDATE evidence.document SET paper_custodian = NULL, paper_custodian_sealed = ?, breach_description = NULL, breach_description_sealed = ?, " +
+                    "signature_report = NULL, signature_report_sealed = ?, signature_validation_report = NULL, signature_validation_report_sealed = ? " +
+                    "WHERE id = ? AND entrance_id = ?",
+            ).params(
+                row.custodian?.let { sealedAndOpened(row.entranceId, PAPER_CUSTODIAN, it) },
+                row.breach?.let { sealedAndOpened(row.entranceId, BREACH_DESCRIPTION, it) },
+                row.report?.let { sealedBytesAndOpened(row.entranceId, SIGNATURE_REPORT, it) },
+                row.validation?.let { sealedAndOpened(row.entranceId, VALIDATION_REPORT, it) },
+                row.id, row.entranceId,
+            ).update()
+            // a row nothing was changed for stops the command, and the transaction rolls every row back
+            check(updated == 1) { "document ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+            val emptied = listOfNotNull(
+                row.custodian?.let { "paper_custodian" }, row.breach?.let { "breach_description" },
+                row.report?.let { "signature_report" }, row.validation?.let { "signature_validation_report" },
+            )
+            audit.record(run, row.entranceId, "evidence.document", row.id, row.contentHash, emptied)
+        }
+        if (plain.isNotEmpty()) log.warn("evidence: {} document(s) sealed in place, plaintext emptied (PM-SEC-010, PM-SEC-004): {}", plain.size, plain.map { it.id })
+        return plain.size
+    }
+
+    private fun sealedAndOpened(entranceId: UUID, field: PersonalField, plaintext: String): ByteArray = cipher.seal(entranceId, field, plaintext).also {
+        check(cipher.open(entranceId, field, it) == plaintext) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
+    }
+
+    private fun sealedBytesAndOpened(entranceId: UUID, field: PersonalField, plaintext: ByteArray): ByteArray = cipher.sealBytes(entranceId, field, plaintext).also {
+        check(cipher.openBytes(entranceId, field, it).contentEquals(plaintext)) { "a sealed ${field.qualified} of entrance $entranceId does not open to what was sealed; nothing is emptied" }
+    }
+
+    private companion object {
+        val log = org.slf4j.LoggerFactory.getLogger(LegacyFieldsToSeal::class.java)
+    }
+}
+
+/**
+ * What the one-off command removed or emptied, insert-only, in the transaction of the change (Rule: PM-SEC-004): the run,
+ * its time, the entrance, the table, the row or the file's hash, and the columns emptied — never a value.
+ */
+@Repository
+internal class PlaintextPurgeLog(private val jdbc: JdbcClient, private val clock: Clock) {
+    class Run(val id: UUID, val at: Instant)
+
+    fun run() = Run(UUID.randomUUID(), clock.instant().truncatedTo(ChronoUnit.MICROS))
+
+    fun record(run: Run, entranceId: UUID, what: String, rowId: UUID?, hash: String, columns: List<String>) {
+        jdbc.sql(
+            "INSERT INTO evidence.plaintext_purge_log (id, run_id, run_at, entrance_id, what, row_id, content_hash, columns) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, string_to_array(?, ','))",
+        ).params(UUID.randomUUID(), run.id, Timestamp.from(run.at), entranceId, what, rowId, hash, columns.joinToString(",")).update()
     }
 }
 

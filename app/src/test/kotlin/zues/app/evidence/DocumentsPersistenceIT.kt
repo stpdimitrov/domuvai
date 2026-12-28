@@ -515,10 +515,10 @@ class DocumentsPersistenceIT {
         val second = jdbc.queryForList(sealedRows, hash)
         assertThat(second.map { it["entrance_id"] }).isEqualTo(first.map { it["entrance_id"] })
         assertThat(second.map { (it["bytes_sealed"] as ByteArray).toList() }).isEqualTo(first.map { (it["bytes_sealed"] as ByteArray).toList() })
-        // each entrance reads its own sealed copy; the plaintext row stays while documents name it (PM-DOC-005)
+        // each entrance reads its own sealed copy; the plaintext row, its copies verified, is gone (ADR-017 §2.5)
         assertThat(EntranceScope.within(EntranceScope.of(a)) { documents.content(a, inA) }).isEqualTo(file)
         assertThat(EntranceScope.within(EntranceScope.of(b)) { documents.content(b, inB) }).isEqualTo(file)
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.blob WHERE content_hash = ?", Int::class.java, hash)).isEqualTo(1)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evidence.blob WHERE content_hash = ?", Int::class.java, hash)).isZero()
     }
 
     @Test
@@ -531,7 +531,7 @@ class DocumentsPersistenceIT {
         val authorB = party(b)
         fun named(sealedCopy: Boolean) = EntranceScope.within(EntranceScope.of(b)) {
             transactions.execute {
-                if (sealedCopy) sealedRow(b, hash, "не е файлът".toByteArray())
+                if (sealedCopy) sealedRow(b, hash, cipher.sealBytes(b, UPLOADED_FILE, file))
                 val id = UUID.randomUUID()
                 jdbc.update(
                     "INSERT INTO evidence.document (id, entrance_id, entity_ref, kind, content_hash, media_type, author_party_id, document_key, version_no) " +
