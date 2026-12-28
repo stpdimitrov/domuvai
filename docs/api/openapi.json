@@ -6415,6 +6415,33 @@
         ],
         "type": "object"
       },
+      "InteractionEvidence": {
+        "properties": {
+          "interactionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "released": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "interactionId"
+        ],
+        "type": "object"
+      },
       "InterestSegment": {
         "properties": {
           "baseMinor": {
@@ -14988,6 +15015,51 @@
           "PM-AI-011",
           "PM-AI-006",
           "PM-AI-014"
+        ]
+      }
+    },
+    "/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence": {
+      "get": {
+        "operationId": "get_agent_entrances_entranceId_interactions_interactionId_evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "interactionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionEvidence"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every attempt by a signed-in person is kept, append-only: who asked, which interaction, when, and how it was decided — served in its role, or refused citing its rule. A refused one shows nothing",
+        "tags": [
+          "agent"
+        ],
+        "x-rules": [
+          "PM-AI-007",
+          "PM-SEC-004"
         ]
       }
     },
