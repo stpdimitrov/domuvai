@@ -102,6 +102,7 @@ class ModeReasonsToSeal(private val jdbc: JdbcTemplate, private val cipher: Fiel
     // Rule: PM-SEC-010, PM-SEC-004
     @Transactional
     override fun sealExisting(): Int {
+        inSystemScope(what)
         val plain = jdbc.query(
             "SELECT id, entrance_id, reason FROM agent.processing_mode_log WHERE reason IS NOT NULL ORDER BY seq FOR UPDATE",
             RowMapper { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },

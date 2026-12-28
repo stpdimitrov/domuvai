@@ -43,6 +43,9 @@
     "released_by_subject": {
       "type": "string",
       "minLength": 1
+    },
+    "hash_keyed": {
+      "type": "boolean"
     }
   },
   "$defs": {

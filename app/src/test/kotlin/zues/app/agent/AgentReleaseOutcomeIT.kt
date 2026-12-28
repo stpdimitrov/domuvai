@@ -53,6 +53,7 @@ class AgentReleaseOutcomeIT {
     @Autowired lateinit var dispatcher: CapabilityDispatcher
     @Autowired lateinit var events: ApplicationEventPublisher
     @Autowired lateinit var transactions: PlatformTransactionManager
+    @Autowired lateinit var seal: zues.app.agent.internal.InteractionsToSeal
 
     private val asking = RequestingSubject("https://id.example.test/realms/domuvai", "chair-of-board")
     private fun entrance(): UUID = registry.registerEntrance(RegisterEntrance("ул. Шипка 3", "Б", "GA")).entranceId
@@ -111,6 +112,28 @@ class AgentReleaseOutcomeIT {
             assertThat(it["content_hash"]).isEqualTo(sha256Hex("поправена покана"))
             assertThat(it["corrected"]).isEqualTo(true)
         })
+    }
+
+    @Test
+    fun `PM-SEC-010 a release with keyed hashes is recorded keyed, corrected read off its two hashes`() {
+        val a = entrance()
+        val (same, edited) = draft(a) to draft(a)
+        val k = "ab".repeat(32)
+        deliver(released(a, same).copy(proposedHash = k, contentHash = k, hashKeyed = true))
+        deliver(released(a, edited).copy(proposedHash = k, contentHash = "cd".repeat(32), hashKeyed = true))
+        fun kept(p: UUID) = asSystem {
+            jdbc.queryForMap("SELECT r.content_hash, r.corrected, r.content_hash_keyed FROM agent.interaction_release r JOIN agent.interaction i ON i.id = r.interaction_id WHERE i.proposal_id = ?", p)
+        }
+        assertThat(kept(same)).isEqualTo(mapOf("content_hash" to k, "corrected" to false, "content_hash_keyed" to true))
+        assertThat(kept(edited)).isEqualTo(mapOf("content_hash" to "cd".repeat(32), "corrected" to true, "content_hash_keyed" to true))
+        // an event raised before the keying is kept as it came: unkeyed, and named so by the sealing command
+        val old = draft(a)
+        deliver(released(a, old))
+        assertThat(kept(old)["content_hash_keyed"]).isEqualTo(false)
+        asSystem { seal.sealExisting(); seal.sealExisting() }
+        assertThat(asSystem {
+            jdbc.queryForList("SELECT r.content_hash_keyed FROM agent.unkeyed_hash_log l JOIN agent.interaction_release r ON r.id = l.row_id WHERE l.what = 'agent.interaction_release.content_hash' AND l.entrance_id = ?", Boolean::class.java, a)
+        }).containsExactly(false)
     }
 
     @Test

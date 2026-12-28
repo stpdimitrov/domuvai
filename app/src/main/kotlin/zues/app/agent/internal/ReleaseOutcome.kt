@@ -43,27 +43,31 @@ class ReleaseOutcome(private val jdbc: JdbcClient, transactions: PlatformTransac
         }
     }
 
-    /** The drafting capability, once the release is recorded (or was, on a redelivery); null when the agent holds no such draft. */
+    /**
+     * The drafting capability, once the release is recorded (or was, on a redelivery); null when the agent holds no such
+     * draft. Corrected is read off the event's two hashes, which assembly keeps under one key (keyed since SEC10-25):
+     * equal only when the text was released as drafted. The agent keeps the released one as assembly does, keyed or not.
+     */
     private fun record(event: NoticeReleased): Capability? {
         val drafted = jdbc.sql(
-            """SELECT i.id, p.content_hash, i.capability FROM agent.proposal p
+            """SELECT i.id, i.capability FROM agent.proposal p
                JOIN agent.interaction i ON i.proposal_id = p.id AND i.entrance_id = p.entrance_id
                WHERE p.id = ? AND p.entrance_id = ?""",
         ).params(event.proposalId, event.entranceId)
-            .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("content_hash"), Capability.valueOf(rs.getString("capability"))) }
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to Capability.valueOf(rs.getString("capability")) }
             .optional().orElse(null)
         if (drafted == null) {
             log.warn("release {} names proposal {}, which the agent does not hold in entrance {}: dropped", event.releaseId, event.proposalId, event.entranceId)
             return null
         }
-        val (interaction, proposedHash, capability) = drafted
+        val (interaction, capability) = drafted
         jdbc.sql(
             """INSERT INTO agent.interaction_release (id, interaction_id, entrance_id, release_ref, released_by_issuer,
-                 released_by_subject, released_at, content_hash, corrected)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (release_ref) DO NOTHING""",
+                 released_by_subject, released_at, content_hash, corrected, content_hash_keyed)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (release_ref) DO NOTHING""",
         ).params(
             UUID.randomUUID(), interaction, event.entranceId, "assembly.notice_release:${event.releaseId}", event.releasedByIssuer,
-            event.releasedBySubject, Timestamp.from(event.releasedAt), event.contentHash, event.contentHash != proposedHash,
+            event.releasedBySubject, Timestamp.from(event.releasedAt), event.contentHash, event.contentHash != event.proposedHash, event.hashKeyed,
         ).update()
         return capability
     }

@@ -150,6 +150,8 @@ sealed interface Dispatched {
 /**
  * Raised once a proposal is stored, in the same transaction: the outbox (the event publication registry) delivers it to
  * the owning module of [targetKind]. The entrance and the catalogue version ride in the envelope (docs/events).
+ * [contentHash] is the hash as stored, keyed under the entrance's key when [hashKeyed] (PM-SEC-010); the port reads the
+ * plain one. An event raised before carries the plain SHA-256, and no [hashKeyed].
  */
 data class ProposalCreated(
     val proposalId: UUID,
@@ -159,6 +161,7 @@ data class ProposalCreated(
     val contentHash: String,
     val basisHash: String,
     val engineVersion: String,
+    val hashKeyed: Boolean = false,
 )
 
 /** A stored proposal as the owning modules read it (ADR-016 §2.4 step 2). [content] is the exact text; [contentHash] its SHA-256. */

@@ -82,6 +82,10 @@ class AgentInteractionIT {
             .map { cipher.opened("agent.interaction", it) }   // as a reviewer reads them, through the cipher (PM-SEC-010)
     }
 
+    private fun keyed(entrance: UUID, column: String, text: String, sealed: Any?) = EntranceScope.within(EntranceScope.of(entrance)) {
+        zues.app.agent.internal.keyedHash(cipher, entrance, zues.app.PersonalField("agent.interaction.$column"), text, sealed as ByteArray)
+    }
+
     @Test
     fun `PM-AI-007 every dispatch writes one interaction row with its prompt, model, versions and verdict`() {
         val a = entrance()
@@ -92,7 +96,8 @@ class AgentInteractionIT {
         assertThat(rows.keys).containsExactlyInAnyOrder("EXPLAIN_COMPUTED_FIGURE", "DRAFT_NOTICE", "VOTE_DECIDE_OR_HOLD_PROXY")
         val off = rows.getValue("EXPLAIN_COMPUTED_FIGURE")
         assertThat(off["prompt"]).isEqualTo("въпрос: кворум")
-        assertThat(off["prompt_hash"]).isEqualTo(sha256Hex("въпрос: кворум"))
+        // keyed under the key that sealed it (PM-SEC-010, #1411)
+        assertThat(off["prompt_hash"]).isEqualTo(keyed(a, "prompt", "въпрос: кворум", off["prompt_sealed"])).isNotEqualTo(sha256Hex("въпрос: кворум"))
         assertThat(listOf(off["model_provider"], off["verdict"], off["released"])).containsExactly("off", "NOT_RUN", NOT_IN_RECORDS)
         assertThat(listOf(off["requested_by_subject"], off["law_version"], off["engine_version"])).containsExactly("resident", CATALOGUE_VERSION, ENGINE_VERSION)
         assertThat(rows.getValue("VOTE_DECIDE_OR_HOLD_PROXY")["cls"]).isEqualTo("PROHIBITED")
@@ -114,7 +119,7 @@ class AgentInteractionIT {
         assertThat((ask(a, Capability.DRAFT_NOTICE) as Dispatched.Refused).answer).isEqualTo(NOT_IN_RECORDS)
         val row = rows(a).single()
         assertThat(listOf(row["verdict"], row["output"], row["output_hash"], row["proposal_id"]))
-            .containsExactly("BLOCKED", "Кворумът е 77 %", sha256Hex("Кворумът е 77 %"), null)
+            .containsExactly("BLOCKED", "Кворумът е 77 %", keyed(a, "output", "Кворумът е 77 %", row["output_sealed"]), null)
         assertThat(row["reason"] as String).contains("77")
         EntranceScope.within(EntranceScope.System("test: even the login cannot change the evidence")) {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM agent.proposal WHERE entrance_id = ?", Int::class.java, a)).isZero()

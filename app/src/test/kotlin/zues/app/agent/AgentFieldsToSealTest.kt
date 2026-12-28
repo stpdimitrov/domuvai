@@ -8,7 +8,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import zues.app.EntranceScope
 import zues.app.FieldCipher
+import org.mockito.kotlin.verifyNoInteractions
 import zues.app.PlaintextToSeal
 import zues.app.agent.internal.InteractionsToSeal
 import zues.app.agent.internal.ModeReasonsToSeal
@@ -35,9 +37,21 @@ class AgentFieldsToSealTest {
             on { seal(any(), any(), any()) } doReturn byteArrayOf(1, 2, 3)
             on { open(any(), any(), any()) } doReturn words
         }
-        assertThatThrownBy { sealer(jdbc, cipher).sealExisting() }
+        assertThatThrownBy { EntranceScope.within(EntranceScope.System("test: the one-off sealing")) { sealer(jdbc, cipher).sealExisting() } }
             .isInstanceOf(IllegalStateException::class.java).hasMessageContaining(id.toString())
             .hasMessageNotContaining("Иван").hasMessageNotContaining("Петров")
+    }
+
+    @Test
+    fun `PM-SEC-010 outside a SYSTEM scope no sealer reads a row or uses a key`() {
+        listOf<(JdbcTemplate, FieldCipher) -> PlaintextToSeal>(::InteractionsToSeal, ::ProposalsToSeal, ::ModeReasonsToSeal).forEach { make ->
+            val (jdbc, cipher) = mock<JdbcTemplate>() to mock<FieldCipher>()
+            listOf(EntranceScope.of(UUID.randomUUID()), EntranceScope.None).forEach { scope ->
+                assertThatThrownBy { EntranceScope.within(scope) { make(jdbc, cipher).sealExisting() } }
+                    .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("SYSTEM scope only")
+            }
+            verifyNoInteractions(jdbc, cipher)
+        }
     }
 
     @Test
