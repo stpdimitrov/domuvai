@@ -450,6 +450,13 @@ class FundPersistenceIT {
         assertThat(read.get("disbursements").map { it.path("emergencyJustification").asText() }).contains("ап. 1 на Иван Петров тече")
         assertThat(read.get("disbursements").map { it.path("urgentReason").asText() }).contains("щранг при Петрови")
 
+        // a signed-off disbursement's sealed words are not replaced, in the SYSTEM scope either
+        assertThatThrownBy {
+            EntranceScope.within(EntranceScope.System("FundPersistenceIT: a second sealing")) {
+                jdbc.update("UPDATE fund_disbursement SET urgent_reason_sealed = decode(repeat('00', 40), 'hex') WHERE id = ?", UUID.fromString(urgent.get("id").asText()))
+            }
+        }.hasMessageContaining("is not rewritten")
+
         // the handover statement inherits the justification: its stored basis holds it sealed, and reads it back
         pay(entranceId, unitId, 100, "REPAIR_RENEWAL")
         disburse(entranceId, """{"amountMinor":100,"purpose":"WORKS","emergencyJustification":"покривът над Петрови"}""").andExpect(status().isCreated)
@@ -505,6 +512,17 @@ class FundPersistenceIT {
         for (table in listOf("fund_handover_signature", "fund_disbursement")) {
             assertThatThrownBy { jdbc.execute("TRUNCATE money.$table CASCADE") }.hasMessageContaining("not emptied")
         }
+        // the sealing's own shape in the SYSTEM scope, with another column changed beside it: refused
+        val other = "decode(repeat('00', 40), 'hex')"
+        val system = EntranceScope.System("FundPersistenceIT: the one-off sealing")
+        EntranceScope.within(system) {
+            assertThat(
+                jdbc.update("UPDATE fund_handover_signature SET signature = NULL, signature_sealed = $other, provider = 'forged' WHERE id = ?", oldSignature),
+            ).isZero()
+            assertThatThrownBy {
+                jdbc.update("UPDATE fund_disbursement SET cancel_reason = NULL, cancel_reason_sealed = $other, amount_minor = 99 WHERE id = ?", oldDisbursement)
+            }.hasMessageContaining("closes once")
+        }
         // the sealing's own shape from a request's scoped role: refused
         EntranceScope.within(EntranceScope.of(entranceId)) {
             assertThatThrownBy {
@@ -515,12 +533,19 @@ class FundPersistenceIT {
             }.hasStackTraceContaining("closes once")
         }
 
-        val system = EntranceScope.System("FundPersistenceIT: the one-off sealing")
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isGreaterThanOrEqualTo(2)
         val once = listOf(jdbc.asStored("money.fund_handover_signature", oldSignature), jdbc.asStored("money.fund_disbursement", oldDisbursement))
         assertThat(once.joinToString()).doesNotContain("Петров", "Иванова")
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
         assertThat(listOf(jdbc.asStored("money.fund_handover_signature", oldSignature), jdbc.asStored("money.fund_disbursement", oldDisbursement))).isEqualTo(once)
+        // a sealed value is not sealed again with other bytes
+        EntranceScope.within(system) {
+            for (row in listOf(oldSignature, signed)) {
+                assertThat(jdbc.update("UPDATE fund_handover_signature SET signature_sealed = $other WHERE id = ?", row)).isZero()
+            }
+            assertThatThrownBy { jdbc.update("UPDATE fund_disbursement SET cancel_reason_sealed = $other WHERE id = ?", oldDisbursement) }
+                .hasMessageContaining("closes once")
+        }
         mvc.perform(get("$statements/$issued/signatures")).andExpect(jsonPath("$.signatures[1].signature").value("cert CN=Мария Иванова"))
     }
 

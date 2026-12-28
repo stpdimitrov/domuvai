@@ -162,11 +162,21 @@ class ChargeNoteIT {
         }
 
         val system = EntranceScope.System("ChargeNoteIT: the one-off sealing")
+        val other = "decode(repeat('00', 40), 'hex')"
+        // the sealing's own shape, with another column changed beside it — the basis only respaced, too: refused
+        EntranceScope.within(system) {
+            for (beside in listOf("amount_minor = 1", "basis = (basis::text || ' ')::json")) {
+                assertEquals(0, jdbc.update("UPDATE money.charge_note SET reason = NULL, reason_sealed = $other, $beside WHERE id = ?", old), beside)
+            }
+        }
         assertEquals(1, EntranceScope.within(system) { sealing.sealExisting() })
         val once = jdbc.asStored("money.charge_note", old)
         assertThat(once).doesNotContain("Петров")
         assertEquals(0, EntranceScope.within(system) { sealing.sealExisting() })
         assertEquals(once, jdbc.asStored("money.charge_note", old))
+        EntranceScope.within(system) {                                              // nor sealed again with other bytes
+            for (row in listOf(old, id)) assertEquals(0, jdbc.update("UPDATE money.charge_note SET reason_sealed = $other WHERE id = ?", row))
+        }
         mvc.perform(get("/api/money/units/${line.unitId}/statement")).andExpect(status().isOk)
             .andExpect(jsonPath("$.lines[0].notes[?(@.noteId == '$old')].reason").value("площта на Петров"))
     }

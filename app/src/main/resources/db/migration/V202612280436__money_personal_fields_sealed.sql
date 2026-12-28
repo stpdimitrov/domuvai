@@ -70,6 +70,8 @@ LANGUAGE plpgsql AS $$
 BEGIN
   IF app.scope_is_system()
      AND to_jsonb(NEW) - 'reason' - 'reason_sealed' = to_jsonb(OLD) - 'reason' - 'reason_sealed'
+     -- jsonb forgets spacing and key order, and the hash is over the stored text
+     AND NEW.basis::text = OLD.basis::text
      AND OLD.reason IS NOT NULL AND OLD.reason_sealed IS NULL AND NEW.reason IS NULL AND NEW.reason_sealed IS NOT NULL
   THEN
     RETURN NEW;
@@ -84,6 +86,8 @@ LANGUAGE plpgsql AS $$
 BEGIN
   IF app.scope_is_system()
      AND to_jsonb(NEW) - 'reason' - 'reason_sealed' = to_jsonb(OLD) - 'reason' - 'reason_sealed'
+     -- jsonb forgets spacing and key order, and the hashes are over the stored text
+     AND NEW.basis::text = OLD.basis::text AND NEW.report::text = OLD.report::text AND NEW.cited_journals::text = OLD.cited_journals::text
      AND OLD.reason IS NOT NULL AND OLD.reason_sealed IS NULL AND NEW.reason IS NULL AND NEW.reason_sealed IS NOT NULL
   THEN
     RETURN NEW;

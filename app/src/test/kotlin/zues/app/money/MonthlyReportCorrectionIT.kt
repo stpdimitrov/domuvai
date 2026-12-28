@@ -134,11 +134,23 @@ class MonthlyReportCorrectionIT {
         for (row in listOf(old, id)) assertThat(jdbc.update("UPDATE money.monthly_report_correction SET month = '2000-01' WHERE id = ?", row)).isZero()
 
         val system = EntranceScope.System("MonthlyReportCorrectionIT: the one-off sealing")
+        val other = "decode(repeat('00', 40), 'hex')"
+        // the sealing's own shape, with another column changed beside it — a JSON column only respaced, too: refused
+        EntranceScope.within(system) {
+            val besides = listOf("month = '2000-01'") + listOf("basis", "report", "cited_journals").map { "$it = ($it::text || ' ')::json" }
+            for (beside in besides) {
+                assertThat(jdbc.update("UPDATE money.monthly_report_correction SET reason = NULL, reason_sealed = $other, $beside WHERE id = ?", old))
+                    .describedAs(beside).isZero()
+            }
+        }
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isEqualTo(1)
         val once = jdbc.asStored("money.monthly_report_correction", old)
         assertThat(once).doesNotContain("Петров")
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
         assertThat(jdbc.asStored("money.monthly_report_correction", old)).isEqualTo(once)
+        EntranceScope.within(system) {                                              // nor sealed again with other bytes
+            for (row in listOf(old, id)) assertThat(jdbc.update("UPDATE money.monthly_report_correction SET reason_sealed = $other WHERE id = ?", row)).isZero()
+        }
         mvc.perform(get("$path/snapshots")).andExpect(jsonPath("$[2].reason").value("Петров закъсня"))
     }
 }
