@@ -738,10 +738,10 @@ RUNNING = {
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
  ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/read'):
    ("Mark one escalation read, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 404 for one not of this entrance): "
-    "a 201 the first time, a 200 after, when the asker's first mark stands. A row is added beside the escalation, which is never edited",
+    "a 201 the first time, a 200 after, when that person's first mark stands. A row is added beside the escalation, which is never edited",
     ['PM-AI-011', 'PM-SEC-004', 'PM-PMC-005']),
  ('post', '/api/agent/entrances/{entranceId}/escalations/{escalationId}/close'):
-   ("Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason; 404 for one not of this entrance): "
+   ("Close one escalation with a reason, by the manager or the board, or a firm's staff member where delegated (403 otherwise, naming PM-AI-011; 400 for no reason or one over 500 characters; 404 for one not of this entrance): "
     "once — a 201, and a 200 after, when the first close and its reason stand. The reason is stored sealed. A row is added beside the escalation, which is never edited",
     ['PM-AI-011', 'PM-SEC-004', 'PM-SEC-010', 'PM-PMC-005']),
  ('get', '/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence'):

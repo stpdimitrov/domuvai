@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
@@ -71,6 +72,7 @@ class AgentEscalationIT {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var demotion: CapabilityDemotion
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var transactions: TransactionTemplate
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(clock.instant()))
@@ -167,9 +169,19 @@ class AgentEscalationIT {
         list(a, "I-manager").andExpect(status().isOk)
         EntranceScope.within(EntranceScope.System("test: even the login cannot change a row")) {
             for (table in listOf("agent.escalation", "agent.escalation_read")) {
-                for (sql in listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table", "TRUNCATE $table CASCADE")) {
+                for (sql in listOf("UPDATE $table SET entrance_id = entrance_id", "DELETE FROM $table")) {
                     assertThatThrownBy { jdbc.execute(sql) }.describedAs(sql).hasStackTraceContaining("none is changed or removed")
                 }
+            }
+        }
+        EntranceScope.within(EntranceScope.System("test: neither table is emptied")) {
+            assertThatThrownBy { jdbc.execute("TRUNCATE agent.escalation_read") }.hasStackTraceContaining("none is changed or removed")
+            // the marks' key makes this a CASCADE, whose own trigger raises the same words: it is off here, and rolled back,
+            // so only escalation_not_emptied is left to refuse
+            transactions.executeWithoutResult { tx ->
+                tx.setRollbackOnly()
+                jdbc.execute("ALTER TABLE agent.escalation_mark DISABLE TRIGGER escalation_mark_not_emptied")
+                assertThatThrownBy { jdbc.execute("TRUNCATE agent.escalation CASCADE") }.hasStackTraceContaining("none is changed or removed")
             }
         }
         assertThat(rows(a, "escalation")).hasSize(1)
@@ -231,6 +243,22 @@ class AgentEscalationIT {
     }
 
     @Test
+    fun `PM-SEC-004 an escalation notice is added, never changed, removed or emptied`() {
+        val a = entrance("N")
+        escalate(a, "N-owner-1", ask(a, "N-owner-1")).andExpect(status().isCreated)
+        awaitNotice(a)
+        EntranceScope.within(EntranceScope.System("test: even the login cannot change a row")) {
+            for (sql in listOf(
+                "UPDATE compliance.escalation_notice SET entrance_id = entrance_id",
+                "DELETE FROM compliance.escalation_notice",
+                "TRUNCATE compliance.escalation_notice",
+            )) {
+                assertThatThrownBy { jdbc.execute(sql) }.describedAs(sql).hasStackTraceContaining("an escalation notice is a record")
+            }
+        }
+    }
+
+    @Test
     fun `PM-AI-011 a reader who is not the entrance's manager or board is refused the notices and the marks`() {
         val a = entrance("K")
         val other = entrance("L")
@@ -252,8 +280,9 @@ class AgentEscalationIT {
         mark(a, "M-manager", id, "read").andExpect(status().isCreated)
         mark(a, "M-manager", id, "read").andExpect(status().isOk).andExpect(jsonPath("$.created").value(false))
         mark(a, "M-manager", id, "close", " ").andExpect(status().isBadRequest)
+        mark(a, "M-manager", id, "close", "я".repeat(501)).andExpect(status().isBadRequest)
         mark(a, "M-manager", id, "close", "Отговорено по телефона").andExpect(status().isCreated)
-        mark(a, "M-manager", id, "close", "друга причина").andExpect(status().isOk).andExpect(jsonPath("$.created").value(false))
+        mark(a, "M-manager", id, "close", "я".repeat(500)).andExpect(status().isOk).andExpect(jsonPath("$.created").value(false))
         list(a, "M-manager").andExpect(status().isOk)
             .andExpect(jsonPath("$[0].readAt").isNotEmpty)
             .andExpect(jsonPath("$[0].closedAt").isNotEmpty)

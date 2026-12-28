@@ -41,6 +41,9 @@ data class Escalation(
     val closeReason: String? = null,
 )
 
+/** As the processing mode's reason is capped ([ProcessingModeController]): a column width, not a legal number. */
+private const val CLOSE_REASON_MAX = 500
+
 /** The reason an escalation is closed with. */
 data class CloseEscalationRequest(val reason: String? = null)
 
@@ -91,7 +94,9 @@ class EscalationController(private val escalations: EscalationStore, private val
     fun close(
         @PathVariable entranceId: UUID, @PathVariable escalationId: UUID, @RequestBody body: CloseEscalationRequest, signedIn: JwtAuthenticationToken?,
     ): ResponseEntity<EscalationMarked> {
-        val reason = requireNotNull(body.reason?.takeIf { it.isNotBlank() }) { "a close states its reason" }
+        val reason = requireNotNull(body.reason?.trim()?.takeIf { it.isNotEmpty() && it.length <= CLOSE_REASON_MAX }) {
+            "a close states its reason, in at most $CLOSE_REASON_MAX characters"
+        }
         return marked(escalationId, escalations.close(who.of(signedIn), entranceId, escalationId, reason))
     }
 
