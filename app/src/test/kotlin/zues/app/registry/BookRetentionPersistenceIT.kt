@@ -87,7 +87,7 @@ class BookRetentionPersistenceIT {
         assertThat(countedOn(entranceId, "2026-06-01").occupants).isZero()               // gone from the count after the move-out
         assertThat(countedOn(entranceId, "2026-06-01").animals).isZero()
 
-        val recorded = listOf(household.findById(resident.id).get().endRecordedOn!!, animals.findById(animalId).get().endRecordedOn!!)
+        val recorded = listOf(household.findById(resident.id).get().endRecordedOn!!, animals.findById(animalId)!!.endRecordedOn!!)
         val early = retention.anonymiseDue(entranceId, recorded.min().plusMonths(3).minusDays(1))   // 1 May is long past; the record is not
         assertThat(early.householdUnlinked + early.animalPassportsCleared).isZero()
         val applied = retention.anonymiseDue(entranceId, recorded.max().plusMonths(3))
@@ -95,8 +95,8 @@ class BookRetentionPersistenceIT {
         assertThat(applied.animalPassportsCleared).isEqualTo(1)
 
         assertThat(household.findById(resident.id).get().partyId).isNull()
-        assertThat(animals.findById(animalId).get().vetPassportNo).isNull()
-        assertThat(animals.findById(animalId).get().species).isEqualTo("cat")
+        assertThat(animals.findById(animalId)!!.vetPassportNo).isNull()
+        assertThat(animals.findById(animalId)!!.species).isEqualTo("cat")
         assertThat(countedOn(entranceId, "2026-04-01").occupants).isEqualTo(1)            // what April was charged on still holds
         assertThat(countedOn(entranceId, "2026-04-01").animals).isEqualTo(1)
         assertThat(identities.names(listOf(partyId))).isEqualTo(mapOf(partyId to "Петър Илиев"))   // the person record is not this slice's

@@ -142,7 +142,7 @@ class DeclarationServiceTest {
         val manager = UUID.randomUUID()
         whenever(declarations.findById(pending.id)).thenReturn(Optional.of(pending))
         whenever(decisions.findByEntranceId(entranceId)).thenReturn(emptyList())
-        whenever(aggregates.insert(any<BookDeclarationDecision>())).thenAnswer { it.arguments[0] }
+        whenever(decisions.insert(any())).thenAnswer { it.arguments[0] }
 
         val view = service.decide(entranceId, pending.id, "APPROVED", "  данните съвпадат с нотариалния акт ", manager)
 
@@ -150,7 +150,7 @@ class DeclarationServiceTest {
         assertThat(view.decidedBy).isEqualTo(manager)
         assertThat(view.decidedOn).isEqualTo(LocalDate.parse("2026-06-10"))
         assertThat(view.reason).isEqualTo("данните съвпадат с нотариалния акт")
-        verify(aggregates).insert(any<BookDeclarationDecision>())
+        verify(decisions).insert(any())
         verify(aggregates, never()).update(any<BookDeclaration>())                    // the filed declaration is not touched
 
         assertThatThrownBy { service.decide(entranceId, pending.id, "APPROVED", "  ", manager) }.isInstanceOf(IllegalArgumentException::class.java)

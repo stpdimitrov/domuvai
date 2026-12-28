@@ -1,9 +1,5 @@
 package zues.app.registry
 
-import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -11,6 +7,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
+import java.sql.Timestamp
 
 /**
  * An entry of the book recording rights the owner and the user of a unit agreed between them (PM-BOOK-002 "agreed
@@ -20,9 +22,8 @@ import java.util.UUID
  * that names the one it [corrects], and the corrected one leaves the book. [enteredBy] and [enteredAt] say who entered it
  * and when — null [enteredBy] with sign-in off.
  */
-@Table("owner_user_rights")
 data class OwnerUserRights(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val unitId: UUID,
     val ownerPartyId: UUID,
@@ -36,9 +37,53 @@ data class OwnerUserRights(
     val enteredAt: Instant,
 )
 
-interface OwnerUserRightsRepository : ListCrudRepository<OwnerUserRights, UUID> {
+/** The agreed terms are free text about two persons (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
+internal val OWNER_USER_TERMS = PersonalField("registry.owner_user_rights.terms")
+
+/** An entry is written once, its terms sealed, and read with them opened; never saved over or deleted. */
+interface OwnerUserRightsRepository {
+    fun insert(entry: OwnerUserRights): OwnerUserRights
     fun findByEntranceId(entranceId: UUID): List<OwnerUserRights>
     fun findByUnitId(unitId: UUID): List<OwnerUserRights>
+}
+
+@Component
+class JdbcOwnerUserRights(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : OwnerUserRightsRepository {
+    // Rule: PM-BOOK-002
+    // Rule: PM-SEC-010 — the terms sealed under the entry's entrance's key
+    override fun insert(entry: OwnerUserRights): OwnerUserRights {
+        jdbc.update(
+            """INSERT INTO registry.owner_user_rights (id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms_sealed,
+                   document_ref, corrects, entered_by, entered_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            entry.id, entry.entranceId, entry.unitId, entry.ownerPartyId, entry.userPartyId, entry.agreedOn,
+            cipher.seal(entry.entranceId, OWNER_USER_TERMS, entry.terms), entry.documentRef, entry.corrects, entry.enteredBy,
+            Timestamp.from(entry.enteredAt),
+        )
+        return entry
+    }
+
+    override fun findByEntranceId(entranceId: UUID) = read("entrance_id", entranceId)
+
+    override fun findByUnitId(unitId: UUID) = read("unit_id", unitId)
+
+    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+    private fun read(column: String, id: UUID): List<OwnerUserRights> = jdbc.query(
+        """SELECT id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms, terms_sealed, document_ref, corrects,
+                  entered_by, entered_at
+             FROM registry.owner_user_rights WHERE $column = ?""",
+        { rs, _ ->
+            val of = rs.getObject(2, UUID::class.java)
+            OwnerUserRights(
+                rs.getObject(1, UUID::class.java), of, rs.getObject(3, UUID::class.java), rs.getObject(4, UUID::class.java),
+                rs.getObject(5, UUID::class.java), rs.getObject(6, LocalDate::class.java),
+                rs.getBytes(8)?.let { cipher.open(of, OWNER_USER_TERMS, it) } ?: rs.getString(7),
+                rs.getString(9), rs.getObject(10, UUID::class.java), rs.getObject(11, UUID::class.java),
+                rs.getTimestamp(12).toInstant(),
+            )
+        },
+        id,
+    )
 }
 
 /** What the manager or the board enters, from the agreement shown to them. [corrects] names the entry it replaces. */
@@ -60,7 +105,6 @@ class OwnerUserRightsEntries(
     private val units: PropertyUnitRepository,
     private val parties: PartyRepository,
     private val rights: OwnerUserRightsRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val clock: Clock,
 ) {
     /** Everything is checked before anything is stored; a refusal is an [IllegalArgumentException] naming the rule. */
@@ -90,7 +134,7 @@ class OwnerUserRightsEntries(
             // two corrections of one entry would leave the book two answers; the table's unique key refuses a concurrent second
             require(ofUnit.none { it.corrects == earlier }) { "PM-BOOK-002: entry $earlier is already corrected" }
         }
-        return aggregates.insert(
+        return rights.insert(
             OwnerUserRights(
                 id = UUID.randomUUID(),
                 entranceId = entranceId,
@@ -115,5 +159,31 @@ object OwnerUserRightsInForce {
     fun on(entries: List<OwnerUserRights>, on: LocalDate): List<OwnerUserRights> {
         val corrected = entries.filter { it.agreedOn <= on }.mapNotNull { it.corrects }.toSet()
         return entries.filter { it.agreedOn <= on && it.id !in corrected }.sortedWith(compareBy({ it.agreedOn }, { it.enteredAt }))
+    }
+}
+
+/**
+ * The agreed owner–user terms written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command — the one change the table's trigger lets through, once, in the SYSTEM scope.
+ */
+@Component
+class RightsTermsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.owner_user_rights (terms)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val value: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        "SELECT id, entrance_id, terms FROM registry.owner_user_rights WHERE terms IS NOT NULL ORDER BY entered_at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.owner_user_rights SET terms = NULL, terms_sealed = ? WHERE id = ? AND terms_sealed IS NULL",
+            sealedAndOpened(cipher, row.entranceId, OWNER_USER_TERMS, row.value), row.id,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the registry.owner_user_rights row ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
     }
 }

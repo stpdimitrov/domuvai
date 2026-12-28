@@ -39,7 +39,7 @@ class BookRetentionService(
             .onEach { aggregates.update(it.copy(partyId = null)) }
         val cleared = animals.findByEntranceId(entranceId)
             .filter { it.vetPassportNo != null && past(it.validTo, it.endRecordedOn, animalMonths, on) }
-            .onEach { aggregates.update(it.copy(vetPassportNo = null)) }
+            .onEach { animals.update(it.copy(vetPassportNo = null)) }
         return RetentionApplied(on, unlinked.size, cleared.size)
     }
 

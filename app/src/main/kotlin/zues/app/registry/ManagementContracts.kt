@@ -1,10 +1,6 @@
 package zues.app.registry
 
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.ListCrudRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.evidence.Documents
@@ -18,6 +14,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
+import java.sql.Timestamp
 
 /**
  * A closed complex's management contract (чл. 2 ал. 1–2 ЗУЕС): the notarised contract between developer and owners —
@@ -26,9 +28,8 @@ import java.util.UUID
  * not yet entered has neither. Append-only: a correction or a new contract is a new record that [supersedes] the latest.
  * [loginIssuer] and [loginSubject] say who recorded it — null with sign-in off.
  */
-@Table("management_contract")
 data class ManagementContract(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val notaryDeed: String,
     val deedDate: LocalDate,
@@ -42,8 +43,47 @@ data class ManagementContract(
     val recordedAt: Instant,
 )
 
-interface ManagementContractRepository : ListCrudRepository<ManagementContract, UUID> {
+/** The notary deed as typed names the notary, a person, by number or name (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
+internal val NOTARY_DEED = PersonalField("registry.management_contract.notary_deed")
+
+/** A record is written once, its deed sealed, and read with it opened; never saved over or deleted. */
+interface ManagementContractRepository {
+    fun insert(record: ManagementContract): ManagementContract
     fun findByEntranceId(entranceId: UUID): List<ManagementContract>
+}
+
+@Component
+class JdbcManagementContracts(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : ManagementContractRepository {
+    // Rule: PM-ORG-006
+    // Rule: PM-SEC-010 — the deed sealed under the record's entrance's key
+    override fun insert(record: ManagementContract): ManagementContract {
+        jdbc.update(
+            """INSERT INTO registry.management_contract (id, entrance_id, notary_deed_sealed, deed_date, entry_reference, entry_date,
+                   document_id, document_hash, supersedes, login_issuer, login_subject, recorded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            record.id, record.entranceId, cipher.seal(record.entranceId, NOTARY_DEED, record.notaryDeed), record.deedDate,
+            record.entryReference, record.entryDate, record.documentId, record.documentHash, record.supersedes,
+            record.loginIssuer, record.loginSubject, Timestamp.from(record.recordedAt),
+        )
+        return record
+    }
+
+    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+    override fun findByEntranceId(entranceId: UUID): List<ManagementContract> = jdbc.query(
+        """SELECT id, entrance_id, notary_deed, notary_deed_sealed, deed_date, entry_reference, entry_date, document_id,
+                  document_hash, supersedes, login_issuer, login_subject, recorded_at
+             FROM registry.management_contract WHERE entrance_id = ?""",
+        { rs, _ ->
+            val of = rs.getObject(2, UUID::class.java)
+            ManagementContract(
+                rs.getObject(1, UUID::class.java), of, rs.getBytes(4)?.let { cipher.open(of, NOTARY_DEED, it) } ?: rs.getString(3),
+                rs.getObject(5, LocalDate::class.java), rs.getString(6), rs.getObject(7, LocalDate::class.java),
+                rs.getObject(8, UUID::class.java), rs.getString(9), rs.getObject(10, UUID::class.java),
+                rs.getString(11), rs.getString(12), rs.getTimestamp(13).toInstant(),
+            )
+        },
+        entranceId,
+    )
 }
 
 /** What the administrator records. [supersedes] names the latest record when there is one. */
@@ -105,7 +145,6 @@ object ManagementContractsOnRecord {
 class ManagementContracts(
     private val entrances: EntranceRepository,
     private val contracts: ManagementContractRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val documents: Documents,
     private val policy: Policy,
     private val clock: Clock,
@@ -138,7 +177,7 @@ class ManagementContracts(
         if (command.supersedes != latest?.id) {
             throw ManagementContractConflict("PM-ORG-006: a new record supersedes the latest, ${latest?.id ?: "none yet"}")
         }
-        return aggregates.insert(
+        return contracts.insert(
             ManagementContract(
                 UUID.randomUUID(), entranceId, deed, deedDate, entry, command.entryDate, documentId, document.contentHash,
                 command.supersedes, who.login?.issuer, who.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS),
@@ -170,5 +209,31 @@ class ManagementContracts(
 
     private companion object {
         const val REFUSED = "a closed complex's management contract is recorded by the deployment's administrator"
+    }
+}
+
+/**
+ * The notary deeds written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command — the one change the table's trigger lets through, once, in the SYSTEM scope.
+ */
+@Component
+class NotaryDeedsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.management_contract (notary_deed)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val value: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        "SELECT id, entrance_id, notary_deed FROM registry.management_contract WHERE notary_deed IS NOT NULL ORDER BY recorded_at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.management_contract SET notary_deed = NULL, notary_deed_sealed = ? WHERE id = ? AND notary_deed_sealed IS NULL",
+            sealedAndOpened(cipher, row.entranceId, NOTARY_DEED, row.value), row.id,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the registry.management_contract row ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
     }
 }

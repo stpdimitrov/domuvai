@@ -27,8 +27,9 @@ class MoveOutTest {
 
     private val aggregates: JdbcAggregateTemplate = mock()
     private val household: HouseholdMemberRepository = mock()
+    private val animals: AnimalRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-09-28T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 29 September in Sofia
-    private val registry = RegistryService(aggregates, mock(), mock(), household, mock(), mock(), mock(), lateNight, mock(), NamedParties())
+    private val registry = RegistryService(aggregates, mock(), mock(), household, mock(), mock(), mock(), lateNight, mock(), NamedParties(), animals)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -42,7 +43,8 @@ class MoveOutTest {
     @BeforeEach
     fun stubReadsAndUpdates() {
         whenever(household.findById(resident.id)).thenReturn(Optional.of(resident))
-        whenever(aggregates.findById(cat.id, Animal::class.java)).thenReturn(cat)
+        whenever(animals.findById(cat.id)).thenReturn(cat)
+        whenever(animals.update(any())).thenAnswer { (it.arguments[0] as Animal).also { row -> updates += row } }
         whenever(aggregates.update(any<Any>())).thenAnswer { it.arguments[0].also { row -> updates += row } }
     }
 
