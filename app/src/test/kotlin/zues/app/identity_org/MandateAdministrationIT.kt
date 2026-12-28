@@ -1,5 +1,7 @@
 package zues.app.identity_org
 
+import zues.app.EntranceScope
+import zues.app.Keyring
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -68,6 +70,7 @@ class MandateAdministrationIT {
     @Autowired lateinit var roles: MandateRoles
     @Autowired lateinit var mandateStore: MandateStore
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var keyring: Keyring
     @MockitoSpyBean lateinit var log: MandateActLog      // the real one; one test makes it fail
     @MockitoBean lateinit var decisions: GaDecisions     // the assembly's port; the real adapter asks it (GaDecisionsTest has its answers)
 
@@ -77,13 +80,19 @@ class MandateAdministrationIT {
 
     private fun entrance(): UUID {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка $run") }
-        return UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        return UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium)
+            EntranceScope.within(EntranceScope.System("test")) { keyring.provision(it) }
+        }
     }
 
     /** BOOK-02e: a party is registered in an entrance; these hold no title here, so they are registered in one aside. */
     private val aside: UUID by lazy {
         val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Другаде 1") }
-        UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'Б', 'GA')", it, condominium) }
+        UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'Б', 'GA')", it, condominium)
+            EntranceScope.within(EntranceScope.System("test")) { keyring.provision(it) }
+        }
     }
 
     private fun party(name: String): UUID = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.party (id, entrance_id, full_name) VALUES (?, ?, ?)", it, aside, name) }
