@@ -125,7 +125,8 @@ class ProcessingRegisterTest {
      * PM-SEC-010; ADR-017 §2.4): a marked field not stored as `<column>_sealed bytea`; a `_sealed` or `_index` column, or
      * a `PersonalField` the cipher is handed, that the register does not mark; a marked table no write of which is found;
      * or a write of one that is not through the field cipher — a plaintext column given a value, or a `_sealed` or
-     * `_index` column whose own bound value is not the cipher's, under its field's constant. A source scan: each `?` is
+     * `_index` column whose own bound value is not the cipher's, under its field's constant. A write is SQL text, or a
+     * row handed to Spring Data ([EntityWrites]). A source scan: each `?` is
      * matched to the argument bound to it, so a seal elsewhere in the file proves nothing. Empty when they agree.
      */
     internal fun sealingBreaks(fields: Set<String>, columns: Map<String, Map<String, String>>, code: Map<String, String>): List<String> {
@@ -146,6 +147,9 @@ class ProcessingRegisterTest {
             Regex("""PersonalField\(\s*"([^"]*)"""").findAll(text).map { it.groupValues[1] }.filterNot { it in fields }
                 .forEach { breaks += "$file hands the field cipher $it, which the register does not mark" }
         }
+        // rows written through Spring Data carry no SQL: the entity's class says which columns they give a value
+        val entityWritten = mutableSetOf<String>()
+        breaks += EntityWrites(code).breaks(fields, entityWritten) { seal, field, text, at -> ciphers(seal, field, """seal\w*""", text, at) }
         fields.groupBy { it.substringBeforeLast('.') }.forEach { (table, marked) ->
             val plain = marked.map { it.substringAfterLast('.') }
             val t = Regex.escape(table)
@@ -166,7 +170,7 @@ class ProcessingRegisterTest {
                     }
                 }
             }
-            if (writes == 0) breaks += "no write of $table is found: the gate would check nothing"
+            if (writes == 0 && table !in entityWritten) breaks += "no write of $table is found: the gate would check nothing"
         }
         return breaks
     }
@@ -204,24 +208,7 @@ class ProcessingRegisterTest {
                 rest.startsWith(",") -> rest.drop(1)
                 else -> null
             }
-            list?.let { split(it) }.orEmpty().filter { it.isNotEmpty() }
-        }
-
-        /** The comma-separated items of [list] up to the bracket that closes it; a string's brackets and commas do not count. */
-        private fun split(list: String): List<String> {
-            val out = mutableListOf(StringBuilder())
-            var depth = 0
-            var quoted = false
-            for (c in list.replace(Regex("""//[^\n]*"""), "")) {
-                if (c == '"') quoted = !quoted
-                if (!quoted) {
-                    if (c in ")]}" && depth == 0) break
-                    if (c in "([{") depth++ else if (c in ")]}") depth--
-                    if (c == ',' && depth == 0) { out += StringBuilder(); continue }
-                }
-                out.last().append(c)
-            }
-            return out.map { it.toString().trim() }
+            list?.let { arguments(it) }.orEmpty().filter { it.isNotEmpty() }
         }
 
         private fun set(column: String, value: String, valueAt: Int) = Assigned(
@@ -238,7 +225,7 @@ class ProcessingRegisterTest {
             if (insert != null) {
                 val columns = insert.groupValues[1].split(',')
                 var at = start + insert.range.last + 1
-                val values = if (insert.groups[2] == null) emptyList() else split(sql.substring(at))
+                val values = if (insert.groups[2] == null) emptyList() else arguments(sql.substring(at))
                 columns.forEachIndexed { i, c ->
                     val value = values.getOrNull(i).orEmpty()
                     if (value.isNotEmpty()) at = sql.indexOf(value, at)
@@ -257,32 +244,36 @@ class ProcessingRegisterTest {
             return out
         }
 
-        /**
-         * Whether the argument bound to the [parameter]th `?` is the cipher's [call] on [field]: the call itself, or
-         * under a `?.let`, or a `val` that is one, with the constant that names this very field.
-         */
-        fun ciphered(parameter: Int?, field: String, call: String): Boolean {
-            var argument = parameter?.let { arguments.getOrNull(it) } ?: return false
-            if (argument.matches(Regex("""\w+"""))) {
-                argument = Regex("""\bval\s+$argument\s*=\s*([^\n]+)""").findAll(text.take(from)).lastOrNull()?.groupValues?.get(1)?.trim() ?: return false
-            }
-            return Regex("""(\w+)\s*=\s*PersonalField\(\s*"${Regex.escape(field)}"""").findAll(text).any { constant ->
-                val start = Regex("""^(?:[\w.!]+\?\.let\s*\{\s*)?(?:\w+\.)?$call\(""").find(argument) ?: return@any false
-                val after = argument.substring(start.range.last + 1)
-                val inside = split(after)
-                // the field is one of the call's own arguments, and nothing but the lambda's end follows the call
-                constant.groupValues[1] in inside && after.substring(closing(after) + 1).trim() in setOf("", "}")
-            }
-        }
+        /** Whether the argument bound to the [parameter]th `?` is the cipher's [call] on [field]. */
+        fun ciphered(parameter: Int?, field: String, call: String): Boolean =
+            parameter?.let { arguments.getOrNull(it) }?.let { ciphers(it, field, call, text, from) } == true
+    }
 
-        /** Where the bracket already open at the start of [rest] closes. */
-        private fun closing(rest: String): Int {
-            var depth = 0
-            rest.forEachIndexed { i, c ->
-                if (c == '(') depth++ else if (c == ')') { if (depth == 0) return i; depth-- }
-            }
-            return rest.length - 1
+    /**
+     * Whether [expression], at [at] in [text], is the cipher's [call] on [field]: the call itself, or under a `?.let`, or
+     * a `val` that is one, with the constant that names this very field.
+     */
+    private fun ciphers(expression: String, field: String, call: String, text: String, at: Int): Boolean {
+        var argument = expression
+        if (argument.matches(Regex("""\w+"""))) {
+            argument = Regex("""\bval\s+$argument\s*=\s*([^\n]+)""").findAll(text.take(at)).lastOrNull()?.groupValues?.get(1)?.trim() ?: return false
         }
+        return Regex("""(\w+)\s*=\s*PersonalField\(\s*"${Regex.escape(field)}"""").findAll(text).any { constant ->
+            val start = Regex("""^(?:[\w.!]+\?\.let\s*\{\s*)?(?:\w+\.)?$call\(""").find(argument) ?: return@any false
+            val after = argument.substring(start.range.last + 1)
+            val inside = arguments(after)
+            // the field is one of the call's own arguments, and nothing but the lambda's end follows the call
+            constant.groupValues[1] in inside && after.substring(closing(after) + 1).trim() in setOf("", "}")
+        }
+    }
+
+    /** Where the bracket already open at the start of [rest] closes. */
+    private fun closing(rest: String): Int {
+        var depth = 0
+        rest.forEachIndexed { i, c ->
+            if (c == '(') depth++ else if (c == ')') { if (depth == 0) return i; depth-- }
+        }
+        return rest.length - 1
     }
 
     @Test
@@ -333,6 +324,44 @@ class ProcessingRegisterTest {
         )
         // a marked table nothing writes leaves the gate nothing to check: that is a break, not a pass
         assertThat(sealingBreaks(setOf("a.t.phone"), ok, mapOf("none.kt" to "SELECT phone_sealed FROM a.t"))).containsExactly("no write of a.t is found: the gate would check nothing")
+    }
+
+    @Test
+    fun `PM-SEC-010 the sealing gate fires on a row Spring Data would write with a personal field in plaintext`() {
+        val columns = columnsIn("CREATE TABLE a.note (id uuid, body text, body_sealed bytea);")
+        val entity = """
+            val F = PersonalField("a.note.body")
+            @Table("note") data class Note(@Id val id: UUID, val body: String?, val bodySealed: ByteArray? = null)
+            interface Notes : ListCrudRepository<Note, UUID>
+            class Writes(val aggregates: JdbcAggregateTemplate, val notes: Notes, val cipher: FieldCipher)
+        """
+        fun breaks(write: String) = sealingBreaks(setOf("a.note.body"), columns, mapOf("src/a/Notes.kt" to "$entity\nfun w(row: Note) { $write }"))
+        val sealed = "row.copy(body = null, bodySealed = row.body?.let { cipher.seal(e, F, it) })"
+        assertThat(breaks("aggregates.insert($sealed)")).isEmpty()
+        assertThat(breaks("notes.save(row.copy(id = id))")).isEmpty()                    // a row as read, its body untouched
+        listOf(
+            "aggregates.insert(row)", "aggregates.insert(row.copy(id = id))", "notes.save(row)", "notes.save(row.copy(body = text))",
+            "aggregates.update(Note(id, text))", "aggregates.insert(Note(id = id, body = text))", "listOf(row).forEach { aggregates.insert(it) }",
+        ).forEach { write -> assertThat(breaks(write)).describedAs(write).isNotEmpty() }
+        assertThat(breaks("aggregates.insert(row.copy(body = null, bodySealed = row.body?.toByteArray()))"))
+            .containsExactly("src/a/Notes.kt writes a.note.body_sealed through a Note row, not through the field cipher")
+        assertThat(breaks("aggregates.insert(unknown)")).contains("src/a/Notes.kt writes `unknown` through Spring Data, a row the gate cannot type")
+    }
+
+    @Test
+    fun `PM-SEC-010 the sealing gate fires on the application's own entity writes turned plaintext`() {
+        val columns = columnsIn(sql)
+        fun mutated(from: String, to: String): List<String> {
+            val code = sources.mapValues { (_, text) -> text.replace(from, to) }
+            assertThat(code).describedAs("the write `$from` is there to break").isNotEqualTo(sources)
+            return sealingBreaks(Register.PERSONAL_FIELDS, columns, code)
+        }
+        assertThat(mutated("row.copy(urgencyReason = null,", "row.copy(urgencyReason = row.urgencyReason,"))
+            .singleElement().asString().endsWith("SealedRows.kt writes assembly.assembly.urgency_reason in plaintext, through a Assembly row")
+        assertThat(mutated("necessaryReason = null, necessaryReasonSealed", "necessaryReasonSealed"))
+            .singleElement().asString().endsWith("SealedRows.kt writes assembly.agenda_item.necessary_reason in plaintext, through a AgendaItem row")
+        assertThat(mutated("agenda.save(item.copy(majorityRuleId = majority.id))", "agenda.save(item.copy(necessaryReason = majority.id))"))
+            .singleElement().asString().endsWith("AssemblyService.kt writes assembly.agenda_item.necessary_reason in plaintext, through a AgendaItem row")
     }
 
     @Test
