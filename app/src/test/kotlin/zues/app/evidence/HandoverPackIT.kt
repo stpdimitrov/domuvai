@@ -1,5 +1,6 @@
 package zues.app.evidence
 
+import zues.app.opened
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -200,7 +201,8 @@ class HandoverPackIT {
         assertThat(row["basis_hash"]).isEqualTo(sha(files.getValue("manifest.json")))
         assertThat(row["law_version"]).isNotNull(); assertThat(row["engine_version"]).isNotNull()
         // the book's own log enters this read of it, as every read (PM-BOOK-007)
-        assertThat(jdbc.queryForList("SELECT purpose FROM registry.book_access WHERE entrance_id = ? AND actor = ?", String::class.java, f.entrance, f.manager))
+        assertThat(jdbc.queryForList("SELECT purpose_sealed FROM registry.book_access WHERE entrance_id = ? AND actor = ?", f.entrance, f.manager)
+            .map { cipher.opened(f.entrance, it)["purpose_sealed"] })
             .contains(RegistryHandover.PURPOSE)
 
         mvc.perform(get("/api/evidence/entrances/${f.entrance}/handover-packs").by(subject(f.manager)))

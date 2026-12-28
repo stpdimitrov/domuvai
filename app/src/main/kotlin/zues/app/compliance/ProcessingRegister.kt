@@ -212,6 +212,9 @@ object Register {
         // number of the Ministry's own letter, which names no person
         "registry.animal.vet_passport_no", "registry.management_contract.notary_deed", "registry.owner_user_rights.terms",
         "registry.book_declaration_decision.reason",
+        // SEC10-19 (#1383). Left plaintext: management_contract.entry_reference, the Registry Agency's number of an entry,
+        // which names no person
+        "registry.book_access.purpose", "registry.owner_user_rights.document_ref",
         "money.fund_account.holder_name",
         "money.fund_handover_signature.signature", "money.fund_disbursement.emergency_justification",
         "money.fund_disbursement.urgent_reason", "money.fund_disbursement.cancel_reason",

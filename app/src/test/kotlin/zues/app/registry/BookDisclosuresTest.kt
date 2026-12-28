@@ -10,7 +10,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -36,7 +35,7 @@ class BookDisclosuresTest {
     private val entrances: EntranceRepository = mock()
     private val units: PropertyUnitRepository = mock()
     private val repository: BookDisclosureRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
+    private val log: BookAccessRepository = mock()
     // 00:30 on 4 December in Sofia; still 3 December in UTC
     private val now = Instant.parse("2026-12-03T22:30:00Z")
     private val today = LocalDate.parse("2026-12-04")
@@ -47,7 +46,7 @@ class BookDisclosuresTest {
     private val flat2 = UUID.randomUUID()
     private val holdings = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> holdings[who.party]?.let { setOf(Held(it, entrance, setOf(flat1))) }.orEmpty() }))
-    private val access = BookAccessService(book, entrances, mock(), mock(), aggregates, policy, clock)
+    private val access = BookAccessService(book, entrances, mock(), log, policy, clock)
     private val service = BookDisclosures(access, book, units, repository, policy, clock)
 
     private fun person(role: Role?) = Asking(Login("https://id.example.test/realms/domuvai", UUID.randomUUID().toString()), UUID.randomUUID()).also { if (role != null) holdings[it.party!!] = role }
@@ -76,7 +75,7 @@ class BookDisclosuresTest {
             listOf(flat1, flat2).map { PropertyUnit(it, entranceId, "ап.", "APARTMENT", null, BigDecimal("50.0000"), separateEntrance = false) },
         )
         whenever(book.forEntrance(entranceId, today)).thenReturn(theBook)
-        whenever(aggregates.insert(any<Any>())).thenAnswer { it.arguments[0].also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
         whenever(repository.insert(any())).thenAnswer { (it.arguments[0] as BookDisclosureRow).also { row -> written += row } }
     }
 
@@ -99,8 +98,8 @@ class BookDisclosuresTest {
         assertThat(entry.kind).isEqualTo(BookAccessKind.DISCLOSURE.name)
         assertThat(entry.outcome).isEqualTo(BookAccessOutcome.SERVED.name)
         assertThat(entry.ruleId).isEqualTo("PM-SEC-003")
-        inOrder(aggregates, repository, book) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, repository, book) {
+            verify(log).insert(any<BookAccessRow>())
             verify(repository).insert(any())
             verify(book).forEntrance(entranceId, today)
         }
@@ -120,7 +119,7 @@ class BookDisclosuresTest {
                 assertThatThrownBy { service.disclose(entranceId, manager, incomplete) }.isInstanceOf(DisclosureIncomplete::class.java).hasMessageContaining("PM-SEC-003")
             }
         assertThatThrownBy { service.disclose(entranceId, manager, request().copy(requestDate = today.plusDays(1))) }.isInstanceOf(DisclosureIncomplete::class.java)
-        verify(aggregates, never()).insert(any<Any>())
+        verify(log, never()).insert(any<BookAccessRow>())
         verify(book, never()).forEntrance(any(), any())
     }
 

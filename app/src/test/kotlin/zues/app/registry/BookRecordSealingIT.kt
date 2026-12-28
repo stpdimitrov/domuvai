@@ -19,7 +19,7 @@ import java.util.UUID
 
 /**
  * The book's remaining personal fields — an animal's passport number, a contract's notary deed, the agreed owner–user
- * terms and the reason of an answered declaration — sealed under the entrance's key (PM-SEC-010, ADR-017 §2.3), read
+ * terms and document reference, the reason of an answered declaration and the purpose of an access to the book — sealed under the entrance's key (PM-SEC-010, ADR-017 §2.3), read
  * from the raw row. Docker-gated — runs in CI.
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -47,6 +47,9 @@ class BookRecordSealingIT {
     @Autowired lateinit var rights: OwnerUserRightsRepository
     @Autowired lateinit var aggregates: JdbcAggregateTemplate
     @Autowired lateinit var decisions: BookDeclarationDecisionRepository
+    @Autowired lateinit var accesses: BookAccessRepository
+    @Autowired lateinit var purposeSealing: BookPurposesToSeal
+    @Autowired lateinit var documentRefSealing: RightsDocumentRefsToSeal
     @Autowired lateinit var animalSealing: AnimalPassportsToSeal
     @Autowired lateinit var deedSealing: NotaryDeedsToSeal
     @Autowired lateinit var termsSealing: RightsTermsToSeal
@@ -131,24 +134,50 @@ class BookRecordSealingIT {
     }
 
     @Test
+    fun `PM-SEC-010 a new book access purpose is stored sealed, never in plaintext`() {
+        val flat = flat()
+        val entry = BookAccessRow(UUID.randomUUID(), flat.entrance, flat.owner, secret, "BOOK_READ", day, at)
+        scoped(flat) { accesses.insert(entry) }
+        assertSealed(raw("book_access", "purpose", entry.id))
+        assertThat(scoped(flat) { accesses.findByEntranceIdOrderByAtAscIdAsc(flat.entrance) }).containsExactly(entry)
+    }
+
+    @Test
+    fun `PM-SEC-010 a new document reference is stored sealed, never in plaintext`() {
+        val flat = flat()
+        val entry = OwnerUserRights(UUID.randomUUID(), flat.entrance, flat.unit, flat.owner, flat.user, day, "ползва мазето", secret, null, null, at)
+        scoped(flat) { rights.insert(entry) }
+        assertSealed(raw("owner_user_rights", "document_ref", entry.id))
+        assertThat(scoped(flat) { rights.findByUnitId(flat.unit) }).containsExactly(entry)
+        // an entry that names no document holds neither
+        val none = entry.copy(id = UUID.randomUUID(), documentRef = null)
+        scoped(flat) { rights.insert(none) }
+        assertThat(raw("owner_user_rights", "document_ref", none.id)).isEqualTo(null to null)
+    }
+
+    @Test
     fun `PM-SEC-010 sealing existing rows twice changes nothing`() {
         val flat = flat()
         val declaration = declaration(flat)
-        val ids = List(4) { UUID.randomUUID() }
+        val ids = List(5) { UUID.randomUUID() }
         val (animal, contract, right) = ids
         val decision = ids[3]
+        val access = ids[4]
         // rows as written before the cipher: in plaintext
         jdbc.update("INSERT INTO registry.animal (id, entrance_id, unit_id, species, vet_passport_no, valid_from) VALUES (?, ?, ?, 'cat', ?, ?)",
             animal, flat.entrance, flat.unit, secret, day)
         jdbc.update("INSERT INTO registry.management_contract (id, entrance_id, notary_deed, deed_date, document_id, document_hash, recorded_at) VALUES (?, ?, ?, ?, ?, ?, now())",
             contract, flat.entrance, secret, day, UUID.randomUUID(), "a".repeat(64))
-        jdbc.update("""INSERT INTO registry.owner_user_rights (id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms, entered_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, now())""", right, flat.entrance, flat.unit, flat.owner, flat.user, day, secret)
+        jdbc.update("""INSERT INTO registry.owner_user_rights (id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms, document_ref, entered_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, now())""", right, flat.entrance, flat.unit, flat.owner, flat.user, day, secret, secret)
+        jdbc.update("INSERT INTO registry.book_access (id, entrance_id, actor, purpose, kind, book_date, at) VALUES (?, ?, ?, ?, 'BOOK_READ', ?, now())",
+            access, flat.entrance, flat.owner, secret, day)
         jdbc.update("""INSERT INTO registry.book_declaration_decision (id, entrance_id, declaration_id, outcome, reason, decided_on, decided_at, decided_by)
                VALUES (?, ?, ?, 'APPROVED', ?, ?, now(), ?)""", decision, flat.entrance, declaration, secret, day, flat.owner)
 
         val records = listOf(Triple("management_contract", "notary_deed", contract), Triple("owner_user_rights", "terms", right),
-            Triple("book_declaration_decision", "reason", decision))
+            Triple("owner_user_rights", "document_ref", right), Triple("book_declaration_decision", "reason", decision),
+            Triple("book_access", "purpose", access))
         val seal = byteArrayOf(1, 0, 0, 0, 1) + ByteArray(40)
         records.forEach { (table, column, id) ->
             val sealing = "UPDATE registry.$table SET $column = NULL, ${column}_sealed = ? WHERE id = ?"
@@ -164,7 +193,7 @@ class BookRecordSealingIT {
             assertThat(raw(table, column, id)).isEqualTo(secret to null)
         }
 
-        val sealers = listOf(animalSealing, deedSealing, termsSealing, reasonSealing)
+        val sealers = listOf(animalSealing, deedSealing, termsSealing, documentRefSealing, reasonSealing, purposeSealing)
         fun stored() = listOf(raw("animal", "vet_passport_no", animal)) + records.map { (table, column, id) -> raw(table, column, id) }
         system { sealers.forEach { assertThat(it.sealExisting()).isEqualTo(1) } }
         val once = stored()
@@ -173,7 +202,8 @@ class BookRecordSealingIT {
         assertThat(stored().map { it.second!!.toList() }).isEqualTo(once.map { it.second!!.toList() })
         assertThat(scoped(flat) { animals.findById(animal)!!.vetPassportNo }).isEqualTo(secret)
         assertThat(scoped(flat) { contracts.findByEntranceId(flat.entrance).single().notaryDeed }).isEqualTo(secret)
-        assertThat(scoped(flat) { rights.findByEntranceId(flat.entrance).single().terms }).isEqualTo(secret)
+        assertThat(scoped(flat) { rights.findByEntranceId(flat.entrance).single() }.let { it.terms to it.documentRef }).isEqualTo(secret to secret)
+        assertThat(scoped(flat) { accesses.findByEntranceIdOrderByAtAscIdAsc(flat.entrance).single().purpose }).isEqualTo(secret)
         assertThat(scoped(flat) { decisions.findByEntranceId(flat.entrance).single().reason }).isEqualTo(secret)
 
         // a sealed row takes no change, not even in the SYSTEM scope, and none is deleted or emptied

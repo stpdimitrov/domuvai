@@ -1,10 +1,8 @@
 package zues.app.registry
 
-import org.springframework.data.annotation.Id
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
-import org.springframework.data.relational.core.mapping.Table
-import org.springframework.data.repository.Repository
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -18,6 +16,11 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
+import org.springframework.jdbc.core.JdbcTemplate
+import zues.app.FieldCipher
+import zues.app.PersonalField
+import zues.app.PlaintextToSeal
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -29,9 +32,8 @@ import java.util.UUID
  * with how it was decided: served or refused, and by which rule (Rule: PM-BOOK-006). The actor is the party the
  * sign-in's login is tied to, the login kept beside it; a refusal may have no party. Insert-only.
  */
-@Table("book_access")
 data class BookAccessRow(
-    @Id val id: UUID,
+    val id: UUID,
     val entranceId: UUID,
     val actor: UUID?,
     val purpose: String,
@@ -74,9 +76,93 @@ enum class BookAccessKind {
     DECLARATIONS_LIST,
 }
 
-/** Reads only: an entry is written once, through the aggregate template, and never saved over or deleted. */
-interface BookAccessRepository : Repository<BookAccessRow, UUID> {
+/** The purpose as typed is free text that may name a person (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
+internal val BOOK_ACCESS_PURPOSE = PersonalField("registry.book_access.purpose")
+
+/** An entry is written once, its purpose sealed, and read with it opened; never saved over or deleted. */
+interface BookAccessRepository {
+    fun insert(row: BookAccessRow): BookAccessRow
     fun findByEntranceIdOrderByAtAscIdAsc(entranceId: UUID): List<BookAccessRow>
+}
+
+@Component
+class JdbcBookAccess(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : BookAccessRepository {
+    // Rule: PM-BOOK-007
+    // Rule: PM-SEC-010 — the purpose sealed under the entry's entrance's key
+    // Rule: PM-SEC-004, PM-BOOK-006 — a refusal is entered even when its purpose cannot be sealed: with a fixed marker that
+    // names nobody, never with what was typed. Any other entry that cannot be sealed is no entry, and nothing is served.
+    override fun insert(row: BookAccessRow): BookAccessRow {
+        try {
+            val sealed = cipher.seal(row.entranceId, BOOK_ACCESS_PURPOSE, row.purpose)
+            jdbc.update(
+                """INSERT INTO registry.book_access (id, entrance_id, actor, purpose_sealed, kind, book_date, at, outcome, rule_id,
+                       login_issuer, login_subject)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                row.id, row.entranceId, row.actor, sealed, row.kind, row.bookDate, Timestamp.from(row.at), row.outcome, row.ruleId,
+                row.loginIssuer, row.loginSubject,
+            )
+            return row
+        } catch (e: Exception) {
+            // a failure of the database itself is no failure to seal: it is not answered with a second write
+            if (row.outcome != BookAccessOutcome.REFUSED.name || e is DataAccessException) throw e
+            log.warn("book access {}: a refusal's purpose was not sealed and is not kept ({})", row.id, e.javaClass.simpleName)
+        }
+        jdbc.update(
+            """INSERT INTO registry.book_access (id, entrance_id, actor, purpose, kind, book_date, at, outcome, rule_id,
+                   login_issuer, login_subject)
+               VALUES (?, ?, ?, 'not sealed', ?, ?, ?, ?, ?, ?, ?)""",
+            row.id, row.entranceId, row.actor, row.kind, row.bookDate, Timestamp.from(row.at), row.outcome, row.ruleId,
+            row.loginIssuer, row.loginSubject,
+        )
+        return row.copy(purpose = "not sealed")
+    }
+
+    // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
+    override fun findByEntranceIdOrderByAtAscIdAsc(entranceId: UUID): List<BookAccessRow> = jdbc.query(
+        """SELECT id, entrance_id, actor, purpose, purpose_sealed, kind, book_date, at, outcome, rule_id, login_issuer, login_subject
+             FROM registry.book_access WHERE entrance_id = ? ORDER BY at, id""",
+        { rs, _ ->
+            val of = rs.getObject(2, UUID::class.java)
+            BookAccessRow(
+                rs.getObject(1, UUID::class.java), of, rs.getObject(3, UUID::class.java),
+                rs.getBytes(5)?.let { cipher.open(of, BOOK_ACCESS_PURPOSE, it) } ?: rs.getString(4),
+                rs.getString(6), rs.getObject(7, LocalDate::class.java), rs.getTimestamp(8).toInstant(),
+                rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(12),
+            )
+        },
+        entranceId,
+    )
+
+    private companion object {
+        val log = LoggerFactory.getLogger(JdbcBookAccess::class.java)
+    }
+}
+
+/**
+ * The purposes written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the one-off
+ * `DOMUVAI_SEAL_EXISTING=1` command — the one change the log's trigger lets through, once, in the SYSTEM scope.
+ */
+@Component
+class BookPurposesToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.book_access (purpose)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val value: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        // a refusal's marker names nobody and stays as it is: its entrance may hold no key to seal it under
+        "SELECT id, entrance_id, purpose FROM registry.book_access WHERE purpose IS NOT NULL AND purpose <> 'not sealed' ORDER BY at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.book_access SET purpose = NULL, purpose_sealed = ? WHERE id = ? AND purpose_sealed IS NULL",
+            sealedAndOpened(cipher, row.entranceId, BOOK_ACCESS_PURPOSE, row.value), row.id,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the registry.book_access row ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
+    }
 }
 
 /** A read off the record by someone who may read — no purpose, or one too long to be a purpose: a 400, no entry and no book. */
@@ -122,7 +208,6 @@ class BookAccessService(
     private val entrances: EntranceRepository,
     private val identities: PartyIdentities,
     private val log: BookAccessRepository,
-    private val aggregates: JdbcAggregateTemplate,
     private val policy: Policy,
     private val clock: Clock,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
@@ -168,7 +253,7 @@ class BookAccessService(
         require(resource.entranceId == entranceId) { "a standing read is decided of the entrance it is entered under" }
         if (!unasked(kind, who)) return decided(entranceId, who, purpose, kind, on, action, resource = resource, serve = serve)
         if (entrances.existsById(entranceId)) {
-            aggregates.insert(
+            log.insert(
                 BookAccessRow(UUID.randomUUID(), entranceId, null, purpose, kind.name, on, clock.instant().truncatedTo(ChronoUnit.MICROS), BookAccessOutcome.OPEN.name, action.governedBy),
             )
         }
@@ -212,7 +297,7 @@ class BookAccessService(
             BookAccessOutcome.SERVED
         }
         if (!entrances.existsById(entranceId)) return null
-        aggregates.insert(
+        log.insert(
             BookAccessRow(
                 UUID.randomUUID(), entranceId, who.party, purpose, BookAccessKind.PARTY_NAMES.name, today, now.truncatedTo(ChronoUnit.MICROS),
                 outcome.name, Action.READ_BOOK.governedBy, who.login?.issuer, who.login?.subject,
@@ -237,7 +322,7 @@ class BookAccessService(
         val now = clock.instant()
         val decision = policy.decide(who, Action.READ_BOOK, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(now)))
         val told = who.party != null && (who.party == principal || decision.allowed)
-        aggregates.insert(
+        log.insert(
             BookAccessRow(
                 UUID.randomUUID(), entranceId, who.party, purpose, BookAccessKind.HOUSEHOLD_CHECK.name, on, now.truncatedTo(ChronoUnit.MICROS),
                 (if (told) BookAccessOutcome.SERVED else BookAccessOutcome.REFUSED).name, decision.ruleId, who.login?.issuer, who.login?.subject,
@@ -270,7 +355,7 @@ class BookAccessService(
             if (why.length > PURPOSE_MAX) throw BookAccessRefused("a purpose is at most $PURPOSE_MAX characters (PM-BOOK-007)")
         }
         if (registered && (entersServed || !served)) {
-            aggregates.insert(
+            log.insert(
                 BookAccessRow(
                     UUID.randomUUID(), entranceId, who.party, why.take(PURPOSE_MAX).ifEmpty { NO_PURPOSE_GIVEN }, kind.name, bookDate, now.truncatedTo(ChronoUnit.MICROS),
                     (if (served) BookAccessOutcome.SERVED else BookAccessOutcome.REFUSED).name, decision.ruleId, who.login?.issuer, who.login?.subject,

@@ -158,7 +158,8 @@ class ProcessingRegisterTest {
                     if (statement.cut) breaks += "$file writes $table in SQL the gate cannot read whole"
                     statement.sets().forEach { (c, value, at) ->
                         val field = c.removeSuffix("_sealed").removeSuffix("_index")
-                        if (c in plain && value != "null") breaks += "$file writes $table.$c in plaintext"
+                        // a constant written in the SQL itself carries nobody's data: the access log's marker for a refusal
+                        if (c in plain && value != "null" && !CONSTANT.matches(value)) breaks += "$file writes $table.$c in plaintext"
                         if (c != field && field in plain && value != "null" && value != "excluded.$c" &&
                             !statement.ciphered(at, "$table.$field", if (c.endsWith("_index")) "index" else """seal\w*""")
                         ) breaks += "$file writes $table.$c, not through the field cipher"
@@ -169,6 +170,9 @@ class ProcessingRegisterTest {
         }
         return breaks
     }
+
+    /** A quoted SQL literal and nothing else: no parameter, no concatenation, no interpolated value. */
+    private val CONSTANT = Regex("""'[^'$?|]*'""")
 
     /** [source] with each SQL concatenation as one literal: literals joined, and a `val` of the file that is a literal put in its place. */
     private fun joined(source: String): String {
@@ -415,7 +419,8 @@ class ProcessingRegisterTest {
     @Test
     fun `PM-SEC-005 registry's personal fields are in the register and sealed`() {
         val fields = listOf("registry.animal.vet_passport_no", "registry.management_contract.notary_deed",
-            "registry.owner_user_rights.terms", "registry.book_declaration_decision.reason")
+            "registry.owner_user_rights.terms", "registry.book_declaration_decision.reason",
+            "registry.book_access.purpose", "registry.owner_user_rights.document_ref")
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
         assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
         // not vacuous: the gate finds each table's sealed write, and fires when it writes the plaintext column instead

@@ -10,7 +10,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -35,7 +34,6 @@ class BookAccessServiceTest {
     private val entrances: EntranceRepository = mock()
     private val identities = NamedParties()
     private val log: BookAccessRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val now = Instant.parse("2026-05-31T21:30:00.123456789Z")
     private val today = LocalDate.parse("2026-06-01")
@@ -53,7 +51,7 @@ class BookAccessServiceTest {
             },
         ),
     )
-    private val service = BookAccessService(book, entrances, identities, log, aggregates, policy, Clock.fixed(now, ZoneOffset.UTC))
+    private val service = BookAccessService(book, entrances, identities, log, policy, Clock.fixed(now, ZoneOffset.UTC))
 
     private val entranceId = UUID.randomUUID()
     private val flat1 = UUID.randomUUID()
@@ -72,7 +70,7 @@ class BookAccessServiceTest {
     fun onRecord() {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
         whenever(book.forEntrance(entranceId, on)).thenReturn(theBook)
-        whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
     @Test
@@ -82,8 +80,8 @@ class BookAccessServiceTest {
         assertThat(listOf(entry.entranceId, entry.actor, entry.purpose, entry.kind, entry.bookDate, entry.outcome, entry.ruleId, entry.loginIssuer, entry.loginSubject))
             .containsExactly(entranceId, manager.party, "годишен отчет", "BOOK_READ", on, "SERVED", "PM-BOOK-006", manager.login!!.issuer, "manager")
         assertThat(entry.at).isEqualTo(Instant.parse("2026-05-31T21:30:00.123456Z"))            // as the database keeps it
-        inOrder(aggregates, book) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, book) {
+            verify(log).insert(any<BookAccessRow>())
             verify(book).forEntrance(entranceId, on)
         }
     }
@@ -121,7 +119,7 @@ class BookAccessServiceTest {
     @Test
     fun `PM-BOOK-006 a served read is a party's — an allowance with no party to put on the record is a refusal`() {
         val anyone = Policy(listOf(RoleSource { _, at, _ -> setOf(Held(Role.BM, at)) }))
-        val trusting = BookAccessService(book, entrances, identities, log, aggregates, anyone, Clock.fixed(now, ZoneOffset.UTC))
+        val trusting = BookAccessService(book, entrances, identities, log, anyone, Clock.fixed(now, ZoneOffset.UTC))
         val untied = Asking(Login("https://id.example.test/realms/domuvai", "untied"), null)
         assertThat(trusting.read(entranceId, on, untied, "проверка")).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
         assertThat(written.single().outcome).isEqualTo("REFUSED")

@@ -1,5 +1,7 @@
 package zues.app.assembly
 
+import zues.app.opened
+import zues.app.FieldCipher
 import zues.app.ordinaryMeetingAt
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -54,6 +56,7 @@ class AssemblyNamesIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
     @Autowired lateinit var logins: Logins
 
     private val realm = REALM_NAMES
@@ -136,7 +139,8 @@ class AssemblyNamesIT {
 
         fun body(who: UUID, path: String): String = signedIn(who) { mvc.perform(get("$base/$path")).andExpect(status().isOk).andReturn().response.contentAsString }
         fun read(who: UUID, path: String): JsonNode = json.readTree(body(who, path))
-        fun entries(purpose: String) = jdbc.queryForList("SELECT actor FROM registry.book_access WHERE entrance_id = ? AND kind = 'PARTY_NAMES' AND purpose = ? ORDER BY at", entranceId, purpose)
+        fun entries(purpose: String) = jdbc.queryForList("SELECT actor, purpose_sealed FROM registry.book_access WHERE entrance_id = ? AND kind = 'PARTY_NAMES' ORDER BY at", entranceId)
+            .filter { cipher.opened(entranceId, it)["purpose_sealed"] == purpose }
     }
 
     private fun names(rows: JsonNode, i: Int): Map<String, String> =

@@ -1,5 +1,7 @@
 package zues.app.registry
 
+import zues.app.opened
+import zues.app.FieldCipher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.hamcrest.Matchers.containsString
@@ -70,6 +72,7 @@ class BookPersistenceIT {
     @MockitoSpyBean lateinit var book: BookService          // the real one; one test makes it fail after the entry is written
     @Autowired lateinit var declarations: DeclarationService
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
     @Autowired lateinit var headcounts: Units
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var transactions: PlatformTransactionManager
@@ -93,6 +96,21 @@ class BookPersistenceIT {
         with(jwt().jwt { token -> token.subject(subject).issuer(realm).also { more.forEach { (name, value) -> it.claim(name, value) } } })
 
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
+
+    @Test
+    fun `PM-SEC-004 PM-BOOK-006 a refused read of an entrance with no key is a 403 and is entered, without what was typed`() {
+        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, 'ул. Без ключ 1')", it) }
+        val entrance = UUID.randomUUID().also {
+            jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium)
+        }
+        val stranger = person("Иван Петров", "login-keyless")
+
+        mvc.perform(get("/api/registry/entrances/$entrance/book").param("purpose", "кой живее в ап. 2").by("login-keyless"))
+            .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-BOOK-006"))
+
+        assertThat(jdbc.queryForMap("SELECT actor, purpose, purpose_sealed, outcome FROM book_access WHERE entrance_id = ?", entrance).values)
+            .containsExactly(stranger, "not sealed", null, "REFUSED")
+    }
 
     @Test
     fun `PM-BOOK-003 PM-BOOK-004 a filed declaration persists with its template version and clears what was owed`() {
@@ -298,7 +316,7 @@ class BookPersistenceIT {
         // Owner A wants owner B's household: a 403, nothing of the book, and an entry of the refusal that names him and the rule.
         mvc.perform(get(url).param("purpose", "кой живее в ап. 2").by("login-owner-a"))
             .andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-BOOK-006")).andExpect(jsonPath("$.units").doesNotExist())
-        val refusal = jdbc.queryForMap("SELECT actor, purpose, kind, outcome, rule_id, login_issuer, login_subject FROM book_access WHERE entrance_id = ?", entrance)
+        val refusal = cipher.opened(entrance, jdbc.queryForMap("SELECT actor, purpose_sealed, kind, outcome, rule_id, login_issuer, login_subject FROM book_access WHERE entrance_id = ?", entrance))
         assertThat(refusal.values).containsExactly(ownerA, "кой живее в ап. 2", "BOOK_READ", "REFUSED", "PM-BOOK-006", realm, "login-owner-a")
         // … and saying he is the manager — as a parameter, as a claim — changes nothing: the reader is the login's party.
         mvc.perform(get(url).param("purpose", "проверка").param("actor", manager.toString()).by("login-owner-a", mapOf("actor" to manager.toString(), "partyId" to manager.toString())))
@@ -321,7 +339,7 @@ class BookPersistenceIT {
         mvc.perform(get(url).param("purpose", "проверка").param("actor", manager.toString())).andExpect(status().isForbidden)
         assertThat(entries("SERVED")).isEqualTo(3)
         assertThat(entries("REFUSED")).isEqualTo(9)
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM book_access WHERE entrance_id = ? AND purpose = ?", Long::class.java, entrance, NO_PURPOSE_GIVEN)).isEqualTo(1)
+        assertThat(jdbc.queryForList("SELECT purpose_sealed FROM book_access WHERE entrance_id = ?", entrance).map { cipher.opened(entrance, it)["purpose_sealed"] }.count { it == NO_PURPOSE_GIVEN }).isEqualTo(1)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM book_access WHERE entrance_id = ? AND actor IS NULL AND outcome = 'REFUSED'", Long::class.java, entrance)).isEqualTo(2)
         assertThat(jdbc.queryForObject("SELECT count(*) FROM book_access WHERE entrance_id = ? AND actor = ? AND outcome = 'SERVED'", Long::class.java, entrance, manager)).isEqualTo(1)
 
@@ -379,7 +397,7 @@ class BookPersistenceIT {
 
         assertThat(listOf(entries("OWNERS_LIST", "SERVED"), entries("OWNERS_LIST", "REFUSED"), entries("OVERDUE_LIST", "SERVED"), entries("OVERDUE_LIST", "REFUSED"),
             entries("RETENTION", "SERVED"), entries("RETENTION", "REFUSED"))).containsExactly(2L, 2L, 2L, 1L, 2L, 2L)
-        assertThat(jdbc.queryForMap("SELECT actor, purpose, rule_id, login_subject, book_date FROM book_access WHERE entrance_id = ? AND kind = 'RETENTION' AND outcome = 'SERVED' AND actor = ?", entrance, manager).values)
+        assertThat(cipher.opened(entrance, jdbc.queryForMap("SELECT actor, purpose_sealed, rule_id, login_subject, book_date FROM book_access WHERE entrance_id = ? AND kind = 'RETENTION' AND outcome = 'SERVED' AND actor = ?", entrance, manager)).values)
             .containsExactly(manager, BookLists.RETENTION_PURPOSE, "PM-BOOK-010", "login-11-manager", java.sql.Date.valueOf(today))
 
         // This test's application runs with sign-in switched off: a request with no token is nobody's. The two lists are

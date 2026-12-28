@@ -40,7 +40,10 @@ data class OwnerUserRights(
 /** The agreed terms are free text about two persons (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
 internal val OWNER_USER_TERMS = PersonalField("registry.owner_user_rights.terms")
 
-/** An entry is written once, its terms sealed, and read with them opened; never saved over or deleted. */
+/** The reference names a notarial deed's number, which names the notary (PM-SEC-005, PM-SEC-010; ADR-017 §2.3). */
+internal val OWNER_USER_DOCUMENT_REF = PersonalField("registry.owner_user_rights.document_ref")
+
+/** An entry is written once, its terms and document reference sealed, and read with them opened; never saved over or deleted. */
 interface OwnerUserRightsRepository {
     fun insert(entry: OwnerUserRights): OwnerUserRights
     fun findByEntranceId(entranceId: UUID): List<OwnerUserRights>
@@ -50,14 +53,15 @@ interface OwnerUserRightsRepository {
 @Component
 class JdbcOwnerUserRights(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : OwnerUserRightsRepository {
     // Rule: PM-BOOK-002
-    // Rule: PM-SEC-010 — the terms sealed under the entry's entrance's key
+    // Rule: PM-SEC-010 — the terms and the document reference sealed under the entry's entrance's key
     override fun insert(entry: OwnerUserRights): OwnerUserRights {
         jdbc.update(
             """INSERT INTO registry.owner_user_rights (id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms_sealed,
-                   document_ref, corrects, entered_by, entered_at)
+                   document_ref_sealed, corrects, entered_by, entered_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             entry.id, entry.entranceId, entry.unitId, entry.ownerPartyId, entry.userPartyId, entry.agreedOn,
-            cipher.seal(entry.entranceId, OWNER_USER_TERMS, entry.terms), entry.documentRef, entry.corrects, entry.enteredBy,
+            cipher.seal(entry.entranceId, OWNER_USER_TERMS, entry.terms),
+            entry.documentRef?.let { cipher.seal(entry.entranceId, OWNER_USER_DOCUMENT_REF, it) }, entry.corrects, entry.enteredBy,
             Timestamp.from(entry.enteredAt),
         )
         return entry
@@ -70,7 +74,7 @@ class JdbcOwnerUserRights(private val jdbc: JdbcTemplate, private val cipher: Fi
     // Rule: PM-SEC-010 — opened under the row's own entrance; a row not yet sealed is read as it stands
     private fun read(column: String, id: UUID): List<OwnerUserRights> = jdbc.query(
         """SELECT id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms, terms_sealed, document_ref, corrects,
-                  entered_by, entered_at
+                  entered_by, entered_at, document_ref_sealed
              FROM registry.owner_user_rights WHERE $column = ?""",
         { rs, _ ->
             val of = rs.getObject(2, UUID::class.java)
@@ -78,7 +82,7 @@ class JdbcOwnerUserRights(private val jdbc: JdbcTemplate, private val cipher: Fi
                 rs.getObject(1, UUID::class.java), of, rs.getObject(3, UUID::class.java), rs.getObject(4, UUID::class.java),
                 rs.getObject(5, UUID::class.java), rs.getObject(6, LocalDate::class.java),
                 rs.getBytes(8)?.let { cipher.open(of, OWNER_USER_TERMS, it) } ?: rs.getString(7),
-                rs.getString(9), rs.getObject(10, UUID::class.java), rs.getObject(11, UUID::class.java),
+                rs.getBytes(13)?.let { cipher.open(of, OWNER_USER_DOCUMENT_REF, it) } ?: rs.getString(9), rs.getObject(10, UUID::class.java), rs.getObject(11, UUID::class.java),
                 rs.getTimestamp(12).toInstant(),
             )
         },
@@ -181,6 +185,32 @@ class RightsTermsToSeal(private val jdbc: JdbcTemplate, private val cipher: Fiel
         val updated = jdbc.update(
             "UPDATE registry.owner_user_rights SET terms = NULL, terms_sealed = ? WHERE id = ? AND terms_sealed IS NULL",
             sealedAndOpened(cipher, row.entranceId, OWNER_USER_TERMS, row.value), row.id,
+        )
+        // a row nothing was changed for stops the command, and the transaction rolls every row back
+        check(updated == 1) { "the registry.owner_user_rights row ${row.id} was not sealed: the table let no change through; nothing is sealed" }
+        updated
+    }
+}
+
+/**
+ * The document references written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by the
+ * one-off `DOMUVAI_SEAL_EXISTING=1` command, as [RightsTermsToSeal] seals the terms of the same rows.
+ */
+@Component
+class RightsDocumentRefsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
+    override val what = "registry.owner_user_rights (document_ref)"
+
+    private class Plain(val id: UUID, val entranceId: UUID, val value: String)
+
+    // Rule: PM-SEC-010
+    @Transactional
+    override fun sealExisting(): Int = jdbc.query(
+        "SELECT id, entrance_id, document_ref FROM registry.owner_user_rights WHERE document_ref IS NOT NULL ORDER BY entered_at, id FOR UPDATE",
+        { rs, _ -> Plain(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3)) },
+    ).sumOf { row ->
+        val updated = jdbc.update(
+            "UPDATE registry.owner_user_rights SET document_ref = NULL, document_ref_sealed = ? WHERE id = ? AND document_ref_sealed IS NULL",
+            sealedAndOpened(cipher, row.entranceId, OWNER_USER_DOCUMENT_REF, row.value), row.id,
         )
         // a row nothing was changed for stops the command, and the transaction rolls every row back
         check(updated == 1) { "the registry.owner_user_rights row ${row.id} was not sealed: the table let no change through; nothing is sealed" }

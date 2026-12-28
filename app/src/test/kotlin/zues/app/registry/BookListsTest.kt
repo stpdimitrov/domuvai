@@ -10,7 +10,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -37,7 +36,7 @@ class BookListsTest {
     private val declarations: DeclarationService = mock()
     private val retention: BookRetentionService = mock()
     private val entrances: EntranceRepository = mock()
-    private val aggregates: JdbcAggregateTemplate = mock()
+    private val log: BookAccessRepository = mock()
     private val units: PropertyUnitRepository = mock()
     // 00:30 on 1 June in Sofia; still 31 May in UTC
     private val clock = Clock.fixed(Instant.parse("2026-05-31T21:30:00Z"), ZoneOffset.UTC)
@@ -57,7 +56,7 @@ class BookListsTest {
     )
 
     private fun lists(mode: String = "") =
-        BookLists(BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode), ownership, declarations, retention, units)
+        BookLists(BookAccessService(mock(), entrances, mock(), log, policy, clock, mode), ownership, declarations, retention, units)
 
     private fun person(subject: String, role: Role? = null, from: LocalDate = today.minusYears(1), until: LocalDate? = null, holds: UUID = UUID.randomUUID()) =
         Asking(Login(AN_ISSUER, subject), UUID.randomUUID()).also { if (role != null) holdings += Dated(it.party!!, Held(role, entranceId, setOf(holds)), from, until) }
@@ -74,7 +73,7 @@ class BookListsTest {
         whenever(ownership.ownersAsOf(entranceId, on)).thenReturn(theOwners)
         whenever(declarations.overdue(entranceId, on)).thenReturn(theOverdue)
         whenever(retention.anonymiseDue(entranceId, today)).thenReturn(applied)
-        whenever(aggregates.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
+        whenever(log.insert(any<BookAccessRow>())).thenAnswer { (it.arguments[0] as BookAccessRow).also { row -> written += row } }
     }
 
     @Test
@@ -123,14 +122,14 @@ class BookListsTest {
     fun `PM-BOOK-007 the entry is written before the list is drawn and before anything is anonymised`() {
         val manager = person("manager", Role.BM)
         lists().owners(entranceId, on, manager)
-        inOrder(aggregates, ownership) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, ownership) {
+            verify(log).insert(any<BookAccessRow>())
             verify(ownership).ownersAsOf(entranceId, on)
         }
-        org.mockito.Mockito.clearInvocations(aggregates)
+        org.mockito.Mockito.clearInvocations(log)
         lists().anonymiseDue(entranceId, today, manager)
-        inOrder(aggregates, retention) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, retention) {
+            verify(log).insert(any<BookAccessRow>())
             verify(retention).anonymiseDue(entranceId, today)
         }
     }
@@ -162,8 +161,8 @@ class BookListsTest {
             listOf("OWNERS_LIST", "OPEN", null, null, on, "PM-BOOK-006", BookLists.OWNERS_PURPOSE),
             listOf("OVERDUE_LIST", "OPEN", null, null, on, "PM-BOOK-006", BookLists.OVERDUE_PURPOSE),
         )
-        inOrder(aggregates, ownership) {
-            verify(aggregates).insert(any<BookAccessRow>())
+        inOrder(log, ownership) {
+            verify(log).insert(any<BookAccessRow>())
             verify(ownership).ownersAsOf(entranceId, on)
         }
         // somebody who is asking is decided on, sign-in off or not; and with sign-in configured, nobody is refused
@@ -194,7 +193,7 @@ class BookListsTest {
     fun `the book and its log are never read under a standing purpose — whatever asks for it, and sign-in off or not`() {
         for (kind in listOf(BookAccessKind.BOOK_READ, BookAccessKind.LOG_EXPORT)) for (mode in listOf("", "off"))
             org.assertj.core.api.Assertions.assertThatThrownBy {
-                BookAccessService(mock(), entrances, mock(), mock(), aggregates, policy, clock, mode)
+                BookAccessService(mock(), entrances, mock(), log, policy, clock, mode)
                     .standing(entranceId, Asking(null, null), kind, zues.app.policy.Action.READ_BOOK, on, "x") { "the book" }
             }.describedAs("$kind $mode").isInstanceOf(IllegalArgumentException::class.java)
         assertThat(written).isEmpty()
