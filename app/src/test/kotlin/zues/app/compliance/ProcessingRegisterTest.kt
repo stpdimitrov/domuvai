@@ -413,6 +413,24 @@ class ProcessingRegisterTest {
     }
 
     @Test
+    fun `PM-SEC-005 registry's personal fields are in the register and sealed`() {
+        val fields = listOf("registry.animal.vet_passport_no", "registry.management_contract.notary_deed",
+            "registry.owner_user_rights.terms", "registry.book_declaration_decision.reason")
+        assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
+        assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), sources)).isEmpty()
+        // not vacuous: the gate finds each table's sealed write, and fires when it writes the plaintext column instead
+        fields.forEach { field ->
+            val column = field.substringAfterLast('.')
+            val table = field.substringBeforeLast('.')
+            val plain = sources.mapValues { (_, text) ->
+                text.replace(Regex("""(?s)INSERT INTO ${Regex.escape(table)} \(.*?\)""")) { it.value.replace(Regex("""\b${column}_sealed\b"""), column) }
+            }
+            assertThat(plain).isNotEqualTo(sources)
+            assertThat(sealingBreaks(Register.PERSONAL_FIELDS, columnsIn(sql), plain)).describedAs(field).isNotEmpty().allMatch { it.endsWith("writes $field in plaintext") }
+        }
+    }
+
+    @Test
     fun `PM-SEC-005 a statement written as joined literals, with a trailing comma, is checked like any other`() {
         val ok = columnsIn("CREATE TABLE a.t (id uuid, phone text, phone_sealed bytea);")
         fun write(column: String, bound: String) =

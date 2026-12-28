@@ -35,7 +35,7 @@ class HouseholdPartyTest {
     private val household: HouseholdMemberRepository = mock()
     private val registry = RegistryService(
         aggregates, mock(), units, household, mock(), parties, mock(),
-        Clock.fixed(Instant.parse("2026-06-01T09:00:00Z"), ZoneOffset.UTC), mock(), NamedParties(),
+        Clock.fixed(Instant.parse("2026-06-01T09:00:00Z"), ZoneOffset.UTC), mock(), NamedParties(), mock(),
     )
 
     private val entranceId = UUID.randomUUID()

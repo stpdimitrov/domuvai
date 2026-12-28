@@ -9,7 +9,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.policy.Asking
 import zues.app.policy.Held
 import zues.app.policy.Login
@@ -30,7 +29,6 @@ import java.util.UUID
  */
 class OwnerUserRightsTest {
 
-    private val aggregates: JdbcAggregateTemplate = mock()
     private val units: PropertyUnitRepository = mock()
     private val parties: PartyRepository = mock()
     private val rights: OwnerUserRightsRepository = mock()
@@ -45,7 +43,7 @@ class OwnerUserRightsTest {
 
     private val roles = mutableMapOf<UUID, Role>()
     private val policy = Policy(listOf(RoleSource { who, entrance, _ -> roles[who.party]?.let { setOf(Held(it, entrance, setOf(unit.id))) }.orEmpty() }))
-    private val book = BookEntries(mock(), mock(), OwnerUserRightsEntries(units, parties, rights, aggregates, clock), mock(), mock(), policy, clock)
+    private val book = BookEntries(mock(), mock(), OwnerUserRightsEntries(units, parties, rights, clock), mock(), mock(), policy, clock)
     private fun person(role: Role?) = Asking(Login("https://id.example.test/realms/domuvai", UUID.randomUUID().toString()), UUID.randomUUID()).also { if (role != null) roles[it.party!!] = role }
     private val manager = person(Role.BM)
 
@@ -54,7 +52,7 @@ class OwnerUserRightsTest {
     @BeforeEach
     fun stub() {
         whenever(units.findById(unit.id)).thenReturn(Optional.of(unit))
-        whenever(aggregates.insert(any<Any>())).thenAnswer { (it.arguments[0] as OwnerUserRights).also(stored::add) }
+        whenever(rights.insert(any())).thenAnswer { (it.arguments[0] as OwnerUserRights).also(stored::add) }
         whenever(parties.findAllById(any<Iterable<UUID>>())).thenAnswer { call -> listOf(owner, user, ofAnother).filter { it.id in (call.arguments[0] as Iterable<*>) } }
         whenever(rights.findByUnitId(unit.id)).thenAnswer { stored.toList() }
     }
@@ -89,7 +87,7 @@ class OwnerUserRightsTest {
         assertThat(elsewhere).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(unknown).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(elsewhere!!.message!!.replace(ofAnother.id.toString(), "?")).isEqualTo(unknown!!.message!!.replace(unknownId.toString(), "?"))
-        verify(aggregates, never()).insert(any<Any>())
+        verify(rights, never()).insert(any())
     }
 
     @Test
@@ -101,7 +99,7 @@ class OwnerUserRightsTest {
         )) {
             assertThatThrownBy { book.ownerUserRights(entranceId, unit.id, bad, manager) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-BOOK-002")
         }
-        verify(aggregates, never()).insert(any<Any>())
+        verify(rights, never()).insert(any())
         assertThat(book.ownerUserRights(entranceId, unit.id, entry(terms = "а".repeat(OWNER_USER_RIGHTS_TEXT_MAX)), manager)).isNotNull()
     }
 

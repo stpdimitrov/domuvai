@@ -33,7 +33,8 @@ class LegalTodayTest {
     private val parties: PartyRepository = mock()
     private val lateNight = Clock.fixed(Instant.parse("2026-06-16T21:30:00Z"), ZoneOffset.UTC)   // 00:30 on 17 June in Sofia (UTC+3 in summer)
     private val sofiaDay = LocalDate.parse("2026-06-17")
-    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight, mock(), NamedParties())
+    private val pets: AnimalRepository = mock()
+    private val registry = RegistryService(aggregates, mock(), units, mock(), mock(), parties, mock(), lateNight, mock(), NamedParties(), pets)
     private val ownership = OwnershipService(aggregates, parties, mock(), units, lateNight, NamedParties())
 
     private val entranceId = UUID.randomUUID()
@@ -43,6 +44,7 @@ class LegalTodayTest {
     fun stubUnitAndInserts() {
         whenever(units.findById(unit.id)).thenReturn(Optional.of(unit))
         whenever(aggregates.insert(any<Any>())).thenAnswer { it.arguments[0] }
+        whenever(pets.insert(any())).thenAnswer { it.arguments[0] }
     }
 
     private fun inserted(): List<Any> =
@@ -89,9 +91,8 @@ class LegalTodayTest {
         registry.registerHousehold(entranceId, unit.id, listOf(RegisterMember()))
         registry.registerAnimals(entranceId, unit.id, listOf(RegisterAnimal("DOG")))
 
-        val rows = inserted()
-        assertThat(rows.filterIsInstance<HouseholdMember>().single().validFrom).isEqualTo(sofiaDay)
-        assertThat(rows.filterIsInstance<Animal>().single().validFrom).isEqualTo(sofiaDay)
+        assertThat(inserted().filterIsInstance<HouseholdMember>().single().validFrom).isEqualTo(sofiaDay)
+        assertThat(argumentCaptor<Animal>().apply { verify(pets).insert(capture()) }.firstValue.validFrom).isEqualTo(sofiaDay)
     }
 
     @Test
