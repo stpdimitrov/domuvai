@@ -184,6 +184,9 @@ class BookRecordSealingIT {
             }
             assertThat(jdbc.update("DELETE FROM registry.$table WHERE id = ?", id)).describedAs(table).isZero()
             assertThatThrownBy { jdbc.execute("TRUNCATE registry.$table") }.hasMessageContaining("not emptied")
+            // nor by the scoped role of a request: its DELETE changes nothing, and it holds no TRUNCATE at all
+            assertThat(scoped(flat) { jdbc.update("DELETE FROM registry.$table WHERE id = ?", id) }).describedAs(table).isZero()
+            assertThatThrownBy { scoped(flat) { jdbc.execute("TRUNCATE registry.$table") } }.rootCause().hasMessageContaining("permission denied")
         }
         assertThat(stored().map { it.second!!.toList() }).isEqualTo(once.map { it.second!!.toList() })
     }
