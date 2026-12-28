@@ -79,6 +79,8 @@ data class NoticeRelease(
     val contentSealed: ByteArray? = null,
     val statedAgendaSealed: ByteArray? = null,
     val statedAgendaHash: ByteArray? = null,
+    /** Whether [proposedHash] and [contentHash] are keyed under the entrance's key (PM-SEC-010); false on a row from before. */
+    val hashKeyed: Boolean = false,
 ) {
     /**
      * Whether this release states the assembly as it stands — the meeting it was released for, not one it was moved to or
@@ -233,6 +235,7 @@ class NoticeReleases(
         )
         check(!releases.existsByProposalId(proposal.id)) { "this draft is already released" }
         val stored = rows.insert(release)
+        // the event carries the texts' plain SHA-256, not the stored keyed ones: the agent compares it with its proposal's
         events.publishEvent(NoticeReleased(release.id, entranceId, assemblyId, proposal.id, release.proposedHash, release.contentHash, release.releasedAt,
             release.loginIssuer, release.loginSubject))
         return stored

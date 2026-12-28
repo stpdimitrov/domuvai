@@ -224,7 +224,9 @@ class AssemblySealingIT {
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
         // Rule: PM-SEC-004 — the basis stays as hashed; the row is named once, and the log is insert-only
         val log = "FROM assembly.plaintext_kept_log WHERE entrance_id = '$entrance'"
-        assertThat(connected { c -> c.createStatement().use { s -> s.executeQuery("SELECT string_agg(row_id::text, ',') $log").use { it.next(); it.getString(1) } } }).isEqualTo(paper.id.toString())
+        // the release sealed here keeps its unkeyed hashes, and is named with them
+        assertThat(connected { c -> c.createStatement().use { s -> s.executeQuery("SELECT string_agg(what || ' ' || row_id, ',' ORDER BY what) $log").use { it.next(); it.getString(1) } } })
+            .isEqualTo("assembly.notice_release.content_hash ${released.id},assembly.paper_decision.basis ${paper.id}")
         listOf("DELETE $log", "UPDATE assembly.plaintext_kept_log SET run_at = now()", "TRUNCATE assembly.plaintext_kept_log").forEach { statement ->
             assertThatThrownBy { asScope("SYSTEM", null, statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)
             assertThatThrownBy { asScope(entrance.toString(), "domuvai_scoped", statement) }.describedAs(statement).isInstanceOf(SQLException::class.java)

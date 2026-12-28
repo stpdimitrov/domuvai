@@ -112,6 +112,7 @@ class NoticeService(
         check(release?.let { it.states(assembly, items, rows.agendaStated(it)) } ?: true) {
             "the release states another meeting: the date, hour, place or agenda changed since it was released (PM-AI-002, PM-GA-006)"
         }
+        release?.let { check(rows.holdsItsContent(it)) { "release ${it.id} does not hold the content its hash is of: not posted (PM-AI-002)" } }
         if (!noticeInTime(postedAt, assembly.scheduledAt, assembly.urgent)) throw NoticeTooLate(tooSoon(postedAt, assembly.urgent))
         holidayBar(assembly.scheduledAt, assembly.urgent)?.let { throw IllegalArgumentException(it) }     // one scheduled before the bar was built
 

@@ -324,6 +324,17 @@ class NoticeServiceTest {
     private var foreign: UUID? = null
 
     @Test
+    fun `PM-AI-002 a release that does not hold the content its hash is of is not posted`() {
+        val assembly = convened("2026-10-20T16:00:00Z")
+        val release = releaseOf(assembly).copy(contentHash = "00".repeat(32))
+        released(release)
+        assertThatThrownBy { notices.recordPosting(entranceId, assembly.id, by, now, owner, photo, release.id) }
+            .isInstanceOf(IllegalStateException::class.java).hasMessageContaining("does not hold the content")
+        assertThat(acts).isEmpty()
+        assertThat(stored!!.status).isEqualTo("DRAFT")
+    }
+
+    @Test
     fun `PM-AI-002 origin is not the caller's to declare - with a release of this notice in force, a posting that names none is refused`() {
         val assembly = convened("2026-10-20T16:00:00Z")
         released(releaseOf(assembly))

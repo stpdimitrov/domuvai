@@ -21,5 +21,6 @@ class RowsOnAggregates(private val aggregates: JdbcAggregateTemplate) : Assembly
     override fun insert(row: Proxy): Proxy = aggregates.insert(row)
     override fun insert(row: NoticePosting, asRelease: ByteArray?): NoticePosting = aggregates.insert(row)
     override fun insert(row: NoticeRelease): NoticeRelease = aggregates.insert(row)
+    override fun holdsItsContent(row: NoticeRelease): Boolean = sha256Hex(row.content!!) == row.contentHash
     override fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray?, plaintext: String?): String? = plaintext
 }

@@ -50,6 +50,8 @@ interface AssemblyRows {
     /** [asRelease] is the sealed agenda of the release the posting is compared with: its index is made under that key version. */
     fun insert(row: NoticePosting, asRelease: ByteArray?): NoticePosting
     fun insert(row: NoticeRelease): NoticeRelease
+    /** Whether the release's text, opened, is still the one its content hash is of (PM-AI-002). */
+    fun holdsItsContent(row: NoticeRelease): Boolean
     fun open(entranceId: UUID, field: PersonalField, sealed: ByteArray?, plaintext: String?): String?
 
     // Rule: PM-SEC-010
@@ -163,18 +165,35 @@ class SealedAssemblyRows(private val jdbc: JdbcTemplate, private val cipher: Fie
         return aggregates.insert(row.copy(statedAgenda = null, statedAgendaSealed = sealed, statedAgendaHash = index)).copy(statedAgenda = agenda)
     }
 
-    // Rule: PM-SEC-010 — the released text and its agenda are stored only sealed; content_hash stays the text's (PM-AI-002)
+    // Rule: PM-SEC-010 — the released text and its agenda are stored only sealed; the two hashes of the text, which a guessed
+    // text would confirm after the key is destroyed, are kept keyed under the key version that sealed it (#1406)
+    // Rule: PM-AI-002 — the hash is still of the exact content approved: equal to the proposed one only when unedited
     override fun insert(row: NoticeRelease): NoticeRelease {
         val content = checkNotNull(row.content)
         val agenda = checkNotNull(row.statedAgenda)
         val sealed = cipher.seal(row.entranceId, RELEASED_AGENDA, agenda)
+        val contentSealed = cipher.seal(row.entranceId, RELEASED_CONTENT, content)
         return aggregates.insert(
             row.copy(
-                content = null, contentSealed = cipher.seal(row.entranceId, RELEASED_CONTENT, content),
+                content = null, contentSealed = contentSealed,
+                proposedHash = keyed(row.entranceId, row.proposedHash, contentSealed),
+                contentHash = keyed(row.entranceId, row.contentHash, contentSealed), hashKeyed = true,
                 statedAgenda = null, statedAgendaSealed = sealed, statedAgendaHash = cipher.indexAs(row.entranceId, AGENDA_INDEX, agenda, sealed),
             ),
         ).copy(content = content, statedAgenda = agenda)
     }
+
+    // Rule: PM-AI-002
+    // Rule: PM-SEC-010
+    override fun holdsItsContent(row: NoticeRelease): Boolean {
+        val sha = sha256Hex(checkNotNull(open(row.entranceId, RELEASED_CONTENT, row.contentSealed, row.content)))
+        return row.contentHash == if (row.hashKeyed) keyed(row.entranceId, sha, checkNotNull(row.contentSealed)) else sha
+    }
+
+    /** Keyed over the text's SHA-256, not the text: the blind index trims its value, and the hash is of the exact content. */
+    // Rule: PM-SEC-010
+    private fun keyed(entranceId: UUID, sha: String, contentSealed: ByteArray): String =
+        cipher.indexAs(entranceId, RELEASED_CONTENT, sha, contentSealed).joinToString("") { "%02x".format(it) }
 }
 
 /** The agenda items taken off; why one was may name a person, so it is stored only sealed. */
@@ -240,7 +259,8 @@ class PendingAgendaStore(private val jdbc: JdbcClient, private val cipher: Field
  * Assembly's personal values written in plaintext before the field cipher (PM-SEC-010, ADR-017 §2.3), sealed in place by
  * the one-off `DOMUVAI_SEAL_EXISTING=1` command — once each. A second run finds none. A paper decision's basis recorded
  * before this repeats its text (and, older, the custodian's name) in plaintext: basis_hash covers those bytes and the row
- * is append-only (PM-SEC-004), so it is left as it is and its id is entered in assembly.plaintext_kept_log.
+ * is append-only (PM-SEC-004), so it is left as it is and its id is entered in assembly.plaintext_kept_log. So is the id
+ * of a notice release whose hashes of the released text are not keyed.
  */
 @Component
 class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : PlaintextToSeal {
@@ -319,7 +339,20 @@ class AssemblyFieldsToSeal(private val jdbc: JdbcTemplate, private val cipher: F
                 "UPDATE assembly.notice_posting SET stated_agenda = NULL, stated_agenda_sealed = ?, stated_agenda_hash = ? WHERE id = ? AND stated_agenda_sealed IS NULL",
                 sealedAndOpened(it, POSTED_AGENDA), cipher.index(it.entranceId, AGENDA_INDEX, it.value), it.id,
             )
-        } + sealReleases()
+        } + sealReleases().also { keepUnkeyedHashes(run) }
+    }
+
+    /** A release hashed before the hashes were keyed keeps them: the row is append-only (PM-AI-002), so it is named once. */
+    // Rule: PM-SEC-010
+    // Rule: PM-SEC-004
+    private fun keepUnkeyedHashes(run: UUID) {
+        jdbc.update(
+            """INSERT INTO assembly.plaintext_kept_log (id, run_id, run_at, entrance_id, what, row_id)
+               SELECT gen_random_uuid(), ?, now(), entrance_id, 'assembly.notice_release.content_hash', id
+                 FROM assembly.notice_release WHERE NOT hash_keyed
+               ON CONFLICT (what, row_id) DO NOTHING""",
+            run,
+        )
     }
 
     /** A release takes one update, so its text and its agenda are sealed together. */
