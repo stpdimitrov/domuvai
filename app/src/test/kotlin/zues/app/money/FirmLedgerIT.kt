@@ -25,7 +25,9 @@ import zues.app.Keyring
 import zues.app.SharedPostgres
 import zues.kernel.toSofiaDate
 import java.time.Clock
+import java.sql.DriverManager
 import java.time.LocalDate
+import java.util.Base64
 import java.util.UUID
 
 private const val FIRM_REALM_IT = "https://id.example.test/realms/domuvai"
@@ -180,21 +182,39 @@ class FirmLedgerIT {
         val sealedRow = invoiceOf(firm)
         val (old, written) = legacy(sealedRow, "такса за Петров")
         val other = "decode(repeat('00', 40), 'hex')"
-        val inBasis = "replace(encode($other, 'base64'), E'\\n', '')"
-        val resealedBasis = "((basis::jsonb - 'description') || jsonb_build_object('descriptionSealed', $inBasis))::json"
+        val bytes = Base64.getEncoder().encodeToString(ByteArray(40))
+        // the basis the sealing would store for those bytes: the one member replaced in the text as written
+        val resealed = written.replace("\"description\":\"такса за Петров\"", "\"descriptionSealed\":\"$bytes\"")
+        assertThat(resealed).isNotEqualTo(written)
+        val sealing40 = "UPDATE money.firm_invoice SET description = NULL, description_sealed = $other"
 
-        // the sealing's own shape with another column or another basis field changed beside it: refused
+        // the sealing's own shape with anything else changed beside it: refused
         system {
             for (beside in listOf("amount_minor = 1", "period = '2000-01'", "basis_hash = repeat('0', 64)")) {
-                assertThat(jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other, $beside WHERE id = ?", old)).describedAs(beside).isZero()
+                assertThat(jdbc.update("$sealing40, basis = CAST(? AS json), $beside WHERE id = ?", resealed, old)).describedAs(beside).isZero()
             }
-            val altered = "((basis::jsonb - 'description') || jsonb_build_object('descriptionSealed', $inBasis, 'amountMinor', 1))::json"
-            assertThat(jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other, basis = $altered WHERE id = ?", old)).isZero()
-            assertThat(jdbc.update("UPDATE money.firm_invoice SET basis = $resealedBasis WHERE id = ?", old)).isZero()
+            val bases = mapOf(
+                "another basis field" to resealed.replace("12000", "1"),
+                "the same basis respaced" to "$resealed ",
+                "a descriptionSealed that is not the column's bytes" to resealed.replace(bytes, Base64.getEncoder().encodeToString(ByteArray(40) { 1 })),
+            )
+            for ((what, basis) in bases) {
+                assertThat(basis).describedAs(what).isNotEqualTo(resealed)
+                assertThat(jdbc.update("$sealing40, basis = CAST(? AS json) WHERE id = ?", basis, old)).describedAs(what).isZero()
+            }
+            assertThat(jdbc.update("UPDATE money.firm_invoice SET basis = CAST(? AS json) WHERE id = ?", resealed, old)).isZero()
         }
         assertThatThrownBy {
-            EntranceScope.within(EntranceScope.of(a)) { jdbc.update("UPDATE money.firm_invoice SET description = NULL, description_sealed = $other WHERE id = ?", old) }
+            EntranceScope.within(EntranceScope.of(a)) { jdbc.update("$sealing40 WHERE id = ?", old) }
         }.rootCause().hasMessageContaining("permission denied")
+        // a role that holds the grant and bypasses row-level security, naming no SYSTEM scope: the trigger alone refuses it
+        DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { raw ->
+            raw.prepareStatement("$sealing40, basis = CAST(? AS json) WHERE id = ?").use {
+                it.setString(1, resealed)
+                it.setObject(2, old)
+                assertThat(it.executeUpdate()).isZero()
+            }
+        }
 
         assertThat(system { sealing.sealExisting() }).isEqualTo(1)
         val once = system { jdbc.asStored("money.firm_invoice", old) }

@@ -24,7 +24,10 @@ BEGIN
           OR (OLD.basis::jsonb ->> 'description' = OLD.description
               AND NOT NEW.basis::jsonb ? 'description'
               AND NEW.basis::jsonb ->> 'descriptionSealed' = replace(encode(NEW.description_sealed, 'base64'), E'\n', '')
-              AND NEW.basis::jsonb - 'descriptionSealed' = OLD.basis::jsonb - 'description'))
+              AND NEW.basis::jsonb - 'descriptionSealed' = OLD.basis::jsonb - 'description'
+              -- jsonb forgets spacing and key order: with that one member cut out of each, the stored text is the same
+              AND regexp_replace(NEW.basis::text, '"descriptionSealed":"[A-Za-z0-9+/=]*",?', '')
+                  = regexp_replace(OLD.basis::text, '"description":"(?:[^"\\]|\\.)*",?', '')))
   THEN
     RETURN NEW;
   END IF;
