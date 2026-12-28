@@ -13,6 +13,8 @@ import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
+import zues.app.registry.RegisterEntrance
+import zues.app.registry.RegistryService
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -40,13 +42,13 @@ class NoticeReleasePersistenceIT {
     @Autowired lateinit var aggregates: JdbcAggregateTemplate
     @Autowired lateinit var releases: NoticeReleaseRepository
     @Autowired lateinit var rows: AssemblyRows
+    @Autowired lateinit var registry: RegistryService
 
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
     private val text = "ПОКАНА: управителят свиква общо събрание на 15.01.2027 от 18:30 ч."
 
     private fun seeded(): Triple<UUID, UUID, UUID> {
-        val condominium = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.condominium (id, address) VALUES (?, ?)", it, "ул. Шипка 1") }
-        val entrance = UUID.randomUUID().also { jdbc.update("INSERT INTO registry.entrance (id, condominium_id, label, management_form) VALUES (?, ?, 'А', 'GA')", it, condominium) }
+        val entrance = registry.registerEntrance(RegisterEntrance("ул. Шипка ${UUID.randomUUID()}", "А", "GA")).entranceId   // with its key
         val parties = List(2) { UUID.randomUUID().also { p -> jdbc.update("INSERT INTO registry.party (id, full_name, entrance_id) VALUES (?, ?, ?)", p, "Лице $it", entrance) } }
         val assembly = aggregates.insert(Assembly(
             UUID.randomUUID(), entrance, parties[0], "BM", now.plus(20, ChronoUnit.DAYS), "фоайето", "IN_PERSON", "DRAFT", false, null,

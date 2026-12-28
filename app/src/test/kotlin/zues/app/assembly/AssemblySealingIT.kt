@@ -116,8 +116,8 @@ class AssemblySealingIT {
             c.createStatement().use { s ->
                 s.execute("SET session_replication_role = replica")
                 s.execute("INSERT INTO assembly.notice_posting (id, entrance_id, assembly_id, posted_at, convenor_party_id, co_signatory_party_id, photo_hash, " +
-                    "stated_scheduled_at, stated_place, stated_agenda, recorded_at) VALUES ('${posted.id}', '$entrance', $x, now(), $x, '${UUID.randomUUID()}', " +
-                    "'${"c".repeat(64)}', now(), 'фоайе', '${posted.value}', now())")
+                    "stated_scheduled_at, stated_place, stated_agenda, recorded_at, login_issuer, login_subject) VALUES ('${posted.id}', '$entrance', $x, now(), $x, '${UUID.randomUUID()}', " +
+                    "'${"c".repeat(64)}', now(), 'фоайе', '${posted.value}', now(), 'i', 's')")
                 s.execute("INSERT INTO assembly.notice_release (id, entrance_id, assembly_id, proposal_id, proposed_hash, content, content_hash, released_by, login_issuer, " +
                     "login_subject, role_held, stated_scheduled_at, stated_place, stated_agenda, released_at, basis, basis_hash, law_version, engine_version) " +
                     "VALUES ('${content.id}', '$entrance', $x, $x, '${"a".repeat(64)}', '${content.value}', encode(sha256(convert_to('${content.value}', 'UTF8')), 'hex'), $x, " +
