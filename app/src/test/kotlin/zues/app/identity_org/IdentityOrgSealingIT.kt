@@ -126,6 +126,28 @@ class IdentityOrgSealingIT {
         refused(rows[1].first, rows[1].third, "reason = 'PROLONGED_ABSENCE'")
         refused(rows[1].first, rows[1].third, "reason = NULL, reason_sealed = $shaped, protocol_ref = 'друг'")
 
+        // the sealing shape itself is let through in a SYSTEM scope alone: not as the scoped role, whatever it claims,
+        // nor as the login outside one
+        rows.forEach { (table, column, where) ->
+            val sealing = "UPDATE identity_org.$table SET $column = NULL, ${column}_sealed = $shaped WHERE $where"
+            assertThatThrownBy {
+                connected { c ->
+                    c.createStatement().use { s ->
+                        s.execute("SET app.entrances = '$entrance'")      // the row is the scope's own, so the trigger answers
+                        s.execute("SET ROLE domuvai_scoped")
+                        s.executeUpdate(sealing)
+                    }
+                }
+            }.describedAs("$table as domuvai_scoped").isInstanceOf(SQLException::class.java).hasMessageContaining("never changed or removed")
+            assertThatThrownBy { update(sealing) }.describedAs("$table outside SYSTEM").isInstanceOf(SQLException::class.java)
+        }
+        // the rows as written before the cipher still read, from their plaintext
+        fun readsBoth() = EntranceScope.within(EntranceScope.of(entrance)) {
+            assertThat(associations.of(entrance)!!.bodies.single().composition).isEqualTo(COMPOSITION)
+            assertThat(refusals.ofEntrance(entrance).single().reason).isEqualTo(RefusalGround.LASTING_ILLNESS)
+        }
+        readsBoth()
+
         val system = EntranceScope.System("IdentityOrgSealingIT: the one-off sealing")
         fun seal() = EntranceScope.within(system) { compositions.sealExisting() + grounds.sealExisting() }
         assertThat(seal()).isEqualTo(2)
@@ -136,14 +158,17 @@ class IdentityOrgSealingIT {
         }
         assertThat(seal()).isZero()
         assertThat(rows.map { (table, column, where) -> raw(table, column, where).second!!.toList() }).isEqualTo(once)
-        EntranceScope.within(EntranceScope.of(entrance)) {
-            assertThat(associations.of(entrance)!!.bodies.single().composition).isEqualTo(COMPOSITION)
-            assertThat(refusals.ofEntrance(entrance).single().reason).isEqualTo(RefusalGround.LASTING_ILLNESS)
-        }
+        readsBoth()
         // on a sealed row: neither another sealed value nor the plaintext back
         rows.forEach { (table, column, where) ->
             refused(table, where, "${column}_sealed = $shaped")
             refused(table, where, "$column = 'друг', ${column}_sealed = NULL")
+        }
+        // nor is a row removed, or a table emptied
+        rows.forEach { (table, _, where) ->
+            listOf("DELETE FROM identity_org.$table WHERE $where", "TRUNCATE identity_org.$table").forEach {
+                assertThatThrownBy { update(it) }.describedAs(it).isInstanceOf(SQLException::class.java).hasMessageContaining("never changed or removed")
+            }
         }
     }
 }

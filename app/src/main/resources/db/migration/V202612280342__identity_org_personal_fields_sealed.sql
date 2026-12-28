@@ -18,12 +18,12 @@ ALTER TABLE identity_org.board_service_refusal
   ADD CONSTRAINT board_service_refusal_reason_sealed_length CHECK (octet_length(reason_sealed) = 53);
 
 -- Rule: PM-SEC-004 — still append-only. The one change a row takes is the one-off sealing of a row written in plaintext
--- (DOMUVAI_SEAL_EXISTING=1): the value replaced by the sealed one, once, everything else as it was. Every other UPDATE,
--- and DELETE and TRUNCATE, stay refused.
+-- (DOMUVAI_SEAL_EXISTING=1), in a SYSTEM scope as the login, never the scoped role: the value replaced by the sealed
+-- one, once, everything else as it was. Every other UPDATE, and DELETE and TRUNCATE, stay refused.
 CREATE FUNCTION identity_org.association_body_sealed_once() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'UPDATE' THEN
+  IF TG_OP = 'UPDATE' AND app.scope_is_system() THEN
     IF to_jsonb(NEW) - 'composition' - 'composition_sealed' = to_jsonb(OLD) - 'composition' - 'composition_sealed'
        AND OLD.composition IS NOT NULL AND OLD.composition_sealed IS NULL AND NEW.composition IS NULL AND NEW.composition_sealed IS NOT NULL
     THEN
@@ -39,7 +39,7 @@ CREATE TRIGGER association_body_kept BEFORE UPDATE OR DELETE ON identity_org.ass
 CREATE FUNCTION identity_org.board_service_refusal_sealed_once() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'UPDATE' THEN
+  IF TG_OP = 'UPDATE' AND app.scope_is_system() THEN
     IF to_jsonb(NEW) - 'reason' - 'reason_sealed' = to_jsonb(OLD) - 'reason' - 'reason_sealed'
        AND OLD.reason IS NOT NULL AND OLD.reason_sealed IS NULL AND NEW.reason IS NULL AND NEW.reason_sealed IS NOT NULL
     THEN
