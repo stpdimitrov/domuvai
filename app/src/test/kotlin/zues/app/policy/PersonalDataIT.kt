@@ -168,6 +168,14 @@ class PersonalDataIT {
         fun refused(table: String, set: String) {
             assertThatThrownBy { jdbc.update("UPDATE policy.$table SET $set WHERE entrance_id = ?", block) }.describedAs(set).hasMessageContaining("never changed or removed")
         }
+        // a request's scoped role holds neither right: only the login itself seals, and nobody removes
+        tables.forEach { (table, _) ->
+            listOf("UPDATE", "DELETE").forEach { right ->
+                assertThat(jdbc.queryForObject("SELECT has_table_privilege('domuvai_scoped', 'policy.$table', '$right')", Boolean::class.java))
+                    .describedAs("$right on $table").isFalse()
+            }
+            assertThatThrownBy { jdbc.update("DELETE FROM policy.$table WHERE entrance_id = ?", block) }.describedAs("DELETE on $table").hasMessageContaining("never changed or removed")
+        }
         // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
         tables.forEach { (table, column) ->
             refused(table, "$column = 'друг'")
