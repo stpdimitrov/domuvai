@@ -73,6 +73,7 @@ class WorkOrderStore(private val jdbc: JdbcClient, private val cipher: FieldCiph
             .params(id, entranceId, description, workClass.name, raisedOn, Timestamp.from(at), defectOf).update()
     }
 
+    // Rule: PM-SEC-010
     fun complete(entranceId: UUID, orderId: UUID, completion: Completion, at: Instant, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.work_completion (work_order_id, entrance_id, contractor_sealed, completed_on, warranty_months, works_category, commissioned_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(orderId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_COMPLETION, completion.contractor), completion.completedOn, completion.warrantyMonths, completion.worksCategory?.name, completion.commissionedOn, Timestamp.from(at), actedBy).update()

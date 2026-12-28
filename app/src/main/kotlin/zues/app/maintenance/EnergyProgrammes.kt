@@ -89,6 +89,7 @@ class EnergyProgrammeStore(private val jdbc: JdbcClient, private val cipher: Fie
         ).update()
     }
 
+    // Rule: PM-SEC-010
     fun stage(entranceId: UUID, programmeId: UUID, s: ProgrammeStageEntry, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.energy_programme_stage (programme_id, entrance_id, stage, on_day, document_ids, work_order_ids, note_sealed, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?::uuid[], ?::uuid[], ?, ?, ?)")
             .params(programmeId, entranceId, s.stage.name, s.on, s.documentIds.joinToString(",", "{", "}"), s.workOrderIds.joinToString(",", "{", "}"), s.note?.let { cipher.seal(entranceId, STAGE_NOTE, it) }, Timestamp.from(s.recordedAt), actedBy).update()

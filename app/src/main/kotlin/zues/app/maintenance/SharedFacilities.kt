@@ -159,7 +159,11 @@ class SharedFacilityStore(private val jdbc: JdbcClient, private val cipher: Fiel
         }
     }
 
-    /** The name of participant [at]'s representative [seq] as [agree] sealed it: the very bytes the basis names. */
+    /**
+     * The name of participant [at]'s representative [seq] as [agree] sealed it: the very bytes the basis names. A function,
+     * not `sealed[at][seq]`, because the register's gate (ProcessingRegisterTest) takes a `_sealed` column's value only from
+     * a `seal…(…)` call given that field's constant, and each name is sealed once, above, for both the basis and the row.
+     */
     private fun sealedAt(sealed: List<List<ByteArray>>, at: Int, seq: Int, field: PersonalField): ByteArray =
         sealed[at][seq].also { check(field == REPRESENTATIVE_NAME) }
 

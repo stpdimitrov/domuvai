@@ -240,8 +240,12 @@ class MaintenanceSealingIT {
         val shaped = "'\\x${"00".repeat(40)}'::bytea"
         fun refused(row: Legacy, set: String) =
             assertThatThrownBy { update("UPDATE ${row.table} SET $set WHERE entrance_id = '$entrance'") }.describedAs("${row.table}: $set").isInstanceOf(SQLException::class.java)
+        // no row is removed, sealed or not
+        fun kept(row: Legacy) =
+            assertThatThrownBy { update("DELETE FROM ${row.table} WHERE entrance_id = '$entrance'") }.describedAs("DELETE ${row.table}").isInstanceOf(SQLException::class.java)
         // on a plaintext row: another value, or the sealing shape with another column changed, is not let through
         legacy.forEach {
+            kept(it)
             refused(it, "${it.column} = 'друг'")
             refused(it, "${it.column} = NULL, ${it.column}_sealed = $shaped, entrance_id = '${UUID.randomUUID()}'")
             assertThat(raw(it.table, it.column, entrance).first).isEqualTo(value)
@@ -258,6 +262,7 @@ class MaintenanceSealingIT {
         assertThat(EntranceScope.within(system) { sealing.sealExisting() }).isZero()
         // on a sealed row: neither another sealed value nor the plaintext back
         legacy.forEach {
+            kept(it)
             refused(it, "${it.column}_sealed = $shaped")
             refused(it, "${it.column} = 'друг', ${it.column}_sealed = NULL")
         }

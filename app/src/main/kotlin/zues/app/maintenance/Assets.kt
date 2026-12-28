@@ -336,11 +336,13 @@ class AssetStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) 
                 FeatureProfile(rs.getBoolean("playground"), rs.getBoolean("green_area"), rs.getBoolean("parking"), rs.getTimestamp("recorded_at").toInstant())
             }.optional().orElse(null)
 
+    // Rule: PM-SEC-010
     fun addContract(entranceId: UUID, assetId: UUID, c: ServiceContract, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.asset_contract (id, asset_id, entrance_id, contractor_sealed, licence_ref, valid_from, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(c.contractId, assetId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_CONTRACT, c.contractor), c.licenceRef, c.validFrom, c.validUntil, Timestamp.from(c.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun addInspection(entranceId: UUID, assetId: UUID, i: Inspection, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.asset_inspection (id, asset_id, entrance_id, inspected_on, inspector_sealed, document_id, outcome, next_due_on, task_id, recorded_at, acted_by, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(i.inspectionId, assetId, entranceId, i.inspectedOn, cipher.seal(entranceId, INSPECTOR, i.inspector), i.documentId, i.outcome.name, i.nextDueOn, i.taskId, Timestamp.from(i.recordedAt), actedBy, i.kind.name).update()
@@ -455,7 +457,7 @@ class Assets(
         documents.find(entranceId, documentId) ?: throw NoSuchElementException("no document $documentId in entrance $entranceId")
         val draft = Inspection(UUID.randomUUID(), on, inspector, documentId, outcome, due, UUID(0, 0), now(), kind = kind)
         val inspection = draft.copy(taskId = calendar.schedule(entranceId, inspectionTask(asset, draft)).id)
-        (previous?.taskId ?: asset.firstInspectionTaskId.takeIf { kind == InspectionKind.PERIODIC })?.let { calendar.complete(entranceId, it, on, "met by the inspection of $on by $inspector (${outcome.name}, certificate $documentId)") }
+        (previous?.taskId ?: asset.firstInspectionTaskId.takeIf { kind == InspectionKind.PERIODIC })?.let { calendar.complete(entranceId, it, on, "met by the inspection of $on (${outcome.name}, certificate $documentId)") }
         store.addInspection(entranceId, assetId, inspection, by.party)
         return standing(entranceId, assetId, today)
     }

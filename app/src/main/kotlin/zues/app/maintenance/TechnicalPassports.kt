@@ -90,6 +90,7 @@ internal val PASSPORT_ISSUER = PersonalField("maintenance.technical_passport.iss
 @Repository
 class PassportStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, p: TechnicalPassport, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.technical_passport (id, entrance_id, decision_id, issued_on, issuer_sealed, document_id, valid_until, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(p.passportId, entranceId, p.decisionId, p.issuedOn, cipher.seal(entranceId, PASSPORT_ISSUER, p.issuer), p.documentId, p.validUntil, Timestamp.from(p.recordedAt), actedBy).update()

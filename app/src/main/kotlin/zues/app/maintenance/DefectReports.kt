@@ -68,6 +68,7 @@ internal val DEFECT_DESCRIPTION = PersonalField("maintenance.defect_report.descr
 @Repository
 class DefectStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, id: UUID, by: UUID, r: ReportDefect, description: String, photos: List<UUID>, on: LocalDate, at: Instant) {
         jdbc.sql("INSERT INTO maintenance.defect_report (id, entrance_id, reported_by, unit_id, common_part, description_sealed, photo_document_ids, reported_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?)")
             .params(id, entranceId, by, r.unitId, r.commonPart, cipher.seal(entranceId, DEFECT_DESCRIPTION, description), photos.joinToString(",", "{", "}"), on, Timestamp.from(at)).update()

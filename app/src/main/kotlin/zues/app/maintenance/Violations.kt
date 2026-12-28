@@ -67,11 +67,13 @@ internal val VIOLATION_NOTE = PersonalField("maintenance.violation_step.note")
 @Repository
 class ViolationStore(private val jdbc: JdbcClient, private val cipher: FieldCipher) {
 
+    // Rule: PM-SEC-010
     fun add(entranceId: UUID, v: Violation, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.violation (id, entrance_id, unit_id, kind, description_sealed, observed_on, photo_document_ids, house_rules_version_id, house_rules_number, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?, ?, ?)")
             .params(v.violationId, entranceId, v.unitId, v.kind.name, cipher.seal(entranceId, VIOLATION_DESCRIPTION, v.description), v.observedOn, v.photoDocumentIds.joinToString(",", "{", "}"), v.houseRules?.versionId, v.houseRules?.number, Timestamp.from(v.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun step(entranceId: UUID, violationId: UUID, s: ViolationStep, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.violation_step (violation_id, entrance_id, status, on_day, protocol_document_id, note_sealed, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .params(violationId, entranceId, s.status.name, s.on, s.protocolDocumentId, s.note?.let { cipher.seal(entranceId, VIOLATION_NOTE, it) }, Timestamp.from(s.recordedAt), actedBy).update()

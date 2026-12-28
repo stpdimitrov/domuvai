@@ -97,6 +97,7 @@ class TenderStore(private val jdbc: JdbcClient, private val cipher: FieldCipher)
                 TenderSetting(rs.getObject("id", UUID::class.java), rs.getObject("effective_from", LocalDate::class.java), rs.getLong("threshold_minor"), rs.getInt("quotes_required"), rs.getTimestamp("recorded_at").toInstant())
             }.list()
 
+    // Rule: PM-SEC-010
     fun addQuote(entranceId: UUID, workOrderId: UUID, q: Quote, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.work_quote (id, work_order_id, entrance_id, contractor_sealed, amount_minor, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .params(q.quoteId, workOrderId, entranceId, cipher.seal(entranceId, CONTRACTOR_OF_QUOTE, q.contractor), q.amountMinor, q.documentId, Timestamp.from(q.recordedAt), actedBy).update()

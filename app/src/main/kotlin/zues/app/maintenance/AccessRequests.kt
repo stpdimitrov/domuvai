@@ -117,11 +117,13 @@ class AccessRequestStore(private val jdbc: JdbcClient, private val cipher: Field
             .params(r.requestId, entranceId, r.workOrderId, r.unitId, r.purpose.name, r.noticeGivenOn, r.noticeDocumentId, r.answerDueOn, r.accessOn, r.noticePeriodDays, Timestamp.from(r.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun answer(entranceId: UUID, requestId: UUID, a: AccessAnswered, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.access_answer (request_id, entrance_id, answer, refusal_reason_sealed, answered_on, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .params(requestId, entranceId, a.answer.name, a.refusalReason?.let { cipher.seal(entranceId, REFUSAL_REASON, it) }, a.answeredOn, Timestamp.from(a.recordedAt), actedBy).update()
     }
 
+    // Rule: PM-SEC-010
     fun escalate(entranceId: UUID, requestId: UUID, e: AccessEscalated, actedBy: UUID?) {
         jdbc.sql("INSERT INTO maintenance.access_escalation (request_id, entrance_id, escalated_on, note_sealed, document_id, recorded_at, acted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .params(requestId, entranceId, e.escalatedOn, cipher.seal(entranceId, ESCALATION_NOTE, e.note), e.documentId, Timestamp.from(e.recordedAt), actedBy).update()
