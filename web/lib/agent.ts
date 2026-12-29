@@ -12,6 +12,8 @@ type View = components["schemas"]["ProcessingModeView"];
 type Mode = View["inForce"];
 type Body = components["schemas"]["SetProcessingMode"];
 type Notice = components["schemas"]["DemotionNotice"];
+type EscalationNotice = components["schemas"]["EscalationNotice"];
+type Evidence = components["schemas"]["InteractionEvidence"];
 
 export const MODE: Record<Mode, string> = {
   OFF: "Изключен",
@@ -39,17 +41,43 @@ const CAPABILITY: Record<string, string> = {
 
 const ROLE: Record<string, string> = { BM: "Управител", MB: "Управителен съвет", PMC_STAFF: "Служител на фирмата" };
 
-export type EscalationRow = { id: string; at: string; capability: string; question: string };
+export type EscalationRow = {
+  id: string; interactionId: string; at: string; capability: string; question: string;
+  readAt?: string; closed?: { at: string; reason: string };
+};
 
-/** The open hand-offs in the API's order (oldest first). The question is shown as returned; no answer text exists here. */
+/** The hand-offs, open and closed, in the API's order (oldest first). The question is shown as returned; no answer text exists here. */
 // Rule: PM-AI-011
 export function escalationRows(list: Escalation[]): EscalationRow[] {
   return list.map((e) => ({
     id: e.escalationId,
+    interactionId: e.interactionId,
     at: sofiaTime(e.escalatedAt),
     capability: CAPABILITY[e.capability] ?? e.capability,
     question: e.question ?? "Въпросът не е запазен.",
+    readAt: e.readAt ? sofiaTime(e.readAt) : undefined,
+    closed: e.closedAt ? { at: sofiaTime(e.closedAt), reason: e.closeReason ?? "" } : undefined,
   }));
+}
+
+/** The escalation notices in the API's order (oldest first): which escalation and when, never what was asked. */
+// Rule: PM-AI-011
+export function escalationNoticeRows(list: EscalationNotice[]) {
+  return list.map((n) => ({ id: n.id, escalationId: n.escalationId, at: sofiaTime(n.escalatedAt) }));
+}
+
+const EVIDENCE = [
+  ["question", "Въпрос"],
+  ["prompt", "Подадено към модела"],
+  ["reply", "Отговор на модела"],
+  ["output", "Резултат от обработката"],
+  ["released", "Предадено на лицето"],
+] as const;
+
+/** One interaction's evidence, each part as the API serves it; a part it does not serve is said to be absent. */
+// Rule: PM-AI-007
+export function evidenceParts(evidence: Evidence) {
+  return EVIDENCE.map(([key, title]) => ({ title, text: evidence[key] }));
 }
 
 const CLASS: Record<string, string> = { AUTONOMOUS: "самостоятелно", HUMAN_RELEASE: "след одобрение от човек" };
@@ -98,4 +126,30 @@ export function modeOf(input: Record<string, string>): Body | { refused: string 
   if (!(mode in MODE)) return { refused: "Изберете режим." };
   if (!reason || reason.length > 500) return { refused: "Напишете основание до 500 знака." };
   return { mode, reason };
+}
+
+/** What the words were made from: the retrieved records, the model, the grounding and the versions, as served. */
+// Rule: PM-AI-007
+export function evidenceSources(evidence: Evidence) {
+  return [
+    { title: "Извлечени записи", text: evidence.retrieved.join("\n") || "Няма извлечени записи." },
+    { title: "Модел", text: `${evidence.modelProvider}/${evidence.modelId}/${evidence.modelVersion}` },
+    { title: "Основа", text: evidence.basis },
+    { title: "Хеш на основата", text: evidence.basisHash },
+    { title: "Версия на закона", text: evidence.lawVersion },
+    { title: "Версия на двигателя", text: evidence.engineVersion },
+  ];
+}
+
+/** Who released the output and when, one per release, in the API's order; none where no human released anything. */
+// Rule: PM-AI-007
+export function releaseRows(evidence: Evidence) {
+  return evidence.releases.map((r) => ({
+    ref: r.releaseRef,
+    by: `${r.releasedByIssuer} · ${r.releasedBySubject}`,
+    at: sofiaTime(r.releasedAt),
+    hash: r.contentHash,
+    keyed: r.contentHashKeyed ? "да" : "не",
+    corrected: r.corrected ? "да" : "не",
+  }));
 }
