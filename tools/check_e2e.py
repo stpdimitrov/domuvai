@@ -609,6 +609,17 @@ CALLS[("GET", NOTICES)] = lambda e: (f"/api/compliance/entrances/{e}/notices", N
 CALLS[("POST", NOTICES + "/{noticeId}/seen")] = lambda e: (f"/api/compliance/entrances/{e}/notices/{NO_ONE}/seen", {})
 KEPT_BY_THE_BOARD |= {("GET", NOTICES), ("POST", NOTICES + "/{noticeId}/seen")}
 REFUSED_BY_DESIGN[("POST", NOTICES + "/{noticeId}/seen")] = 404
+# WEB-156 (PM-AI-011, PM-AI-007): the escalation notices, the manager's or board's marks and an interaction's evidence. The seed
+# escalates nothing, so each is asked of an id nothing has (404), and the close names no reason (400): nothing recorded on a row.
+ESCALATION_NOTICES = "/api/compliance/entrances/{entranceId}/escalation-notices"
+CALLS[("GET", ESCALATION_NOTICES)] = lambda e: (f"/api/compliance/entrances/{e}/escalation-notices", None)
+CALLS[("POST", AGENT + "/escalations/{escalationId}/read")] = lambda e: (f"/api/agent/entrances/{e}/escalations/{NO_ONE}/read", {})
+CALLS[("POST", AGENT + "/escalations/{escalationId}/close")] = lambda e: (f"/api/agent/entrances/{e}/escalations/{NO_ONE}/close", {})
+CALLS[("GET", AGENT + "/interactions/{interactionId}/evidence")] = lambda e: (f"/api/agent/entrances/{e}/interactions/{NO_ONE}/evidence", None)
+ESCALATION_ACTS = {("POST", AGENT + "/escalations/{escalationId}/read"): 404, ("POST", AGENT + "/escalations/{escalationId}/close"): 400,
+                   ("GET", AGENT + "/interactions/{interactionId}/evidence"): 404}
+KEPT_BY_THE_BOARD |= {("GET", ESCALATION_NOTICES), *ESCALATION_ACTS}
+REFUSED_BY_DESIGN.update(ESCALATION_ACTS)
 # WEB-139 (PM-AI-013): the providers' agreements are the administrator's: asked with the controller's token the read is the API's
 # 403, and the POST names no provider, its 400 — nothing recorded (REFUSED_BY_DESIGN).
 PROVIDERS = "/api/agent/provider-agreements"
