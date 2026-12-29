@@ -17,6 +17,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
 import zues.app.SharedPostgres
@@ -31,6 +33,7 @@ import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -67,6 +70,7 @@ class AgentInteractionReadIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var transactions: PlatformTransactionManager
     @Autowired lateinit var interactions: InteractionLog
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
@@ -136,6 +140,48 @@ class AgentInteractionReadIT {
         assertThat((read["read_at"] as java.sql.Timestamp).toInstant()).isAfterOrEqualTo(before.minusSeconds(1))
         // the second read is a second row: every read is kept, never folded into the first
         assertThat(rows(a).map { it["read_by_subject"] }).containsExactly("R1-manager", "R1-manager")
+    }
+
+    @Test
+    fun `PM-AI-007 the read serves the sources, the model, the basis, the versions and the releasing human as stored`() {
+        val a = entrance("R6")
+        val released = ask(a, "R6-owner-1")
+        val unreleased = ask(a, "R6-owner-2")
+        val releasedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+        EntranceScope.within(EntranceScope.of(a)) {
+            TransactionTemplate(transactions).executeWithoutResult {
+                jdbc.execute("SET LOCAL ROLE domuvai_agent")   // the one role that adds a release, as the module does
+                jdbc.update(
+                    """INSERT INTO agent.interaction_release (id, interaction_id, entrance_id, release_ref, released_by_issuer,
+                         released_by_subject, released_at, content_hash, corrected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, false)""",
+                    UUID.randomUUID(), released, a, "assembly.notice_release:$released", realm, "R6-manager", java.sql.Timestamp.from(releasedAt), "0".repeat(64),
+                )
+            }
+        }
+        for (interaction in listOf(released, unreleased)) {
+            val stored = EntranceScope.within(EntranceScope.of(a)) {
+                jdbc.queryForMap(
+                    """SELECT retrieved::text AS retrieved, model_provider, model_id, model_version, basis::text AS basis, basis_hash,
+                         law_version, engine_version FROM agent.interaction WHERE id = ?""",
+                    interaction,
+                )
+            }
+            val tree = json.readTree(evidence(a, interaction, "R6-manager").andExpect(status().isOk).andReturn().response.contentAsString)
+            assertThat(tree["retrieved"].map { it.asText() }).isEqualTo(json.readTree(stored["retrieved"] as String).map { it.asText() })
+            val fields = listOf(
+                "modelProvider" to "model_provider", "modelId" to "model_id", "modelVersion" to "model_version", "basis" to "basis",
+                "basisHash" to "basis_hash", "lawVersion" to "law_version", "engineVersion" to "engine_version",
+            )
+            for ((served, column) in fields) assertThat(tree[served].asText()).describedAs(served).isEqualTo(stored[column])
+            if (interaction == unreleased) {
+                assertThat(tree["releases"]).isEmpty()
+            } else {
+                val by = tree["releases"].single()
+                assertThat(listOf("releaseRef", "releasedByIssuer", "releasedBySubject").map { by[it].asText() })
+                    .containsExactly("assembly.notice_release:$released", realm, "R6-manager")
+                assertThat(java.time.Instant.parse(by["releasedAt"].asText())).isEqualTo(releasedAt)
+            }
+        }
     }
 
     @Test

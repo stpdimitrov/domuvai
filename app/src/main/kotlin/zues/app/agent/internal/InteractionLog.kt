@@ -24,8 +24,11 @@ import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
 import java.time.Period
 import java.util.UUID
+
+private val UUID_IN_JSON = Regex("[0-9a-fA-F-]{36}")
 
 /** PASSED and BLOCKED are the guard's; NOT_RUN — no output to judge: refused before the handler, or it had nothing. */
 enum class Verdict { PASSED, BLOCKED, NOT_RUN }
@@ -64,6 +67,15 @@ internal val RELEASED = PersonalField("agent.interaction.released")
 
 /** An interaction's words as a reviewer reads them, opened through the cipher and each checked against its kept hash. */
 data class InteractionText(val question: String?, val prompt: String?, val reply: String?, val output: String?, val released: String?)
+
+/** What an interaction was made from, as the log stores it beside its words; [basis] is the JSON bytes as written. */
+data class InteractionProvenance(
+    val retrieved: List<UUID>, val modelProvider: String, val modelId: String, val modelVersion: String,
+    val basis: String, val basisHash: String, val lawVersion: String, val engineVersion: String,
+)
+
+/** Who released an interaction's output, when, and the owning module's record of it. */
+data class InteractionRelease(val releaseRef: String, val releasedByIssuer: String, val releasedBySubject: String, val releasedAt: Instant)
 
 /** One transaction around a dispatch and its evidence; joined by the proposal's write. */
 fun interface Atomically {
@@ -173,6 +185,32 @@ class InteractionLog(
         }
         InteractionText(read("question", QUESTION), read("prompt", PROMPT), read("reply", REPLY), read("output", OUTPUT), read("released", RELEASED))
     }.optional().orElse(null)
+
+    /** What [interactionId] of [entranceId] was made from, its basis checked against its kept hash. */
+    // Rule: PM-AI-007 — retrieved sources, model and catalogue versions, as stored
+    fun provenance(interactionId: UUID, entranceId: UUID): InteractionProvenance? = jdbc.sql(
+        """SELECT retrieved, model_provider, model_id, model_version, basis, basis_hash, law_version, engine_version
+           FROM agent.interaction WHERE id = ? AND entrance_id = ?""",
+    ).params(interactionId, entranceId).query { rs, _ ->
+        val basis = rs.getString("basis")
+        val basisHash = rs.getString("basis_hash")
+        check(basisHash == sha256Hex(basis)) { "the basis of interaction $interactionId does not match its kept hash" }
+        InteractionProvenance(
+            // a JSON array of ids, as written above
+            UUID_IN_JSON.findAll(rs.getString("retrieved")).map { UUID.fromString(it.value) }.toList(),
+            rs.getString("model_provider"), rs.getString("model_id"), rs.getString("model_version"),
+            basis, basisHash, rs.getString("law_version"), rs.getString("engine_version"),
+        )
+    }.optional().orElse(null)
+
+    /** The releases of [interactionId]'s output, oldest first; none where no human released it. */
+    // Rule: PM-AI-007 — "the releasing human where one applied"
+    fun releases(interactionId: UUID, entranceId: UUID): List<InteractionRelease> = jdbc.sql(
+        """SELECT release_ref, released_by_issuer, released_by_subject, released_at FROM agent.interaction_release
+           WHERE interaction_id = ? AND entrance_id = ? ORDER BY released_at, id""",
+    ).params(interactionId, entranceId).query { rs, _ ->
+        InteractionRelease(rs.getString(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant())
+    }.list()
 
     private fun keyInScope(entranceId: UUID) = when (val scope = EntranceScope.current()) {
         is EntranceScope.System -> true
