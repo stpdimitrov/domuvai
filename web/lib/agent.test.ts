@@ -41,6 +41,10 @@ test("PM-AI-011 the manager sees the escalation notices and marks an escalation 
   assert.match(noticeActions, /api\.POST\("\/api\/agent\/entrances\/\{entranceId\}\/escalations\/\{escalationId\}\/read"/);
   assert.match(noticeActions, /api\.POST\("\/api\/agent\/entrances\/\{entranceId\}\/escalations\/\{escalationId\}\/close"[^\n]*body: \{ reason \}/);
   assert.match(noticeActions, /const reason = String\(form\.get\("reason"\) \?\? ""\);/);
+  assert.doesNotMatch(escalations, /!r\.readAt/);
+  const [readAct, closeAct] = noticeActions.split("export async function markRead")[1].split("export async function closeEscalation");
+  assert.match(readAct, /refused: answer \? undoneBy\(answer, /);
+  assert.match(closeAct, /refused: answer \? undoneBy\(answer, /);
   const words = "a close states its reason, in at most 500 characters";
   assert.ok(undone(refused({ error: { error: words }, response: { status: 400 } }), "затворите въпроса").includes(words));
 });

@@ -49,7 +49,8 @@ export default async function EscalationsPage({ searchParams }: { searchParams: 
             ? <div style={{ whiteSpace: "pre-wrap" }}>Затворен на {r.closed.at}: {r.closed.reason}</div>
             : (
               <>
-                {!r.readAt && <ActForm act={markRead} hidden={{ entrance: entranceId, escalation: r.id }} button="Отбележи като прочетен" />}
+                {/* one read mark per person, and readAt is only the first of them: offered while open */}
+                <ActForm act={markRead} hidden={{ entrance: entranceId, escalation: r.id }} button="Отбележи като прочетен" />
                 <ActForm act={closeEscalation} hidden={{ entrance: entranceId, escalation: r.id }} fields={[{ name: "reason", label: "Основание за затваряне (до 500 знака)", type: "textarea" }]} button="Затвори въпроса" />
               </>
             )}
