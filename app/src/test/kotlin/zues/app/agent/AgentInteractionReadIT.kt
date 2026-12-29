@@ -145,15 +145,24 @@ class AgentInteractionReadIT {
     @Test
     fun `PM-AI-007 the read serves the sources, the model, the basis, the versions and the releasing human as stored`() {
         val a = entrance("R6")
-        val released = ask(a, "R6-owner-1")
+        // an interaction that retrieved records: a row as the module adds one, with no words
+        val released = UUID.randomUUID()
+        val sources = listOf(UUID.randomUUID(), UUID.randomUUID()).sorted()
         val unreleased = ask(a, "R6-owner-2")
         val releasedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         EntranceScope.within(EntranceScope.of(a)) {
             TransactionTemplate(transactions).executeWithoutResult {
-                jdbc.execute("SET LOCAL ROLE domuvai_agent")   // the one role that adds a release, as the module does
+                jdbc.execute("SET LOCAL ROLE domuvai_agent")   // the one role that adds a row or a release, as the module does
+                jdbc.update(
+                    """INSERT INTO agent.interaction (id, entrance_id, requested_by_issuer, requested_by_subject, capability, cls, retrieved,
+                         basis, basis_hash, model_provider, model_id, model_version, law_version, engine_version, verdict, created_at)
+                       VALUES (?, ?, ?, ?, 'QA', 'AUTONOMOUS', ?::json, '{}', encode(sha256(convert_to('{}', 'UTF8')), 'hex'),
+                         'off', 'off', 'off', 'catalogue', 'engine', 'NOT_RUN', now())""",
+                    released, a, realm, "R6-owner-1", json.writeValueAsString(sources),
+                )
                 jdbc.update(
                     """INSERT INTO agent.interaction_release (id, interaction_id, entrance_id, release_ref, released_by_issuer,
-                         released_by_subject, released_at, content_hash, corrected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, false)""",
+                         released_by_subject, released_at, content_hash, corrected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, true)""",
                     UUID.randomUUID(), released, a, "assembly.notice_release:$released", realm, "R6-manager", java.sql.Timestamp.from(releasedAt), "0".repeat(64),
                 )
             }
@@ -176,10 +185,14 @@ class AgentInteractionReadIT {
             if (interaction == unreleased) {
                 assertThat(tree["releases"]).isEmpty()
             } else {
+                assertThat(tree["retrieved"].map { UUID.fromString(it.asText()) }).isNotEmpty().isEqualTo(sources)
                 val by = tree["releases"].single()
                 assertThat(listOf("releaseRef", "releasedByIssuer", "releasedBySubject").map { by[it].asText() })
                     .containsExactly("assembly.notice_release:$released", realm, "R6-manager")
                 assertThat(java.time.Instant.parse(by["releasedAt"].asText())).isEqualTo(releasedAt)
+                assertThat(by["contentHash"].asText()).isEqualTo("0".repeat(64))
+                assertThat(by["corrected"].asBoolean()).isTrue()
+                assertThat(by["contentHashKeyed"].asBoolean()).isFalse()
             }
         }
     }

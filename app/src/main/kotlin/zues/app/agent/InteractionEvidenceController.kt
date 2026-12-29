@@ -45,7 +45,14 @@ data class InteractionEvidence(
 )
 
 /** Who released the output, when, and the owning module's record of the release (PM-AI-007). */
-data class InteractionEvidenceRelease(val releaseRef: String, val releasedByIssuer: String, val releasedBySubject: String, val releasedAt: Instant)
+data class InteractionEvidenceRelease(
+    val releaseRef: String, val releasedByIssuer: String, val releasedBySubject: String, val releasedAt: Instant,
+    /** The released text's hash as the owning module keeps it, and whether that is keyed under the entrance's key. */
+    val contentHash: String,
+    /** The text was released other than as drafted. */
+    val corrected: Boolean,
+    val contentHashKeyed: Boolean,
+)
 
 /**
  * The audited read of one interaction's evidence (#1369; ADR-016 §2.7): for whom the policy's matrix lets read it in the
@@ -66,7 +73,9 @@ class InteractionEvidenceController(private val reads: EvidenceReads, private va
         return InteractionEvidence(
             interactionId, text.question, text.prompt, text.reply, text.output, text.released,
             from.retrieved, from.modelProvider, from.modelId, from.modelVersion, from.basis, from.basisHash, from.lawVersion, from.engineVersion,
-            releases.map { InteractionEvidenceRelease(it.releaseRef, it.releasedByIssuer, it.releasedBySubject, it.releasedAt) },
+            releases.map {
+                InteractionEvidenceRelease(it.releaseRef, it.releasedByIssuer, it.releasedBySubject, it.releasedAt, it.contentHash, it.corrected, it.contentHashKeyed)
+            },
         )
     }
 

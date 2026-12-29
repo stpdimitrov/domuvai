@@ -746,7 +746,7 @@ RUNNING = {
     ['PM-AI-011', 'PM-SEC-004', 'PM-SEC-010']),
  ('get', '/api/agent/entrances/{entranceId}/interactions/{interactionId}/evidence'):
    ("One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened "
-    "and checked against the hash kept beside it; the records retrieved, the model, the basis with its hash, the catalogue (lawVersion) and engine versions, and who released the output and when (no release, an empty list), all as stored; for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). "
+    "and checked against the hash kept beside it; the records retrieved, the model, the basis with its hash, the catalogue (lawVersion) and engine versions, and who released the output and when, with the release's content hash and whether the text was corrected (no release, an empty list), all as stored; for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). "
     "One not kept in this entrance is a 404. Every attempt by a signed-in person is kept, append-only: who asked, which interaction, when, and how it was decided — served in its role, or refused citing its rule. A refused one shows nothing",
     ['PM-AI-007', 'PM-SEC-004']),
  ('post', '/api/agent/entrances/{entranceId}/processing-mode'):
