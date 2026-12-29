@@ -2504,6 +2504,44 @@ def fund_accounts_screen(api, web, entrance):
     return failures
 
 
+def handover_block(api, entrance):
+    """
+    PM-GOV-018, PM-FUND-010 — the offices e2e.yml records end the seeded manager's keeping, and his seeded handover
+    statement is unsigned: a sign-off is the API's 409 naming PM-GOV-018. The administrator records the outgoing side's
+    paper act over the statement's hash, and the same sign-off is then refused for its own cause, PM-FUND-007 — so the
+    fund checks below run on a released fund. Neither sign-off records anything. Without sign-in no office ended it.
+    """
+    if not as_board():
+        print("—   PM-GOV-018 the open-handover block NOT checked: no sign-in, so nothing ended the seeded manager's keeping")
+        return []
+    token = os.environ.get("E2E_ADMINISTRATOR_TOKEN")
+    if not token:
+        return ["PM-GOV-018: give E2E_ADMINISTRATOR_TOKEN — the administrator records the seeded handover's paper act"]
+
+    def sign_off():
+        status, raw = fetch(api, f"/api/money/entrances/{entrance}/fund/disbursements",
+                            {"amountMinor": 1_000_000, "purpose": "WORKS", "emergencyJustification": "e2e: the handover block"},
+                            headers={**as_board(), "Idempotency-Key": str(uuid.uuid4())})
+        return status, refusal_words(raw) or raw[:160]
+
+    status, said = sign_off()
+    failures = [] if status == 409 and "PM-GOV-018" in said else [f"PM-GOV-018: with the handover unsigned a sign-off answers HTTP {status} {said[:200]!r}, not the 409 naming PM-GOV-018"]
+    statement = f"/api/money/entrances/{entrance}/fund/handover-statements/{seeded_handover(entrance)}"
+    found, raw = fetch(api, statement)
+    if found != 200:
+        return failures + [f"PM-GOV-018: the seeded handover statement answers HTTP {found}"]
+    act = {"signedHash": json.loads(raw)["basisHash"], "evidenceRef": "e2e: хартиен акт за предаване", "signedOn": str(sofia_today())}
+    status, raw = fetch(api, f"{statement}/paper-act", act, headers={"Authorization": f"Bearer {token}"})
+    if status != 201:
+        return failures + [f"PM-GOV-018: the administrator recording the paper act answers HTTP {status} {raw[:200]!r}"]
+    failures += [f"POST {PAPER_ACT}: {e.message}" for e in Draft202012Validator(response_schema("POST", PAPER_ACT, status)).iter_errors(json.loads(raw))]
+    REFUSED_BY_DESIGN.pop(("GET", PAPER_ACT))          # recorded now: CALLS validates the act as read
+    status, said = sign_off()
+    failures += [] if status == 403 and "PM-FUND-007" in said else [f"PM-GOV-018: with the handover signed on paper a sign-off answers HTTP {status} {said[:200]!r}, not the 403 naming PM-FUND-007"]
+    print(f"{'ok ' if not failures else 'BAD'} PM-GOV-018 the fund refused while the handover was unsigned, released by its paper act")
+    return failures
+
+
 def disbursements_screen(api, web, entrance, signed_in):
     """
     WEB-42 (PM-FUND-006…008, PM-SEC-001), WEB-42b (PM-FUND-007) — `/entrance/fund/disbursements`: every COMMITTED
@@ -3317,7 +3355,9 @@ def handover_screen(api, web, entrance, signed_in):
     o_text = visible_text(o_page)
     first = listed[0]
     want = [first["basisHash"], " ".join(first["basis"].split()), "Хешът съвпада с показания текст на основата", f"закон {first['lawVersion']} · двигател {first['engineVersion']}",
-            "Хартиен акт за предаване", "Няма записан хартиен акт."]
+            "Хартиен акт за предаване"]
+    act_status, act = fetch(api, f"/api/money/entrances/{entrance}/fund/handover-statements/{first['id']}/paper-act")
+    want += [json.loads(act)["evidenceRef"] if act_status == 200 else "Няма записан хартиен акт."]
     failures += [f"{path}&statement=…: HTTP {o_status}"] if o_status != 200 else []
     failures += [f"{path}&statement=…: does not show {w[:60]!r}" for w in want if w not in o_text]
     opened_line = lines.get(first["id"])
@@ -4175,6 +4215,7 @@ def main():
     failures += [f"the web calls {m} {p}, which this check does not validate — add it to CALLS" for m, p in sorted(called - checked - ON_AN_ASSEMBLY - ON_A_PAYMENT - ON_A_PETITION - ON_A_MANDATE - ON_A_PAPER_DECISION - ON_HOUSE_RULES - ON_A_REGISTRATION - ON_A_HANDOVER_PACK - ON_MY_DEFECTS)]
     failures += [f"CALLS lists {m} {p}, which no screen calls any more — remove it" for m, p in sorted((checked | ON_AN_ASSEMBLY | ON_A_PAYMENT | ON_A_PETITION | ON_A_MANDATE | ON_A_PAPER_DECISION | ON_HOUSE_RULES | ON_A_REGISTRATION | ON_A_HANDOVER_PACK | ON_MY_DEFECTS) - called)]
 
+    failures += handover_block(api, entrance)          # first: the fund checks need the handover signed (PM-GOV-018)
     for (method, path), call in CALLS.items():
         url, body, *sent = call(entrance)              # a third element: headers the call needs (an Idempotency-Key)
         sent = sent[0] if sent else {}
