@@ -1,12 +1,12 @@
 package zues.app.agent
 
 import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.agent.internal.EvidenceReads
 import zues.app.policy.WhoIsAsking
@@ -61,7 +61,7 @@ class InteractionEvidenceController(private val reads: EvidenceReads, private va
     @GetMapping
     fun read(@PathVariable entranceId: UUID, @PathVariable interactionId: UUID, signedIn: JwtAuthenticationToken?): InteractionEvidence {
         val evidence = reads.read(who.of(signedIn), entranceId, interactionId)
-            ?: throw InteractionReadRefused(HttpStatus.NOT_FOUND, "PM-AI-007", "no interaction $interactionId in entrance $entranceId")
+            ?: throw InteractionNotFound("no interaction $interactionId in entrance $entranceId")
         val (text, from, releases) = evidence
         return InteractionEvidence(
             interactionId, text.question, text.prompt, text.reply, text.output, text.released,
@@ -70,10 +70,21 @@ class InteractionEvidenceController(private val reads: EvidenceReads, private va
         )
     }
 
+    /** A reader the policy refuses. Its status is annotated, so the published contract names the 403. */
+    // Rule: PM-AI-007
     @ExceptionHandler(InteractionReadRefused::class)
-    fun onRefused(e: InteractionReadRefused): ResponseEntity<Map<String, String>> =
-        ResponseEntity.status(e.status).body(mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId))
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    fun onRefused(e: InteractionReadRefused): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to e.ruleId)
+
+    /** An interaction not of this entrance. Its status is annotated, so the published contract names the 404. */
+    // Rule: PM-AI-007
+    @ExceptionHandler(InteractionNotFound::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun onMissing(e: InteractionNotFound): Map<String, String> = mapOf("error" to e.message.orEmpty(), "rule" to "PM-AI-007")
 }
 
-/** A read of an interaction's evidence refused or not found, naming the rule. */
-class InteractionReadRefused(val status: HttpStatus, val ruleId: String, message: String) : RuntimeException(message)
+/** A read of an interaction's evidence refused, naming the rule. */
+class InteractionReadRefused(val ruleId: String, message: String) : RuntimeException(message)
+
+/** No interaction of this id is kept in the path's entrance. */
+class InteractionNotFound(message: String) : RuntimeException(message)

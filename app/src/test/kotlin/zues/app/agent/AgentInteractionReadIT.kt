@@ -213,7 +213,7 @@ class AgentInteractionReadIT {
             assertThat(it["read_at"]).isNotNull()
         }
         // from another entrance's path the interaction is not there, even for that entrance's own manager: nothing was read
-        evidence(b, asked, "R4-manager").andExpect(status().isNotFound)
+        evidence(b, asked, "R4-manager").andExpect(status().isNotFound).andExpect(jsonPath("$.rule").value("PM-AI-007"))
         evidence(a, UUID.randomUUID(), "R3-manager").andExpect(status().isNotFound)
         assertThat(rows(a).map { it["outcome"] }.distinct()).containsExactly("REFUSED")
         assertThat(rows(b)).isEmpty()

@@ -1,6 +1,5 @@
 package zues.app.agent.internal
 
-import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.PlatformTransactionManager
@@ -42,11 +41,11 @@ class EvidenceReads(
      */
     // Rule: PM-AI-007, PM-SEC-004
     fun read(who: Asking, entranceId: UUID, interactionId: UUID): Evidence? {
-        val login = who.login ?: throw InteractionReadRefused(HttpStatus.FORBIDDEN, Action.READ_INTERACTION_EVIDENCE.governedBy, "only a signed-in person")
+        val login = who.login ?: throw InteractionReadRefused(Action.READ_INTERACTION_EVIDENCE.governedBy, "only a signed-in person")
         val decision = policy.decide(who, Action.READ_INTERACTION_EVIDENCE, Resource.OfEntrance(entranceId), LocalDate.parse(toSofiaDate(clock.instant())))
         if (!decision.allowed) {
             apart.executeWithoutResult { kept(interactionId, entranceId, login, "REFUSED", null, decision.ruleId) }
-            throw InteractionReadRefused(HttpStatus.FORBIDDEN, decision.ruleId, "not allowed: ${Action.READ_INTERACTION_EVIDENCE}")
+            throw InteractionReadRefused(decision.ruleId, "not allowed: ${Action.READ_INTERACTION_EVIDENCE}")
         }
         return tx.execute {
             // opened in the scope's role, which alone reads the entrance's key (PM-SEC-010); nothing kept there is no read
