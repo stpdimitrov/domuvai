@@ -6498,8 +6498,29 @@
       },
       "InteractionEvidence": {
         "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
           "interactionId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "modelProvider": {
+            "type": "string"
+          },
+          "modelVersion": {
             "type": "string"
           },
           "output": {
@@ -6514,12 +6535,70 @@
           "released": {
             "type": "string"
           },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/InteractionEvidenceRelease"
+            },
+            "type": "array"
+          },
           "reply": {
+            "type": "string"
+          },
+          "retrieved": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "basisHash",
+          "engineVersion",
+          "interactionId",
+          "lawVersion",
+          "modelId",
+          "modelProvider",
+          "modelVersion",
+          "releases",
+          "retrieved"
+        ],
+        "type": "object"
+      },
+      "InteractionEvidenceRelease": {
+        "properties": {
+          "contentHash": {
+            "type": "string"
+          },
+          "contentHashKeyed": {
+            "type": "boolean"
+          },
+          "corrected": {
+            "type": "boolean"
+          },
+          "releaseRef": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "releasedByIssuer": {
+            "type": "string"
+          },
+          "releasedBySubject": {
             "type": "string"
           }
         },
         "required": [
-          "interactionId"
+          "contentHash",
+          "contentHashKeyed",
+          "corrected",
+          "releaseRef",
+          "releasedAt",
+          "releasedByIssuer",
+          "releasedBySubject"
         ],
         "type": "object"
       },
@@ -15311,9 +15390,35 @@
               }
             },
             "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
-        "summary": "One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it, for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every attempt by a signed-in person is kept, append-only: who asked, which interaction, when, and how it was decided — served in its role, or refused citing its rule. A refused one shows nothing",
+        "summary": "One interaction's evidence as the log keeps it — the question asked, the prompt sent, the model's reply, the output and what was released — each opened and checked against the hash kept beside it; the records retrieved, the model, the basis with its hash, the catalogue (lawVersion) and engine versions, and who released the output and when, with the release's content hash and whether the text was corrected (no release, an empty list), all as stored; for the manager or the board (403 otherwise, naming PM-AI-007; no firm's staff line: the act is on no delegable list). One not kept in this entrance is a 404. Every attempt by a signed-in person is kept, append-only: who asked, which interaction, when, and how it was decided — served in its role, or refused citing its rule. A refused one shows nothing",
         "tags": [
           "agent"
         ],
