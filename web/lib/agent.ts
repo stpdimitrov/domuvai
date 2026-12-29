@@ -127,3 +127,29 @@ export function modeOf(input: Record<string, string>): Body | { refused: string 
   if (!reason || reason.length > 500) return { refused: "Напишете основание до 500 знака." };
   return { mode, reason };
 }
+
+/** What the words were made from: the retrieved records, the model, the grounding and the versions, as served. */
+// Rule: PM-AI-007
+export function evidenceSources(evidence: Evidence) {
+  return [
+    { title: "Извлечени записи", text: evidence.retrieved.join("\n") || "Няма извлечени записи." },
+    { title: "Модел", text: `${evidence.modelProvider}/${evidence.modelId}/${evidence.modelVersion}` },
+    { title: "Основа", text: evidence.basis },
+    { title: "Хеш на основата", text: evidence.basisHash },
+    { title: "Версия на закона", text: evidence.lawVersion },
+    { title: "Версия на двигателя", text: evidence.engineVersion },
+  ];
+}
+
+/** Who released the output and when, one per release, in the API's order; none where no human released anything. */
+// Rule: PM-AI-007
+export function releaseRows(evidence: Evidence) {
+  return evidence.releases.map((r) => ({
+    ref: r.releaseRef,
+    by: `${r.releasedByIssuer} · ${r.releasedBySubject}`,
+    at: sofiaTime(r.releasedAt),
+    hash: r.contentHash,
+    keyed: r.contentHashKeyed ? "да" : "не",
+    corrected: r.corrected ? "да" : "не",
+  }));
+}

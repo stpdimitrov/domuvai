@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { escalationNoticeRows, escalationRows, evidenceParts, modeOf, modeState, noticeRows } from "./agent.ts";
+import { escalationNoticeRows, escalationRows, evidenceParts, evidenceSources, modeOf, modeState, noticeRows, releaseRows } from "./agent.ts";
 import { undone, refused, unansweredBy } from "./refusal.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -50,7 +50,18 @@ test("PM-AI-011 the manager sees the escalation notices and marks an escalation 
 });
 
 test("PM-AI-007 an escalation opens its interaction's evidence, read only, and a refused read shows nothing", () => {
-  const parts = evidenceParts({ interactionId: "i1", question: "Въпрос?", released: "Отговор." });
+  const evidence = {
+    interactionId: "i1", question: "Въпрос?", released: "Отговор.", retrieved: ["r1", "r2"], modelProvider: "p", modelId: "m", modelVersion: "1",
+    basis: "{}", basisHash: "h", lawVersion: "l", engineVersion: "e", releases: [],
+  };
+  const parts = evidenceParts(evidence);
+  assert.deepEqual(evidenceSources(evidence).map((p) => p.text), ["r1\nr2", "p/m/1", "{}", "h", "l", "e"]);
+  assert.equal(evidenceSources({ ...evidence, retrieved: [] })[0].text, "Няма извлечени записи.");
+  assert.deepEqual(releaseRows(evidence), []);
+  const release = { releaseRef: "n1", releasedByIssuer: "iss", releasedBySubject: "sub", releasedAt: "2026-12-27T08:05:00Z", contentHash: "c", corrected: true, contentHashKeyed: false };
+  assert.deepEqual(releaseRows({ ...evidence, releases: [release] }), [{ ref: "n1", by: "iss · sub", at: "27.12.2026 10:05", hash: "c", keyed: "не", corrected: "да" }]);
+  assert.match(evidencePage, /\[\.\.\.parts, \.\.\.sources\]\.map\(/);
+  assert.match(evidencePage, /releases\?\.map\(/);
   assert.deepEqual(parts.map((p) => p.text), ["Въпрос?", undefined, undefined, undefined, "Отговор."]);
   assert.match(escalations, /<a href=\{`\/entrance\/escalations\/evidence\?/);
   assert.match(evidencePage, /api\.GET\("\/api\/agent\/entrances\/\{entranceId\}\/interactions\/\{interactionId\}\/evidence"/);
