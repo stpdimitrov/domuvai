@@ -308,8 +308,10 @@ jobs:
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
           person=$(curl -sf -d grant_type=password -d client_id=e2e-person -d "client_secret=$PERSON_SECRET" -d username=ivan -d "password=$E2E_PASSWORD" "$ISSUER/protocol/openid-connect/token" \
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
-          echo "::add-mask::$token"; echo "::add-mask::$manager"; echo "::add-mask::$person"
-          E2E_API_TOKEN="$token" E2E_MANAGER_TOKEN="$manager" E2E_PERSON_TOKEN="$person" python3 tools/check_e2e.py --api http://localhost:8080 --web http://localhost:3000 \
+          administrator=$(curl -sf -d grant_type=client_credentials -d client_id=e2e-administrator -d "client_secret=$ADMINISTRATOR_SECRET" "$ISSUER/protocol/openid-connect/token" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')   # records the handover's paper act (PM-GOV-018)
+          echo "::add-mask::$token"; echo "::add-mask::$manager"; echo "::add-mask::$person"; echo "::add-mask::$administrator"
+          E2E_API_TOKEN="$token" E2E_MANAGER_TOKEN="$manager" E2E_PERSON_TOKEN="$person" E2E_ADMINISTRATOR_TOKEN="$administrator" python3 tools/check_e2e.py --api http://localhost:8080 --web http://localhost:3000 \
             --open-web http://localhost:3003 --closed-web http://localhost:3001 --bad-contact-web http://localhost:3002 \
             --contact demo@example.test --issuer "$ISSUER" --user ivan --subject "$SUBJECT" --entrance "$ENTRANCE" --owner-party "$OWNER_PARTY" \
             --owner-user stefan --owner-subject "$OWNER_SUBJECT" --admin-user admin --admin-subject "$ADMIN_SUBJECT" --none-user nobody --none-subject "$NONE_SUBJECT" --spare-party "$SPARE_PARTY"
