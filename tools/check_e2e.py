@@ -4002,6 +4002,9 @@ def packet_screen(api, web, entrance):
     if got == 200:
         c = json.loads(raw)["contents"]
         wanted += [c["decision"]["decisionId"], eur(c["claimMinor"]), ".".join(reversed(c["announcement"]["postedOn"].split("-")))]
+        groups = c.get("groups") or []
+        if len(groups) > 1:   # WEB-163 (PM-DEBT-012): each debtor under a heading of its own, with its claim
+            wanted += [w for n, g in enumerate(groups, 1) for w in (f"Длъжник {n} от {len(groups)}", eur(g["claimMinor"]))]
     missing = [w for w in wanted if w not in text]
     if got != 200 or status != 200 or missing:
         return [f"{location}: API HTTP {got}, page HTTP {status}, or the packet does not show {missing}"]

@@ -105,17 +105,19 @@ export type PacketState = { refused?: string; decision?: string; key?: string };
  * announcement act, the unit a debtor and a claim is the API's to refuse (409), shown in its words. Rule: PM-SEC-001 —
  * who may issue one is the API's (the manager or the board). The Idempotency-Key is minted once per form, as for a
  * certificate: a refusal under a new key, an answer lost under the same. The person is taken to the packet, printable.
+ * Rule: PM-DEBT-012 — a `debtor` in the form asks for the claim against that person alone.
  */
-// Rule: PM-DEBT-003, PM-DEBT-004, PM-SEC-001
+// Rule: PM-DEBT-003, PM-DEBT-004, PM-DEBT-012, PM-SEC-001
 export async function issuePacket(_: PacketState, form: FormData): Promise<PacketState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
   const [entranceId, unitId, key, decisionId] = [text("entrance"), text("unit"), text("key"), text("decision")];
   if (!UUID.test(entranceId) || !UUID.test(unitId) || !UUID.test(key)) return { key: randomUUID(), decision: decisionId, refused: "Входът или обектът не е посочен." };
+  const debtorPartyId = text("debtor") || undefined;
   if (!decisionId) return { key, refused: "Изберете решението на общото събрание, което длъжникът не изпълнява." };
 
   const answer = await reach(() =>
     api.POST("/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets", {
-      params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } }, body: { decisionId },
+      params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } }, body: { decisionId, debtorPartyId },
     }),
   );
   if (!answer?.data) {
