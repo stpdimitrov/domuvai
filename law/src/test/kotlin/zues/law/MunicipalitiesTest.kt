@@ -96,7 +96,7 @@ class MunicipalitiesTest {
     fun `PM-REG-006 a signed open row, closed for a successor, keeps its sign-off valid`() {
         fun signed(r: LawRow) = LawRowSignOff(
             r.table, r.key, "A. Counsel", "a test bar registration", "2027-01-15",
-            listOf(GazetteSource("a test act", "a test issue", "чл. 1")), "a test approval",
+            listOf(GazetteSource("a test act", "ДВ бр. 1/2027", "чл. 1")), "a test approval",
         )
         val open = row.copy(validTo = null)
         val first = signed(zmdtLawRows(open).single())
