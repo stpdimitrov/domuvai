@@ -3636,7 +3636,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code, each a trimmed text or left out (no format is checked: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
+        /** Enter the building's cadastral identifier and the entrance's own ЕИСЕС identification code and its municipality's EKATTE code (three Latin capitals and two digits, else a 400), each a trimmed text or left out (no format is checked of the first two: no rule gives one) — as the municipal filing names them. A field left out keeps what stands; nothing given is a 400. The code is unique across entrances: one another entrance holds is a 409, naming no entrance. By the manager or the board, as the sign-in says who is asking; anybody else is a 403. Every write is kept with who entered it and when; the answer is what now stands */
         put: operations["put_registry_entrances_entranceId_identifiers"];
         post?: never;
         delete?: never;
@@ -3909,7 +3909,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The year's ЗМДТ statement task: the day it is due as the law holds it — none while the municipal deadline is not sourced, and a note saying so — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller, and — read-only, this and no other read — the municipality while the manager's record of its access is in force (403 to anyone else) */
+        /** The year's ЗМДТ statement task: the day it is due as the law holds it — the day the entrance's municipality sets, from law's table, else the national constant's; none while neither is sourced, and a note saying so; with the source it was read from — and the statements adopted for the year, read back from their stored basis. For the manager, the board and the controller, and — read-only, this and no other read — the municipality while the manager's record of its access is in force (403 to anyone else) */
         get: operations["get_registry_entrances_entranceId_zmdt_statements_year"];
         put?: never;
         post?: never;
@@ -5428,6 +5428,7 @@ export interface components {
         EnterIdentifiers: {
             cadastralId?: string;
             eisCode?: string;
+            municipalityCode?: string;
         };
         EntranceArrears: {
             /** Format: int64 */
@@ -8736,6 +8737,7 @@ export interface components {
         };
         ZmdtStatementTask: {
             adopted: components["schemas"]["ZmdtStatement"][];
+            dueBasis?: string;
             dueNote?: string;
             /** Format: date */
             dueOn?: string;

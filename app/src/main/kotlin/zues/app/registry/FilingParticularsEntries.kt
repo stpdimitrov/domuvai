@@ -32,8 +32,15 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/** The building's cadastral identifier and the entrance's ЕИСЕС code: each a trimmed text, or null when not given (or, in an answer, not stored). */
-data class EnterIdentifiers(val cadastralId: String? = null, val eisCode: String? = null)
+/**
+ * The building's cadastral identifier, the entrance's ЕИСЕС code and its municipality's EKATTE code (PM-REG-006, as
+ * SOF46): each a trimmed text, or null when not given (or, in an answer, not stored).
+ */
+data class EnterIdentifiers(val cadastralId: String? = null, val eisCode: String? = null, val municipalityCode: String? = null)
+
+/** The form of an EKATTE municipality code, as law's table of due days keys it — no legal number. */
+// Rule: PM-REG-006
+private val MUNICIPALITY_CODE = Regex("^[A-Z]{3}[0-9]{2}$")
 
 /** A party's contacts as entered: each a trimmed text, or null when the party gave none. */
 data class EnterContacts(val phone: String? = null, val email: String? = null)
@@ -94,17 +101,25 @@ class FilingParticularsEntries(
      * The building's cadastral identifier and the entrance's own ЕИСЕС code (PM-REG-004): each given field becomes the
      * current one and a field left out keeps what stands — an entry of one never blanks the other. The code is the
      * entrance's, never its building's: a sibling entrance's entry leaves it as it is, and a code another entrance
-     * holds is refused. The answer is what now stands.
+     * holds is refused. The municipality code is the entrance's own too, and any other form is refused. The answer is
+     * what now stands.
      */
     // Rule: PM-REG-003
     // Rule: PM-REG-004
+    // Rule: PM-REG-006
     // Rule: PM-SEC-004
     @Transactional
     fun identifiers(entranceId: UUID, entry: EnterIdentifiers, who: Asking): EnterIdentifiers {
         decide(entranceId, who)
         val cadastralId = filingText(entry.cadastralId, "the cadastral identifier")
         val eisCode = filingText(entry.eisCode, "the ЕИСЕС identification code")
-        require(cadastralId != null || eisCode != null) { "PM-REG-003: enter the cadastral identifier, the ЕИСЕС code, or both" }
+        val municipality = filingText(entry.municipalityCode, "the municipality code")
+        require(municipality == null || MUNICIPALITY_CODE.matches(municipality)) {
+            "PM-REG-006: a municipality is its EKATTE code, three Latin capitals and two digits, as SOF46"
+        }
+        require(cadastralId != null || eisCode != null || municipality != null) {
+            "PM-REG-003: enter the cadastral identifier, the ЕИСЕС code or the municipality code"
+        }
         val condominium = jdbc.queryForList(
             """SELECT c.id FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id
                 WHERE e.id = ? FOR UPDATE OF c, e""",
@@ -112,18 +127,19 @@ class FilingParticularsEntries(
         ).singleOrNull() ?: throw NoSuchElementException("no entrance $entranceId")
         if (eisCode != null && heldElsewhere(entranceId, eisCode)) throw EisCodeHeld()
         jdbc.update(
-            """INSERT INTO registry.condominium_identifier_entry (id, condominium_id, entrance_id, cadastral_id, eis_code, entered_by, entered_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            UUID.randomUUID(), condominium, entranceId, cadastralId, eisCode, who.party, now(),
+            """INSERT INTO registry.condominium_identifier_entry (id, condominium_id, entrance_id, cadastral_id, eis_code, municipality_code, entered_by, entered_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            UUID.randomUUID(), condominium, entranceId, cadastralId, eisCode, municipality, who.party, now(),
         )
         if (cadastralId != null) jdbc.update("UPDATE registry.condominium SET cadastral_id = ? WHERE id = ?", cadastralId, condominium)
+        if (municipality != null) jdbc.update("UPDATE registry.entrance SET municipality_code = ? WHERE id = ?", municipality, entranceId)
         // the UNIQUE constraint is the backstop for two entrances entering one code at once
         if (eisCode != null) {
             try { jdbc.update("UPDATE registry.entrance SET eis_code = ? WHERE id = ?", eisCode, entranceId) } catch (e: DuplicateKeyException) { throw EisCodeHeld() }
         }
         return jdbc.queryForObject(
-            """SELECT c.cadastral_id, e.eis_code FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id WHERE e.id = ?""",
-            { rs, _ -> EnterIdentifiers(rs.getString("cadastral_id"), rs.getString("eis_code")) },
+            """SELECT c.cadastral_id, e.eis_code, e.municipality_code FROM registry.entrance e JOIN registry.condominium c ON c.id = e.condominium_id WHERE e.id = ?""",
+            { rs, _ -> EnterIdentifiers(rs.getString("cadastral_id"), rs.getString("eis_code"), rs.getString("municipality_code")) },
             entranceId,
         )!!
     }

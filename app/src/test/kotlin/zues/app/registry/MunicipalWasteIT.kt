@@ -9,6 +9,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -18,6 +20,8 @@ import zues.app.SharedPostgres
 import zues.app.policy.Asking
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import zues.law.ZmdtStatementRow
+import zues.law.ZmdtStatementTable
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
@@ -41,6 +45,14 @@ class MunicipalWasteIT {
         }
     }
 
+    /** A made-up municipality and day: law's own table is empty, and the IT seeds no real one. */
+    @TestConfiguration
+    class FixtureDays {
+        @Bean
+        fun municipalDays() = ZmdtStatementTable(listOf(ZmdtStatementRow("TST01", "09-09", "a test ordinance", "2026-01-01", null)))
+    }
+
+    @Autowired lateinit var entries: FilingParticularsEntries
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var keyring: Keyring
     @Autowired lateinit var waste: MunicipalWaste
@@ -110,6 +122,52 @@ class MunicipalWasteIT {
         jdbc.update("UPDATE registry.zmdt_statement SET basis = '{}' WHERE id = ?", adopted.id)
         jdbc.update("DELETE FROM registry.zmdt_statement WHERE id = ?", adopted.id)
         assertThat(waste.task(a, 2027, nobody).adopted.single().basisHash).isEqualTo(adopted.basisHash)
+    }
+
+    private fun dueWith(code: String?): ZmdtStatementTask {
+        val a = entrance()
+        if (code != null) EntranceScope.within(EntranceScope.of(a)) { entries.identifiers(a, EnterIdentifiers(municipalityCode = code), nobody) }
+        return waste.task(a, 2027, nobody)
+    }
+
+    @Test
+    fun `PM-REG-006 the year's task is due on the day the entrance's municipality sets, and names the ordinance`() {
+        val task = dueWith("TST01")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2027-09-09"))
+        assertThat(task.dueNote).isNull()
+        assertThat(task.dueBasis).isEqualTo("municipality TST01: a test ordinance (unverified)")
+    }
+
+    @Test
+    fun `PM-REG-006 with no municipality recorded, or no row for it, the task carries no due day`() {
+        val none = dueWith(null)
+        assertThat(none.dueOn).isNull()
+        assertThat(none.dueBasis).isNull()
+        assertThat(none.dueNote).isEqualTo(MunicipalWaste.NO_DUE_DAY)
+
+        val unlisted = dueWith("TST02")
+        assertThat(unlisted.dueOn).isNull()
+        assertThat(unlisted.dueBasis).isNull()
+        assertThat(unlisted.dueNote).contains("no municipal deadline recorded for TST02")
+    }
+
+    @Test
+    fun `PM-REG-006 a municipality code is recorded with who and when, a later one stands, and another form is refused`() {
+        val a = entrance()
+        EntranceScope.within(EntranceScope.of(a)) {
+            entries.identifiers(a, EnterIdentifiers(municipalityCode = "TST02"), nobody)
+            assertThat(entries.identifiers(a, EnterIdentifiers(municipalityCode = " TST01 "), nobody).municipalityCode).isEqualTo("TST01")
+            for (bad in listOf("tst01", "68134", "TST1", "TST001")) {
+                assertThatThrownBy { entries.identifiers(a, EnterIdentifiers(municipalityCode = bad), nobody) }
+                    .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-REG-006")
+            }
+        }
+        assertThat(
+            jdbc.queryForList(
+                "SELECT municipality_code FROM registry.condominium_identifier_entry WHERE entrance_id = ? AND entered_at IS NOT NULL ORDER BY entered_at",
+                String::class.java, a,
+            ),
+        ).containsExactly("TST02", "TST01")
     }
 
     @Test
