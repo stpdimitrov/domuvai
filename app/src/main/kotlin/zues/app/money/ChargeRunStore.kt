@@ -1,5 +1,6 @@
 package zues.app.money
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.stereotype.Service
@@ -49,6 +50,7 @@ class ChargeRunStore(
     private val events: ApplicationEventPublisher,
     private val goLive: GoLiveGate,
     private val deployment: Deployment,
+    @Value("\${domuvai.money.sale-split:BY_DUE_DAY}") private val saleSplit: SaleSplit = SaleSplit.BY_DUE_DAY,
 ) {
     // Rule: PM-FEE-012
     @Transactional
@@ -77,7 +79,7 @@ class ChargeRunStore(
         val unitsById = computed.units.associateBy { it.unitId.toString() }
         val runId = UUID.randomUUID()
 
-        val basisJson = BasisJson.of(run, computed.version.id, computed.counting)   // Rule: PM-FEE-012, PM-FEE-005 — the bill names its version and whom it counted
+        val basisJson = BasisJson.of(run, computed.version.id, computed.counting, saleSplit)   // Rule: PM-FEE-012, PM-FEE-005, PM-ORG-011
         aggregates.insert(
             ChargeRunRow(
                 id = runId,

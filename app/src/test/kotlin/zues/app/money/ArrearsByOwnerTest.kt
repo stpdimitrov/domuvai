@@ -15,6 +15,8 @@ import zues.app.registry.Units
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.util.Optional
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -36,7 +38,12 @@ class ArrearsByOwnerTest {
     private val holdings: Holdings = mock()
     private val changes: OwnershipChanges = mock()
     private val clock = Clock.fixed(Instant.parse("2026-07-31T22:30:00Z"), ZoneOffset.UTC)   // already 1 August in Sofia
-    private val service = ArrearsByOwnerService(postings, units, holdings, changes, clock)
+    private val runs: ChargeRunRepository = mock()
+
+    /** A term of no days: each debt falls due on its own date, or the next working day. */
+    private fun service(split: SaleSplit = SaleSplit.BY_DUE_DAY, term: Long = 0) = ArrearsByOwnerService(
+        postings, units, OwnerAttribution(holdings, changes, runs, TermStarts.OwnDate, split) { term }, clock,
+    )
 
     private fun row(amount: Long, on: String, settles: String? = null) = PostingRow(
         UUID.randomUUID(), entranceId, UUID.randomUUID(), Ledger.RECEIVABLE, unitId, amount, "EUR", LocalDate.parse(on), settles?.let(LocalDate::parse),
@@ -63,7 +70,7 @@ class ArrearsByOwnerTest {
     fun `PM-DEBT-012 arrears accrued before a transfer stay with the seller, and the buyer's period shows only its own`() {
         whenever(changes.changedOn(entranceId, LocalDate.parse("2026-08-01"))).thenReturn(listOf(transfer))
 
-        val split = service.forUnit(unitId, null)    // no day: the Sofia today, 2026-08-01
+        val split = service().forUnit(unitId, null)    // no day: the Sofia today, 2026-08-01
 
         assertThat(split.on).isEqualTo(LocalDate.parse("2026-08-01"))
         assertThat(split.periods).containsExactly(
@@ -78,7 +85,7 @@ class ArrearsByOwnerTest {
         val other = LocalDate.parse("2026-05-20")
         whenever(changes.changedOn(entranceId, LocalDate.parse("2026-05-31"))).thenReturn(listOf(other))
 
-        val split = service.forUnit(unitId, LocalDate.parse("2026-05-31"))
+        val split = service().forUnit(unitId, LocalDate.parse("2026-05-31"))
 
         assertThat(split.periods).containsExactly(OwnerPeriodArrears(null, null, listOf(OwnerOfRecord(seller, "1")), 5_000, 0, 5_000))
     }
@@ -87,8 +94,46 @@ class ArrearsByOwnerTest {
     fun `PM-DEBT-012 a debt dated on the transfer day is the new owner's`() {
         val periods = listOf(OwnerSplit.Period(null, transfer, emptyList()), OwnerSplit.Period(transfer, null, emptyList()))
 
-        val split = OwnerSplit.split(listOf(row(700, "2026-06-15"), row(300, "2026-06-14")), transfer, periods)
+        val split = OwnerSplit.totals(Attributed(periods, OwnerSplit.shares(listOf(row(700, "2026-06-15"), row(300, "2026-06-14"))) { charge ->
+            OwnerSplit.portions(SaleSplit.BY_DUE_DAY, periods, charge.amountMinor, YearMonth.parse("2026-06"), charge.valueDate)
+        }))
 
         assertThat(split.map { it.outstandingMinor }).containsExactly(300, 700)
+    }
+
+    @Test
+    fun `PM-ORG-011 a sale on the 14th splits the month's charge at the configured convention`() {
+        val sale = LocalDate.parse("2026-06-14")
+        whenever(holdings.inForce(eq(entranceId), any(), eq(TitleRole.OWN))).thenAnswer { call ->
+            HeldOn(listOf(held(if (call.getArgument<LocalDate>(1) < sale) seller else buyer)), emptyList())
+        }
+        whenever(changes.changedOn(eq(entranceId), any())).thenReturn(listOf(sale))
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(listOf(row(1_000, "2026-06-01")))
+        fun owed(split: SaleSplit, term: Long = 0) =
+            service(split, term).forUnit(unitId, LocalDate.parse("2026-07-31")).periods.map { it.outstandingMinor }
+
+        // the default: whole, to the owner on the due day — the seller's before the 14th, the buyer's from it
+        assertThat(owed(SaleSplit.BY_DUE_DAY)).containsExactly(1_000, 0)
+        assertThat(owed(SaleSplit.BY_DUE_DAY, term = 14)).containsExactly(0, 1_000)
+        // 13 of June's 30 days are the seller's: 433.33 cents rounds down, the remainder is the buyer's
+        assertThat(owed(SaleSplit.BY_DAYS)).containsExactly(433, 567)
+        assertThat(owed(SaleSplit.TO_SELLER, term = 14)).containsExactly(1_000, 0)
+    }
+
+    @Test
+    fun `PM-ORG-011 a charge follows the convention its run recorded, and a credit goes to the seller's part first`() {
+        val june = LocalDate.parse("2026-06-01")
+        val charge = row(3_000, "2026-06-01")
+        whenever(runs.findById(charge.journalId)).thenReturn(
+            Optional.of(ChargeRunRow(charge.journalId, entranceId, "2026-06", june, JsonbValue("""{"saleSplit":"BY_DAYS"}"""), "h", "l", "e", RUN_ISSUED)),
+        )
+        whenever(changes.changedOn(eq(entranceId), any())).thenReturn(listOf(transfer))
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(listOf(charge, row(-1_500, "2026-07-02", settles = "2026-06-01")))
+
+        // the deployment now says TO_SELLER; the issued run still splits 14 days to 16
+        val periods = service(SaleSplit.TO_SELLER).forUnit(unitId, LocalDate.parse("2026-07-31")).periods
+
+        assertThat(periods.map { it.chargedMinor }).containsExactly(1_400, 1_600)
+        assertThat(periods.map { it.settledMinor }).containsExactly(1_400, 100)
     }
 }
