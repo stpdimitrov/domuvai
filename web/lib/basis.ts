@@ -59,3 +59,14 @@ export const asPreviewed = (previewed: string, versionId: string, request: RunRe
 // Rule: PM-FEE-010
 export const multipleFields = (multiple: string, decision: string): { businessMultiplier?: number; businessMultiplierDecisionId?: string } =>
   multiple ? { businessMultiplier: Number(multiple), ...(decision && { businessMultiplierDecisionId: decision }) } : {};
+
+/** The named costs, in words: a line's item or a metered one. */
+export const ITEM = { CONCIERGE: "Портиер", WATER: "Вода", HEATING: "Отопление" };
+
+/**
+ * The preview's warnings, as the API serves them: each unit a metered line did not bill, nothing estimated. Such a run is
+ * refused on issue. Rule: PM-FEE-017. The unit is named by the designation the preview itself gives it.
+ */
+// Rule: PM-FEE-017
+export const missingReadingWords = (run: Schemas["ChargeRunResponse"]): string[] =>
+  run.missingReadings.map((m) => `Няма показание за ${ITEM[m.item as keyof typeof ITEM] ?? m.item} на обект ${run.charges.find((c) => c.unitId === m.unitId)?.designation ?? m.unitId}: не е начислено и издаването ще бъде отказано (PM-FEE-017).`);

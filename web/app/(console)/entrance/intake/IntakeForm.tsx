@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { Schemas } from "@/lib/api/client";
+import { ITEM } from "@/lib/basis";
 import { eur } from "@/lib/money";
 import { intake, type ProfileState } from "./actions";
 import { statusOf } from "./status";
@@ -30,7 +31,6 @@ const named = (f: Field) => `${FIELD[f] ?? f} (${f})`;
 /** The law's streams, keys and named costs (PM-FEE-001, PM-FEE-011), the API's codes in words. */
 const STREAM = { MANAGEMENT: "Управление", MAINTENANCE: "Поддръжка", REPAIR_FUND: "Фонд за ремонт" };
 const KEY = { PER_PERSON: "на живущ", BY_IDEAL_PARTS: "по идеални части", PER_UNIT: "на обект" };
-const ITEM = { CONCIERGE: "Портиер", WATER: "Вода", HEATING: "Отопление" };
 /** The rows of the tariff form: no script adds one, so a few stand ready and the empty ones are left out. */
 const LINES = 4;
 const options = (words: Record<string, string>) => Object.entries(words).map(([code, w]) => <option key={code} value={code}>{w} ({code})</option>);

@@ -15,7 +15,8 @@ import { AssociationForm, BulstatForm, ContractForm, InsuranceForm } from "./Ass
 import { foundingShown, generatedLine, STEP } from "@/lib/obligations";
 import { ActForm } from "@/app/(console)/ActForm";
 import { documentsOf } from "../documents";
-import { fileStep, generateAgreement } from "./associationActions";
+import { declareActivity, fileStep, generateAgreement } from "./associationActions";
+import { ANSWERS, yearRow } from "@/lib/associationActivity";
 import { bulstatLine, contractShown, insuranceShown, renewalNote } from "@/lib/firmRecords";
 import { endAccess, grantAccess } from "./municipalActions";
 import { endable, grantLine } from "@/lib/municipalAccess";
@@ -48,10 +49,12 @@ const STANDING: Record<string, string> = { IN_TERM: "в мандат", ELECTION_
  * and the form that records a policy (Rule: PM-PMC-003).
  * WEB-149: the municipality's access is granted and ended here (Rule: PM-SEC-001).
  * WEB-151: its accesses are listed as the API reads them, and one is ended by choosing it from them (Rule: PM-SEC-001).
+ * WEB-161: where an association manages it, the years answered or with a reporting task, and the form that records the
+ * board's answer for one (Rule: PM-REG-012).
  */
-// Rule: PM-GOV-012, PM-SYS-003, PM-REG-005, PM-PMC-006, PM-PMC-002, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
-export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; filed?: string; document?: string; stored?: string }> }) {
-  const { entrance: asked, filed, document, stored } = await searchParams;
+// Rule: PM-REG-012, PM-GOV-012, PM-SYS-003, PM-REG-005, PM-PMC-006, PM-PMC-002, PM-PMC-003, PM-PMC-014, PM-GOV-003, PM-GOV-004, PM-GOV-005, PM-GOV-009, PM-FUND-004, PM-PMC-001, PM-SEC-001, PM-GOV-011, PM-GOV-013, PM-ORG-006, PM-ORG-007
+export default async function MandatesPage({ searchParams }: { searchParams: Promise<{ entrance?: string; filed?: string; document?: string; stored?: string; declared?: string }> }) {
+  const { entrance: asked, filed, document, stored, declared } = await searchParams;
   const view = await entranceAt(asked);
   const read = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates", { params: { path: { entranceId: view.entrance.id } } })) : null;
   const refusals = view.kind === "ok" ? await reach(() => api.GET("/api/identity/entrances/{entranceId}/mandates/refusals", { params: { path: { entranceId: view.entrance.id } } })) : null;
@@ -71,6 +74,9 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
     ? await reach(() => api.GET("/api/compliance/entrances/{entranceId}/founding-filings", { params: { path: { entranceId: view.entrance.id } } }))
     : null;
   const filings = founding?.data ? foundingShown(founding.data) : null;
+  const activity = association && view.kind === "ok"
+    ? await reach(() => api.GET("/api/compliance/entrances/{entranceId}/association-activity", { params: { path: { entranceId: view.entrance.id } } }))
+    : null;
   const contracts = view.kind === "ok" && form === CLOSED_COMPLEX
     ? await reach(() => api.GET("/api/registry/entrances/{entranceId}/management-contracts", { params: { path: { entranceId: view.entrance.id } } }))
     : null;
@@ -154,6 +160,24 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
                 fields={[
                   { name: "step", label: "Стъпка", options: Object.entries(STEP).map(([value, label]) => ({ value, label })) },
                   { name: "happenedOn", label: "Ден", type: "date" },
+                  { name: "document", label: "Документ за доказателство", options: evidence?.offers ?? [] },
+                  { name: "file", label: "или качете файл", type: "file" },
+                ]} />
+              <div className="acct-title">Годишна декларация за дейността на сдружението</div>
+              {declared && activity?.data?.some((y) => String(y.year) === declared && y.declaration) && <div role="status">Отговорът за {declared} г. е записан.</div>}
+              {!activity && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
+              {activity && !activity.data && <div className="as-refused" role="alert">{unansweredBy(activity, "декларациите за дейността")}</div>}
+              {activity?.data?.length === 0 && <div>Няма отговорена година и няма задача за отчет.</div>}
+              <ul data-activity>
+                {activity?.data?.map(yearRow).map((y) => (
+                  <li key={y.year}>{y.title} · {y.answer}{y.evidence && <> · документ <code>{y.evidence}</code></>}{y.task && <div className="as-hint">{y.task}</div>}</li>
+                ))}
+              </ul>
+              <ActForm act={declareActivity} hidden={{ entrance: view.entrance.id }} title="Отговор за приключила година" button="Запиши отговора"
+                hint="Отговаря управителният съвет или управителят, с документ за доказателство. Един отговор за година."
+                fields={[
+                  { name: "year", label: "Година" },
+                  { name: "answer", label: "Имаше ли дейност извън чл. 25, ал. 1 ЗУЕС?", options: ANSWERS },
                   { name: "document", label: "Документ за доказателство", options: evidence?.offers ?? [] },
                   { name: "file", label: "или качете файл", type: "file" },
                 ]} />
