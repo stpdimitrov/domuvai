@@ -8350,6 +8350,7 @@ export interface components {
             chargeablePersons: number;
             designation: string;
             lines: components["schemas"]["ChargeLineResponse"][];
+            persons: string;
             /** Format: int64 */
             totalMinor: number;
             unitId: string;

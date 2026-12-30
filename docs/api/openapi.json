@@ -14204,6 +14204,9 @@
             },
             "type": "array"
           },
+          "persons": {
+            "type": "string"
+          },
           "totalMinor": {
             "format": "int64",
             "type": "integer"
@@ -14216,6 +14219,7 @@
           "chargeablePersons",
           "designation",
           "lines",
+          "persons",
           "totalMinor",
           "unitId"
         ],
