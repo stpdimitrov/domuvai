@@ -10,6 +10,7 @@ object NamedRead {
     const val PROXIES = "the assembly's proxies, named"
     const val VOTES = "the item's votes, named"
     const val PAPERS = "the assembly's papers, named"
+    const val QES_NAME = "an absentee ballot's qualified signature, its certificate's name matched (PM-GA-018)"
 }
 
 /**

@@ -188,8 +188,25 @@ export interface paths {
         /** How each absent owner voted on an item, ballot by ballot in the order entered — their choice for each unit, its weight and the declaration it came from; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else, the owner whose ballot it is included, is a 403 naming PM-SEC-002, and every read is entered */
         get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
         put?: never;
-        /** Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
+        /** Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan, or from the generated ballot document signed with a qualified electronic signature (signature QES, the document's SHA-256, the signature artefact attached as qes, base64, with the enterer's confirmation that its certificate names the owner): accepted only when the provider's validation reports a qualified signature over that hash, from an issuer on the EU trusted list, on a certificate valid at signing, signed within the absentee window, and the certificate's name is the owner's of record — anything less, or QES with nothing attached, is a 409 naming PM-GA-018, and with no provider configured a 503; the validation is kept beside the ballot, never the artefact; one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409 */
         post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ballot document an absent owner signs with a qualified electronic signature for one choice on an item — the text the platform generates for that owner, sitting and choice, and its SHA-256, the hash the signature must be over; on an item tagged for absentee ballots, closed, whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017); for whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403 */
+        get: operations["get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_document"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3933,6 +3950,9 @@ export interface components {
             id: string;
             /** Format: uuid */
             ownerPartyId: string;
+            qesProvider?: string;
+            /** Format: date-time */
+            qesSignedAt?: string;
             receivedOn: string;
             /** Format: date-time */
             recordedAt: string;
@@ -4358,12 +4378,17 @@ export interface components {
             /** Format: int32 */
             sessionNo: number;
         };
+        BallotDocument: {
+            document: string;
+            sha256: string;
+        };
         BallotRequest: {
             choice: string;
             documentRef: string;
             documentSha256: string;
             /** Format: uuid */
             ownerPartyId: string;
+            qes?: components["schemas"]["QesAttached"];
             receivedOn: string;
             signature: string;
         };
@@ -7068,6 +7093,10 @@ export interface components {
             rules: string[];
             text: string;
         };
+        QesAttached: {
+            nameMatchConfirmed: boolean;
+            signature: string;
+        };
         QuorumView: {
             cannotWeigh: string[];
             /** Format: uuid */
@@ -9491,6 +9520,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
         };
     };
     post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots: {
@@ -9556,6 +9596,99 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_document: {
+        parameters: {
+            query: {
+                ownerPartyId: string;
+                choice: string;
+            };
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotDocument"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
