@@ -10,30 +10,30 @@ import java.time.format.DateTimeParseException
 class MunicipalitiesTest {
 
     // fixtures, not any municipality's ordinance: never shipped
-    private val row = ZmdtStatementRow("99998", "02-01", "a test ordinance", "2027-01-01", "2027-12-31")
+    private val row = ZmdtStatementRow("ZZZ98", "02-01", "a test ordinance", "2027-01-01", "2027-12-31")
     private val next = row.copy(dueMonthDay = "03-01", validFrom = "2028-01-01", validTo = null)
 
     @Test
     fun `PM-REG-006 the shipped table is empty, so no municipality has a due day`() {
         assertTrue(ZMDT_USERS_STATEMENTS.rows.isEmpty())
-        assertNull(ZMDT_USERS_STATEMENTS.inForce("99998", "2027-06-01"))
+        assertNull(ZMDT_USERS_STATEMENTS.inForce("ZZZ98", "2027-06-01"))
     }
 
     @Test
     fun `PM-REG-006 a row is returned on its first and last day and not outside them, nor to another municipality`() {
         val table = ZmdtStatementTable(listOf(row))
-        assertNull(table.inForce("99998", "2026-12-31"))
-        assertEquals(row, table.inForce("99998", "2027-01-01"))
-        assertEquals(row, table.inForce("99998", "2027-12-31"))
-        assertNull(table.inForce("99998", "2028-01-01"))
-        assertNull(table.inForce("99999", "2027-06-01"))
+        assertNull(table.inForce("ZZZ98", "2026-12-31"))
+        assertEquals(row, table.inForce("ZZZ98", "2027-01-01"))
+        assertEquals(row, table.inForce("ZZZ98", "2027-12-31"))
+        assertNull(table.inForce("ZZZ98", "2028-01-01"))
+        assertNull(table.inForce("ZZZ99", "2027-06-01"))
     }
 
     @Test
     fun `PM-REG-006 successive rows each answer for their own dates, and two municipalities may share dates`() {
-        val table = ZmdtStatementTable(listOf(next, row, row.copy(municipality = "99999")))
-        assertEquals(row, table.inForce("99998", "2027-12-31"))
-        assertEquals(next, table.inForce("99998", "2030-01-01"))
+        val table = ZmdtStatementTable(listOf(next, row, row.copy(municipality = "ZZZ99")))
+        assertEquals(row, table.inForce("ZZZ98", "2027-12-31"))
+        assertEquals(next, table.inForce("ZZZ98", "2030-01-01"))
     }
 
     @Test
@@ -52,8 +52,8 @@ class MunicipalitiesTest {
     private fun unreadable(bad: ZmdtStatementRow) = assertThrows(DateTimeParseException::class.java) { ZmdtStatementTable(listOf(bad)) }
 
     @Test
-    fun `PM-REG-006 a municipality not in five-digit EKATTE form is refused`() {
-        listOf("", " ", "9999", "999980", " 99998", "99998 ", "TEST-A").forEach { refused(row.copy(municipality = it)) }
+    fun `PM-REG-006 a municipality not in the EKATTE municipality form is refused`() {
+        listOf("", " ", "68134", "zzz98", "ZZ98", "ZZZ9", "ZZZ980", "ЗЗЗ98", " ZZZ98", "ZZZ98 ").forEach { refused(row.copy(municipality = it)) }
     }
 
     @Test
@@ -81,13 +81,13 @@ class MunicipalitiesTest {
     fun `PM-REG-006 a row ending before it starts is refused, and a row of one day is kept`() {
         refused(row.copy(validTo = "2026-12-31"))
         val oneDay = row.copy(validTo = row.validFrom)
-        assertEquals(oneDay, ZmdtStatementTable(listOf(oneDay)).inForce("99998", "2027-01-01"))
+        assertEquals(oneDay, ZmdtStatementTable(listOf(oneDay)).inForce("ZZZ98", "2027-01-01"))
     }
 
     @Test
     fun `PM-REG-006 a row added to the table without its own sign-off entry is refused`() {
         val added = zmdtLawRows(row)
-        assertEquals("99998|02-01|a test ordinance|2027-01-01|verified=false", added.single().key)
+        assertEquals("ZZZ98|02-01|a test ordinance|2027-01-01|verified=false", added.single().key)
         assertEquals("PM-REG-006", added.single().rule)
         assertEquals(1, lawRowRefusals(added, emptySet(), emptyList()).size)
     }
