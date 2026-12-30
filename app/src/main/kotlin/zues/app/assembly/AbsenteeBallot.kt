@@ -15,6 +15,7 @@ import zues.app.evidence.QesValidator
 import zues.app.identity_org.PartyNames
 import zues.app.policy.Action
 import zues.app.policy.Asking
+import zues.app.registry.Holding
 import zues.app.registry.Holdings
 import zues.app.registry.TitleRole
 import zues.kernel.CivilDate
@@ -121,8 +122,13 @@ fun withinAbsenteeWindow(decidedOn: CivilDate, receivedOn: CivilDate, today: Civ
 fun signedDeclaration(signature: String, documentRef: String, documentSha256: String) {
     require(signature == "HANDWRITTEN" || signature == "QES") { "a ballot is a handwritten-signed declaration or signed with a qualified electronic signature, not \"$signature\" (PM-GA-018)" }
     require(documentRef.isNotBlank()) { "a ballot names the declaration it is entered from" }
-    require(Regex("^[0-9a-f]{64}$").matches(documentSha256)) { "a ballot carries the SHA-256 of the declaration's scan, 64 hex digits" }
+    documentHash(documentSha256)
 }
+
+/** The form of a ballot's hash, asked of it both as it is validated and as it is recorded. */
+// Rule: PM-GA-018
+private fun documentHash(sha256: String) =
+    require(Regex("^[0-9a-f]{64}$").matches(sha256)) { "a ballot carries the SHA-256 of the declaration's scan, 64 hex digits" }
 
 /** The version of the ballot document's template, stored with each QES ballot so its hash is reproduced; a new wording is a new version. */
 const val BALLOT_TEMPLATE = "absentee-ballot/1"
@@ -148,30 +154,81 @@ private fun sha256Hex(bytes: ByteArray): String = java.security.MessageDigest.ge
 
 private fun String.asNamed() = trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
 
+/** The four things PM-GA-018 asks of a QES ballot (docs/legal/assumptions-2026-12-30.md §A8 a–d). */
+enum class QesCheckName { BALLOT_HASH, QUALIFIED_SIGNATURE, SIGNING_TIME, SIGNER_NAME }
+
+/** One check's verdict: [reason] says why it failed, and is absent where it passed. */
+data class QesCheck(val check: QesCheckName, val passed: Boolean, val reason: String? = null)
+
 /**
- * A QES ballot is accepted only when all four hold (PM-GA-018, docs/legal/assumptions-2026-12-30.md §A8): (a) the
- * ballot's hash is the generated document's, and the signature is over it; (b) the provider reports a qualified
- * signature, its issuer on the EU trusted list, its certificate valid at the signing time; (c) it was signed no earlier
- * than [opensAt], the instant the item's decision was taken, on or before the day it was received, and no later than the
- * absentee window's last day (PM-GA-017); (d) the certificate's name is the owner's of record and the enterer confirmed
- * it — a name withheld from the enterer is its own refusal. Anything less is a [QesRefused].
+ * The four checks of a QES ballot (PM-GA-018, §A8), each with its first failure: (a) the ballot's hash is the generated
+ * document's, and the signature is over it; (b) the provider reports a qualified signature, its issuer on the EU trusted
+ * list, its certificate valid at the signing time; (c) it was signed no earlier than [opensAt], the instant the item's
+ * decision was taken, on or before the day it was received, and no later than the absentee window's last day (PM-GA-017);
+ * (d) the certificate's name is the owner's of record — a name withheld from the enterer fails on its own.
  */
 // Rule: PM-GA-018
 // Rule: PM-GA-017
-fun qualifiedBallot(generated: BallotDocument, documentSha256: String, v: QesValidation, opensAt: Instant, receivedOn: CivilDate, closes: CivilDate, nameOfRecord: String?, confirmed: Boolean) {
-    if (documentSha256 != generated.sha256) throw QesRefused("the ballot's hash is not the SHA-256 of the ballot document generated for this owner, sitting and choice")
-    if (v.signedHash.lowercase(Locale.ROOT) != generated.sha256) throw QesRefused("the signature is over another hash than the ballot document's")
-    if (!v.qualified) throw QesRefused("the provider reports an electronic signature that is not qualified")
-    if (!v.trustedListIssuer) throw QesRefused("the certificate's issuer is not a qualified trust service provider on the EU trusted list")
-    if (!v.certificateValidAtSigning) throw QesRefused("the certificate was not valid at the signing time")
+fun qesChecks(generated: BallotDocument, documentSha256: String, v: QesValidation, opensAt: Instant, receivedOn: CivilDate, closes: CivilDate, nameOfRecord: String?): List<QesCheck> {
     val signedOn = toSofiaDate(v.signedAt)
-    if (v.signedAt < opensAt) throw QesRefused("it was signed at ${v.signedAt}, before the item's decision was taken at $opensAt")
-    if (signedOn > receivedOn) throw QesRefused("it was signed on $signedOn, after the day it is entered as received, $receivedOn")
-    if (signedOn > closes) throw QesRefused("it was signed on $signedOn, after the absentee window's last day, $closes")
-    if (nameOfRecord == null) throw QesRefused("the owner's name of record is withheld from whoever enters it — only one who may read the book (PM-BOOK-006) can match the certificate's name")
-    if (v.certificateName.asNamed() != nameOfRecord.asNamed()) throw QesRefused("the certificate's name is not the owner's name of record")
+    fun verdict(check: QesCheckName, failure: String?) = QesCheck(check, failure == null, failure)
+    return listOf(
+        verdict(
+            QesCheckName.BALLOT_HASH,
+            when {
+                documentSha256 != generated.sha256 -> "the ballot's hash is not the SHA-256 of the ballot document generated for this owner, sitting and choice"
+                v.signedHash.lowercase(Locale.ROOT) != generated.sha256 -> "the signature is over another hash than the ballot document's"
+                else -> null
+            },
+        ),
+        verdict(
+            QesCheckName.QUALIFIED_SIGNATURE,
+            when {
+                !v.qualified -> "the provider reports an electronic signature that is not qualified"
+                !v.trustedListIssuer -> "the certificate's issuer is not a qualified trust service provider on the EU trusted list"
+                !v.certificateValidAtSigning -> "the certificate was not valid at the signing time"
+                else -> null
+            },
+        ),
+        verdict(
+            QesCheckName.SIGNING_TIME,
+            when {
+                v.signedAt < opensAt -> "it was signed at ${v.signedAt}, before the item's decision was taken at $opensAt"
+                signedOn > receivedOn -> "it was signed on $signedOn, after the day it is entered as received, $receivedOn"
+                signedOn > closes -> "it was signed on $signedOn, after the absentee window's last day, $closes"
+                else -> null
+            },
+        ),
+        verdict(
+            QesCheckName.SIGNER_NAME,
+            when {
+                nameOfRecord == null -> NAME_WITHHELD
+                v.certificateName.asNamed() != nameOfRecord.asNamed() -> "the certificate's name is not the owner's name of record"
+                else -> null
+            },
+        ),
+    )
+}
+
+private const val NOTHING_ATTACHED = "a portal entry without a qualified electronic signature attached"
+
+private const val NAME_WITHHELD = "the owner's name of record is withheld from whoever enters it — only one who may read the book (PM-BOOK-006) can match the certificate's name"
+
+/**
+ * A QES ballot is accepted only when all four [qesChecks] hold and the enterer confirmed that the certificate names the
+ * owner (§A8 d). Anything less is a [QesRefused].
+ */
+// Rule: PM-GA-018
+fun qualifiedBallot(generated: BallotDocument, documentSha256: String, v: QesValidation, opensAt: Instant, receivedOn: CivilDate, closes: CivilDate, nameOfRecord: String?, confirmed: Boolean) {
+    qesChecks(generated, documentSha256, v, opensAt, receivedOn, closes, nameOfRecord).firstOrNull { !it.passed }?.let { throw QesRefused(it.reason!!) }
     if (!confirmed) throw QesRefused("whoever enters it has not confirmed that the certificate names the owner")
 }
+
+/** A QES ballot to validate before it is recorded: what the record call takes of the owner, choice and signature. */
+data class BallotValidationRequest(val ownerPartyId: UUID, val choice: String, val documentSha256: String, val receivedOn: String, val qesSignature: String)
+
+/** What the provider and the four checks say of a QES ballot, before it is recorded: [acceptable] when all pass. Nothing is kept. */
+data class BallotValidationView(val signerName: String, val provider: String, val signedAt: Instant, val acceptable: Boolean, val checks: List<QesCheck>)
 
 /**
  * The QES side of an absentee ballot (PM-GA-018): the provider's validation through the evidence module's port, and the
@@ -233,6 +290,69 @@ class AbsenteeBallotService(
     }
 
     /**
+     * What the four checks say of a QES ballot before it is recorded (PM-GA-018, §A8), for whoever runs the assembly
+     * (RECORD_VOTE, PM-SEC-001), so that they see the certificate's name before confirming that it names the owner. The
+     * ballot must be one [enter] would take; no ballot and no key is written. The name of record is read as [enter]
+     * reads it, so each answered call is in the book's access log (PM-SEC-004, PM-BOOK-007); one from whom that name is
+     * withheld is refused, and is given no name at all.
+     */
+    // Rule: PM-GA-018
+    // Rule: PM-GA-017
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
+    @Transactional
+    fun validate(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, request: BallotValidationRequest): BallotValidationView {
+        acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
+        val chose = VoteChoice.entries.firstOrNull { it.name == request.choice } ?: throw IllegalArgumentException("a ballot is FOR, AGAINST or ABSTAIN, not \"${request.choice}\"")
+        documentHash(request.documentSha256)
+        val artefact = decoded(request.qesSignature)
+        if (artefact.isEmpty()) throw QesRefused(NOTHING_ATTACHED)
+        val receivedOn = day(request.receivedOn)
+        val open = openTo(entranceId, assemblyId, itemId, request.ownerPartyId, receivedOn)
+        val (provider, validation) = qesEvidence.validate(artefact)
+        val nameOfRecord = qesEvidence.nameOfRecord(entranceId, who, request.ownerPartyId) ?: throw QesRefused(NAME_WITHHELD)
+        val checks = qesChecks(open.document(chose), request.documentSha256, validation, open.decision.decidedAt, receivedOn.toString(), open.closes, nameOfRecord)
+        return BallotValidationView(validation.certificateName, provider, validation.signedAt, checks.all { it.passed }, checks)
+    }
+
+    private fun decoded(signature: String): ByteArray =
+        runCatching { Base64.getDecoder().decode(signature) }.getOrElse { throw IllegalArgumentException("a QES is attached as base64") }
+
+    private fun day(receivedOn: String): LocalDate =
+        runCatching { LocalDate.parse(receivedOn) }.getOrElse { throw IllegalArgumentException("receivedOn is a day, yyyy-MM-dd") }
+
+    /** An item on which [owner] may have an absentee ballot entered, received on a given day: what it is checked against and weighed by. */
+    private inner class Open(
+        val entranceId: UUID, val assemblyId: UUID, val item: AgendaItem, val decision: Decision, val sessionNo: Int, val owner: UUID, val closes: CivilDate, val theirs: List<Holding>,
+    ) {
+        fun document(choice: VoteChoice) = ballotDocument(entranceId, assemblyId, sessionNo, item.id, item.itemType, rows.itemText(item), owner, choice)
+    }
+
+    // Rule: PM-GA-017
+    private fun openTo(entranceId: UUID, assemblyId: UUID, itemId: UUID, owner: UUID, receivedOn: LocalDate): Open {
+        val (item, decision) = heldOn(entranceId, assemblyId, itemId)
+        check(absenteeVotingOn(item.itemType, toSofiaDate(decision.decidedAt)) != null) {   // a backstop for an item tagged before the type was checked
+            "absent owners vote in writing only on a decision under чл. 17 ал. 2 т. 3–6, from 2023-12-31 — not on an item of type ${item.itemType} (PM-GA-017)"
+        }
+        val decidedOn = toSofiaDate(decision.decidedAt)
+        withinAbsenteeWindow(decidedOn, receivedOn.toString(), toSofiaDate(clock.instant()))
+        val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.sessionNo == decision.sessionNo }
+        require(attendance.register(entranceId, assemblyId, sitting.sessionNo).none { owner in it.represented }) {
+            "this owner was represented at the sitting: they voted there, not by an absentee ballot (PM-GA-017)"
+        }
+        check(ballots.findByAgendaItemId(itemId).none { it.partyId == owner }) { "this owner's ballot on the item is entered" }
+
+        val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN)
+        val bothRoles = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.USR).holdings.map { it.unitId }.toSet()
+        val theirs = owned.holdings.filter { it.partyId == owner }
+        require(theirs.isNotEmpty()) { "this party owns no unit of the entrance on the sitting's day" }
+        check(theirs.none { it.unitId in bothRoles || it.unitId in owned.overHeldUnitIds }) {
+            "a unit of this owner has both an owner and a holder of a right of use, or is owned for more than the whole of it: it is not weighed, so not voted on (TODO(legal): PM-GA-012, PM-ORG-005)"
+        }
+        return Open(entranceId, assemblyId, item, decision, sitting.sessionNo, owner, standing(decidedOn, null, decidedOn).absenteeCloses, theirs)
+    }
+
+    /**
      * Enters [request]'s ballot on [itemId], by whoever runs the assembly (RECORD_VOTE, PM-SEC-001): the item is tagged
      * eligible and closed, its sitting decided to hold absentee voting on it (PM-GA-017), the owner was not represented at its sitting, and has no ballot on it yet. One row per unit
      * they own on the sitting's day, weighed as a vote is. The request carries [key] (PM-SYS-014): the same request under
@@ -249,13 +369,13 @@ class AbsenteeBallotService(
         val idempotencyKey = IdempotencyKey(key)
         val chose = VoteChoice.entries.firstOrNull { it.name == request.choice } ?: throw IllegalArgumentException("a ballot is FOR, AGAINST or ABSTAIN, not \"${request.choice}\"")
         signedDeclaration(request.signature, request.documentRef, request.documentSha256)
-        val artefact = request.qes?.let { runCatching { Base64.getDecoder().decode(it.signature) }.getOrElse { throw IllegalArgumentException("a QES is attached as base64") } }
+        val artefact = request.qes?.let { decoded(it.signature) }
         if (request.signature == "QES") {
-            if (artefact == null || artefact.isEmpty()) throw QesRefused("a portal entry without a qualified electronic signature attached")
+            if (artefact == null || artefact.isEmpty()) throw QesRefused(NOTHING_ATTACHED)
         } else {
             require(artefact == null) { "a handwritten-signed declaration attaches no electronic signature" }
         }
-        val receivedOn = runCatching { LocalDate.parse(request.receivedOn) }.getOrElse { throw IllegalArgumentException("receivedOn is a day, yyyy-MM-dd") }
+        val receivedOn = day(request.receivedOn)
         assemblies.lock(assemblyId, entranceId) ?: throw NoSuchElementException("no assembly $assemblyId in entrance $entranceId")   // one ballot per owner, never two at once
         val fields = listOf(assemblyId, itemId, by.party, request.ownerPartyId, chose.name, request.signature, request.documentRef.trim(), request.documentSha256, receivedOn) +
             (artefact?.let { listOf(sha256Hex(it), request.qes!!.nameMatchConfirmed) } ?: emptyList())   // a handwritten ballot hashes as it did before QES
@@ -265,38 +385,19 @@ class AbsenteeBallotService(
             KeyDecision.Reused -> throw IdempotencyKeyReused("Idempotency-Key $key was used for another request (PM-SYS-014)")
             KeyDecision.Apply -> Unit
         }
-        val (item, decision) = heldOn(entranceId, assemblyId, itemId)
-        check(absenteeVotingOn(item.itemType, toSofiaDate(decision.decidedAt)) != null) {   // a backstop for an item tagged before the type was checked
-            "absent owners vote in writing only on a decision under чл. 17 ал. 2 т. 3–6, from 2023-12-31 — not on an item of type ${item.itemType} (PM-GA-017)"
-        }
-        val decidedOn = toSofiaDate(decision.decidedAt)
-        withinAbsenteeWindow(decidedOn, receivedOn.toString(), toSofiaDate(clock.instant()))
-        val sitting = sittings.findByAssemblyIdOrderBySessionNo(assemblyId).single { it.sessionNo == decision.sessionNo }
         val owner = request.ownerPartyId
-        require(attendance.register(entranceId, assemblyId, sitting.sessionNo).none { owner in it.represented }) {
-            "this owner was represented at the sitting: they voted there, not by an absentee ballot (PM-GA-017)"
-        }
-        check(ballots.findByAgendaItemId(itemId).none { it.partyId == owner }) { "this owner's ballot on the item is entered" }
-
-        val owned = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.OWN)
-        val bothRoles = holdings.inForce(entranceId, sitting.weighedOn, TitleRole.USR).holdings.map { it.unitId }.toSet()
-        val theirs = owned.holdings.filter { it.partyId == owner }
-        require(theirs.isNotEmpty()) { "this party owns no unit of the entrance on the sitting's day" }
-        check(theirs.none { it.unitId in bothRoles || it.unitId in owned.overHeldUnitIds }) {
-            "a unit of this owner has both an owner and a holder of a right of use, or is owned for more than the whole of it: it is not weighed, so not voted on (TODO(legal): PM-GA-012, PM-ORG-005)"
-        }
+        val open = openTo(entranceId, assemblyId, itemId, owner, receivedOn)
         val qes = artefact?.let {
             val validated = qesEvidence.validate(it)
             qualifiedBallot(
-                ballotDocument(entranceId, assemblyId, sitting.sessionNo, itemId, item.itemType, rows.itemText(item), owner, chose), request.documentSha256, validated.second,
-                decision.decidedAt, receivedOn.toString(), standing(decidedOn, null, decidedOn).absenteeCloses,
+                open.document(chose), request.documentSha256, validated.second, open.decision.decidedAt, receivedOn.toString(), open.closes,
                 qesEvidence.nameOfRecord(entranceId, who, owner), request.qes!!.nameMatchConfirmed,
             )
             validated
         }
         val made = keys.keep(entranceId, idempotencyKey, VoteRequestKeys.ENTER_ABSENTEE_BALLOT, asked)
         val now = clock.instant()
-        return theirs.groupBy { it.unitId }.map { (unit, held) ->
+        return open.theirs.groupBy { it.unitId }.map { (unit, held) ->
             aggregates.insert(
                 AbsenteeBallot(
                     UUID.randomUUID(), entranceId, assemblyId, itemId, owner, unit, held.fold(BigDecimal.ZERO) { sum, h -> sum + BigDecimal(h.idealParts) },

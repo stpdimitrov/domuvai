@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate a QES ballot without recording it, so that whoever enters it sees the certificate's name before confirming that it names the owner: the owner, choice, ballot document's SHA-256, day received and signature artefact (base64) of the record call, on a ballot that call would take. Answers the signer's name as the certificate states it, the provider, the signing time and the verdict of each of the four checks (ballot hash, qualified signature, signing time, signer's name), acceptable when all pass; nothing is stored. Nothing attached is a 409 naming PM-GA-018, and so is a caller from whom the owner's name of record is withheld, who is given no name; with no provider configured a 503. For whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Each answered call is entered in the book's access log as the record call's read of the name is */
+        post: operations["post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_validation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-merge": {
         parameters: {
             query?: never;
@@ -4468,6 +4485,22 @@ export interface components {
             receivedOn: string;
             signature: string;
         };
+        BallotValidationRequest: {
+            choice: string;
+            documentSha256: string;
+            /** Format: uuid */
+            ownerPartyId: string;
+            qesSignature: string;
+            receivedOn: string;
+        };
+        BallotValidationView: {
+            acceptable: boolean;
+            checks: components["schemas"]["QesCheck"][];
+            provider: string;
+            /** Format: date-time */
+            signedAt: string;
+            signerName: string;
+        };
         BgnOriginLine: {
             account: string;
             /** Format: int64 */
@@ -7221,6 +7254,12 @@ export interface components {
             nameMatchConfirmed: boolean;
             signature: string;
         };
+        QesCheck: {
+            /** @enum {string} */
+            check: "BALLOT_HASH" | "QUALIFIED_SIGNATURE" | "SIGNING_TIME" | "SIGNER_NAME";
+            passed: boolean;
+            reason?: string;
+        };
         QuorumView: {
             cannotWeigh: string[];
             /** Format: uuid */
@@ -9772,6 +9811,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BallotDocument"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_validation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                assemblyId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BallotValidationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotValidationView"];
                 };
             };
             /** @description Bad Request */
