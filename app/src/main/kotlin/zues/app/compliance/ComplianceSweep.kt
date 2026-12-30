@@ -364,7 +364,8 @@ class ComplianceSweep(
      * mandates are in force — the mandates' first day, one task however many seats it filled ([MandateStanding], read
      * through identity_org's published answer) — owes a filing. The first on record, with no manager or board in force the
      * day before, files the condominium's data (PM-REG-001); a later one changes the filed data and is notified
-     * (PM-REG-002), so a change re-opens the filing as a task of its own. Both rules reach a later election; the change's
+     * (PM-REG-002), so a change re-opens the filing as a task of its own — unless it leaves a manager's holder as it was
+     * the day before ([executiveOn]): the same manager elected again changes nothing filed. Both rules reach a later election; the change's
      * term, the shorter, is the strictest reading and is the one applied. A task is FILED only by an authority's
      * acknowledgement ([MunicipalFilings], PM-REG-008): the sweep never finds one met itself. Returns how many it raised.
      */
@@ -375,6 +376,8 @@ class ComplianceSweep(
         val elections = standing.of(entranceId, today).filter { it.role in EXECUTIVE }.map { it.validFrom }.distinct().sorted()
         var raised = 0
         elections.filter { it.toString() !in known }.forEach { electedOn ->
+            val now = executiveOn(entranceId, electedOn)
+            if (now.form == ExecutiveForm.MANAGER && now == executiveOn(entranceId, electedOn.minusDays(1))) return@forEach
             val before = standing.of(entranceId, electedOn.minusDays(1)).count { it.role in EXECUTIVE }
             filingTask(entranceId, electedOn, before, today, at)?.let {
                 aggregates.insert(it)
@@ -390,10 +393,10 @@ class ComplianceSweep(
      * filing carries any later change, as it is filed with what stands when it is made. After that day, a contact
      * entered for a member of the management body in office that day ([FilingParticulars], registry's published read),
      * the executive's form changing from the one in force that day ([Governance], identity_org's published read — a
-     * board's place taken by a firm alone, or no executive left), or, the executive being a manager, another holder of it
-     * — the parties of the `BM` mandates ([MandateStanding]) and the firm in force ([FirmInForce]) — re-opens the filing
-     * as a change notice dated the first day changed, due within the change term in force that day. The same holder under
-     * a new mandate is no change of holder. An election on a day is [sweepMunicipalFiling]'s. The
+     * board's place taken by a firm alone, or no executive left), or another holder of it ([executiveOn]), re-opens the
+     * filing as a change notice dated the first day changed — where a vacancy came before a new holder, the day the new
+     * holder's mandate began — due within the change term in force that day. The same holder under a new mandate is no
+     * change of holder. An election on a day is [sweepMunicipalFiling]'s. The
      * registry holds no change of the entrance's own management form: it is set once, when the entrance is registered,
      * so there is none to read. Returns how many it raised.
      */
@@ -408,9 +411,12 @@ class ComplianceSweep(
             .map { it.partyId to LocalDate.parse(toSofiaDate(it.enteredAt)) }           // the Sofia day entered (PM-SYS-004)
             .filter { (party, on) -> on > filedOn && on <= today && standing.of(entranceId, on).any { it.role in EXECUTIVE && it.partyId == party } }
         val filed = executiveOn(entranceId, filedOn)
-        val executiveChangedOn = if (executiveOn(entranceId, today) == filed) null
-        else generateSequence(filedOn.plusDays(1)) { it.plusDays(1) }.takeWhile { it <= today }
-            .first { executiveOn(entranceId, it) != filed }
+        val executiveChangedOn = if (executiveOn(entranceId, today) == filed) null else {
+            val changed = generateSequence(filedOn.plusDays(1)) { it.plusDays(1) }.takeWhile { it <= today }
+                .map { it to executiveOn(entranceId, it) }.filter { it.second != filed }
+            // A vacancy is not the new holder: the notice is dated the new mandate's first day, where one has begun.
+            (changed.firstOrNull { (_, e) -> e.form != null && !(e.form == filed.form && e.holders.isEmpty()) } ?: changed.first()).first
+        }
         val changedOn = (contacts.map { it.second } + listOfNotNull(executiveChangedOn)).minOrNull() ?: return 0
         val what = contacts.filter { it.second == changedOn }.map { it.first }.distinct().map { "the contact of party $it, a member of the management body, entered on $changedOn" } +
             listOfNotNull(executiveChangedOn?.takeIf { it == changedOn }?.let { executiveChange(filed, executiveOn(entranceId, it), it) })
@@ -419,21 +425,25 @@ class ComplianceSweep(
         return 1
     }
 
-    /** The executive on a day: its form, and — a manager's only, a board's members change by election — the parties holding it. */
+    /**
+     * The executive on a day: its form and who holds it — under a manager the `BM` mandates and the firm in force, under
+     * a board the firm in force beside it (the board's own members change by election). A holder is the party, or the
+     * mandate itself where it names none.
+     */
     private data class Executive(val form: ExecutiveForm?, val holders: Set<UUID>)
 
     // Rule: PM-REG-002
     private fun executiveOn(entranceId: UUID, on: LocalDate): Executive {
-        val form = governance.of(entranceId, on).executive
-        if (form != ExecutiveForm.MANAGER) return Executive(form, emptySet())
-        val managers = standing.of(entranceId, on).filter { it.role == Role.BM }.mapNotNull { it.partyId }
+        val form = governance.of(entranceId, on).executive ?: return Executive(null, emptySet())
+        val managers = if (form != ExecutiveForm.MANAGER) emptyList()
+        else standing.of(entranceId, on).filter { it.role == Role.BM }.map { it.partyId ?: it.mandateId }
         return Executive(form, (managers + listOfNotNull(firmsInForce.of(entranceId, on)?.firmId)).toSet())
     }
 
     // Rule: PM-REG-002
     private fun executiveChange(filed: Executive, now: Executive, on: LocalDate) =
         if (now.form != filed.form) "the executive's form ${filed.form ?: "none"} became ${now.form ?: "none"} on $on"
-        else "the manager changed from party ${filed.holders.joinToString().ifEmpty { "unnamed" }} to party ${now.holders.joinToString().ifEmpty { "unnamed" }} on $on"
+        else "the executive's holder changed from ${filed.holders.joinToString().ifEmpty { "none" }} to ${now.holders.joinToString().ifEmpty { "none" }} on $on"
 
     /**
      * The managing firm's registration on [today] (Rule: PM-PMC-002): the certificate is time-limited, so each firm's
