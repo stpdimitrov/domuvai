@@ -70,3 +70,34 @@ export const ITEM = { CONCIERGE: "Портиер", WATER: "Вода", HEATING: "
 // Rule: PM-FEE-017
 export const missingReadingWords = (run: Schemas["ChargeRunResponse"]): string[] =>
   run.missingReadings.map((m) => `Няма показание за ${ITEM[m.item as keyof typeof ITEM] ?? m.item} на обект ${run.charges.find((c) => c.unitId === m.unitId)?.designation ?? m.unitId}: не е начислено и издаването ще бъде отказано (PM-FEE-017).`);
+
+/** The note the API serves when no floor could be checked. */
+const NO_WAGE_NOTE = "floor not checked: no minimum wage in force";
+
+/**
+ * The fund's floor as the preview found it, in words: absent when the floor is met. Below it, a [warning] — issuing is the
+ * API's to refuse (409) — and each unit served with its monthly fund charge; unchecked, the API's own note. Every figure
+ * is the API's. Only the not-checked note is put in Bulgarian, the served words kept in [served]. Rule: PM-FUND-002.
+ */
+// Rule: PM-FUND-002
+export function fundFloorWords({ fundFloor }: Pick<Schemas["ChargeRunResponse"], "fundFloor">): { warning: boolean; head: string; units: string[]; served?: string } | null {
+  if (!fundFloor) return null;
+  if (!fundFloor.checked) {
+    const why = fundFloor.note === NO_WAGE_NOTE ? "няма минимална работна заплата в сила" : fundFloor.note;
+    return { warning: false, head: `Прагът не е проверен${why ? `: ${why}` : ""} (PM-FUND-002).`, units: [], served: fundFloor.note };
+  }
+  const floor = eur(fundFloor.floorMinor!);   // a checked floor is served with its figure
+  return {
+    warning: true,
+    head: `Издаването ще бъде отказано: вноската във фонд „Ремонт“ е под минимума от ${floor} на обект на месец към ${fundFloor.readOn}, закон ${fundFloor.lawVersion} (PM-FUND-002).`,
+    units: fundFloor.units.map((u) => `${u.designation}: ${eur(u.unitChargeMinor)} при минимум ${floor}`),
+  };
+}
+
+/**
+ * The preview's warnings that the floor's block does not already say, as served: with the units below the floor shown,
+ * the API's own PM-FUND-002 refusal is theirs; every other warning is kept. Rule: PM-FUND-002.
+ */
+// Rule: PM-FUND-002
+export const otherWarnings = ({ warnings, fundFloor }: Pick<Schemas["ChargeRunResponse"], "warnings" | "fundFloor">): string[] =>
+  fundFloor?.checked ? warnings.filter((w) => !w.includes("(PM-FUND-002)")) : warnings;
