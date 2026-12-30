@@ -4157,6 +4157,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4165,7 +4171,8 @@
           "matched",
           "reproduced",
           "rowsParsed",
-          "violations"
+          "violations",
+          "warnings"
         ],
         "type": "object"
       },
@@ -4991,7 +4998,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },
@@ -7198,7 +7206,8 @@
               "ANIMALS",
               "ABSENT_DAYS",
               "BUSINESS_USE",
-              "BUSINESS_MULTIPLE"
+              "BUSINESS_MULTIPLE",
+              "SEPARATE_STREET_ENTRANCE"
             ],
             "type": "string"
           },
@@ -9894,7 +9903,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },
@@ -9913,7 +9923,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },

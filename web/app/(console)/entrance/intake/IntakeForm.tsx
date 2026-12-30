@@ -22,6 +22,7 @@ const FIELD: Record<Field, string> = {
   ABSENT_DAYS: "Дни отсъствие",
   BUSINESS_USE: "Стопанска дейност",
   BUSINESS_MULTIPLE: "Кратност за стопанска дейност",
+  SEPARATE_STREET_ENTRANCE: "Самостоятелен вход",
 };
 type Offered = { passed: Passed[] } | { refused: string };
 const named = (f: Field) => `${FIELD[f] ?? f} (${f})`;
@@ -204,6 +205,11 @@ export default function IntakeForm({ entrance, offered, golive = false }: { entr
           {state.report.violations.length > 0 && (
             <ul className="wide as-refused" role="status" style={{ margin: 0, paddingLeft: 18 }}>
               {state.report.violations.map((v, i) => <li key={i}>{v}</li>)}
+            </ul>
+          )}
+          {state.report.warnings.length > 0 && (
+            <ul className="wide" role="status" style={{ margin: 0, paddingLeft: 18 }}>
+              {state.report.warnings.map((v, i) => <li key={i}>{v}</li>)}
             </ul>
           )}
         </div>
