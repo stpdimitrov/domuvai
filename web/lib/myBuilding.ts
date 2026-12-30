@@ -11,6 +11,10 @@ import { sofiaTime } from "./sofia.ts";
 import { day } from "./statement.ts";
 import { unansweredBy } from "./refusal.ts";
 import { lineOf } from "./bindingDecisions.ts";
+import { ANNOUNCED, protocolTitle } from "./assemblyNotices.ts";
+import { openWorkLine, summaryItemLine } from "./repairAccess.ts";
+import { FORM, SCOPE, AGENT_KIND } from "./proxy.ts";
+import { dayOf } from "./registers.ts";
 import type { components } from "./api/schema.d.ts";
 
 type S = components["schemas"];
@@ -106,6 +110,84 @@ export function rulesInForce(standing: S["HouseRulesStanding"], versions: S["Hou
   const v = versions.find((x) => x.number === standing.version!.number);
   return v ? { since: `Редакция ${v.number}, в сила от ${day(v.inForceFrom)}`, text: v.text } : { said: "Текстът на правилника не е наличен." };
 }
+
+/**
+ * Rule: PM-ORG-012 — the decisions bind owners and users, so they read the plan in force and the works still open from the
+ * narrow summary the API keeps for them: its version, its items in the order given, each open work. Nothing added.
+ */
+// Rule: PM-ORG-012
+export function planSummary(s: S["PlanSummary"]) {
+  return {
+    plan: s.plan ? { title: `Редакция ${s.plan.version}, ${s.plan.fromYear}–${s.plan.toYear} г., приета на ${dayOf(s.plan.adoptedOn)}`, items: s.plan.items.map(summaryItemLine) } : null,
+    open: s.openWorks.map(openWorkLine),
+  };
+}
+
+/**
+ * Rule: PM-GA-004, PM-GA-006, PM-GA-020 — what is posted at the entrance, as the API keeps it: each invitation with its
+ * date, place and agenda, each protocol's notice with the decisions it announced. The web computes no day.
+ */
+// Rule: PM-GA-004, PM-GA-006, PM-GA-020
+export function postedLines(n: S["PostedNoticesView"]) {
+  return {
+    invitations: n.invitations.map((i) => ({ key: i.assemblyId, when: `Обявена на ${sofiaTime(i.postedAt)} · събрание на ${sofiaTime(i.scheduledAt)}, ${i.place}`, agenda: i.agenda })),
+    protocols: n.protocols.map((p) => ({
+      key: p.assemblyId ?? p.paperDecisionId ?? p.postedOn,
+      title: `${protocolTitle(p)} · обявен на ${day(p.postedOn)}${p.place ? `, ${p.place}` : ""}`,
+      decisions: p.decisions.map((d) => `Точка ${d.ordinal}: ${d.text} — ${ANNOUNCED[d.status]} (${day(d.takenOn)})${d.statedTerm ? `, посочен срок ${day(d.statedTerm)}` : ""}${d.mergedAfterPosting ? ", резултатът е определен след обявяването" : ""}`),
+    })),
+  };
+}
+
+/**
+ * Rule: PM-GA-012 — the quorum as the API weighs it: the share present and the threshold in force on its day, whether it
+ * is met and why it cannot be weighed. The web adds up and compares nothing, and carries no percentage of its own.
+ * Each sitting the API has recorded is said with what it recorded then, apart from the meter, which is weighed now.
+ * Rule: PM-BOOK-011 — who holds a large share is not carried over.
+ */
+// Rule: PM-GA-012, PM-BOOK-011
+export function quorumFacts(q: S["QuorumView"]): { facts: [string, string][]; cannotWeigh: string[]; recorded: { key: string; text: string; note: string }[] } {
+  return {
+    facts: [
+      ["Заседание", q.sittings.some((s) => s.sessionNo === q.sessionNo) ? `№ ${q.sessionNo}` : `№ ${q.sessionNo}, може да започне от ${sofiaTime(q.opensFrom)}`],
+      ["Представени идеални части", `${q.representedPct}%`],
+      ["Праг", `${q.thresholdPct}% (${q.thresholdSource}${q.thresholdVerified ? "" : "; числото чака потвърждение от юрист"})`],
+      ["Кворум", q.met ? "има кворум" : "няма кворум"],
+      ["Претеглено към", day(q.weighedOn)],
+      ...(q.derivedParts ? [["Внимание", "Част от тежестта стои на идеални части, изведени от площта."] as [string, string]] : []),
+    ],
+    cannotWeigh: q.cannotWeigh,
+    recorded: q.sittings.map((s) => ({
+      key: s.id,
+      text: `Заседание № ${s.sessionNo}: ${s.quorumMet ? `открито${s.openedAt ? ` на ${sofiaTime(s.openedAt)}` : ""}` : "без кворум"}`,
+      note: `${s.representedPct}% при праг ${s.thresholdPct}% · претеглено на ${sofiaTime(s.weighedAt)}`,
+    })),
+  };
+}
+
+/**
+ * Rule: PM-GA-009, PM-GA-012 — the register of those present, one line each: how they attend, how many they stand for and
+ * whether the API counts them. Rule: PM-BOOK-011 — no person: no id, no name, though the API may send one.
+ */
+// Rule: PM-GA-009, PM-GA-012, PM-BOOK-011
+export const attendanceLines = (lines: S["AttendanceView"][]) =>
+  lines.map((l, i) => ({
+    key: l.id,
+    text: `${i + 1}. ${l.channel === "VIDEO" ? `видео${l.identityVerified ? ", самоличността е проверена" : ", самоличността не е проверена"}` : word({ IN_PERSON: "лично" }, l.channel)}`,
+    note: `заседание № ${l.sessionNo} · представени собственици: ${l.represents.length} · ${l.counted ? "брои се" : "не се брои"}`,
+  }));
+
+/**
+ * Rule: PM-GA-009 — each proxy registered: who the agent is to the principal, what it covers and in what form. Rule:
+ * PM-BOOK-011 — no principal, agent or lawyer's number. The API marks none as the reader's own, so neither does the web.
+ */
+// Rule: PM-GA-009, PM-BOOK-011
+export const proxyLines = (proxies: S["ProxyView"][]) =>
+  proxies.map((p, i) => ({
+    key: p.id,
+    text: `${i + 1}. пълномощник: ${word(AGENT_KIND, p.agentKind)} · за ${p.scope === "LISTED_ITEMS" ? `${SCOPE.LISTED_ITEMS} ${p.items.join(", ")}` : word(SCOPE, p.scope)}`,
+    note: `${word(FORM, p.form)} · вписано на ${sofiaTime(p.registeredAt)}`,
+  }));
 
 /** Rule: PM-SEC-002 — a read the API refused is said in its words, with nothing of what it would have shown. */
 // Rule: PM-SEC-002
