@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import zues.app.identity_org.Deployment
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -419,6 +420,52 @@ class ChargeRunServiceTest {
         val preview = service.preview(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"))
         assertThat(preview.totalMinor).isEqualTo(1_260)                                     // still computed
         assertThat(preview.warnings).containsExactly(refused.belowFloor!!.message)
+        assertThat(preview.fundFloor).isEqualTo(
+            FundFloorWarningResponse(
+                checked = true, floorMinor = floor, readOn = "2027-01-01", lawVersion = preview.lawVersion,
+                units = listOf(UnitBelowFloorResponse(u1.toString(), "ап. 1", 630), UnitBelowFloorResponse(u2.toString(), "ап. 2", 630)),
+            ),
+        )
+        // the same input issued is refused: the store answers the service's own finding, a 409 at the controller
+        val store = ChargeRunStore(service, mock(), mock(), mock(), mock(), Deployment.SELF_MANAGED)
+        assertThatThrownBy { store.issue(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"), aKeeper) }
+            .isInstanceOf(FundBelowFloor::class.java).hasMessage(refused.belowFloor!!.message)
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview reads the higher floor, of the month billed or of the legal date`() {
+        val higher = fundFloorOn("2027-01-01")!!.floorMinor
+        assertThat(higher).isGreaterThan(fundFloorOn("2026-12-01")!!.floorMinor)
+        fundRun("2027-01", 630)                                                              // the version and the units
+        listOf("2027-01" to "2026-12-01", "2026-12" to "2027-01-01").forEach { (period, legalDate) ->
+            val warning = service.preview(entranceId, StoredChargeRunRequest(period, legalDate)).fundFloor!!
+            assertThat(warning.readOn).isEqualTo("2027-01-01")
+            assertThat(warning.floorMinor).isEqualTo(higher)
+        }
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview lists only the unit below the floor`() {
+        val floor = fundFloorOn("2027-01-01")!!.floorMinor
+        rows = listOf(versionRow(entranceId, "2026-05", lines = listOf(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 2 * floor))))
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+            listOf(UnitForCharging(u1, "ап. 1", "40.0000", false), UnitForCharging(u2, "ап. 2", "60.0000", false)),
+        )
+        assertThat(previewIn("2027-01").fundFloor!!.units.map { it.unitId }).containsExactly(u1.toString())
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview that meets the floor carries no warning`() {
+        fundRun("2027-01", 660)
+        val preview = service.preview(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"))
+        assertThat(preview.fundFloor).isNull()
+        assertThat(preview.warnings).isEmpty()
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview with no floor in force says it was not checked`() {
+        rows = listOf(versionRow(entranceId, "2025-01", lines = listOf(maintenance(10_000))))
+        assertThat(previewIn("2025-05").fundFloor).isEqualTo(FundFloorWarningResponse(checked = false, note = FLOOR_NOT_CHECKED_SHOWN))
     }
 
     @Test

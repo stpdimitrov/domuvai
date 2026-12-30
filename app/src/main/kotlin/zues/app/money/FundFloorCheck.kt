@@ -77,21 +77,39 @@ fun fundFloorBasis(entranceId: UUID, decisionId: String, lines: List<AdoptedLine
  */
 // Rule: PM-FUND-002
 internal fun runBelowFloor(run: ChargeRun, floor: FundFloor): FundBelowFloor? {
-    val below = run.charges.map { unit ->
-        unit to unit.lines.filter { it.stream == CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor }
-    }.filter { (_, fund) -> fund < floor.floorMinor }
+    val below = unitsBelow(run, floor)
     if (below.isEmpty()) return null
     return FundBelowFloor(
         sortedMapOf(
             "error" to "the fund contribution is below the floor in force on ${floor.on}, ${floor.floorMinor} minor units a unit a month " +
                 "(${floor.share.value}% of the minimum wage, up to the cent): " +
-                below.joinToString { (unit, fund) -> "unit ${unit.designation} would pay $fund" } +
+                below.joinToString { "unit ${it.designation} would pay ${it.unitChargeMinor}" } +
                 " — record a tariff version that meets it (PM-FUND-002)",
             "rule" to "PM-FUND-002",
             "legalDate" to floor.on,
             "floorMinor" to floor.floorMinor,
-            "units" to below.map { (unit, fund) -> sortedMapOf("unit" to unit.designation, "unitChargeMinor" to fund) },
+            "units" to below.map { sortedMapOf("unit" to it.designation, "unitChargeMinor" to it.unitChargeMinor) },
         ),
+    )
+}
+
+// Rule: PM-FUND-002
+/** The units whose fund lines, as the run built them, do not reach the [floor]. A unit with no fund line pays nothing. */
+private fun unitsBelow(run: ChargeRun, floor: FundFloor): List<UnitBelowFloorResponse> = run.charges.map { unit ->
+    UnitBelowFloorResponse(unit.unitId, unit.designation, unit.lines.filter { it.stream == CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor })
+}.filter { it.unitChargeMinor < floor.floorMinor }
+
+/** What a preview shows a person when no floor could be checked. The basis keeps [FLOOR_NOT_CHECKED]. */
+// TODO(legal): PM-FUND-002 — no floor before the law holds a minimum wage
+const val FLOOR_NOT_CHECKED_SHOWN = "floor not checked: no minimum wage in force"
+
+// Rule: PM-FUND-002
+/** What a preview says of the floor: nothing when the run meets it, the units below it, or that none was in force. */
+internal fun runFloorWarning(run: ChargeRun, floor: FundFloor?): FundFloorWarningResponse? {
+    floor ?: return FundFloorWarningResponse(checked = false, note = FLOOR_NOT_CHECKED_SHOWN)
+    val below = unitsBelow(run, floor)
+    return if (below.isEmpty()) null else FundFloorWarningResponse(
+        checked = true, floorMinor = floor.floorMinor, readOn = floor.on, lawVersion = run.lawVersion, units = below,
     )
 }
 
