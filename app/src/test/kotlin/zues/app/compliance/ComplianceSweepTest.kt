@@ -44,6 +44,9 @@ import zues.app.policy.Role
 import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
 import zues.app.registry.DeclarationsOwed
+import zues.app.registry.DeclaredDataChange
+import zues.app.registry.DeclaredDataChangeKind
+import zues.app.registry.DeclaredDataChanges
 import zues.app.registry.OwedDeclaration
 import zues.app.registry.ContactEntered
 import zues.app.registry.Entrance
@@ -110,9 +113,16 @@ class ComplianceSweepTest {
     private val owedDeclarations = mutableListOf<OwedDeclaration>()     // as the registry's read lists them on a day
     private var declaredOn: LocalDate? = null                           // a declaration counted as filed from that day
     private val associations = mock<AssociationReading>()
+    private val declaredChanges = mock<DeclaredDataChanges>()
+    private val changedData = mutableListOf<DeclaredDataChange>()        // each unit's undeclared change
+    private var redeclaredOn: LocalDate? = null                          // a newer declaration counted from that day
     private var founded: FoundedAssociation? = null
 
     init {
+        whenever(declaredChanges.changedSinceDeclared(any(), any())).thenAnswer { a ->
+            val on = a.arguments[1] as LocalDate
+            changedData.filter { c -> c.changedOn <= on && redeclaredOn?.let { d -> d > on || d < c.changedOn } != false }
+        }
         whenever(tasks.findByEntranceIdAndRuleId(any(), any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] && it.ruleId == a.arguments[1] } }
         whenever(tasks.findByEntranceIdOrderByDueOnAscSubjectAsc(any())).thenAnswer { a -> stored.filter { it.entranceId == a.arguments[0] }.sortedBy { it.dueOn } }
         whenever(met.findAllById(any())).thenAnswer { a -> val ids = (a.arguments[0] as Iterable<*>).toSet(); metRows.filter { it.taskId in ids } }
@@ -192,10 +202,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations, firmsInForce, mock()).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations, firmsInForce, mock(), declaredChanges).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations, firmsInForce, mock()).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations, firmsInForce, mock(), declaredChanges).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -1081,5 +1091,57 @@ class ComplianceSweepTest {
         founded = FoundedAssociation(UUID.randomUUID(), "Сдружение", LocalDate.parse("2026-03-02"), LocalDate.parse("2026-03-02"))
         sweepAt("2026-03-03T12:00:00Z")
         assertThat(stored.filter { it.ruleId == ComplianceSweep.GOV_FOUNDING }).isEmpty()
+    }
+
+    private fun changeTasks() = stored.filter { it.ruleId == "PM-BOOK-003" }
+
+    @Test
+    fun `PM-BOOK-003 a change 16 days old and undeclared raises the manager's task once, 15 days nothing`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        val unit = UUID.randomUUID()
+        changedData += DeclaredDataChange(unit, DeclaredDataChangeKind.ANIMAL_BEGAN, LocalDate.parse("2026-03-02"))
+        sweepAt("2026-03-17T08:00:00Z")                                    // day 15: still in time
+        assertThat(changeTasks()).isEmpty()
+
+        sweepAt("2026-03-18T08:00:00Z")
+        val again = sweepAt("2026-03-19T08:00:00Z")
+        val task = changeTasks().single()
+        assertThat(again.raised).isZero()
+        assertThat(task.subject).isEqualTo("change/$unit/2026-03-02")
+        assertThat(task.dueOn).isEqualTo(LocalDate.parse("2026-03-17"))
+        assertThat(task.basis).contains("owed to the manager", "ANIMAL_BEGAN on 2026-03-02", "BOOK_DECLARATION_DAYS 15")
+        assertThat(stateOn("2026-03-18").single { it.task.id == task.id }.state).isEqualTo(TaskState.OVERDUE)
+        assertThat(metRows).isEmpty()
+    }
+
+    @Test
+    fun `PM-BOOK-003 a change whose day 15 is a Saturday is due the Monday after`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        changedData += DeclaredDataChange(UUID.randomUUID(), DeclaredDataChangeKind.ANIMAL_BEGAN, LocalDate.parse("2026-03-06"))
+        sweepAt("2026-03-23T08:00:00Z")                                    // the Monday 21 March rolls to: still in time
+        assertThat(changeTasks()).isEmpty()
+
+        sweepAt("2026-03-24T08:00:00Z")
+        assertThat(changeTasks().single().dueOn).isEqualTo(LocalDate.parse("2026-03-23"))
+    }
+
+    @Test
+    fun `PM-BOOK-003 a newer declaration closes the change's task, on the day it counted`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        changedData += DeclaredDataChange(UUID.randomUUID(), DeclaredDataChangeKind.HOUSEHOLD_MEMBER_ENDED, LocalDate.parse("2026-03-02"))
+        sweepAt("2026-03-18T08:00:00Z")
+        val task = changeTasks().single()
+        redeclaredOn = LocalDate.parse("2026-03-20")
+
+        val run = sweepAt("2026-03-23T08:00:00Z")
+        sweepAt("2026-03-24T08:00:00Z")
+        assertThat(run.met).isEqualTo(1)
+        assertThat(metRows.single().metOn).isEqualTo(LocalDate.parse("2026-03-20"))
+        assertThat(metRows.single().basis).contains("no longer undeclared per the registry")
+        assertThat(stateOn("2026-03-23").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
+        assertThat(changeTasks()).hasSize(1)
     }
 }

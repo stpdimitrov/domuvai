@@ -37,6 +37,8 @@ import zues.app.money.LedgerReads
 import zues.app.money.MonthlyReports
 import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.ContractStanding
+import zues.app.registry.DeclaredDataChange
+import zues.app.registry.DeclaredDataChanges
 import zues.app.registry.DeclarationsOwed
 import zues.app.registry.OwedDeclaration
 import zues.app.registry.FilingParticulars
@@ -66,6 +68,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
+
+/** What a change task's subject begins with, apart from an acquisition's (Rule: PM-BOOK-003). */
+private const val CHANGE_SUBJECT = "change/"
 
 /** A statutory task the sweep raised, once per entrance, rule and subject (Rule: PM-SYS-011). Insert-only (Rule: PM-SEC-004). */
 @Table("statutory_task")
@@ -171,8 +176,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * or of the executive's form or holder (PM-REG-002), and the renewal of the managing firm's registration
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
- * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book
- * (PM-BOOK-003), and the municipal-register filing owed after an owners' association's founding meeting
+ * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book,
+ * on acquiring or on a change of the declared data (PM-BOOK-003), and the municipal-register filing owed after an owners' association's founding meeting
  * (PM-GOV-012; its BULSTAT task follows the certificate, [FoundingFilings]), and an association's reporting task for an
  * ended year with no declaration of activity (PM-REG-012; kept by [AssociationActivities], it has no due day).
  */
@@ -202,6 +207,7 @@ class ComplianceSweep(
     private val associations: AssociationReading,
     private val firmsInForce: FirmInForce,
     private val activities: AssociationActivities,
+    private val declaredChanges: DeclaredDataChanges,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -240,10 +246,11 @@ class ComplianceSweep(
         val (electionRaised, electionMet) = sweepElections(entranceId, today, at)
         val auditRaised = sweepCashboxAudit(entranceId, today, at)
         val (declarationRaised, declarationMet) = sweepDeclarations(entranceId, today, at)
+        val (changeRaised, changeMet) = sweepDeclaredChanges(entranceId, today, at)
         val foundingRaised = sweepFounding(entranceId, today, at)
         val activityRaised = activities.sweep(entranceId, today, at)               // PM-REG-012
-        return (activityRaised + foundingRaised + declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
-            (declarationMet + yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
+        return (changeRaised + activityRaised + foundingRaised + declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
+            (changeMet + declarationMet + yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 
     /**
@@ -643,15 +650,15 @@ class ComplianceSweep(
      * nothing of the declarant's counted as filed — gets one task per unit, declarant and day of acquisition, due that
      * last day, so it reads OVERDUE at once; it sits on the entrance's calendar, which is the manager's — no assignee is
      * copied onto it (ADR-002). An open task is recorded met on the day a declaration of theirs first counted as filed.
-     * A title ending meets nothing: the rule releases nobody. A change of the declared data raises none: the registry
-     * records no day on which the data changed, only the filing that declares it. Returns how many were raised and met.
+     * A title ending meets nothing: the rule releases nobody. A change of the declared data is [sweepDeclaredChanges]'s.
+     * Returns how many were raised and met.
      */
     // Rule: PM-BOOK-003
     private fun sweepDeclarations(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
         val known = tasks.findByEntranceIdAndRuleId(entranceId, BOOK_DECLARATION)
         val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
         var found = 0
-        known.filter { it.id !in metIds }.forEach { task ->
+        known.filter { it.id !in metIds && !it.subject.startsWith(CHANGE_SUBJECT) }.forEach { task ->
             val (unit, party, acquired) = task.subject.split('/')
             val filedOn = declarations.filedSince(entranceId, UUID.fromString(unit), UUID.fromString(party), LocalDate.parse(acquired), today) ?: return@forEach
             aggregates.insert(StatutoryTaskMet(task.id, filedOn, "a declaration of party $party for unit $unit counted as filed on $filedOn; as swept on $today", at))
@@ -664,6 +671,40 @@ class ComplianceSweep(
             raised++
         }
         return raised to found
+    }
+
+    /**
+     * A change of the declared data left undeclared on [today] (Rule: PM-BOOK-003): registry's published read
+     * ([DeclaredDataChanges]) names each unit's first undeclared change; once the term counted from that day has run, it
+     * gets one task per unit and change day. An open task is met once the unit's first undeclared change is later than
+     * its day or there is none — no longer undeclared per the registry — dated the first day, from the day it was raised,
+     * the read shows that. The read cannot tell an entry the manager made from a declaration from a change (its own caveat).
+     * Returns how many were raised and met.
+     */
+    // Rule: PM-BOOK-003
+    private fun sweepDeclaredChanges(entranceId: UUID, today: LocalDate, at: Instant): Pair<Int, Int> {
+        val known = tasks.findByEntranceIdAndRuleId(entranceId, BOOK_DECLARATION).filter { it.subject.startsWith(CHANGE_SUBJECT) }
+        val metIds = met.findAllById(known.map { it.id }).map { it.taskId }.toSet()
+        val undeclared = mutableMapOf<LocalDate, Map<UUID, DeclaredDataChange>>()
+        fun undeclaredOn(day: LocalDate) =
+            undeclared.getOrPut(day) { declaredChanges.changedSinceDeclared(entranceId, day).associateBy { it.unitId } }
+        var found = 0
+        known.filter { it.id !in metIds }.forEach { task ->
+            val (_, unit, changed) = task.subject.split('/')
+            fun covered(day: LocalDate) = undeclaredOn(day)[UUID.fromString(unit)]?.let { it.changedOn > LocalDate.parse(changed) } != false
+            if (!covered(today)) return@forEach
+            val on = generateSequence(LocalDate.parse(toSofiaDate(task.raisedAt))) { it.plusDays(1) }
+                .takeWhile { it < today }.firstOrNull(::covered) ?: today
+            aggregates.insert(StatutoryTaskMet(task.id, on, "the change of $changed for unit $unit was no longer undeclared per the registry by $on; as swept on $today", at))
+            found++
+        }
+        val subjects = known.map { it.subject }.toSet()
+        val owed = undeclaredOn(today).values
+            .filter { changeSubject(it) !in subjects }
+            .mapNotNull { changeTask(entranceId, it, today, at) }
+            .filter { today > it.dueOn }
+        owed.forEach { aggregates.insert(it) }
+        return owed.size to found
     }
 
     /**
@@ -795,6 +836,24 @@ class ComplianceSweep(
             val basis = "declaration for the book owed to the manager by party ${owed.partyId} for unit ${owed.unitId}, acquired on ${owed.acquiredOn}, " +
                 "within $term; ${if (owed.pending) "filed, not yet approved" else "none filed"} as swept on $today; due ${owed.dueOn}"
             return StatutoryTask(UUID.randomUUID(), entranceId, BOOK_DECLARATION, declarationSubject(owed), owed.dueOn, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
+        }
+
+        /** A change task's subject: the unit and the day its declared data changed. */
+        fun changeSubject(change: DeclaredDataChange) = "$CHANGE_SUBJECT${change.unitId}/${change.changedOn}"
+
+        /**
+         * The task for a changed declared datum (Rule: PM-BOOK-003): due the term in force on the change day, counted from
+         * it; none where the law holds no term then. The unit and the kind of change, never a person (PM-BOOK-011).
+         */
+        // Rule: PM-BOOK-003
+        fun changeTask(entranceId: UUID, change: DeclaredDataChange, today: LocalDate, at: Instant): StatutoryTask? {
+            val from = change.changedOn.toString()
+            val term = constantInForce("BOOK_DECLARATION_DAYS", from) ?: return null
+            val due = LocalDate.parse(statutoryDeadline(from, term.value.toInt(), from))   // PM-SYS-005
+            val basis = "declaration for the book owed to the manager on a change of the declared data of unit ${change.unitId}: " +
+                "${change.kind} on $from, within ${term.code} ${term.value} (${term.source}${if (term.verified) "" else ", unconfirmed"}); " +
+                "none covering it as swept on $today; due $due"
+            return StatutoryTask(UUID.randomUUID(), entranceId, BOOK_DECLARATION, changeSubject(change), due, basis, sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at)
         }
 
         /** The year's task: due on the last day of the calendar year the law counts in (PM-GA-001), with how it was reached. */
