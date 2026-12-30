@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { fundFloorWords, missingReadingWords } from "@/lib/basis";
+import { fundFloorWords, missingReadingWords, otherWarnings } from "@/lib/basis";
 import { eur } from "@/lib/money";
 import { issueRun, type IssueState } from "./actions";
 
@@ -31,8 +31,9 @@ export default function IssueForm({ entrance, period }: { entrance: string; peri
         <div className="wide">
           Изчислено от API за {preview.period}: {preview.charges.length} обекта, общо <strong>{eur(preview.totalMinor)}</strong> · {preview.engineVersion} · закон {preview.lawVersion}
           {missingReadingWords(preview).map((w) => <div key={w} className="as-refused" role="alert">{w}</div>)}
+          {otherWarnings(preview).map((w) => <div key={w} className="as-refused" role="alert">{w}</div>)}
           {floor && (
-            <div className={floor.warning ? "as-refused" : "as-hint"} role={floor.warning ? "alert" : "status"}>
+            <div className={floor.warning ? "as-refused" : "as-hint"} role={floor.warning ? "alert" : "status"} title={floor.served}>
               {floor.head}
               {floor.units.length > 0 && <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{floor.units.map((u) => <li key={u}>{u}</li>)}</ul>}
             </div>

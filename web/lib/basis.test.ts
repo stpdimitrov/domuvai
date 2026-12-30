@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asPreviewed, fundFloorWords, lineWords, missingReadingWords, multipleWords, runKey, runRequest } from "./basis.ts";
+import { asPreviewed, fundFloorWords, lineWords, missingReadingWords, multipleWords, otherWarnings, runKey, runRequest } from "./basis.ts";
 
 test("PM-FEE-012 the body asked for carries no lines, only the run's own fields", () => {
   assert.deepEqual(runRequest("2027-01"), { period: "2027-01", legalDate: "2027-01-01" });
@@ -42,12 +42,20 @@ test("PM-FEE-017 each reading the preview reports missing is shown, the unit by 
 });
 
 test("PM-FUND-002 a preview below the floor, one not checked and one that meets it are shown as served", () => {
-  const below = fundFloorWords({ fundFloor: { checked: true, floorMinor: 660, readOn: "2027-01-01", lawVersion: "v", units: [{ unitId: "u-1", designation: "Ап. 1", unitChargeMinor: 5 }] } });
+  const below = fundFloorWords({ fundFloor: { checked: true, floorMinor: 200000, readOn: "2027-01-01", lawVersion: "v", units: [{ unitId: "u-1", designation: "Ап. 1", unitChargeMinor: 5 }, { unitId: "u-2", designation: "Ап. 2", unitChargeMinor: 123456 }] } });
   assert.ok(below?.warning);
-  assert.match(below.head, /ще бъде отказано.*€6,60.*2027-01-01.*закон v/);
-  assert.deepEqual(below.units, ["Ап. 1: €0,05 при минимум €6,60"]);
+  assert.match(below.head, /ще бъде отказано.*€2\.000,00.*2027-01-01.*закон v/);
+  assert.deepEqual(below.units, ["Ап. 1: €0,05 при минимум €2.000,00", "Ап. 2: €1.234,56 при минимум €2.000,00"]);
   const unchecked = fundFloorWords({ fundFloor: { checked: false, note: "floor not checked: no minimum wage in force", units: [] } });
   assert.equal(unchecked?.warning, false);
-  assert.match(unchecked!.head, /не е проверен: floor not checked: no minimum wage in force/);
+  assert.match(unchecked!.head, /^Прагът не е проверен: няма минимална работна заплата в сила/);
+  assert.equal(unchecked!.served, "floor not checked: no minimum wage in force");
   assert.equal(fundFloorWords({}), null);
+});
+
+test("PM-FUND-002 a preview warning the floor's block does not say is not dropped", () => {
+  const floorRefusal = "the fund contribution is below the floor (PM-FUND-002)";
+  const checked = { checked: true, units: [] };
+  assert.deepEqual(otherWarnings({ warnings: [floorRefusal, "another"], fundFloor: checked }), ["another"]);
+  assert.deepEqual(otherWarnings({ warnings: [floorRefusal] }), [floorRefusal]);
 });
