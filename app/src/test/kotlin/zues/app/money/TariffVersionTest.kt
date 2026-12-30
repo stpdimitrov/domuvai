@@ -106,6 +106,22 @@ class TariffVersionTest {
     }
 
     @Test
+    fun `PM-FEE-006 a version before the repeal keeps the decided share, and a later one or one with no per-person line is refused`() {
+        val perPerson = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500))
+        val view = tariffs.record(entrance, RecordTariffVersion("GA-2023-1", "2023-01", "2023-08", perPerson, absentShare = "0.50"))
+        assertThat(view.absentShare).isEqualTo("0.5")
+        assertThat(stored().basis!!.json).contains("\"absentShare\":\"0.5\"")
+        for (request in listOf(
+            RecordTariffVersion("GA-2023-2", "2023-10", "2023-12", perPerson, absentShare = "0.5"),
+            RecordTariffVersion("GA-2023-2", "2023-02", "2023-08", maintenance, absentShare = "0.5"),
+            RecordTariffVersion("GA-2023-2", "2023-03", lines = perPerson, absentShare = "0.5"),             // open-ended
+            RecordTariffVersion("GA-2023-2", "2023-04", "2023-09", perPerson, absentShare = "0.5"),          // ends past the repeal
+        )) {
+            assertThatThrownBy { tariffs.record(entrance, request) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-006")
+        }
+    }
+
+    @Test
     fun `PM-FEE-012 a version on no passed decision of the entrance is refused naming the rule, and nothing is stored`() {
         whenever(decisions.passed(entrance, "GA-none")).thenReturn(false)
         assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion("GA-none", "2027-01", lines = maintenance)) }

@@ -202,6 +202,31 @@ class ChargesTest {
     }
 
     @Test
+    fun `PM-FEE-006 a 2023-06 run charges an absent unit the share the assembly decided, none without one`() {
+        val june = "2023-06-15"
+        val away = numberOn("ABSENCE_EXEMPTION_DAYS", june).toInt() + 1
+        val units = listOf(unit("A", "50", occupants = 1, absentDays = away), unit("B", "50", occupants = 1))
+        fun run(share: String?, on: String = june) = computeChargeRun(
+            "e1", units,
+            Tariff(
+                "e1", on.take(7), on, listOf(TariffLine(CostStream.MANAGEMENT, AllocationKey.PER_PERSON, "GA-1", rateMinor = 501L)),
+                absentShare = share?.let { absentShareOf(it) }, absentShareDecisionId = share?.let { "GA-1" },
+            ),
+        )
+        val half = run("0.50")
+        assertEquals(listOf(251L, 501L), half.charges.map { it.total.amountMinor })       // 250.5 half up
+        assertEquals(java.math.BigDecimal("0.5"), half.charges[0].persons)
+        assertTrue(half.charges[0].lines.single().derivation.contains("0.5 person(s) (absent: share 0.5, GA-1)"))
+        assertEquals(listOf(0L, 501L), run(null).charges.map { it.total.amountMinor })
+        assertEquals(half.charges, recomputeChargeRun("e1", half.basis).charges)          // PM-FEE-014
+        val refused = org.junit.jupiter.api.assertThrows<IllegalArgumentException> { run("0.5", "2023-10-15") }
+        assertTrue(refused.message!!.contains("PM-FEE-006"))
+        for (bad in listOf("1", "-0.1", "0.0000001", "half")) {
+            org.junit.jupiter.api.assertThrows<IllegalArgumentException> { absentShareOf(bad) }
+        }
+    }
+
+    @Test
     fun `PM-FEE-006 from 2023-09-29 no absence exempts or reduces, until the one-person rule of 2023-12-31`() {
         for (day in listOf("2023-09-29", "2023-12-30")) {
             assertEquals(AbsenceRegime.NONE, absenceRegimeOn(day))

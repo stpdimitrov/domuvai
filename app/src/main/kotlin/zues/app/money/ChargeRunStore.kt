@@ -107,7 +107,7 @@ class ChargeRunStore(
                         quantity = if (line.key == AllocationKey.METERED) {           // Rule: PM-FEE-017 — the reading itself
                             readingQuantity(run.basis.units.first { it.unitId == charge.unitId }.readings.getValue(line.item!!))
                         } else {
-                            quantityFor(line.key, unit, charge.chargeablePersons)
+                            quantityFor(line.key, unit, charge.persons)
                         },
                         amountMinor = line.amount.amountMinor,
                         currency = "EUR",
@@ -130,10 +130,10 @@ class ChargeRunStore(
     }
 
     /** The quantity of the allocation key this line covers for the unit (numeric(12,6)). */
-    private fun quantityFor(key: AllocationKey, unit: UnitForCharging, persons: Int): BigDecimal = when (key) {
+    private fun quantityFor(key: AllocationKey, unit: UnitForCharging, persons: BigDecimal): BigDecimal = when (key) {
         AllocationKey.BY_IDEAL_PARTS -> BigDecimal(unit.idealParts).setScale(6)
         AllocationKey.PER_UNIT -> BigDecimal.ONE.setScale(6)
-        AllocationKey.PER_PERSON -> BigDecimal(persons).setScale(6)
+        AllocationKey.PER_PERSON -> persons.setScale(6)
         AllocationKey.METERED -> throw IllegalStateException("a metered line's quantity is its reading (PM-FEE-017)")
     }
 }

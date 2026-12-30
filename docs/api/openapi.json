@@ -2494,6 +2494,12 @@
       },
       "ChargeRunRequest": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
+          "absentShareDecisionId": {
+            "type": "string"
+          },
           "businessMultiplier": {
             "format": "int32",
             "type": "integer"
@@ -11502,6 +11508,9 @@
       },
       "RecordTariffVersion": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
           "businessMultiples": {
             "items": {
               "$ref": "#/components/schemas/UnitMultiple"
@@ -13848,6 +13857,9 @@
       },
       "TariffVersionView": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
           "basisSupersededBy": {
             "type": "string"
           },
@@ -14203,6 +14215,9 @@
             },
             "type": "array"
           },
+          "persons": {
+            "type": "string"
+          },
           "totalMinor": {
             "format": "int64",
             "type": "integer"
@@ -14215,6 +14230,7 @@
           "chargeablePersons",
           "designation",
           "lines",
+          "persons",
           "totalMinor",
           "unitId"
         ],

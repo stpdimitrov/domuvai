@@ -18,6 +18,8 @@ import zues.law.LegalDate
 import zues.law.absenceRegimeOn
 import zues.law.defaultKey
 import zues.law.keyIsChangeableByAssembly
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 
 /**
@@ -90,7 +92,33 @@ data class Tariff(
     val consumption: List<ConsumptionLine> = emptyList(),
     /** the reasoned GA decision that chose [businessMultiplier] (чл. 51 ал. 5). Rule: PM-FEE-010 */
     val businessMultiplierDecisionId: String? = null,
+    /**
+     * the reduced share of a person's weight the assembly decided an absent person pays, in [0, 1); none = the full
+     * exemption. Only while the absence regime is an exemption. Rule: PM-FEE-006
+     */
+    val absentShare: BigDecimal? = null,
+    /** the GA decision that set [absentShare]. Rule: PM-FEE-006 */
+    val absentShareDecisionId: String? = null,
 )
+
+/** Rule: PM-FEE-006 — a share as a request writes it: an exact decimal in [0, 1), at most six places (a line's quantity keeps six). */
+fun absentShareOf(text: String): BigDecimal {
+    val share = text.toBigDecimalOrNull()?.stripTrailingZeros()
+    require(share != null && share.signum() >= 0 && share < BigDecimal.ONE && share.scale() <= 6) {   // not-legal: a fraction of one, at the column's six places
+        "the reduced share for absence is a decimal from 0 up to, not including, 1, with at most six places (PM-FEE-006), not $text"
+    }
+    return share
+}
+
+/** Rule: PM-FEE-006 — the assembly may decide a reduced share only while absence exempts; refused in any other regime. */
+// Rule: PM-FEE-006
+fun requireAbsentShare(share: BigDecimal, decisionId: String?, on: LegalDate, law: LawReads = LawReads.live()) {
+    absentShareOf(share.toPlainString())
+    require(!decisionId.isNullOrBlank()) { "a reduced share for absence has no GA decision (PM-FEE-006)" }
+    require(absenceRegimeOn(on, law) == AbsenceRegime.EXEMPTION) {
+        "no absence reduces a share on $on: the assembly's reduced share is for periods before the exemption's repeal (PM-FEE-006)"
+    }
+}
 
 /** A unit a consumption line could not bill: no reading for it. Nothing is estimated. Rule: PM-FEE-017 */
 data class MissingReading(val unitId: String, val item: CostItem)
@@ -111,7 +139,10 @@ data class UnitCharge(
     val designation: String,
     val lines: List<ChargeLine>,
     val total: Money,
+    /** [persons] in whole persons, half up */
     val chargeablePersons: Int,
+    /** the exact persons charged for: fractional only where an absent unit pays the assembly's share. Rule: PM-FEE-006 */
+    val persons: BigDecimal = BigDecimal(chargeablePersons),
 )
 
 /**
@@ -144,27 +175,40 @@ data class ChargeRun(
  * from 2023-12-31 one person for a unit used up to the law's days in the calendar year. A unit paying the multiple is
  * charged for at least the law's minimum of persons, once that row is in force (PM-FEE-010): never zero.
  */
-fun chargeablePersons(u: PropertyUnit, on: LegalDate, law: LawReads = LawReads.live()): Int {
+fun chargeablePersons(u: PropertyUnit, on: LegalDate, law: LawReads = LawReads.live()): Int =
+    personWeight(u, on, law).intValueExact()
+
+/**
+ * Rule: PM-FEE-006 — [chargeablePersons] as an exact decimal: an exempt unit's persons count at [absentShare], where the
+ * assembly decided one, instead of not at all.
+ */
+// Rule: PM-FEE-006
+fun personWeight(u: PropertyUnit, on: LegalDate, law: LawReads = LawReads.live(), absentShare: BigDecimal? = null): BigDecimal {
     val animalEquiv = law.intOn("ANIMAL_OCCUPANT_EQUIVALENT", on)
     // TODO(legal): PM-FEE-006 — the regimes and their days are the recommended answer of 2026-12-24, not confirmed by
-    // counsel; before 2023-09-29 the exemption is full, the GA's reduced share not built.
+    // counsel; before 2023-09-29 the exemption is full unless the assembly decided a reduced share. Animals count in full.
     val regime = absenceRegimeOn(on, law)
     val persons = if (regime == AbsenceRegime.ONE_PERSON &&
         LocalDate.parse(on).lengthOfYear() - u.absentDays <= law.intOn("ONE_PERSON_USE_DAYS", on)
     ) {
-        1
+        BigDecimal.ONE
     } else {
         val exempt = regime == AbsenceRegime.EXEMPTION && u.absentDays > law.intOn("ABSENCE_EXEMPTION_DAYS", on)
-        val present = if (exempt) 0 else u.occupants
-        maxOf(0, present - (if (present > 0) u.childrenUnder6 else 0)) + u.animals * animalEquiv
+        val residents = BigDecimal(maxOf(0, u.occupants - (if (u.occupants > 0) u.childrenUnder6 else 0)))
+        val counted = if (exempt) residents * (absentShare ?: BigDecimal.ZERO) else residents
+        counted + BigDecimal(u.animals * animalEquiv)
     }
     // TODO(legal): PM-FEE-010 — the floor is a recommended answer by analogy, not confirmed by counsel.
     val floor = if (u.businessUse) law.inForce("BUSINESS_UNIT_MIN_PERSONS", on) else null
-    return if (floor != null) maxOf(persons, floor.value.toBigDecimal().intValueExact()) else persons
+    val weight = if (floor != null) maxOf(persons, BigDecimal(floor.value.toBigDecimal().intValueExact())) else persons
+    return weight.stripTrailingZeros()
 }
 
-private fun weightFor(u: PropertyUnit, key: AllocationKey, on: LegalDate, law: LawReads): Long = when (key) {
-    AllocationKey.PER_PERSON -> chargeablePersons(u, on, law).toLong()
+/** The decimal places per-person weights are scaled by, so a fractional person stays an exact whole weight. */
+private fun personScale(t: Tariff): Int = maxOf(0, t.absentShare?.stripTrailingZeros()?.scale() ?: 0)
+
+private fun weightFor(u: PropertyUnit, key: AllocationKey, t: Tariff, law: LawReads): Long = when (key) {
+    AllocationKey.PER_PERSON -> personWeight(u, t.legalDate, law, t.absentShare).movePointRight(personScale(t)).longValueExact()
     AllocationKey.BY_IDEAL_PARTS -> u.idealParts.ppmPct.toLong()
     AllocationKey.PER_UNIT -> 1L
     AllocationKey.METERED -> throw IllegalStateException("METERED is not a statutory key (PM-FEE-017)")
@@ -191,9 +235,17 @@ fun requireBusinessMultiple(multiple: Int, on: LegalDate, law: LawReads = LawRea
     require(multiple in min..max) { "business multiplier $multiple is outside the statutory range $min–$max (PM-FEE-010)" }
 }
 
-private fun fmtWeight(key: AllocationKey, u: PropertyUnit, on: LegalDate, law: LawReads): String = when (key) {
+private fun fmtWeight(key: AllocationKey, u: PropertyUnit, t: Tariff, law: LawReads): String = when (key) {
     AllocationKey.BY_IDEAL_PARTS -> "${u.idealParts.format()}%"
-    AllocationKey.PER_PERSON -> "${chargeablePersons(u, on, law)} person(s)"
+    AllocationKey.PER_PERSON -> {
+        val persons = personWeight(u, t.legalDate, law, t.absentShare)
+        val reduced = if (t.absentShare != null && persons.compareTo(personWeight(u, t.legalDate, law)) != 0) {
+            " (absent: share ${t.absentShare.toPlainString()}, ${t.absentShareDecisionId})"
+        } else {
+            ""
+        }
+        "${persons.toPlainString()} person(s)$reduced"
+    }
     AllocationKey.PER_UNIT -> "1 unit"
     AllocationKey.METERED -> throw IllegalStateException("METERED is not a statutory key (PM-FEE-017)")
 }
@@ -261,26 +313,29 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
     }
 
     val on = tariff.legalDate
+    tariff.absentShare?.let { requireAbsentShare(it, tariff.absentShareDecisionId, on, law) }   // Rule: PM-FEE-006
     val perUnit: Map<String, MutableList<ChargeLine>> = units.associate { it.unitId to mutableListOf<ChargeLine>() }
 
     for (line in tariff.lines) {
-        val weights = units.map { weightFor(it, line.key, on, law) * multiplierFor(it, tariff, line.stream, law) }
+        val weights = units.map { weightFor(it, line.key, tariff, law) * multiplierFor(it, tariff, line.stream, law) }
         val total = line.totalMinor
         val rate = line.rateMinor
         val amounts: List<Money>
         val how: (PropertyUnit) -> String
         if (total != null) {
             amounts = allocateByWeight(eur(total), weights)
-            how = { u -> "${eur(total).format()} split by ${line.key.name.lowercase()} · ${fmtWeight(line.key, u, on, law)}" }
+            how = { u -> "${eur(total).format()} split by ${line.key.name.lowercase()} · ${fmtWeight(line.key, u, tariff, law)}" }
         } else if (rate != null) {
             amounts = weights.map { w ->
                 if (line.key == AllocationKey.BY_IDEAL_PARTS) {
                     eur(roundDiv(rate * w, IdealParts.WHOLE.ppmPct.toLong()))
+                } else if (line.key == AllocationKey.PER_PERSON) {
+                    eur(roundDiv(rate * w, BigDecimal.ONE.movePointRight(personScale(tariff)).toLong()))
                 } else {
                     eur(rate * w)
                 }
             }
-            how = { u -> "${eur(rate).format()} × ${fmtWeight(line.key, u, on, law)}" }
+            how = { u -> "${eur(rate).format()} × ${fmtWeight(line.key, u, tariff, law)}" }
         } else {
             throw IllegalStateException("tariff line ${line.stream} has neither a rate nor a total")
         }
@@ -323,7 +378,8 @@ fun computeChargeRun(entranceId: String, units: List<PropertyUnit>, tariff: Tari
 
     val charges = units.map { u ->
         val lines = perUnit.getValue(u.unitId).toList()
-        UnitCharge(u.unitId, u.designation, lines, sumMoney(lines.map { it.amount }), chargeablePersons(u, on, law))
+        val persons = personWeight(u, on, law, tariff.absentShare)
+        UnitCharge(u.unitId, u.designation, lines, sumMoney(lines.map { it.amount }), persons.setScale(0, RoundingMode.HALF_UP).intValueExact(), persons)
     }
 
     return ChargeRun(
