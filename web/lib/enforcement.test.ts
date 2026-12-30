@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { announcementLine, claimRows, debtorLine, packetLine, tallyLines, type Packet } from "./enforcement.ts";
+import { announcementLine, claimRows, debtorGroups, debtorLine, groupHeading, groupRows, packetLine, packetRequest, periodLine, tallyLines, totalRows, type Packet, type PacketGroup } from "./enforcement.ts";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const issued: Packet = {
@@ -39,4 +39,46 @@ test("PM-DEBT-004 the packet holds the announcement act, the debtors by name and
   ]);
   // the claim is the API's as frozen, not one the web would compute from the items
   assert.equal(claimRows({ ...issued.contents, claimMinor: 0 }).at(-1)?.[1], "€0,00");
+});
+
+const [first, second] = issued.contents.debtors;
+const sold: PacketGroup = { until: "2026-10-01", debtors: [first], items: [issued.contents.items[0]], overdueMinor: 8000, advanceMinor: 1500, claimMinor: 6500 };
+const bought: PacketGroup = { from: "2026-10-01", debtors: [second], items: [issued.contents.items[1]], overdueMinor: 12000, advanceMinor: 0, claimMinor: 12000 };
+const split = { ...issued.contents, groups: [sold, bought] };
+
+test("PM-DEBT-004 each debtor's group has its own items and claim, the advance named as what was applied to them", () => {
+  assert.deepEqual(groupRows(sold), [
+    ["Задължение от 01.09.2026, падеж 15.09.2026", "€80,00"],
+    ["Просрочено", "€80,00"],
+    ["Аванс, приспаднат от претендираните задължения", "€15,00"],
+    ["Претендирана сума", "€65,00"],
+  ]);
+  assert.deepEqual(totalRows(split), [
+    ["Просрочено общо", "€200,00"],
+    ["Аванс, приспаднат от претендираните задължения", "€15,00"],
+    ["Претендирана сума", "€185,00"],
+  ]);
+});
+
+test("PM-DEBT-004 a packet with one group names its advance as what was applied to the claimed items", () => {
+  assert.equal(totalRows({ ...issued.contents, groups: [sold] })[1][0], "Аванс, приспаднат от претендираните задължения");
+});
+
+test("PM-DEBT-012 a request for one debtor carries debtorPartyId, and a debtor naming no one is refused", () => {
+  assert.deepEqual(packetRequest("GA-1", null), { decisionId: "GA-1" });
+  assert.deepEqual(packetRequest("GA-1", OWNER), { decisionId: "GA-1", debtorPartyId: OWNER });
+  for (const bad of ["", "  ", "not-a-uuid"]) assert.ok("refused" in packetRequest("GA-1", bad));
+  assert.equal(packetLine({ ...issued, contents: { ...issued.contents, debtorPartyId: OWNER } }),
+    "08.12.2026 · решение GA-2026-03-12-4 · претендирано €185,00 · само за един длъжник");
+});
+
+test("PM-DEBT-012 debts are shown under the person liable when they accrued, apart only where there is more than one", () => {
+  assert.deepEqual(debtorGroups(split), [sold, bought]);
+  assert.deepEqual(debtorGroups({ ...issued.contents, groups: [sold] }), []);
+  assert.deepEqual(debtorGroups(issued.contents), []); // issued before groups
+  assert.equal(groupHeading(sold, 1, 2), "Длъжник 1 от 2: Надя Тодорова");
+  assert.equal(periodLine(sold), "Собственост до 01.10.2026 (без този ден)");
+  assert.equal(periodLine(bought), "Собственост от 01.10.2026");
+  assert.equal(periodLine({ ...sold, from: "2026-01-01" }), "Собственост от 01.01.2026 до 01.10.2026 (без този ден)");
+  assert.equal(periodLine({ ...bought, from: undefined }), "Собственост без записани начало и край");
 });
