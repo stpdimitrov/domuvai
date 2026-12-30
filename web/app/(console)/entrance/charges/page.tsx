@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthName, reach, shiftPeriod as shift, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { lineWords, multipleWords, runRequest } from "@/lib/basis";
+import { lineWords, missingReadingWords, multipleWords, runRequest } from "@/lib/basis";
 import { idealSum, pctOf } from "@/lib/idealParts";
 import IssueForm from "./IssueForm";
 import { NONE_IN_FORCE, versionInForce } from "./version";
@@ -183,6 +183,9 @@ function Run({ view, period }: { view: Extract<Loaded, { kind: "ok" }>; period: 
           ))}
         </div>
 
+        {missingReadingWords(run).map((w) => (
+          <div key={w} className="ch-grid ch-row" role="alert"><div style={{ color: "#8E2318", gridColumn: "1 / -1" }}>{w}</div></div>
+        ))}
         {namesFailed && (
           <div className="ch-grid ch-row"><div style={{ color: "#8E2318", gridColumn: "1 / -1" }}>{namesFailed} Сумите са от API.</div></div>
         )}

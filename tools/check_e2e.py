@@ -721,6 +721,17 @@ KEPT_BY_THE_BOARD |= {("POST", OBLIGATIONS + "/{taskId}/records"), ("POST", FOUN
 MAINTENANCE_READS += [OBLIGATIONS, OBLIGATIONS + "/{taskId}/records", FOUNDING, AGREEMENT]
 REFUSED_BY_DESIGN.update({("POST", OBLIGATIONS + "/{taskId}/records"): 404, ("POST", FOUNDING): 400, ("POST", AGREEMENT): 404})
 
+# WEB-161 (PM-REG-012): the association's yearly declaration. The seed's entrance is managed by its general assembly alone,
+# so this is the documented refusal step: the list is read and is empty, a declaration is the API's 400, nothing recorded,
+# and mandates_screen checks the page offers no declaration there. Both asked with the board's token.
+ACTIVITY = "/api/compliance/entrances/{entranceId}/association-activity"
+CALLS[("GET", ACTIVITY)] = lambda e: (f"/api/compliance/entrances/{e}/association-activity", None)
+CALLS[("POST", ACTIVITY)] = lambda e: (f"/api/compliance/entrances/{e}/association-activity",
+    {"year": 2025, "beyondPrimaryActivity": False, "documentId": NO_ONE})
+MAINTENANCE_READS += [ACTIVITY]
+KEPT_BY_THE_BOARD |= {("POST", ACTIVITY)}
+REFUSED_BY_DESIGN.update({("POST", ACTIVITY): 400})
+
 # WEB-149 (PM-SEC-001, PM-FEE-020, PM-ORG-012): the municipality's access, the common parts' income and the plan summary. The
 # writes are asked with the board's token and stored nowhere: an access naming no party (400), an end of an access nothing
 # has (404), an income citing no source and a use citing no passed decision (400). The summary is read by the controller, a user.
@@ -2908,6 +2919,8 @@ def mandates_screen(api, web, entrance, signed_in, administrator=None, spare_par
     failures = [f"{path}: HTTP {status}"] if status != 200 else []
     for what, marker in (("recording", "Впиши мандата"), ("electing a board", "Впиши управителния съвет"), ("ending", "Запиши края"), ("refusal", "Впиши отказа"), ("tying", "Свържи входа"), ("untying", "Развържи входа"), ("municipal access", "Впиши достъпа"), ("ending municipal access", "Приключи достъпа")):
         failures += [] if marker in page else [f"{path}: the {what} form is missing"]
+    # WEB-161 (PM-REG-012) — the seeded entrance has no association, so no declaration is offered
+    failures += [f"{path}: an association's declaration is offered where there is none"] if "Годишна декларация за дейността" in page else []
     # WEB-85 (PM-GOV-009) — the ground is a choice of the statute's two, none chosen to begin with
     grounds = [dict(re.findall(r'(\w[\w$:-]*)="([^"]*)"', tag)) for tag in re.findall(r'<input\b(?=[^>]*name="reason")[^>]*>', page)]
     failures += [] if [(g.get("type"), g.get("value")) for g in grounds] == [("radio", "LASTING_ILLNESS"), ("radio", "PROLONGED_ABSENCE")] and not any("checked" in g for g in grounds) else [f"{path}: PM-GOV-009 — the refusal's grounds offered are {grounds}, not the statute's two with none chosen"]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { undone, refused } from "./refusal.ts";
+import { undone, undoneBy, refused } from "./refusal.ts";
 import { carriesSplit, multipleUnits, splitRefusal, tariffOf, type TariffInput } from "./tariff.ts";
 
 const base: TariffInput = {
@@ -113,4 +113,9 @@ test("PM-FEE-010 each unit's multiple goes out as typed, an empty one is left ou
 test("PM-FEE-010 a multiple is asked only for business use reached through the common parts", () => {
   const units = [{ id: "a", businessUse: true, separateEntrance: false }, { id: "b", businessUse: true, separateEntrance: true }, { id: "c", businessUse: false, separateEntrance: false }];
   assert.deepEqual(multipleUnits(units).map((u) => u.id), ["a"]);
+});
+
+test("PM-FUND-002 a version below the fund's floor is refused in the API's words, the floor in them", () => {
+  const error = { rule: "PM-FUND-002", error: "unit ап. 1 would pay 100 minor units a month into the fund, below the floor of 621 (PM-FUND-002)" };
+  assert.match(undoneBy({ error, response: { status: 400 } }, "запишете тарифна версия"), /below the floor of 621 \(PM-FUND-002\)/);
 });

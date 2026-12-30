@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { missingReadingWords } from "@/lib/basis";
 import { eur } from "@/lib/money";
 import { issueRun, type IssueState } from "./actions";
 
@@ -28,6 +29,7 @@ export default function IssueForm({ entrance, period }: { entrance: string; peri
       {preview && !issued && (
         <div className="wide">
           Изчислено от API за {preview.period}: {preview.charges.length} обекта, общо <strong>{eur(preview.totalMinor)}</strong> · {preview.engineVersion} · закон {preview.lawVersion}
+          {missingReadingWords(preview).map((w) => <div key={w} className="as-refused" role="alert">{w}</div>)}
           <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
             {preview.charges.map((c) => <li key={c.unitId}>{c.designation}: {eur(c.totalMinor)}</li>)}
           </ul>

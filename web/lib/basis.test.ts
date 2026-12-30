@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asPreviewed, lineWords, multipleWords, runKey, runRequest } from "./basis.ts";
+import { asPreviewed, lineWords, missingReadingWords, multipleWords, runKey, runRequest } from "./basis.ts";
 
 test("PM-FEE-012 the body asked for carries no lines, only the run's own fields", () => {
   assert.deepEqual(runRequest("2027-01"), { period: "2027-01", legalDate: "2027-01-01" });
@@ -30,4 +30,13 @@ test("PM-FEE-010 a unit's multiple is the version's in force, and none for a uni
   assert.equal(multipleWords(version, "u-2", shop), "—");
   assert.equal(multipleWords(version, "u-1", { ...shop, separateEntrance: true }), "—");
   assert.equal(multipleWords(version, "u-1", { ...shop, businessUse: false }), "—");
+});
+
+test("PM-FEE-017 each reading the preview reports missing is shown, the unit by its designation", () => {
+  const run = { charges: [{ unitId: "u1", designation: "ап. 1" }], missingReadings: [{ unitId: "u1", item: "WATER" }, { unitId: "u9", item: "WATER" }] } as never;
+  const words = missingReadingWords(run);
+  assert.equal(words.length, 2);
+  assert.match(words[0], /WATER на обект ап\. 1/);
+  assert.match(words[1], /обект u9/);
+  assert.deepEqual(missingReadingWords({ charges: [], missingReadings: [] } as never), []);
 });
