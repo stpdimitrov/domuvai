@@ -458,8 +458,8 @@ class SittingServiceTest {
     @Test
     fun `PM-GA-014 PM-SYS-005 the following day's sitting is rolled off holidays and the weekend to the next working day`() {
         val ladder = ladderFrom(Instant.parse("2026-12-23T16:00:00Z"))                                          // Wednesday 23 December, 18:00
-        assertThat(ladder.day(3)).isEqualTo(LocalDate.parse("2026-12-28"))                                       // 24–26 holidays, 27 Sunday
-        assertThat(ladder.opensFrom(3)).isEqualTo(Instant.parse("2026-12-28T16:00:00Z"))
+        assertThat(ladder.day(3)).isEqualTo(LocalDate.parse("2026-12-29"))                                       // 24–26 holidays, 27 Sunday, 28 stands in for the 26th
+        assertThat(ladder.opensFrom(3)).isEqualTo(Instant.parse("2026-12-29T16:00:00Z"))
         assertThat(ladder.gathering(3)).containsExactly(3)                                                       // a register of its own day
         val thursday = ladderFrom(Instant.parse("2026-11-19T16:00:00Z"))
         assertThat(thursday.day(3)).isEqualTo(LocalDate.parse("2026-11-20"))                                     // a working day: not moved

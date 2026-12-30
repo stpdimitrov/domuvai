@@ -33,11 +33,11 @@ class DecisionStandingTest {
         assertThat(posted.finalOn).isEqualTo("2026-12-04")
         assertThat(posted.status).isEqualTo("PROVISIONAL")                                // the last day to seek annulment
         assertThat(standing("2026-11-02", "2026-11-03", "2026-12-04").status).isEqualTo("FINAL")
-        // posted on 2026-11-24: day 30 is Christmas Eve, a holiday → rolled past Christmas to the next working day
-        val christmas = standing("2026-11-23", "2026-11-24", "2026-12-28")
-        assertThat(christmas.annulmentCloses).isEqualTo("2026-12-28")
+        // posted on 2026-11-24: day 30 is Christmas Eve, a holiday → rolled past Christmas and past Monday 28th, which stands in for Saturday 26th, to the next working day
+        val christmas = standing("2026-11-23", "2026-11-24", "2026-12-29")
+        assertThat(christmas.annulmentCloses).isEqualTo("2026-12-29")
         assertThat(christmas.status).isEqualTo("PROVISIONAL")
-        assertThat(standing("2026-11-23", "2026-11-24", "2026-12-29").status).isEqualTo("FINAL")
+        assertThat(standing("2026-11-23", "2026-11-24", "2026-12-30").status).isEqualTo("FINAL")
         // a posting before the sitting would end the 30 days inside the absentee window: not a posting
         assertThatThrownBy { standing("2026-11-02", "2026-10-01", "2026-12-04") }.isInstanceOf(IllegalArgumentException::class.java)
     }
