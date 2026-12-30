@@ -150,6 +150,17 @@ class NoticeServiceTest {
     }
 
     @Test
+    fun `PM-GA-004 PM-SYS-005 an ordinary assembly is not held on Easter Monday or on a substitute rest day - an urgent one is not barred`() {
+        val easterMonday = Instant.parse("2027-05-03T15:00:00Z")                     // 18:00 in Sofia, Велики понеделник
+        assertThat(holidayBar(easterMonday, urgent = false)).contains("PM-GA-004").contains("Велики понеделник")
+        val substitute = Instant.parse("2026-12-28T16:00:00Z")                       // Monday, standing in for Saturday 26 December
+        assertThat(holidayBar(substitute, urgent = false)).contains("PM-GA-004").contains("2026-12-26")
+        assertThat(holidayBar(easterMonday, urgent = true)).isNull()
+        assertThat(holidayBar(substitute, urgent = true)).isNull()
+        assertThat(holidayBar(Instant.parse("2026-12-29T16:00:00Z"), urgent = false)).isNull()   // Tuesday: a working day
+    }
+
+    @Test
     fun `PM-GA-004 the photograph is required as a SHA-256`() {
         val assembly = convened("2026-10-20T16:00:00Z")
         for (bad in listOf("", "photo.jpg", "3F".repeat(32), "3f".repeat(31))) {

@@ -23,6 +23,7 @@ Boot from this file. Everything a session needs is in this repo; nothing needed 
 | — | `TRACEABILITY.md` | Rule → test → implementation. Generated locally, not committed: `python3 tools/traceability.py` writes `docs/TRACEABILITY.md` |
 | — | `TESTPLAN.md` | The remaining rules as ranked slices. Generated locally, not committed: `python3 tools/testplan.py` (or `tools/lanes.py`) writes `docs/TESTPLAN.md` |
 | — | [OWNER-DECISIONS.md](OWNER-DECISIONS.md) · [OPEN-LEGAL.md](OPEN-LEGAL.md) | What the owner decided (append-only) · legal questions with no recommended answer (`python3 tools/open_legal.py`) |
+| — | [legal/assumptions-2026-12-30.md](legal/assumptions-2026-12-30.md) | The recommended readings we build on while counsel has not answered — our assumption, not counsel's answer or the owner's sign-off |
 | — | [api/openapi.json](api/openapi.json) | The HTTP contract. **Generated from the running code** (ADR-013), each operation citing its rules; validated as OpenAPI 3.1 |
 | — | [sessionlog/](sessionlog/) | The session log, one file per entry. Boot: `python3 tools/lanes.py` prints each lane's newest entry; read the newest `H-` handover and your lane's newest entry |
 | — | [SESSIONLOG.md](SESSIONLOG.md) | The archive: every entry before 2026-10-10. Takes no new entry |
