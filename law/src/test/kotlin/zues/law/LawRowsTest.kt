@@ -102,7 +102,7 @@ class LawRowsTest {
 
     @Test
     fun `PM-LAW-006 the 2026 minimum wage row is released without legal sign-off on the owner's decision, its ДВ issue from secondary sources`() {
-        val wage = lawRows().single { it.key.startsWith("$MINIMUM_WAGE_MINOR|") }
+        val wage = lawRows().single { it.key.startsWith("$MINIMUM_WAGE_MINOR|62020|") }
         assertEquals("$MINIMUM_WAGE_MINOR|62020|2026-01-01|verified=false", wage.key)
         assertEquals(SignOff.RELEASED_WITHOUT_SIGN_OFF, lawRowSignOff(wage, historical))
         val entry = LAW_ROW_SIGN_OFFS.single { it.key == wage.key }
@@ -111,7 +111,7 @@ class LawRowsTest {
         assertEquals(listOf(GazetteSource("ПМС № 243 от 13.11.2025", "ДВ бр. 98/2025", "чл. 1")), entry.sources)
         assertTrue(entry.record.contains("Bloomberg Tax") && entry.record.contains("trudipravo.bg") && entry.record.contains("not from the gazette"))
         assertNull(entry.approvedBy)
-        assertTrue(CONSTANTS.single { it.code == MINIMUM_WAGE_MINOR }.todoLegal!!.contains("not from the gazette"))
+        assertTrue(CONSTANTS.single { it.code == MINIMUM_WAGE_MINOR && it.inForceFrom == "2026-01-01" }.todoLegal!!.contains("not from the gazette"))
     }
 
     @Test

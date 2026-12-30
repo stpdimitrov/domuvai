@@ -226,6 +226,15 @@ class LawTest {
     }
 
     @Test
+    fun `PM-FUND-002 the floor is 660 cents from 2027-01-01 and 621 on 2026-12-31`() {
+        assertEquals(621L, fundFloorOn("2026-12-31")!!.floorMinor)
+        val floor = fundFloorOn("2027-01-01")!!
+        assertEquals("66000", floor.minimumWage.value)
+        assertEquals(false, floor.minimumWage.verified)
+        assertEquals(660L, floor.floorMinor)
+    }
+
+    @Test
     fun `PM-FUND-002 the law's minimum wage of EUR 620,20 is in force from 2026-01-01, so the floor is 621 cents then and none on 2025-12-31`() {
         val wage = constantInForce(MINIMUM_WAGE_MINOR, "2026-01-01")!!
         assertEquals("62020", wage.value)                                        // EUR 620.20 in minor units, never a float
