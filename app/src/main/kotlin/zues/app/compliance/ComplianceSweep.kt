@@ -173,7 +173,8 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
  * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book
  * (PM-BOOK-003), and the municipal-register filing owed after an owners' association's founding meeting
- * (PM-GOV-012; its BULSTAT task follows the certificate, [FoundingFilings]).
+ * (PM-GOV-012; its BULSTAT task follows the certificate, [FoundingFilings]), and an association's reporting task for an
+ * ended year with no declaration of activity (PM-REG-012; kept by [AssociationActivities], it has no due day).
  */
 @Service
 class ComplianceSweep(
@@ -200,6 +201,7 @@ class ComplianceSweep(
     private val declarations: DeclarationsOwed,
     private val associations: AssociationReading,
     private val firmsInForce: FirmInForce,
+    private val activities: AssociationActivities,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -239,7 +241,8 @@ class ComplianceSweep(
         val auditRaised = sweepCashboxAudit(entranceId, today, at)
         val (declarationRaised, declarationMet) = sweepDeclarations(entranceId, today, at)
         val foundingRaised = sweepFounding(entranceId, today, at)
-        return (foundingRaised + declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
+        val activityRaised = activities.sweep(entranceId, today, at)               // PM-REG-012
+        return (activityRaised + foundingRaised + declarationRaised + yearRaised + handoverRaised + reportRaised + entryRaised + filingRaised + renewalRaised + insuranceRaised + minutesRaised + electionRaised + auditRaised) to
             (declarationMet + yearMet + handoverMet + reportMet + entryMet + renewalMet + insuranceMet + minutesMet + electionMet)
     }
 

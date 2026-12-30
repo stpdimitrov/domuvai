@@ -98,6 +98,7 @@ class OpenApiContractTest {
     @MockitoBean lateinit var municipalWaste: zues.app.registry.MunicipalWaste
     @MockitoBean lateinit var commonParts: zues.app.registry.CommonParts
     @MockitoBean lateinit var partyEntranceTie: zues.app.registry.PartyEntranceTie
+    @MockitoBean lateinit var associationActivities: zues.app.compliance.AssociationActivities
     @MockitoBean lateinit var absenteeMerges: zues.app.assembly.AbsenteeMergeService
     @MockitoBean lateinit var assemblies: AssemblyService
     @MockitoBean lateinit var attendance: AttendanceService

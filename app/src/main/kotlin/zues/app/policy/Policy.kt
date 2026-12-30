@@ -185,6 +185,8 @@ enum class Action(val governedBy: String) {
 
     /** filing the report of a cashbox audit to the general assembly — the control board's or the controller's own report */
     FILE_CASHBOX_REPORT("PM-GOV-007"),
+    /** the board's yearly answer whether an association did more than чл. 25 ал. 1 */
+    DECLARE_ASSOCIATION_ACTIVITY("PM-REG-012"),
 
     /** recording, with its evidence, a step of an association's filing after its founding meeting */
     FILE_FOUNDING_EVIDENCE("PM-GOV-012"),
@@ -331,7 +333,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 56
+        const val MATRIX_VERSION = 57
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -602,6 +604,7 @@ class Policy(private val sources: List<RoleSource>) {
             Permit(Action.READ_PLAN_SUMMARY, Role.OWN, "PM-ORG-012"),
             Permit(Action.READ_PLAN_SUMMARY, Role.USR, "PM-ORG-012"),
             Permit(Action.FILE_CASHBOX_REPORT, Role.CTL, "PM-GOV-007"),
+            Permit(Action.DECLARE_ASSOCIATION_ACTIVITY, Role.MB, "PM-REG-012"),
             // the board preserves the protocols' paper originals (PM-GA-022); the sole manager is the board of one
             Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.MB, "PM-GA-022"),
             Permit(Action.RECORD_PROTOCOL_ARCHIVE, Role.BM, "PM-GA-022"),
