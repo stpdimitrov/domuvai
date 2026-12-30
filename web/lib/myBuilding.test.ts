@@ -91,6 +91,9 @@ test("PM-ORG-012 an owner reads the plan in force and the open works from the su
   const page = readFileSync(new URL("../app/(resident)/my/building/[entranceId]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/plan-summary"/);
   assert.doesNotMatch(page, /repair-plans|work-orders/);
+  // a refused read is said, not left as an empty section
+  assert.match(page, /notShown\(summary, /);
+  assert.match(page, /notShown\(posted, /);
 });
 
 test("PM-GA-004 PM-GA-006 a posted invitation shows its posting day, meeting, place and agenda as served", () => {
@@ -108,6 +111,11 @@ test("PM-GA-012 the quorum is the API's percentage, threshold and verdict — a 
   assert.deepEqual(shown.facts.map(([, v]) => v).slice(1), ["51.00%", "51% (чл. 15 ал. 1; числото чака потвърждение от юрист)", "няма кворум", "20.12.2026"]);
   assert.deepEqual(shown.cannotWeigh, ["unit u has both"]);
   assert.doesNotMatch(JSON.stringify(shown), new RegExp(`${PARTY}|60`));
+  assert.match(shown.facts[0][1], /може да започне от/);
+  const opened = quorumFacts({ ...q, sittings: [{ id: "s", sessionNo: 1, quorumMet: true, openedAt: "2026-12-20T16:05:00Z", representedPct: "70", thresholdPct: "51",
+    weighedAt: "2026-12-20T16:05:00Z", weighedOn: "2026-12-20", weighedBy: PARTY, basisHash: "", engineVersion: "", lawVersion: "", thresholdConstant: "", thresholdVerified: false }] });
+  assert.deepEqual(opened.facts[0], ["Заседание", "№ 1"]);
+  assert.deepEqual(opened.recorded, [{ key: "s", text: "Заседание № 1: открито на 20.12.2026 18:05", note: "70% при праг 51% · претеглено на 20.12.2026 18:05" }]);
 });
 
 test("PM-GA-009 the register and the proxies are shown with no person in them, and none is marked the reader's own", () => {

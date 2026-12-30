@@ -142,13 +142,14 @@ export function postedLines(n: S["PostedNoticesView"]) {
 /**
  * Rule: PM-GA-012 — the quorum as the API weighs it: the share present and the threshold in force on its day, whether it
  * is met and why it cannot be weighed. The web adds up and compares nothing, and carries no percentage of its own.
+ * Each sitting the API has recorded is said with what it recorded then, apart from the meter, which is weighed now.
  * Rule: PM-BOOK-011 — who holds a large share is not carried over.
  */
 // Rule: PM-GA-012, PM-BOOK-011
-export function quorumFacts(q: S["QuorumView"]): { facts: [string, string][]; cannotWeigh: string[] } {
+export function quorumFacts(q: S["QuorumView"]): { facts: [string, string][]; cannotWeigh: string[]; recorded: { key: string; text: string; note: string }[] } {
   return {
     facts: [
-      ["Заседание", `№ ${q.sessionNo}, може да започне от ${sofiaTime(q.opensFrom)}`],
+      ["Заседание", q.sittings.some((s) => s.sessionNo === q.sessionNo) ? `№ ${q.sessionNo}` : `№ ${q.sessionNo}, може да започне от ${sofiaTime(q.opensFrom)}`],
       ["Представени идеални части", `${q.representedPct}%`],
       ["Праг", `${q.thresholdPct}% (${q.thresholdSource}${q.thresholdVerified ? "" : "; числото чака потвърждение от юрист"})`],
       ["Кворум", q.met ? "има кворум" : "няма кворум"],
@@ -156,6 +157,11 @@ export function quorumFacts(q: S["QuorumView"]): { facts: [string, string][]; ca
       ...(q.derivedParts ? [["Внимание", "Част от тежестта стои на идеални части, изведени от площта."] as [string, string]] : []),
     ],
     cannotWeigh: q.cannotWeigh,
+    recorded: q.sittings.map((s) => ({
+      key: s.id,
+      text: `Заседание № ${s.sessionNo}: ${s.quorumMet ? `открито${s.openedAt ? ` на ${sofiaTime(s.openedAt)}` : ""}` : "без кворум"}`,
+      note: `${s.representedPct}% при праг ${s.thresholdPct}% · претеглено на ${sofiaTime(s.weighedAt)}`,
+    })),
   };
 }
 

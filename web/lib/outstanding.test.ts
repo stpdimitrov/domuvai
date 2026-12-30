@@ -23,12 +23,10 @@ test("PM-ORG-012 every work not completed is shown, escalated and under warranty
   assert.match(openWorks(orders)[0].state, /02\.11\.2026$/);
 });
 
-test("PM-ORG-012 both onboarding screens read the plan and the works, and a refused read is said, never shown as none", () => {
-  for (const file of ["../app/(console)/entrance/binding-decisions/page.tsx"]) {
-    const page = read(file);
-    assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/repair-plans"/);
-    assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/work-orders"/);
-    assert.match(page, /!plans\?\.data \? /);
-    assert.match(page, /!works\?\.data \? /);
-  }
+test("PM-ORG-012 the console's binding decisions read the plan and the works, and a refused read is said, never shown as none", () => {
+  const page = read("../app/(console)/entrance/binding-decisions/page.tsx");
+  assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/repair-plans"/);
+  assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/work-orders"/);
+  assert.match(page, /!plans\?\.data \? /);
+  assert.match(page, /!works\?\.data \? /);
 });

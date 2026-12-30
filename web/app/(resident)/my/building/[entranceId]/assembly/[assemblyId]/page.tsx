@@ -52,7 +52,8 @@ export default async function MyAssembly({ params }: { params: Promise<{ entranc
         <h2>Кворум</h2>
         {!meter ? <p>{notShown(quorum, "кворума")}</p>
           : <><ul>{meter.facts.map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul>
-              {meter.cannotWeigh.map((why) => <p key={why} className="said">Не може да се претегли: {why}</p>)}</>}
+              {meter.cannotWeigh.map((why) => <p key={why} className="said">Не може да се претегли: {why}</p>)}
+              {meter.recorded.length > 0 && <ul>{meter.recorded.map((s) => <li key={s.key}><span>{s.text}<small>{s.note}</small></span></li>)}</ul>}</>}
         <h3>Присъстващи</h3>
         {!attendance?.data ? <p>{notShown(attendance, "присъствения списък")}</p>
           : attendance.data.length === 0 ? <p>Още никой не е вписан.</p>

@@ -14,7 +14,7 @@ import { openPetition } from "./actions";
  * Rule: PM-GA-003 — an owner opens a petition to convene, or finds one by its number to read and sign it (WEB-112);
  * whether they may is the API's, its refusal said here in its words.
  */
-// Rule: PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011, PM-SYS-015, PM-GA-003
+// Rule: PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011, PM-SYS-015, PM-GA-003, PM-GA-004, PM-GA-006, PM-GA-020
 export default async function MyBuilding({ params }: { params: Promise<{ entranceId: string }> }) {
   await connection();
   const { entranceId } = await params;

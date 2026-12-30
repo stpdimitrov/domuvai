@@ -3679,6 +3679,8 @@ def my_building_screen(web, owner):
         if st != 200 or 'name="agentKind"' not in one or "Пълномощно" not in visible_text(one):
             failures.append(f"{sitting.group(1)}: HTTP {st}, or no form to appoint one's own proxy (PM-GA-009)")
         failures += [f"{sitting.group(1)}: does not show {w!r} (PM-GA-012)" for w in ("Кворум", "Присъстващи", "Вписани пълномощни") if w not in visible_text(one)]
+        failures += [f"{sitting.group(1)}: the owner is refused the quorum, the register or the proxies" for _ in [0]
+                     if re.search(r"Нямате право да четете (кворума|присъствения списък|пълномощните)", visible_text(one))]
     print(f"{'ok ' if not failures else 'BAD'} /my/building  the owner's entrance: assemblies, decisions, the fund apart, house rules")
     return failures
 
