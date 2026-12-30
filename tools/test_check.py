@@ -20,8 +20,10 @@ def check(lane, gradle='echo "GRADLE $*" >> ran', docker="exit 1", **extra):
         root = Path(tmp)
         (root / "tools").mkdir()
         (root / "app/src/test/kotlin/zues/app/money").mkdir(parents=True)
-        (root / "kernel").mkdir()
-        (root / "kernel/build.gradle.kts").touch()
+        (root / "app/src/test/kotlin/zues/app/law").mkdir()
+        for module in ("kernel", "law", "charges"):
+            (root / module).mkdir()
+            (root / module / "build.gradle.kts").touch()
         shutil.copy(CHECK, root / "tools/check.sh")
         gates = 'cat ran 2>/dev/null; echo "TESTS=$GATES_TESTS"'   # prints what Gradle ran before the gate pack
         for stub, body in (("tools/gates.sh", gates), ("gradlew", gradle), ("docker", docker)):
@@ -74,9 +76,15 @@ class CheckSh(unittest.TestCase):
 
     def test_a_lane_runs_its_package_and_the_whole_schema_guards(self):
         self.assertEqual(check("money", docker="exit 0"), (0,
-            f"TESTS=./gradlew -q :app:test --tests zues.app.money.* --tests zues.app.OpenApiContractTest {GUARDS}\n"))
+            f"TESTS=./gradlew -q :charges:test :app:test --tests zues.app.money.* --tests zues.app.OpenApiContractTest {GUARDS}\n"))
         self.assertEqual(check("kernel", docker="exit 0"), (0,
             f"TESTS=./gradlew -q :kernel:test :app:test --tests zues.app.OpenApiContractTest {GUARDS}\n"))
+
+    def test_a_pure_module_runs_its_own_tests_beside_the_app_side(self):
+        self.assertEqual(check("law", docker="exit 0"), (0,
+            f"TESTS=./gradlew -q :law:test :app:test --tests zues.app.law.* --tests zues.app.OpenApiContractTest {GUARDS}\n"))
+        self.assertEqual(check("charges", docker="exit 0"), (0,
+            f"TESTS=./gradlew -q :charges:test :app:test --tests zues.app.OpenApiContractTest {GUARDS}\n"))
 
     def test_every_guard_names_a_test_class_that_exists(self):
         sources = CHECK.parent.parent / "app/src/test/kotlin"

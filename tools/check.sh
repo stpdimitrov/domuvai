@@ -2,6 +2,7 @@
 # T-05 — one quiet call before any push: a lane's tests + every python gate, generator and the
 # "generated files committed" check of tools/gates.sh. Prints one line per step, error lines only on failure.
 #   tools/check.sh            all tests (as CI)
+#   tools/check.sh law        also :law:test (kernel, charges likewise; money runs :charges:test)
 #   tools/check.sh money      zues.app.money.* and the whole-schema guards below. Docker must be up (the session hook
 #                             starts it); DOMUVAI_NO_DOCKER=1 goes on without it, and every *IT skips
 #   tools/check.sh web        the web's own check: test, type-check, build, budget (web/package.json; no Docker),
@@ -20,8 +21,10 @@ if [ "$lane" = web ]; then export GATES_TESTS="npm --prefix web run --silent che
     echo "check.sh: could not build the API spec (needs JDK 21): $(grep -m1 -vE '^[[:space:]]*$|^FAILURE:|What went wrong|Execution failed for task|Could not determine the dependencies' <<<"$spec")"; exit 1; }
 elif [ -n "$lane" ]; then
   pkg=${lane//-/_}
-  if [ -d "app/src/test/kotlin/zues/app/$pkg" ]; then export GATES_TESTS="./gradlew -q :app:test --tests zues.app.$pkg.* --tests zues.app.OpenApiContractTest $guards"   # the openapi gate reads its spec
-  elif [ -f "$lane/build.gradle.kts" ]; then export GATES_TESTS="./gradlew -q :$lane:test :app:test --tests zues.app.OpenApiContractTest $guards"
+  own=""   # a pure module's own tests, unfiltered: `--tests` binds only to the task before it (#1468)
+  case $lane in law|kernel|charges) own=":$lane:test" ;; money) own=":charges:test" ;; esac
+  if [ -d "app/src/test/kotlin/zues/app/$pkg" ]; then export GATES_TESTS="./gradlew -q $own :app:test --tests zues.app.$pkg.* --tests zues.app.OpenApiContractTest $guards"   # the openapi gate reads its spec
+  elif [ -n "$own" ]; then export GATES_TESTS="./gradlew -q $own :app:test --tests zues.app.OpenApiContractTest $guards"
   else echo "check.sh: no tests for lane '$lane'"; exit 2; fi
 fi
 if [ "$lane" != web ] && ! docker info >/dev/null 2>&1; then
