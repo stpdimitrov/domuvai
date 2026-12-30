@@ -27,9 +27,10 @@ fun versionRow(
     lines: List<AdoptedLine> = emptyList(),
     consumption: List<MeteredPrice> = emptyList(),
     businessMultiples: List<UnitMultiple> = emptyList(),
+    absentShare: String? = null,
 ) = TariffVersionRow(
     UUID.randomUUID(), entranceId, decisionId, YearMonth.parse(from).atDay(1), to?.let { YearMonth.parse(it).atEndOfMonth() },
-    JsonbValue(jacksonObjectMapper().writeValueAsString(AdoptedTariff(lines, consumption, businessMultiples))),
+    JsonbValue(jacksonObjectMapper().writeValueAsString(AdoptedTariff(lines, consumption, businessMultiples, absentShare))),
 )
 
 /** The real [TariffVersions] over whatever [rows] answers when asked; every entrance sees the same rows. */

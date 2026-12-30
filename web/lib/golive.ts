@@ -41,6 +41,7 @@ export function recordWords(r: Reproduction) {
       unit: d.designation, theirs: eur(d.theirMinor), ours: eur(d.ourMinor), delta: eur(d.deltaMinor),
     })),
     violations: r.report.violations,
+    warnings: r.report.warnings, // PM-FEE-010: said, without failing the sheet
   };
 }
 

@@ -54,8 +54,9 @@ class ChargeRunServiceTest {
         consumption: List<MeteredPrice> = emptyList(),
         readings: List<ReadingRequest>? = null,
         since: String = "2026-01",
+        absentShare: String? = null,
     ): StoredChargeRunRequest {
-        rows = listOf(versionRow(entranceId, since, decisionId = "GA-2026-7", lines = lines, consumption = consumption, businessMultiples = businessMultiples))
+        rows = listOf(versionRow(entranceId, since, decisionId = "GA-2026-7", lines = lines, consumption = consumption, businessMultiples = businessMultiples, absentShare = absentShare))
         return StoredChargeRunRequest(period, legalDate, readings = readings)
     }
 
@@ -212,6 +213,21 @@ class ChargeRunServiceTest {
         val now = run("2026-05-01", 365 - numberOn("ONE_PERSON_USE_DAYS", "2026-05-01").toInt())
         assertThat(now[u1.toString()]).isEqualTo(500)       // two registered, used up to 30 days: as one person
         assertThat(now[u2.toString()]).isEqualTo(500)
+    }
+
+    @Test
+    fun `PM-FEE-006 a 2023-06 stored run charges an absent unit the share its tariff version adopted, and a 2023-10 one refuses it`() {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+            listOf(UnitForCharging(u1, "ап. 1", "100.0000", false, occupants = 1, absentDays = 200)),
+        )
+        fun request(legalDate: String) = adopted(
+            period = legalDate.take(7), legalDate = legalDate,
+            lines = listOf(AdoptedLine("MANAGEMENT", "PER_PERSON", rateMinor = 500)), since = "2023-01", absentShare = "0.5",
+        )
+        val june = request("2023-06-01")
+        assertThat(service.preview(entranceId, june).totalMinor).isEqualTo(250)          // the only unit, half a person: still billed
+        assertThatThrownBy { service.preview(entranceId, june.copy(period = "2023-10", legalDate = "2023-10-01")) }
+            .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-006")
     }
 
     @Test

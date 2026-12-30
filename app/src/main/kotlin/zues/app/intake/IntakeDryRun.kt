@@ -32,7 +32,8 @@ data class UnitDiff(
 /**
  * The dry-run verdict. `reproduced` is Gate 1: the sheet parsed cleanly and every recomputed fee
  * equals the firm's, to the cent. Otherwise `differences` names each unit that diverged and
- * `violations` names what could not be read or reconciled.
+ * `violations` names what could not be read or reconciled. `warnings` names what a person should know and
+ * what does not by itself fail the sheet.
  */
 data class DryRunReport(
     val rowsParsed: Int,
@@ -41,6 +42,7 @@ data class DryRunReport(
     val differences: List<UnitDiff>,
     val violations: List<String>,
     val reproduced: Boolean,
+    val warnings: List<String> = emptyList(),   // defaulted: reports recorded before it carry none
 )
 
 /**
@@ -88,14 +90,19 @@ object IntakeDryRun {
             return DryRunReport(0, 0, 0, emptyList(), (violations + "no rows to reproduce").distinct(), false)
         }
 
+        // Rule: PM-FEE-010 — business use with a separate street entrance pays the standard rate (чл. 51 ал. 6): said, not silent.
+        val warnings = rows.filter { it.businessUse && it.separateEntrance }.map {
+            "${it.designation}: business use with a separate street entrance pays the standard rate, not the multiple (PM-FEE-010)"
+        }
+
         // Rule: PM-FEE-010 — a unit's own multiple, from its row, is the sheet's data: outside the range it is a finding
         // that names the unit. A figure written for a unit that is no business unit is charged to no one and not read.
-        val business = rows.filter { it.businessUse }
+        val business = rows.filter { it.paysMultiple }
         val refused = business.mapNotNull { row ->
             val own = row.businessMultiple ?: return@mapNotNull null
             runCatching { requireBusinessMultiple(own, legalDate) }.exceptionOrNull()?.let { "${row.designation}: ${it.message}" }
         }
-        if (refused.isNotEmpty()) return DryRunReport(rows.size, 0, 0, emptyList(), violations + refused, false)
+        if (refused.isNotEmpty()) return DryRunReport(rows.size, 0, 0, emptyList(), violations + refused, false, warnings)
 
         // Rule: PM-FEE-010 — the multiple is the assembly's: a business unit needs its own figure in the sheet or the one in the
         // request, or the sheet is not reproduced — never the law's minimum by default. `money` refuses such a run; here
@@ -104,7 +111,7 @@ object IntakeDryRun {
         if (unset.isNotEmpty() && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
             val missing = "the assembly sets the multiple for business use, and this request has none (PM-FEE-010) — " +
                 "marked as business use: ${unset.joinToString { it.designation }}"
-            return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false)
+            return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false, warnings)
         }
         // Rule: PM-FEE-010 — and the figure is the reasoned decision's (чл. 51 ал. 5): a sheet that charges it names that
         // decision in the request, or is not reproduced. Whether it passed is the assembly's record, which a dry run, storing
@@ -112,7 +119,7 @@ object IntakeDryRun {
         if (business.isNotEmpty() && businessMultiplierDecisionId.isNullOrBlank() && tariff.lines.any { it.stream != CostStream.REPAIR_FUND }) {
             val missing = "the multiple for business use is chosen by a reasoned decision of the assembly, and this request names none " +
                 "(businessMultiplierDecisionId, PM-FEE-010) — marked as business use: ${business.joinToString { it.designation }}"
-            return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false)
+            return DryRunReport(rows.size, 0, 0, emptyList(), violations + missing, false, warnings)
         }
 
         // Unit construction and the run can fail on the sheet's own data (bad ideal parts, a sum
@@ -125,14 +132,14 @@ object IntakeDryRun {
             // animal or absence cells as well would apply the same fact twice, and the commit adopts the household
             // on this reading.
             // Rule: PM-FEE-010 — business use is no headcount, so it is given: a unit the sheet marks pays the
-            // multiple. A sheet has no column for a separate street entrance, and a commit adopts the unit with
-            // none (PM-ORG-009), so a charge run after the commit, given the same figure, charges the same (#91).
+            // multiple — unless the sheet also marks a separate street entrance. A commit adopts both facts
+            // (PM-ORG-009), so a charge run after the commit, given the same figure, charges the same (#91).
             val units = rows.mapIndexed { i, r ->
-                PropertyUnit(i.toString(), r.designation, IdealParts.of(r.idealParts), r.occupants, businessUse = r.businessUse, businessMultiple = r.businessMultiple)
+                PropertyUnit(i.toString(), r.designation, IdealParts.of(r.idealParts), r.occupants, businessUse = r.paysMultiple, businessMultiple = r.businessMultiple)
             }
             computeChargeRun(entranceId, units, tariff)
         } catch (e: RuntimeException) {
-            return DryRunReport(rows.size, 0, 0, emptyList(), violations + (e.message ?: "could not compute"), false)
+            return DryRunReport(rows.size, 0, 0, emptyList(), violations + (e.message ?: "could not compute"), false, warnings)
         }
 
         val differences = rows.zip(computed.charges).mapNotNull { (row, charge) ->
@@ -147,6 +154,7 @@ object IntakeDryRun {
             differences = differences,
             violations = violations,
             reproduced = violations.isEmpty() && differences.isEmpty(),
+            warnings = warnings,
         )
     }
 }

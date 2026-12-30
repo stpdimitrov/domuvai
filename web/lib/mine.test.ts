@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blocks, emptyStatement, lineText, noRemissions, owes, refusedStatement, REMISSIONS, remissionLines, shareOf, type MyUnitRow } from "./mine.ts";
+import { blocks, emptyStatement, lineText, myArrears, myCertificates, noRemissions, owes, refusedStatement, REMISSIONS, remissionLines, shareOf, type MyUnitRow } from "./mine.ts";
 import { byPeriod, type StatementLine } from "./statement.ts";
 
 const row = (o: Partial<MyUnitRow>): MyUnitRow => ({ unitId: "11111111-1111-1111-1111-111111111111", entranceLabel: "Вх. А", designation: "ап. 4", unitType: "APARTMENT", titleRole: "OWN", share: "1", ...o });
@@ -103,4 +103,32 @@ test("PM-DEBT-010 a remission on the resident's statement is said as remitted by
   const page = statementPage();
   assert.ok(page.indexOf("{REMISSIONS}") > page.indexOf("periods.map("), "the remissions stand after the periods' charges, apart");
   assert.doesNotMatch(page.slice(page.indexOf("{REMISSIONS}")), /amountMinor|balanceMinor|reduce\(/);   // the web sums none of them
+});
+
+test("PM-DEBT-012 the owner reads the balances before and after a transfer apart, with no party id", () => {
+  const owners = (partyId: string) => [{ partyId, share: "1" }];
+  const b = myArrears([
+    { until: "2026-06-01", owners: owners("seller"), chargedMinor: 5000, settledMinor: 1000, outstandingMinor: 4000 },
+    { from: "2026-06-01", owners: owners("buyer"), chargedMinor: 2000, settledMinor: 2000, outstandingMinor: 0 },
+  ], "2026-12-30");
+  assert.deepEqual(b.map((x) => x.heading), ["Преди прехвърлянето на 01.06.2026", "След прехвърлянето на 01.06.2026"]);
+  assert.deepEqual(b.map((x) => x.owners), ["собственик · дял 1", "собственик · дял 1"]);
+  assert.match(b[0].figures, /остава €40,00/);
+  assert.doesNotMatch(JSON.stringify(b), /seller|buyer/);
+});
+
+test("PM-DEBT-007 an issued certificate is shown dated, signed and with the figures frozen at issue", () => {
+  const [c] = myCertificates([{ certificateId: "c1", unitId: "u1", issuedOn: "2026-12-05", issuedBy: "p1",
+    totalMinor: 5000, advanceMinor: 1200, netMinor: 3800, basisHash: "h", lawVersion: "l", engineVersion: "e" }]);
+  assert.equal(c.on, "05.12.2026");
+  assert.equal(c.signed, "издателя");
+  assert.deepEqual(c.figures.map(([, v]) => v), ["€50,00", "€12,00", "€38,00"]);
+});
+
+test("PM-SEC-002 the owner's debts are read for the unit of the path only, and only where the person's units say they own it", () => {
+  const c = readFileSync(new URL("../app/(resident)/my/statement/[unitId]/OwnerDebts.tsx", import.meta.url), "utf8");
+  assert.match(c, /u\.unitId === unitId && u\.titleRole === "OWN"/);
+  assert.ok(c.indexOf("if (!entranceId) return null") < c.indexOf("/arrears-by-owner"), "nothing is asked for a unit the person does not own");
+  assert.equal((c.match(/api\.GET\(/g) ?? []).length, 3);
+  assert.doesNotMatch(c, /api\.POST|partyId/);
 });

@@ -111,13 +111,14 @@ class ImportService(
                 childrenUnder6 = it.optional[IntakeField.CHILDREN_UNDER_6]?.toInt() ?: 0,
                 ownerName = it.optional[IntakeField.OWNER_NAME],
                 businessUse = it.businessUse,   // Rule: PM-FEE-010 — adopted since the registry holds it as a fact of its own (#91)
+                separateEntrance = it.separateEntrance,   // Rule: PM-ORG-009
             )
         }
         val manual = sheet.rows.flatMap { row ->
             NOT_ADOPTED.mapNotNull { (field, rule) -> row.optional[field]?.let { ManualEntry(row.designation, field, it, rule) } } +
                 // Rule: PM-FEE-010 — a business unit's own multiple is the tariff's, entered against its decision; the registry holds none
                 listOfNotNull(
-                    row.optional[IntakeField.BUSINESS_MULTIPLE]?.takeIf { row.businessUse }
+                    row.optional[IntakeField.BUSINESS_MULTIPLE]?.takeIf { row.paysMultiple }
                         ?.let { ManualEntry(row.designation, IntakeField.BUSINESS_MULTIPLE, it, "PM-FEE-010") },
                 )
         }

@@ -77,6 +77,18 @@ class BasisJsonTest {
     }
 
     @Test
+    fun `PM-FEE-006 a stored charge's basis names the reduced share and the decision that set it`() {
+        val june = computeChargeRun(
+            "entrance-1", listOf(PropertyUnit("u1", "ап. 1", IdealParts.of("100.0000"), occupants = 1, absentDays = 200)),
+            Tariff(
+                "entrance-1", "2023-06", "2023-06-01", listOf(TariffLine(CostStream.MANAGEMENT, AllocationKey.PER_PERSON, "GA-2023-1", rateMinor = 500L)),
+                absentShare = java.math.BigDecimal("0.5"), absentShareDecisionId = "GA-2023-1",
+            ),
+        )
+        assertThat(BasisJson.of(june)).contains("\"absentShare\":\"0.5\"", "\"absentShareDecisionId\":\"GA-2023-1\"")
+    }
+
+    @Test
     fun `a different tariff produces a different basis hash`() {
         assertThat(BasisJson.hash(BasisJson.of(run(20_000))))
             .isNotEqualTo(BasisJson.hash(BasisJson.of(run(10_000))))

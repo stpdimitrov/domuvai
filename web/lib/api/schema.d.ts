@@ -4690,6 +4690,8 @@ export interface components {
             totalMinor: number;
         };
         ChargeRunRequest: {
+            absentShare?: string;
+            absentShareDecisionId?: string;
             /** Format: int32 */
             businessMultiplier?: number;
             businessMultiplierDecisionId?: string;
@@ -5207,6 +5209,7 @@ export interface components {
             /** Format: int32 */
             rowsParsed: number;
             violations: string[];
+            warnings: string[];
         };
         DunningStepView: {
             decisionId?: string;
@@ -5470,7 +5473,7 @@ export interface components {
             legalDate: string;
             lines: components["schemas"]["TariffInput"][];
             mapping?: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             };
             period: string;
         };
@@ -6158,7 +6161,7 @@ export interface components {
         ManualEntry: {
             designation: string;
             /** @enum {string} */
-            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             rule: string;
             value: string;
         };
@@ -6968,9 +6971,9 @@ export interface components {
         };
         ProposedMapping: {
             mapping: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             };
-            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE")[];
+            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE")[];
             unmappedColumns: string[];
         };
         ProtocolArchiveEntry: {
@@ -7509,6 +7512,7 @@ export interface components {
             reference?: string;
         };
         RecordTariffVersion: {
+            absentShare?: string;
             businessMultiples?: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
@@ -8234,6 +8238,7 @@ export interface components {
             totalMinor?: number;
         };
         TariffVersionView: {
+            absentShare?: string;
             basisSupersededBy?: string;
             businessMultiples: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
@@ -8346,6 +8351,7 @@ export interface components {
             chargeablePersons: number;
             designation: string;
             lines: components["schemas"]["ChargeLineResponse"][];
+            persons: string;
             /** Format: int64 */
             totalMinor: number;
             unitId: string;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ABSENTEE_HOW, absenteeItems, absenteeStanding, decodeSaid, encodeSaid, myProxy, petitionHref, petitionStanding } from "./myParticipation.ts";
+import { ABSENTEE_HOW, absenteeItems, absenteeStanding, convenedSaid, decodeSaid, mayConvene, encodeSaid, myProxy, petitionHref, petitionStanding } from "./myParticipation.ts";
 
 const E = "11111111-1111-1111-1111-111111111111";
 const P = "22222222-2222-2222-2222-222222222222";
@@ -58,4 +58,11 @@ test("PM-GA-017 only items the API tagged take an absentee ballot, and the windo
   assert.equal(absenteeStanding(no(403, { error: "no role", rule: "PM-SEC-002" })), "Нямате право да четете решението по точката: PM-SEC-002: no role");
   assert.doesNotMatch(readFileSync(new URL("./myParticipation.ts", import.meta.url), "utf8"), /\b7\s*(дни|days)/);
   assert.match(ABSENTEE_HOW, /собственоръчен подпис/);
+});
+
+test("PM-GA-003 the owners are offered convening only while the API says unlocked and unconvened, and its 201 is said as answered", () => {
+  assert.equal(mayConvene(petition), false);
+  assert.equal(mayConvene({ ...petition, unlocked: true }), true);
+  assert.equal(mayConvene({ ...petition, unlocked: true, assemblyId: AG }), false);
+  assert.equal(convenedSaid({ heldPct: "25.00", thresholdPct: "20.00" }), "Общото събрание е свикано по петицията: събрани 25.00% при праг 20.00%.");
 });
