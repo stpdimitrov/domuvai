@@ -677,8 +677,8 @@ class ComplianceSweep(
      * A change of the declared data left undeclared on [today] (Rule: PM-BOOK-003): registry's published read
      * ([DeclaredDataChanges]) names each unit's first undeclared change; once the term counted from that day has run, it
      * gets one task per unit and change day. An open task is met once the unit's first undeclared change is later than
-     * its day or there is none — the declaration covers it — dated the first day, from the day it was raised, the read
-     * shows that. The read cannot tell an entry the manager made from a declaration from a change (its own caveat).
+     * its day or there is none — no longer undeclared per the registry — dated the first day, from the day it was raised,
+     * the read shows that. The read cannot tell an entry the manager made from a declaration from a change (its own caveat).
      * Returns how many were raised and met.
      */
     // Rule: PM-BOOK-003
@@ -695,7 +695,7 @@ class ComplianceSweep(
             if (!covered(today)) return@forEach
             val on = generateSequence(LocalDate.parse(toSofiaDate(task.raisedAt))) { it.plusDays(1) }
                 .takeWhile { it < today }.firstOrNull(::covered) ?: today
-            aggregates.insert(StatutoryTaskMet(task.id, on, "a declaration for unit $unit covered the change of $changed by $on; as swept on $today", at))
+            aggregates.insert(StatutoryTaskMet(task.id, on, "the change of $changed for unit $unit was no longer undeclared per the registry by $on; as swept on $today", at))
             found++
         }
         val subjects = known.map { it.subject }.toSet()

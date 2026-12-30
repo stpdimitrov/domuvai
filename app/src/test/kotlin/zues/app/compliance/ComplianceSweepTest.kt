@@ -1116,6 +1116,18 @@ class ComplianceSweepTest {
     }
 
     @Test
+    fun `PM-BOOK-003 a change whose day 15 is a Saturday is due the Monday after`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        changedData += DeclaredDataChange(UUID.randomUUID(), DeclaredDataChangeKind.ANIMAL_BEGAN, LocalDate.parse("2026-03-06"))
+        sweepAt("2026-03-23T08:00:00Z")                                    // the Monday 21 March rolls to: still in time
+        assertThat(changeTasks()).isEmpty()
+
+        sweepAt("2026-03-24T08:00:00Z")
+        assertThat(changeTasks().single().dueOn).isEqualTo(LocalDate.parse("2026-03-23"))
+    }
+
+    @Test
     fun `PM-BOOK-003 a newer declaration closes the change's task, on the day it counted`() {
         entrances(entrance)
         heldBy[2026] = 1
@@ -1128,6 +1140,7 @@ class ComplianceSweepTest {
         sweepAt("2026-03-24T08:00:00Z")
         assertThat(run.met).isEqualTo(1)
         assertThat(metRows.single().metOn).isEqualTo(LocalDate.parse("2026-03-20"))
+        assertThat(metRows.single().basis).contains("no longer undeclared per the registry")
         assertThat(stateOn("2026-03-23").single { it.task.id == task.id }.state).isEqualTo(TaskState.MET)
         assertThat(changeTasks()).hasSize(1)
     }
