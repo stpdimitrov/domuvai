@@ -84,8 +84,12 @@ class SysDeadlinesTest {
         assertTrue(isStatutoryNonWorkingDay("2027-05-04", "2027-05-04"))
         // before 2017 there is no substitution: 1 Jan 2011 was a Saturday, Monday 3 Jan was a working day.
         assertFalse(isStatutoryNonWorkingDay("2011-01-03", "2011-01-03"))
-        // and a law date before 2017 reads no substitution for a later holiday.
-        assertFalse(isStatutoryNonWorkingDay("2027-12-27", "2016-12-31"))
+        // the substitute day dates the rule, not the caller's legal date: a 2027 substitute holds under any law date,
+        // and 24 Dec 2016 (a Saturday) gives no substitute, as Tuesday 27 Dec 2016 falls before 2017-01-01.
+        assertTrue(isStatutoryNonWorkingDay("2027-12-27", "2016-12-31"))
+        assertFalse(isStatutoryNonWorkingDay("2016-12-27", "2027-01-01"))
+        // 1 Jan 2017 is a Sunday: Monday 2 Jan 2017, the first day of the rule, stands in for it.
+        assertTrue(isStatutoryNonWorkingDay("2017-01-02", "2017-01-02"))
     }
 
     @Test

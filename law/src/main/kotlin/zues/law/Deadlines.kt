@@ -71,23 +71,26 @@ fun orthodoxEaster(year: Int): LocalDate {
  * that is not already a holiday, in date order. The Easter days give none: they fall Friday to Monday by construction.
  * Rule: PM-SYS-005
  */
-// TODO(legal): PM-SYS-005 — Easter and the substitution are the recommended reading, not counsel's answer
+// TODO(legal): PM-SYS-005 — Easter and the substitution are the recommended reading of docs/legal/assumptions-2026-12-30.md
+// §A12, not counsel's answer
 fun statutoryHolidaysOfYear(year: Int, on: LegalDate): Map<CivilDate, String> {
     val days = sortedMapOf<CivilDate, String>()
     NON_WORKING.fixed.forEach { days["%04d-%s".format(year, it.date)] = it.name }
     val easter = orthodoxEaster(year)
     listOf(-2L to "Разпети петък", -1L to "Велика събота", 0L to "Великден", 1L to "Велики понеделник")
         .forEach { (offset, name) -> days.putIfAbsent(easter.plusDays(offset).toString(), name) }
+    // The substitution is dated by the substitute day itself, not by the caller's legal date `on`: a rest day moved
+    // on or after the rule's start is non-working, one before it is not (assumption A12). `on` stays in the signature
+    // so callers need not change when the list gains temporal bounds.
+    @Suppress("UNUSED_EXPRESSION") on
     val from = NON_WORKING.substitutionFrom
-    if (on >= from) {
-        NON_WORKING.fixed.map { "%04d-%s".format(year, it.date) to it.name }
-            .filter { (date, _) -> date >= from && isWeekend(date) }
-            .forEach { (date, name) ->
-                var sub = LocalDate.parse(date).plusDays(1).toString()
-                while (isWeekend(sub) || days.containsKey(sub)) sub = LocalDate.parse(sub).plusDays(1).toString()
-                days[sub] = "Почивен ден вместо $name ($date)"
-            }
-    }
+    NON_WORKING.fixed.map { "%04d-%s".format(year, it.date) to it.name }
+        .filter { (date, _) -> isWeekend(date) }
+        .forEach { (date, name) ->
+            var sub = LocalDate.parse(date).plusDays(1).toString()
+            while (isWeekend(sub) || days.containsKey(sub)) sub = LocalDate.parse(sub).plusDays(1).toString()
+            if (sub >= from) days[sub] = "Почивен ден вместо $name ($date)"
+        }
     return days
 }
 
