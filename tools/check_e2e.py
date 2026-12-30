@@ -3665,9 +3665,11 @@ def my_building_screen(web, owner):
         return [f"/my: HTTP {status}, or no link to the seeded owner's entrance"]
     status, page = fetch(web, link.group(1), headers=owner)
     text = visible_text(page)
-    want = ["Моят вход", "Общи събрания", "Решения на общото събрание", "План за ремонти в сила", "Незавършени ремонти", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
+    want = ["Моят вход", "Обявени съобщения", "Покани за общо събрание", "Обявени протоколи", "Общи събрания", "Решения на общото събрание", "План за ремонти в сила", "Незавършени ремонти", "Наличност по сметката", "Свободни средства", "Правилник за вътрешния ред"]
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in want if w not in text]
+    # WEB-158 (PM-ORG-012): the owner reads the plan from their summary — no refusal in its place
+    failures += [f"{link.group(1)}: the owner is refused the plan or the posted notices" for _ in [0] if re.search(r"Нямате право да четете (плана|обявените)", text)]
     failures += [f"{link.group(1)}: names a party ({f!r})" for f in ("partyId", "respondentPartyId", "convenedBy", "payee") if f in page]
     # WEB-112 (PM-GA-003, PM-GA-009): the petition forms on the entrance's page; the proxy form on an assembly's, when one is listed
     failures += [f"{link.group(1)}: no petition form to open or find one (PM-GA-003)" for _ in [0] if 'name="subject"' not in page or "Петиция за свикване на общо събрание" not in text]
@@ -3676,6 +3678,9 @@ def my_building_screen(web, owner):
         st, one = fetch(web, sitting.group(1), headers=owner)
         if st != 200 or 'name="agentKind"' not in one or "Пълномощно" not in visible_text(one):
             failures.append(f"{sitting.group(1)}: HTTP {st}, or no form to appoint one's own proxy (PM-GA-009)")
+        failures += [f"{sitting.group(1)}: does not show {w!r} (PM-GA-012)" for w in ("Кворум", "Присъстващи", "Вписани пълномощни") if w not in visible_text(one)]
+        failures += [f"{sitting.group(1)}: the owner is refused the quorum, the register or the proxies" for _ in [0]
+                     if re.search(r"Нямате право да четете (кворума|присъствения списък|пълномощните)", visible_text(one))]
     print(f"{'ok ' if not failures else 'BAD'} /my/building  the owner's entrance: assemblies, decisions, the fund apart, house rules")
     return failures
 
