@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -23,19 +27,33 @@ import zues.app.registry.RegisterParty
 import zues.app.registry.RegisterUnit
 import zues.app.registry.RegistryService
 import zues.kernel.toSofiaDate
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
  * The legal health served from real PostgreSQL and every module's real answer (PM-SYS-008): after a sweep, an entrance
  * with a manager in term, no internal rules, no technical passport and no fund account reads "3 of 6 met" for its controller, and is refused to
  * an owner. Docker-gated — skips locally, runs in CI.
+ *
+ * The clock is pinned to the day it once failed on: 00:40 on 31 December 2026 in Sofia, the year's last day, when the
+ * year's assembly and cashbox audit fall due. The mandates begin a fixed number of days back, never `minusMonths(1)`:
+ * on the 31st that clamps to the 30th of a shorter month, and the municipal filing it owes (PM-REG-001, one month from
+ * the election) fell due the day before — overdue, so the first check read NOT_MET.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(LegalHealthIT.PinnedClock::class)
 class LegalHealthIT {
+
+    @TestConfiguration
+    class PinnedClock {
+        @Bean @Primary
+        fun pinnedClock(): Clock = Clock.fixed(Instant.parse("2026-12-30T22:40:00Z"), ZoneOffset.UTC)   // 31 December in Sofia
+    }
 
     companion object {
         @JvmStatic
@@ -58,14 +76,15 @@ class LegalHealthIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var sweep: ComplianceSweep
     @Autowired lateinit var declarations: DeclarationService
+    @Autowired lateinit var clock: Clock
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
-    private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
+    private val today: LocalDate get() = LocalDate.parse(toSofiaDate(clock.instant()))                    // the app's legal today (PM-SYS-004)
 
     private fun mandate(entrance: UUID, body: String, party: UUID) {
         jdbc.update(
             "INSERT INTO identity_org.management_mandate (id, entrance_id, body, party_id, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?)",
-            UUID.randomUUID(), entrance, body, party, today.minusMonths(1), today.plusMonths(11),
+            UUID.randomUUID(), entrance, body, party, today.minusDays(7), today.plusMonths(11),
         )
     }
 
