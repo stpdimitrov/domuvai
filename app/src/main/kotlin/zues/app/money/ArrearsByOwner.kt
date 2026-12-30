@@ -2,13 +2,11 @@ package zues.app.money
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import zues.app.registry.Holdings
-import zues.app.registry.OwnershipChanges
-import zues.app.registry.TitleRole
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /** An owner of record of a unit: the party and the share of its title (an exact decimal, e.g. "0.5"). */
@@ -17,7 +15,7 @@ data class OwnerOfRecord(val partyId: UUID, val share: String)
 /**
  * One owner period of a unit and what accrued in it (Rule: PM-DEBT-012): `[from, until)` — `from` absent for the
  * period before the first transfer the registry records, `until` absent for the period still running on the read
- * day. [chargedMinor] is what was charged for debts dated in the period, [settledMinor] what has been credited
+ * day. [chargedMinor] is what the period's owners were charged ([SaleSplit] says which charges are theirs), [settledMinor] what has been credited
  * against those debts by the read day (payments and remissions, as they were allocated — never re-allocated
  * here), [outstandingMinor] the difference: what the period's owners still owe.
  */
@@ -31,9 +29,9 @@ data class OwnerPeriodArrears(
 )
 
 /**
- * A unit's arrears split by who owned it when each debt accrued (Rule: PM-DEBT-012), oldest period first. The
+ * A unit's arrears split by which owners owe each debt (Rule: PM-DEBT-012, PM-ORG-011), oldest period first. The
  * periods' outstanding sums to [totalMinor] — the unit's gross outstanding on the read day. Nothing is posted or
- * moved by the read: a transfer leaves each debt with the owners of its own date.
+ * moved by the read.
  */
 data class ArrearsByOwner(val unitId: UUID, val on: LocalDate, val totalMinor: Long, val periods: List<OwnerPeriodArrears>)
 
@@ -58,18 +56,51 @@ object OwnerSplit {
     }
 
     /**
-     * Each debt — a charge and the credits that name it (Ledger.debtDate) — goes to the period its own date falls
-     * in: the debt accrued to whoever owned the unit then, whenever it is read. A credit stays with the debt it
-     * settled, so a payment is never re-allocated across a transfer. Only postings made by [on] count.
+     * The parts of one charge of [month] falling due on [dueDay], by owner period under [split] (Rule: PM-ORG-011).
+     * Exact minor units: under BY_DAYS each period takes its days' share rounded down, the latest the remainder.
+     */
+    // Rule: PM-ORG-011
+    fun portions(split: SaleSplit, periods: List<Period>, amountMinor: Long, month: YearMonth, dueDay: LocalDate): List<Pair<Int, Long>> {
+        fun periodOf(day: LocalDate) = periods.indexOfFirst { it.contains(day) }
+        return when (split) {
+            SaleSplit.BY_DUE_DAY -> listOf(periodOf(dueDay) to amountMinor)
+            SaleSplit.TO_SELLER -> listOf(periodOf(month.atDay(1)) to amountMinor)
+            SaleSplit.BY_DAYS -> {
+                val days = (1..month.lengthOfMonth()).groupingBy { periodOf(month.atDay(it)) }.eachCount().toSortedMap().toList()
+                val whole = days.map { (period, n) -> period to Math.multiplyExact(amountMinor, n.toLong()) / month.lengthOfMonth() }
+                whole.dropLast(1) + (whole.last().first to amountMinor - whole.dropLast(1).sumOf { it.second })
+            }
+        }
+    }
+
+    /**
+     * Each debt — a charge and the credits that name it (Ledger.debtDate) — in the parts [portionsOf] gives its charges.
+     * A credit stays with the debt it settled, so a payment is never re-allocated across a transfer; where a debt has
+     * two parts, the earlier owners' part is credited first, as the oldest accrual (no payment records who paid).
      */
     // Rule: PM-DEBT-012
-    fun split(receivables: List<PostingRow>, on: LocalDate, periods: List<Period>): List<OwnerPeriodArrears> {
-        val byPeriod = receivables.filter { !it.valueDate.isAfter(on) }
-            .groupBy { row -> periods.indexOfFirst { it.contains(Ledger.debtDate(row)) } }
-        return periods.mapIndexed { i, period ->
-            val rows = byPeriod[i].orEmpty()
-            val charged = rows.filter { it.amountMinor > 0 }.sumOf { it.amountMinor }
-            val settled = -rows.filter { it.amountMinor < 0 }.sumOf { it.amountMinor }
+    fun shares(rows: List<PostingRow>, portionsOf: (PostingRow) -> List<Pair<Int, Long>>): List<DebtShare> =
+        rows.groupBy(Ledger::debtDate).flatMap { (debtDate, debt) ->
+            val charged = debt.filter { it.amountMinor > 0 }.flatMap(portionsOf).groupBy({ it.first }, { it.second })
+                .mapValues { it.value.sum() }.toSortedMap()
+            var left = -debt.filter { it.amountMinor < 0 }.sumOf { it.amountMinor }
+            val parts = charged.map { (period, amount) ->
+                val settled = if (period == charged.lastKey()) left else minOf(left, amount)
+                left -= settled
+                DebtShare(debtDate, period, amount, settled)
+            }
+            // A credit with no charge counted beside it stays with the owners of the debt's own period.
+            parts.ifEmpty { debt.filter { it.amountMinor < 0 }.flatMap(portionsOf).map { DebtShare(debtDate, it.first, 0, -it.second) } }
+        }
+
+    /** The shares summed by owner period, every period present. */
+    // Rule: PM-DEBT-012
+    fun totals(attributed: Attributed): List<OwnerPeriodArrears> {
+        val byPeriod = attributed.shares.groupBy { it.period }
+        return attributed.periods.mapIndexed { i, period ->
+            val shares = byPeriod[i].orEmpty()
+            val charged = shares.sumOf { it.chargedMinor }
+            val settled = shares.sumOf { it.settledMinor }
             OwnerPeriodArrears(period.from, period.until, period.owners.sortedBy { it.partyId.toString() }, charged, settled, charged - settled)
         }
     }
@@ -78,29 +109,23 @@ object OwnerSplit {
 }
 
 /**
- * Rule: PM-DEBT-012 — a unit's arrears by owner period. Who owned the unit when is read only through the registry's
- * published answers: the days ownership changed hands in the entrance ([OwnershipChanges]) and the owners' titles in
- * force on a day ([Holdings], role OWN). No day asked is the legal today, the Europe/Sofia date (Rule: PM-SYS-004).
+ * Rule: PM-DEBT-012 — a unit's arrears by owner period, attributed by [OwnerAttribution]. No day asked is the legal
+ * today, the Europe/Sofia date (Rule: PM-SYS-004).
  */
 @Service
 class ArrearsByOwnerService(
     private val postings: PostingRepository,
     private val units: Units,
-    private val holdings: Holdings,
-    private val changes: OwnershipChanges,
+    private val attribution: OwnerAttribution,
     private val clock: Clock,
 ) {
-    // Rule: PM-DEBT-012
+    // Rule: PM-DEBT-012, PM-ORG-011
     @Transactional(readOnly = true)
     fun forUnit(unitId: UUID, on: LocalDate?): ArrearsByOwner {
         val day = on ?: LocalDate.parse(toSofiaDate(clock.instant()))
         val entranceId = units.entranceOf(unitId) ?: throw NoSuchElementException("no unit $unitId")
-        val ownersOn = { d: LocalDate ->
-            holdings.inForce(entranceId, d, TitleRole.OWN).holdings.filter { it.unitId == unitId }.map { OwnerOfRecord(it.partyId, it.share) }
-        }
-        val periods = OwnerSplit.split(
-            postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE), day, OwnerSplit.periods(changes.changedOn(entranceId, day), day, ownersOn),
-        )
+        val receivables = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).filter { !it.valueDate.isAfter(day) }
+        val periods = OwnerSplit.totals(attribution.of(entranceId, unitId, receivables, day))
         return ArrearsByOwner(unitId, day, periods.sumOf { it.outstandingMinor }, periods)
     }
 }

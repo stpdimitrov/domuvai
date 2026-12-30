@@ -95,6 +95,10 @@ domuvai:
   # that ended before it does not block payments out of the fund. A product cut-over date of the deployment, not law.
   money:
     handover-block-from: ${DOMUVAI_HANDOVER_BLOCK_FROM:2026-12-27}
+    # Whose a month's charge is when a unit is sold (PM-ORG-011) — a product convention, the act sets none: BY_DUE_DAY (the
+    # owner on the day it falls due), BY_DAYS (pro rata by calendar day, the remainder to the buyer) or TO_SELLER (the owner
+    # on the month's first day). A charge run records it in its basis; any other word stops the application at start.
+    sale-split: ${DOMUVAI_SALE_SPLIT:BY_DUE_DAY}
 
   # How long a completed publication stays in the outbox, registry.event_publication (PM-SEC-005), an ISO period: no
   # default — unset, none is purged, and the start says so. Purged in the worker's night (domuvai.worker.sweep=on); an
