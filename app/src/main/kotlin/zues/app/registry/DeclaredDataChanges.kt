@@ -28,6 +28,9 @@ interface DeclaredDataChanges {
      * For each unit of the entrance, the first day after the filing date of its latest accepted declaration, and on or
      * before [on], on which its declared data changed. A unit with no such day, or with no accepted declaration at all,
      * is left out.
+     *
+     * The day is the book's: an entry the manager makes from a declaration on a later day than it was filed can itself
+     * show as a change until the next declaration.
      */
     fun changedSinceDeclared(entranceId: UUID, on: LocalDate): List<DeclaredDataChange>
 }
@@ -61,7 +64,8 @@ object DeclaredDataChangeDays {
         fun change(unitId: UUID, kind: DeclaredDataChangeKind, day: LocalDate?) = day?.let { DeclaredDataChange(unitId, kind, it) }
         val changes = members.flatMap {
             listOf(
-                change(it.unitId, DeclaredDataChangeKind.HOUSEHOLD_MEMBER_BEGAN, it.validFrom),
+                // an imported stay began in the fee sheet, not in the declared data; its later move-out is a change
+                change(it.unitId, DeclaredDataChangeKind.HOUSEHOLD_MEMBER_BEGAN, it.validFrom.takeIf { _ -> it.importId == null }),
                 change(it.unitId, DeclaredDataChangeKind.HOUSEHOLD_MEMBER_ENDED, it.validTo),
             )
         } + animals.flatMap {
@@ -71,7 +75,7 @@ object DeclaredDataChangeDays {
             )
         } + OwnerUserRightsInForce.on(rights, on).map {
             change(it.unitId, DeclaredDataChangeKind.OWNER_USER_RIGHT_BEGAN, it.agreedOn)
-        } + occupants.map {
+        } + occupants.filter { it.corrects == null }.map {   // a correction enters no new occupant
             // the day the book got the entry, not the stay's first day
             change(it.unitId, DeclaredDataChangeKind.TEMPORARY_OCCUPANT_ENTERED, LocalDate.parse(toSofiaDate(it.enteredAt)))
         }

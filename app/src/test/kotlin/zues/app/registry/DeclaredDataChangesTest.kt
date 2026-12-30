@@ -18,8 +18,8 @@ class DeclaredDataChangesTest {
         UUID.randomUUID(), entrance, unit, UUID.randomUUID(), DeclarationKind.CHANGE.name, date(filedOn), "v1", null, awaitsApproval,
     )
 
-    private fun member(from: String, to: String? = null) =
-        HouseholdMember(UUID.randomUUID(), entrance, unit, null, false, date(from), to?.let(::date))
+    private fun member(from: String, to: String? = null, importId: UUID? = null) =
+        HouseholdMember(UUID.randomUUID(), entrance, unit, null, false, date(from), to?.let(::date), importId)
 
     private fun changes(
         declarations: List<BookDeclaration>,
@@ -50,6 +50,23 @@ class DeclaredDataChangesTest {
     fun `PM-BOOK-003 a newer declaration clears the change`() {
         val members = listOf(member("2026-05-10"))
         assertThat(changes(listOf(declaration("2026-03-01"), declaration("2026-05-20")), members = members)).isEmpty()
+    }
+
+    @Test
+    fun `PM-BOOK-003 a newer declaration of another unit does not clear a unit's change`() {
+        val other = UUID.randomUUID()
+        val declarations = listOf(declaration("2026-03-01"), declaration("2026-05-20").copy(unitId = other))
+        assertThat(changes(declarations, members = listOf(member("2026-05-10"), member("2026-05-11").copy(unitId = other))))
+            .containsExactly(changed(DeclaredDataChangeKind.HOUSEHOLD_MEMBER_BEGAN, "2026-05-10"))
+    }
+
+    @Test
+    fun `PM-BOOK-003 an imported household row is no change, its later move-out is one`() {
+        val filed = listOf(declaration("2026-03-01"))
+        val import = UUID.randomUUID()
+        assertThat(changes(filed, members = listOf(member("2026-05-10", importId = import)))).isEmpty()
+        assertThat(changes(filed, members = listOf(member("2026-05-10", "2026-06-02", import))))
+            .containsExactly(changed(DeclaredDataChangeKind.HOUSEHOLD_MEMBER_ENDED, "2026-06-02"))
     }
 
     @Test
@@ -86,11 +103,19 @@ class DeclaredDataChangesTest {
         assertThat(changes(filed, rights = listOf(right)))
             .containsExactly(changed(DeclaredDataChangeKind.OWNER_USER_RIGHT_BEGAN, "2026-04-05"))
 
+        // the correction dates the agreement before the declaration: the corrected entry has left the book
+        val corrected = right.copy(id = UUID.randomUUID(), agreedOn = date("2026-02-01"), corrects = right.id)
+        assertThat(changes(filed, rights = listOf(right, corrected))).isEmpty()
+
         // 22:30 UTC is already the next day in Sofia
         val occupant = TemporaryOccupant(
             UUID.randomUUID(), entrance, unit, "n", date("2026-02-01"), date("2026-02-03"), null, null, Instant.parse("2026-04-05T22:30:00Z"),
         )
         assertThat(changes(filed, occupants = listOf(occupant)))
             .containsExactly(changed(DeclaredDataChangeKind.TEMPORARY_OCCUPANT_ENTERED, "2026-04-06"))
+        // a correction of an entry made before the declaration enters no new occupant
+        val earlier = occupant.copy(enteredAt = Instant.parse("2026-02-01T10:00:00Z"))
+        val correction = occupant.copy(id = UUID.randomUUID(), corrects = earlier.id)
+        assertThat(changes(filed, occupants = listOf(earlier, correction))).isEmpty()
     }
 }
