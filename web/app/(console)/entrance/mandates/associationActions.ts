@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import type { FormState } from "@/app/(console)/ActForm";
 import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
 import { declarationOf } from "@/lib/associationActivity";
 import { reach } from "@/lib/console";
 import { foundingStepOf } from "@/lib/obligations";
@@ -40,16 +41,19 @@ export async function generateAgreement(_: FormState, form: FormData): Promise<F
 
 /**
  * The board's answer for an ended year (WEB-161). Rule: PM-REG-012 — whether the year has ended, whether it is answered
- * already and who may answer are the API's; its 400, 403 or 409 is shown in its words, the form kept.
+ * already and who may answer are the API's; its 400 (a second answer too) or 403 is shown in its words, the form kept.
  */
 // Rule: PM-REG-012
 export async function declareActivity(_: FormState, form: FormData): Promise<FormState> {
   const input = fields(form, ["entrance", "year", "answer", "document"]);
   if (!UUID.test(input.entrance)) return { input, refused: "Входът не е посочен." };
+  const year = declarationOf(input);   // before any file is stored
+  if ("refused" in year) return { input, refused: year.refused };
   const cited = await citedDocument(input.entrance, input, form, { kind: "FILING" }, "/entrance/mandates");
   if ("refused" in cited) return { input, refused: cited.refused };
   input.document = cited.id;
-  const answer = await reach(() => api.POST("/api/compliance/entrances/{entranceId}/association-activity", { params: { path: { entranceId: input.entrance } }, body: declarationOf(input) }));
+  const body = declarationOf(input) as components["schemas"]["DeclareActivity"];   // the year was accepted above
+  const answer = await reach(() => api.POST("/api/compliance/entrances/{entranceId}/association-activity", { params: { path: { entranceId: input.entrance } }, body }));
   if (!answer?.data) return { input, refused: answer ? undoneBy(answer, "запишете отговора") : unknownOutcome("записването на отговора") };
   redirect(`/entrance/mandates?entrance=${input.entrance}&declared=${answer.data.year}`);
 }

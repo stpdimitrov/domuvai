@@ -8,7 +8,11 @@ test("PM-REG-012 the answer is sent as chosen: the year, yes or no, and the evid
 });
 
 test("PM-REG-012 what is not typed is not sent, for the API to refuse", () => {
-  assert.deepEqual(declarationOf({ year: "лани", answer: "", document: "" }), {});
+  assert.deepEqual(declarationOf({ year: "2025", answer: "", document: "" }), { year: 2025 });
+});
+
+test("PM-REG-012 a year not typed as four digits is refused in the form's words, nothing sent", () => {
+  for (const year of ["", "лани", "25", "20256"]) assert.ok("refused" in declarationOf({ year, answer: "no", document: "d1" }), year);
 });
 
 test("PM-REG-012 an exempt year and a year a report may be owed for are shown with the API's status and task", () => {
@@ -20,4 +24,7 @@ test("PM-REG-012 an exempt year and a year a report may be owed for are shown wi
   assert.equal(open.title, "2024 · може да се дължи отчет");
   assert.equal(open.answer, "без отговор");
   assert.equal(open.task, "reporting may be owed");
+  const yes = { beyondPrimary: true, documentId: "d2" } as never;
+  assert.deepEqual(yearRow({ year: 2023, status: "REPORT_MAY_BE_OWED", declaration: yes, task }),
+    { year: 2023, title: "2023 · може да се дължи отчет", answer: "отговор: има дейност извън чл. 25, ал. 1", evidence: "d2", task: "reporting may be owed" });
 });

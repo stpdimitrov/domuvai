@@ -723,7 +723,8 @@ REFUSED_BY_DESIGN.update({("POST", OBLIGATIONS + "/{taskId}/records"): 404, ("PO
 
 # WEB-161 (PM-REG-012): the association's yearly declaration. The seed's entrance is managed by its general assembly alone,
 # so this is the documented refusal step: the list is read and is empty, a declaration is the API's 400, nothing recorded,
-# and mandates_screen checks the page offers no declaration there. Both asked with the board's token.
+# and mandates_screen checks the page offers no declaration there. The list is read with the check's own token, the
+# controller's; the declaration is asked with it first, which is refused (403), then with the board's, which is the 400.
 ACTIVITY = "/api/compliance/entrances/{entranceId}/association-activity"
 CALLS[("GET", ACTIVITY)] = lambda e: (f"/api/compliance/entrances/{e}/association-activity", None)
 CALLS[("POST", ACTIVITY)] = lambda e: (f"/api/compliance/entrances/{e}/association-activity",
@@ -4376,6 +4377,10 @@ def main():
         if status not in ((wanted,) if wanted else (200, 201)):
             failures.append(f"{method} {path}: HTTP {status} {raw[:200]}")
             continue
+        if (method, path) == ("GET", ACTIVITY) and json.loads(raw) != []:          # WEB-161 (PM-REG-012)
+            failures.append(f"{method} {path}: {raw[:120]!r}, not the empty list of an entrance with no association")
+        if (method, path) == ("POST", ACTIVITY) and "has no association" not in json.loads(raw).get("error", ""):
+            failures.append(f"{method} {path}: the 400 does not say the entrance has no association: {raw[:120]!r}")
         if status == 204:                              # nothing recorded: no body to validate (WEB-100)
             failures += [] if not raw.strip() else [f"{method} {path}: HTTP 204 with a body {raw[:120]!r}"]
             print(f"{'ok ' if not raw.strip() else 'BAD'} {method:4} {path}  none recorded (204)")

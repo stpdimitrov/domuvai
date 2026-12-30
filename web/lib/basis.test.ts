@@ -36,7 +36,7 @@ test("PM-FEE-017 each reading the preview reports missing is shown, the unit by 
   const run = { charges: [{ unitId: "u1", designation: "ап. 1" }], missingReadings: [{ unitId: "u1", item: "WATER" }, { unitId: "u9", item: "WATER" }] } as never;
   const words = missingReadingWords(run);
   assert.equal(words.length, 2);
-  assert.match(words[0], /WATER на обект ап\. 1/);
+  assert.match(words[0], /Вода на обект ап\. 1/);
   assert.match(words[1], /обект u9/);
   assert.deepEqual(missingReadingWords({ charges: [], missingReadings: [] } as never), []);
 });

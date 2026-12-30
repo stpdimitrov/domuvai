@@ -13,12 +13,13 @@ export const ANSWERS = [
   { value: "yes", label: "Да — има такава дейност" },
 ];
 
-/** The body as typed. A year that is no number or no chosen answer is not sent, so the API refuses it in its words (400). */
+/** The body as typed. A year not typed as four digits is refused here; an answer not chosen is not sent, so the API refuses it (400). */
 // Rule: PM-REG-012
-export function declarationOf(input: Record<string, string>): Schemas["DeclareActivity"] {
+export function declarationOf(input: Record<string, string>): Schemas["DeclareActivity"] | { refused: string } {
   const year = (input.year ?? "").trim();
+  if (!/^\d{4}$/.test(year)) return { refused: "Посочете годината с четири цифри, например 2025." };
   return {
-    ...(/^\d{4}$/.test(year) && { year: Number(year) }),
+    year: Number(year),
     ...((input.answer === "yes" || input.answer === "no") && { beyondPrimaryActivity: input.answer === "yes" }),
     ...(input.document && { documentId: input.document }),
   };

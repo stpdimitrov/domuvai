@@ -164,7 +164,7 @@ export default async function MandatesPage({ searchParams }: { searchParams: Pro
                   { name: "file", label: "или качете файл", type: "file" },
                 ]} />
               <div className="acct-title">Годишна декларация за дейността на сдружението</div>
-              {declared && <div role="status">Отговорът за {declared} г. е записан.</div>}
+              {declared && activity?.data?.some((y) => String(y.year) === declared && y.declaration) && <div role="status">Отговорът за {declared} г. е записан.</div>}
               {!activity && <div className="as-refused" role="alert">Бекендът не отговаря на <code>{API_URL}</code>.</div>}
               {activity && !activity.data && <div className="as-refused" role="alert">{unansweredBy(activity, "декларациите за дейността")}</div>}
               {activity?.data?.length === 0 && <div>Няма отговорена година и няма задача за отчет.</div>}
