@@ -7,8 +7,9 @@ import java.time.MonthDay
  * Rule: PM-REG-006 — the users statement under ЗМДТ чл. 67 ал. 15: each municipality sets its own due day and template,
  * so there is no national figure. Read as in docs/legal/assumptions-2026-12-30.md §A7 (our assumption, not counsel's).
  *
- * [municipality] is its EKATTE code. [dueMonthDay] is "MM-DD". A row is in force from [validFrom] to [validTo], both
- * included; no [validTo] leaves it open.
+ * [municipality] is its EKATTE code, five digits. [dueMonthDay] is "MM-DD", a day every year has. A row is in force from
+ * [validFrom] to [validTo], both included; no [validTo] leaves it open. Closing an open row to add its successor keeps
+ * its sign-off: [validTo] is no part of the sign-off key, as a dated [Constant] has no end at all.
  */
 data class ZmdtStatementRow(
     val municipality: String,
@@ -19,6 +20,8 @@ data class ZmdtStatementRow(
     val verified: Boolean = false,
 )
 
+private val EKATTE_CODE = Regex("[0-9]{5}")
+
 /** Rule: PM-REG-006 — a table of those rows, refused when it is built if two rows of one municipality share a day. */
 class ZmdtStatementTable(rows: List<ZmdtStatementRow>) {
 
@@ -26,8 +29,9 @@ class ZmdtStatementTable(rows: List<ZmdtStatementRow>) {
 
     init {
         this.rows.forEach {
-            require(it.municipality.isNotBlank() && it.ordinanceReference.isNotBlank()) { "a row names its municipality and ordinance: $it" }
-            MonthDay.parse("--${it.dueMonthDay}")
+            require(EKATTE_CODE.matches(it.municipality)) { "a municipality is its five-digit EKATTE code: $it" }
+            require(it.ordinanceReference.isNotBlank()) { "a row names its ordinance: $it" }
+            require(MonthDay.parse("--${it.dueMonthDay}") != MonthDay.of(2, 29)) { "a due day falls in every year: $it" }
             LocalDate.parse(it.validFrom)
             it.validTo?.let { to -> require(LocalDate.parse(to) >= LocalDate.parse(it.validFrom)) { "a row ends before it starts: $it" } }
         }

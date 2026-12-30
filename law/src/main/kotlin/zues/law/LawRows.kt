@@ -46,7 +46,7 @@ fun lawRows(
         delegable.map { LawRow("DELEGABLE", "${it.code}|${it.inForceFrom}", null) } +
         awaiting.map { LawRow("AWAITING_START", "${it.code}|${it.value}|${it.startsWhen}", it.rule) } +
         zmdt.map {
-            LawRow("ZMDT_STATEMENT", "${it.municipality}|${it.dueMonthDay}|${it.validFrom}..${it.validTo ?: ""}|verified=${it.verified}", "PM-REG-006")
+            LawRow("ZMDT_STATEMENT", "${it.municipality}|${it.dueMonthDay}|${it.ordinanceReference}|${it.validFrom}|verified=${it.verified}", "PM-REG-006")
         }
 
 /** Rule: PM-LAW-006 — the approval of one law row, appended and never edited. */
