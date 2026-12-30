@@ -36,10 +36,10 @@ class AbsenteeBallotTest {
     private val assembly = UUID.fromString("00000000-0000-0000-0000-0000000000a1")
     private val item = UUID.fromString("00000000-0000-0000-0000-0000000000b1")
     private val owner = UUID.fromString("00000000-0000-0000-0000-0000000000c1")
-    private val doc = ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", owner, VoteChoice.FOR)
+    private val doc = ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на покрива", owner, VoteChoice.FOR)
     private val good = QesValidation(doc.sha256, true, true, true, Instant.parse("2026-11-05T10:00:00Z"), "Иван  Петров")
-    private fun accept(v: QesValidation = good, sha: String = doc.sha256, name: String? = "иван петров", confirmed: Boolean = true) =
-        qualifiedBallot(doc, sha, v, "2026-11-02", "2026-11-09", name, confirmed)
+    private fun accept(v: QesValidation = good, sha: String = doc.sha256, name: String? = "иван петров", confirmed: Boolean = true, received: String = "2026-11-09") =
+        qualifiedBallot(doc, sha, v, Instant.parse("2026-11-02T16:00:00Z"), received, "2026-11-09", name, confirmed)
 
     @Test
     fun `PM-GA-018 a QES ballot is accepted only with a qualified, in-window signature over the ballot's own hash`() {
@@ -49,16 +49,17 @@ class AbsenteeBallotTest {
 
     @Test
     fun `PM-GA-018 the generated ballot document is one owner's choice at one sitting - another owner, choice or sitting is another hash`() {
-        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", owner, VoteChoice.FOR)).isEqualTo(doc)
-        assertThat(doc.document).contains("owner: $owner", "choice: FOR", "sitting: 1")
-        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", owner, VoteChoice.AGAINST).sha256).isNotEqualTo(doc.sha256)
-        assertThat(ballotDocument(entrance, assembly, 2, item, "MAJOR_REPAIR", owner, VoteChoice.FOR).sha256).isNotEqualTo(doc.sha256)
-        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", UUID.randomUUID(), VoteChoice.FOR).sha256).isNotEqualTo(doc.sha256)
+        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на покрива", owner, VoteChoice.FOR)).isEqualTo(doc)
+        assertThat(doc.document).contains("owner: $owner", "choice: FOR", "sitting: 1", "template: $BALLOT_TEMPLATE", "Ремонт на покрива")
+        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на фасадата", owner, VoteChoice.FOR).sha256).isNotEqualTo(doc.sha256)   // another wording
+        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на покрива", owner, VoteChoice.AGAINST).sha256).isNotEqualTo(doc.sha256)
+        assertThat(ballotDocument(entrance, assembly, 2, item, "MAJOR_REPAIR", "Ремонт на покрива", owner, VoteChoice.FOR).sha256).isNotEqualTo(doc.sha256)
+        assertThat(ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на покрива", UUID.randomUUID(), VoteChoice.FOR).sha256).isNotEqualTo(doc.sha256)
     }
 
     @Test
     fun `PM-GA-018 a QES over another hash than the generated ballot's is refused`() {
-        val other = ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", owner, VoteChoice.AGAINST).sha256
+        val other = ballotDocument(entrance, assembly, 1, item, "MAJOR_REPAIR", "Ремонт на покрива", owner, VoteChoice.AGAINST).sha256
         assertThatThrownBy { accept(sha = other) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("PM-GA-018")
         assertThatThrownBy { accept(good.copy(signedHash = other)) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("another hash")
     }
@@ -71,15 +72,25 @@ class AbsenteeBallotTest {
     }
 
     @Test
-    fun `PM-GA-018 a QES signed before the sitting's day or after the absentee window's last day is refused`() {
-        assertThatThrownBy { accept(good.copy(signedAt = Instant.parse("2026-11-01T21:59:00Z"))) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("outside the absentee window")
-        assertThatThrownBy { accept(good.copy(signedAt = Instant.parse("2026-11-09T22:00:00Z"))) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("outside the absentee window")   // day 8 in Sofia
+    fun `PM-GA-018 a QES signed before the item's decision, after the day it was received or after the absentee window's last day is refused`() {
+        assertThatThrownBy { accept(good.copy(signedAt = Instant.parse("2026-11-01T21:59:00Z"))) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("before the item's decision")
+        assertThatThrownBy { accept(good.copy(signedAt = Instant.parse("2026-11-02T15:59:59Z"))) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("before the item's decision")   // the sitting's day, before the close
+        assertThatCode { accept(good.copy(signedAt = Instant.parse("2026-11-02T16:00:00Z"))) }.doesNotThrowAnyException()
+        assertThatThrownBy { accept(received = "2026-11-04") }.isInstanceOf(QesRefused::class.java).hasMessageContaining("after the day it is entered as received")
+        assertThatThrownBy { accept(good.copy(signedAt = Instant.parse("2026-11-09T22:00:00Z")), received = "2026-11-10") }.isInstanceOf(QesRefused::class.java).hasMessageContaining("absentee window's last day")   // day 8 in Sofia
     }
 
     @Test
     fun `PM-GA-018 a certificate naming another person, a name withheld or a match nobody confirmed is refused`() {
         assertThatThrownBy { accept(name = "Мария Петрова") }.isInstanceOf(QesRefused::class.java).hasMessageContaining("name of record")
-        assertThatThrownBy { accept(name = null) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("name of record")
+        assertThatThrownBy { accept(name = null) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("withheld").hasMessageContaining("PM-BOOK-006")
         assertThatThrownBy { accept(confirmed = false) }.isInstanceOf(QesRefused::class.java).hasMessageContaining("confirmed")
+    }
+
+    @Test
+    fun `PM-GA-018 with no signature provider configured a QES ballot is refused as unavailable - never pretended valid`() {
+        val none = org.mockito.kotlin.mock<org.springframework.beans.factory.ObjectProvider<zues.app.evidence.QesValidator>>()
+        val evidence = QesBallotEvidence(none, org.mockito.kotlin.mock())
+        assertThatThrownBy { evidence.validate("signed".toByteArray()) }.isInstanceOf(zues.app.evidence.QesValidationUnavailable::class.java)
     }
 }
