@@ -397,12 +397,14 @@ class ChargeRunServiceTest {
     }
 
     /** A run of [period] on a fund contribution of [aUnit] for each of two equal shares, in a version in force since May 2026. */
-    private fun fundRun(period: String, aUnit: Long): ComputedRun {
+    private fun fundRun(period: String, aUnit: Long, legalDate: String = "$period-01"): ComputedRun =
+        twoEqualShares(period, legalDate, AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 2 * aUnit))
+
+    private fun twoEqualShares(period: String, legalDate: String, vararg lines: AdoptedLine): ComputedRun {
         whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
             listOf(UnitForCharging(u1, "ап. 1", "50.0000", false), UnitForCharging(u2, "ап. 2", "50.0000", false)),
         )
-        val lines = listOf(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 2 * aUnit))
-        return service.compute(entranceId, adopted(period, "$period-01", lines = lines, since = "2026-05"))
+        return service.compute(entranceId, adopted(period, legalDate, lines = lines.toList(), since = "2026-05"))
     }
 
     @Test
@@ -423,5 +425,28 @@ class ChargeRunServiceTest {
     fun `PM-FUND-002 a contribution that reaches both floors is billed in either year`() {
         assertThat(fundRun("2026-12", 660).belowFloor).isNull()
         assertThat(fundRun("2027-01", 660).belowFloor).isNull()
+    }
+
+    @Test
+    fun `PM-FUND-002 a month of 2027 is judged by its own floor though the legal date sent is in 2026`() {
+        val refused = fundRun("2027-01", 630, legalDate = "2026-12-01")
+        assertThat(refused.belowFloor!!.shown).containsEntry("floorMinor", fundFloorOn("2027-01-01")!!.floorMinor)
+            .containsEntry("legalDate", "2027-01-01")
+    }
+
+    @Test
+    fun `PM-FUND-002 a large management line does not make up a low fund contribution`() {
+        val run = twoEqualShares(
+            "2027-01", "2027-01-01",
+            AdoptedLine("MANAGEMENT", "BY_IDEAL_PARTS", totalMinor = 100_000),
+            AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 1_260),
+        )
+        assertThat(run.belowFloor!!.message).contains("would pay 630")
+    }
+
+    @Test
+    fun `PM-FUND-002 two fund lines that together reach the floor are billed`() {
+        val half = AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 660)              // 330 a unit
+        assertThat(twoEqualShares("2027-01", "2027-01-01", half, half).belowFloor).isNull()
     }
 }

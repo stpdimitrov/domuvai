@@ -20,11 +20,19 @@ object BasisJson {
     /**
      * [tariffVersionId] names the version in force the run billed (PM-FEE-012); [counting], who the period counted and
      * from what (PM-FEE-005); [saleSplit], the convention that says whose the charge is if the unit is sold (PM-ORG-011).
-     * Each absent, or no resident counted, the basis hashes as before it.
+     * Each absent, or no resident counted, the basis hashes as before it. [fundFloor] is what [runFloorBasis] says the
+     * run was judged by (PM-FUND-002).
      */
-    fun of(run: ChargeRun, tariffVersionId: UUID? = null, counting: HouseholdCountingBasis? = null, saleSplit: SaleSplit? = null): String =
+    fun of(
+        run: ChargeRun,
+        tariffVersionId: UUID? = null,
+        counting: HouseholdCountingBasis? = null,
+        saleSplit: SaleSplit? = null,
+        fundFloor: Map<String, Any?>? = null,
+    ): String =
         mapper.writeValueAsString(
             basisMap(run.basis, tariffVersionId).apply {
+                fundFloor?.let { put("fundFloor", it) }        // Rule: PM-FUND-002
                 saleSplit?.let { put("saleSplit", it.name) }   // Rule: PM-ORG-011
                 counting?.takeIf { it.members.isNotEmpty() }?.let { put("householdCounting", countingMap(it)) }
             },

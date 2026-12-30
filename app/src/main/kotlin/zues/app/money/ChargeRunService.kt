@@ -17,6 +17,7 @@ import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.FundFloor
 import zues.law.Constant
 import zues.law.constantOn
 import java.time.LocalDate
@@ -53,6 +54,8 @@ data class ComputedRun(
     val counting: HouseholdCountingBasis? = null,
     /** Why the run is not stored: a unit's fund contribution is below the floor in force (PM-FUND-002). */
     val belowFloor: FundBelowFloor? = null,
+    /** The floor the run was judged by; none where neither of its days has one in force (PM-FUND-002). */
+    val floor: FundFloor? = null,
 )
 
 /**
@@ -143,9 +146,18 @@ class ChargeRunService(
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read
         val run = computeChargeRun(entranceId.toString(), propertyUnits, tariff)
-        val belowFloor = floors.on(on)?.let { runBelowFloor(run, it, on) }                  // Rule: PM-FUND-002
-        return ComputedRun(run, stored, version, counting, belowFloor)
+        val floor = runFloor(period.atDay(1), on)                                           // Rule: PM-FUND-002
+        return ComputedRun(run, stored, version, counting, floor?.let { runBelowFloor(run, it) }, floor)
     }
+
+    /**
+     * The higher of the floors in force on the first day of the month billed and on the run's legal date, so a legal date
+     * sent from an earlier year does not lower it. A day with no floor row in the law (before 2026) has no floor: with
+     * none on either day the run is not checked.
+     */
+    // Rule: PM-FUND-002
+    private fun runFloor(monthStart: LocalDate, legalDate: LocalDate): FundFloor? =
+        listOfNotNull(floors.on(monthStart), floors.on(legalDate)).maxByOrNull { it.floorMinor }
 
     /** Computes whatever the floor says: a unit below it is a warning here, and a refusal at issuing (PM-FUND-002). */
     // Rule: PM-FUND-002
