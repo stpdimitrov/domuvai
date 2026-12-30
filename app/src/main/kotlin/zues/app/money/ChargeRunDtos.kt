@@ -15,6 +15,8 @@ data class ChargeRunRequest(
     val consumption: List<ConsumptionLineRequest>? = null,   // optional: a run without metered costs omits it (PM-FEE-017)
     val readings: List<ReadingRequest>? = null,
     val businessMultiplierDecisionId: String? = null,   // the reasoned GA decision that chose the multiple (PM-FEE-010); recorded in the basis
+    val absentShare: String? = null,            // the reduced share the GA decided for absent persons, e.g. "0.5" (PM-FEE-006)
+    val absentShareDecisionId: String? = null,  // the decision that set it; required with a share
 )
 
 /** A metered cost, priced per unit of measure by GA decision (PM-FEE-017). */

@@ -3,6 +3,7 @@ package zues.app.money
 import zues.charges.PropertyUnit
 import zues.charges.Tariff
 import zues.charges.TariffLine
+import zues.charges.absentShareOf
 import zues.charges.computeChargeRun
 import zues.charges.requireBusinessMultiple
 import zues.kernel.IdealParts
@@ -32,6 +33,8 @@ object ChargeCalculator {
             businessMultiplier = request.businessMultiplier,
             businessMultiplierDecisionId = request.businessMultiplierDecisionId,   // Rule: PM-FEE-010
             consumption = request.consumption.orEmpty().map { it.toDomain() },
+            absentShare = request.absentShare?.let { absentShareOf(it) },          // Rule: PM-FEE-006
+            absentShareDecisionId = request.absentShareDecisionId,
         )
         request.businessMultiplier?.let { requireBusinessMultiple(it, request.legalDate) }   // Rule: PM-FEE-010 — in range whether or not a unit pays it
         requireMultiple(units, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010

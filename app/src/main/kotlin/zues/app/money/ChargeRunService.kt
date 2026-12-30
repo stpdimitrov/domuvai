@@ -10,7 +10,8 @@ import zues.charges.ConsumptionLine
 import zues.charges.PropertyUnit
 import zues.charges.Tariff
 import zues.charges.TariffLine
-import zues.charges.chargeablePersons
+import zues.charges.absentShareOf
+import zues.charges.personWeight
 import zues.charges.computeChargeRun
 import zues.kernel.IdealParts
 import zues.law.AllocationKey
@@ -112,8 +113,9 @@ class ChargeRunService(
                 readings = readings[it.unitId.toString()].orEmpty(),
             )
         }
+        val absentShare = version.absentShare?.let { absentShareOf(it) }   // Rule: PM-FEE-006, as the version adopted it
         val perPerson = version.lines.any { AllocationKey.valueOf(it.key) == AllocationKey.PER_PERSON }
-        if (perPerson && propertyUnits.sumOf { chargeablePersons(it, request.legalDate) } == 0) {
+        if (perPerson && propertyUnits.all { personWeight(it, request.legalDate, absentShare = absentShare).signum() == 0 }) {
             throw IllegalArgumentException(
                 "a PER_PERSON charge needs at least one chargeable occupant; this entrance has none registered",
             )
@@ -131,6 +133,8 @@ class ChargeRunService(
             // Rule: PM-FEE-010 — the decision that set the multiples is the version's; named only where one is set
             businessMultiplierDecisionId = version.decisionId.takeIf { multiples.isNotEmpty() },
             consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
+            absentShare = absentShare,
+            absentShareDecisionId = absentShare?.let { version.decisionId },
         )
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read

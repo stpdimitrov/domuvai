@@ -4690,6 +4690,8 @@ export interface components {
             totalMinor: number;
         };
         ChargeRunRequest: {
+            absentShare?: string;
+            absentShareDecisionId?: string;
             /** Format: int32 */
             businessMultiplier?: number;
             businessMultiplierDecisionId?: string;
@@ -7509,6 +7511,7 @@ export interface components {
             reference?: string;
         };
         RecordTariffVersion: {
+            absentShare?: string;
             businessMultiples?: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];
             decisionId: string;
@@ -8234,6 +8237,7 @@ export interface components {
             totalMinor?: number;
         };
         TariffVersionView: {
+            absentShare?: string;
             basisSupersededBy?: string;
             businessMultiples: components["schemas"]["UnitMultiple"][];
             consumption: components["schemas"]["MeteredPrice"][];

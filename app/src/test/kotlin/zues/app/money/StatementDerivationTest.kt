@@ -55,6 +55,13 @@ class StatementDerivationTest {
     }
 
     @Test
+    fun `PM-FEE-006 a line for a reduced share shows the part of a person it was billed for`() {
+        val tariff = """{"stream":"MANAGEMENT","key":"PER_PERSON","rateMinor":620,"totalMinor":null,"decisionId":"GA-1"}"""
+        val half = statementLine(lineOf("MANAGEMENT", "PER_PERSON", "0.500000", 310), basis(tariff))
+        assertThat(half.derivationBg).isEqualTo("0,5 души × 6,20 €")
+    }
+
+    @Test
     fun `PM-FEE-018 a per-unit line shows one unit times the rate`() {
         val tariff = """{"stream":"MAINTENANCE","key":"PER_UNIT","rateMinor":1500,"totalMinor":null,"decisionId":"GA-1"}"""
         val line = statementLine(lineOf("MAINTENANCE", "PER_UNIT", "1.000000", 1_500), basis(tariff))
