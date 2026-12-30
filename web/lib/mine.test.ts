@@ -121,7 +121,7 @@ test("PM-DEBT-007 an issued certificate is shown dated, signed and with the figu
   const [c] = myCertificates([{ certificateId: "c1", unitId: "u1", issuedOn: "2026-12-05", issuedBy: "p1",
     totalMinor: 5000, advanceMinor: 1200, netMinor: 3800, basisHash: "h", lawVersion: "l", engineVersion: "e" }]);
   assert.equal(c.on, "05.12.2026");
-  assert.equal(c.signed, "страна p1");
+  assert.equal(c.signed, "издателя");
   assert.deepEqual(c.figures.map(([, v]) => v), ["€50,00", "€12,00", "€38,00"]);
 });
 

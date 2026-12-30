@@ -99,8 +99,8 @@ export function myArrears(periods: OwnerPeriod[], on: string): PeriodBlock[] {
 
 /**
  * Rule: PM-DEBT-007 — each issued certificate of the unit, the latest first as listed: its day, its three figures as
- * frozen at issue and who signed it — by the id the API serves, no name read from elsewhere.
+ * frozen at issue and who signed it — the API serves only the issuer's id, so it is said as the issuer, with no id.
  */
 // Rule: PM-DEBT-007
 export const myCertificates = (issued: Certificate[]) =>
-  issued.map((c) => ({ id: c.certificateId, on: c.issuedOn.split("-").reverse().join("."), figures: figures(c), signed: signatory(c.issuedBy, undefined) }));
+  issued.map((c) => ({ id: c.certificateId, on: c.issuedOn.split("-").reverse().join("."), figures: figures(c), signed: c.issuedBy ? "издателя" : signatory(undefined, undefined) }));
