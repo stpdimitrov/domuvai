@@ -228,6 +228,7 @@ class BookAccessService(
 
     /** The book as an archival extract (PM-BOOK-001): decided, and entered as a read of the book is (PM-BOOK-006, PM-BOOK-007, PM-SEC-004). */
     // Rule: PM-BOOK-001
+    // Rule: PM-BOOK-006
     // Rule: PM-BOOK-007
     // Rule: PM-SEC-004
     @Transactional
