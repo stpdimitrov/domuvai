@@ -99,10 +99,14 @@ private fun unitsBelow(run: ChargeRun, floor: FundFloor): List<UnitBelowFloorRes
     UnitBelowFloorResponse(unit.unitId, unit.designation, unit.lines.filter { it.stream == CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor })
 }.filter { it.unitChargeMinor < floor.floorMinor }
 
+/** What a preview shows a person when no floor could be checked. The basis keeps [FLOOR_NOT_CHECKED]. */
+// TODO(legal): PM-FUND-002 — no floor before the law holds a minimum wage
+const val FLOOR_NOT_CHECKED_SHOWN = "floor not checked: no minimum wage in force"
+
 // Rule: PM-FUND-002
 /** What a preview says of the floor: nothing when the run meets it, the units below it, or that none was in force. */
 internal fun runFloorWarning(run: ChargeRun, floor: FundFloor?): FundFloorWarningResponse? {
-    floor ?: return FundFloorWarningResponse(checked = false, note = FLOOR_NOT_CHECKED)
+    floor ?: return FundFloorWarningResponse(checked = false, note = FLOOR_NOT_CHECKED_SHOWN)
     val below = unitsBelow(run, floor)
     return if (below.isEmpty()) null else FundFloorWarningResponse(
         checked = true, floorMinor = floor.floorMinor, readOn = floor.on, lawVersion = run.lawVersion, units = below,
