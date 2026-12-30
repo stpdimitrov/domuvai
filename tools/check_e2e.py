@@ -61,7 +61,7 @@ WEB-155 (PM-FEE-014, ADR-012 §7): `/entrance/intake/golive` shows the seed's co
 billing; a refused recording keeps the form with the API's words, and one recorded through the page is listed.
 
 Expects the entrance tools/seed_demo.py creates, and the build in web/.next (or --next-dir).
-Usage, in CI — a real issuer, the api closed (E2E_PASSWORD, E2E_API_TOKEN, E2E_MANAGER_TOKEN and E2E_PERSON_TOKEN in the environment):
+Usage, in CI — a real issuer, the api closed (E2E_PASSWORD, E2E_API_TOKEN, E2E_MANAGER_TOKEN, E2E_PERSON_TOKEN and E2E_OWNER_TOKEN in the environment):
   check_e2e.py --api URL --web URL --open-web URL --closed-web URL --bad-contact-web URL --contact ADDRESS --entrance ID
                --issuer URL --user LOGIN --subject ID
 Usage, on a machine with no issuer — --web told to run without sign-in, the api open; sign-in itself is not checked:
@@ -3316,7 +3316,7 @@ def registry_screen(api, web, signed_in, entrance, administrator=None, owner=Non
 SIDES = {"OUTGOING": "предаваща страна", "INCOMING": "приемаща страна"}
 
 
-def signing_line(api, entrance, statement):
+def signing_line(api, entrance, statement, headers=None):
     """WEB-109 (PM-FUND-010): the line the web's signingLine makes of a statement's signatures, from the API's own read; None when unread."""
     status, raw = fetch(api, f"/api/money/entrances/{entrance}/fund/handover-statements/{statement}/signatures")
     if status != 200:
@@ -3726,6 +3726,104 @@ def my_defects_screen(web, owner):
     text = visible_text(fetch(web, path, headers=owner)[1])
     failures += [f"{path}: does not show {w!r}" for w in ("Подайте сигнал", "Моите сигнали", what, "покрив", "подаден", "още не е класифициран") if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} PM-MNT-014 PM-DOC-009 {path}  a resident's report with its photograph, filed and read back")
+    return failures
+
+
+PARTY_KEYS = {"outgoingPartyId", "incomingPartyId", "recordedBy", "recordedByParty", "signerPartyId", "holderPartyId", "holderParty", "authorPartyId", "enteredBy"}
+
+
+def party_ids(node):
+    """Every party id an API answer carries, under the fields that name one (PARTY_KEYS), at any depth."""
+    if isinstance(node, list):
+        return set().union(*map(party_ids, node)) if node else set()
+    if not isinstance(node, dict):
+        return set()
+    return {v for k, v in node.items() if k in PARTY_KEYS and v} | party_ids(list(node.values()))
+
+
+def my_fund_screen(api, web, owner):
+    """
+    WEB-160 (PM-FUND-004, PM-FUND-010, PM-FEE-020, PM-DOC-001, PM-ORG-008) — `/my/building/{entranceId}/fund`: the seeded
+    owner follows the links from Начало and reads the fund's account, the common income, the seeded handover statement
+    opened with its signatures and paper act, their own documents (the defect photo my_defects_screen filed) and the
+    common parts. The API is asked with the owner's own bearer (E2E_OWNER_TOKEN) and each page shows what it answered, or
+    that read's empty-state sentence: a refused read never passes on the headings. No party id the API answers — to the
+    owner or to the check, who sees more — is on either page. Every read is already in CALLS.
+    """
+    if not owner:
+        print("—   /my/building fund  NOT checked: no seeded owner signed in")
+        return []
+    token = os.environ.get("E2E_OWNER_TOKEN")
+    if not token:
+        return ["/my/building fund: give E2E_OWNER_TOKEN — the seeded owner's own bearer, to ask the API what their page must show"]
+    bearer = {"Authorization": f"Bearer {token}"}
+    link = re.search(r'href="(/my/building/([0-9a-f-]{36}))"', fetch(web, "/my", headers=owner)[1])
+    if not link:
+        return ["/my: no link to the seeded owner's entrance"]
+    path, entrance = link.group(1) + "/fund", link.group(2)
+    failures = [] if f'href="{path}"' in fetch(web, link.group(1), headers=owner)[1] else [f"{link.group(1)}: no link to the fund page"]
+    status, page = fetch(web, path, headers=owner)
+    text = visible_text(page)
+    failures += [f"{path}: HTTP {status}"] if status != 200 else []
+    parties = set()
+
+    def read(at):
+        """The owner's read, its party ids noted with those the check's own token is answered; None and a failure when refused."""
+        parties.update(party_ids(json.loads(fetch(api, at)[1])))
+        answered, raw = fetch(api, at, headers=bearer)
+        if answered != 200:
+            failures.append(f"{at}: the owner's read answers HTTP {answered} {raw[:160]!r}")
+            return None
+        parties.update(party_ids(json.loads(raw)))
+        return json.loads(raw)
+
+    def shows(where, shown, wanted):
+        failures.extend(f"{where}: does not show {w!r}" for w in wanted if " ".join(w.split()) not in shown)
+
+    money, registry = f"/api/money/entrances/{entrance}", f"/api/registry/entrances/{entrance}/common-parts"
+    shows(path, text, ["Фонд и документи", "Банкови сметки", "Сметка на фонд „Ремонт и обновяване“", "Приходи от общи части",
+                       "Предаване на фонда", "Документи", "Снимка на дефект", "Общи части", "История на регистъра"])
+    read(f"{money}/fund-accounts")
+    read(f"/api/evidence/entrances/{entrance}/documents")
+    day = lambda iso: ".".join(reversed(iso.split("-")))
+    income = read(f"{money}/common-income")
+    if income is not None:
+        shows(path, text, [f"{day(e['valueDate'])} · {'Приход' if e['type'] == 'INCOME' else 'Разход'} · {eur(e['amountMinor'])}"
+                           for e in income["entries"]] or ["Няма записан приход или разход."])
+    nature = {"BY_NATURE": "по предназначение", "BY_AGREEMENT": "по споразумение"}
+    parts = read(registry)
+    if parts is not None:
+        shows(path, text, [f"{p['name']} обща {nature[p['nature']]}" for p in parts] or ["Регистърът на общите части е празен."])
+    history = read(f"{registry}/history")
+    if history is not None:
+        did = lambda e: "Извадена от регистъра" if e["withdrawn"] else "Поправена" if e.get("corrects") else "Вписана по подразбиране" if e["seeded"] else "Вписана"
+        shows(path, text, [f"{did(e)}: {e['name']}, обща {nature[e['nature']]}" for e in history] or ["История на регистъра Няма записи."])
+    listed = read(f"{money}/fund/handover-statements")
+    one = re.search(r'href="(/my/building/[0-9a-f-]{36}/fund\?statement=([0-9a-f-]{36}))"', page)
+    if not one:
+        return failures + [f"{path}: the seeded handover statement is not listed to the owner"]
+    statement = f"{money}/fund/handover-statements/{one.group(2)}"
+    opened_status, opened = fetch(web, one.group(1), headers=owner)
+    opened_text = visible_text(opened)
+    failures += [f"{one.group(1)}: HTTP {opened_status}"] if opened_status != 200 else []
+    figures = read(statement)
+    if figures is not None:
+        shows(one.group(1), opened_text, [f"Крайно салдо {eur(figures['statement']['closingMinor'])}", figures["basisHash"]])
+    read(f"{statement}/signatures")
+    line = signing_line(api, entrance, one.group(2), headers=bearer)
+    if line:
+        shows(one.group(1), opened_text, [line])
+    parties.update(party_ids(json.loads(fetch(api, f"{statement}/paper-act")[1])))
+    act_status, act = fetch(api, f"{statement}/paper-act", headers=bearer)
+    if act_status in (200, 404):
+        said = json.loads(act)
+        parties.update(party_ids(said))
+        shows(one.group(1), opened_text, [said["evidenceRef"]] if act_status == 200 else ["API отказа хартиения акт:", said["error"]])
+    else:
+        failures.append(f"{statement}/paper-act: the owner's read answers HTTP {act_status} {act[:160]!r}")
+    failures += [] if parties and listed else [f"{path}: the API names no party, so their absence proves nothing"]
+    failures += [f"{where}: shows the party id {i}" for where, shown in ((path, text), (one.group(1), opened_text)) for i in sorted(parties) if i[:8] in shown]
+    print(f"{'ok ' if not failures else 'BAD'} PM-FUND-010 {path}  the owner's fund, documents and common parts, a handover opened")
     return failures
 
 
@@ -4396,6 +4494,7 @@ def main():
     failures += my_declaration_screen(web, owner)
     failures += my_building_screen(web, owner)
     failures += my_defects_screen(web, owner)
+    failures += my_fund_screen(api, web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
