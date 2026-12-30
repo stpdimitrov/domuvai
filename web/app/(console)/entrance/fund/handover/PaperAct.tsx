@@ -1,7 +1,7 @@
 import type { Schemas } from "@/lib/api/client";
 import { unansweredBy } from "@/lib/refusal";
 import { ActForm } from "@/app/(console)/ActForm";
-import { recordPaperAct } from "./paperAct";
+import { recordPaperAct } from "./recordPaperAct";
 
 type Answer = { data?: Schemas["HandoverPaperActView"]; error?: unknown; response: Response } | null;
 
