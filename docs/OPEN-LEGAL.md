@@ -12,7 +12,7 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 | May the assembly set another penalty? (4.6) | PM-DEBT-006 | No other penalty is offered; only statutory interest is computed | `DefaultInterest.kt:59` | — |
 | How is the month split when a unit is sold mid-month? (4.7) | PM-ORG-011, PM-DEBT-012 | Charges post to the unit; no split between seller and buyer is built | `OwnershipService.kt:20` | — |
 | In a closed complex, which statutory charge rules still bind? (4.8) | PM-ORG-006, PM-ORG-007 | Records the registered contract and its standing; no charge rule is switched off | `ManagementContracts.kt:102` | — |
-| The day ЕИСЕС starts operating, from which the 2026 ordinance's terms apply (5.1) | PM-REG-001, PM-REG-002, PM-PMC-002 | No day held; filing tasks use the catalogue's terms, unverified | `Constants.kt:746`, `Constants.kt:750`, `Constants.kt:755`, `Constants.kt:759`, `Constants.kt:763`, `Constants.kt:748`, `Constants.kt:749`, `ComplianceSweep.kt:144`, `StatedTerms.kt:32` | — |
+| The day ЕИСЕС starts operating, from which the 2026 ordinance's terms apply (5.1) | PM-REG-001, PM-REG-002, PM-PMC-002 | No day held; filing tasks use the catalogue's terms, unverified | `Constants.kt:746`, `Constants.kt:750`, `Constants.kt:755`, `Constants.kt:759`, `Constants.kt:763`, `Constants.kt:748`, `Constants.kt:749`, `ComplianceSweep.kt:149`, `StatedTerms.kt:32` | — |
 | Municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users (5.4) | PM-REG-006 | The annual task carries no due day | `Constants.kt:711`, `MunicipalWaste.kt:253` | — |
 | Form the municipality requires for that statement (5.5) | PM-REG-006 | Records and returns the statement's lines from the book; no municipal template | `MunicipalWasteController.kt:33`, `MunicipalWasteController.kt:38`, `MunicipalWasteController.kt:44` | — |
 | Which reporting duties an association has beyond the чл. 25 ал. 6 exemption (5.6) | PM-REG-012 | No report set is built | — not built | — |
@@ -35,7 +35,7 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 | What applied to absences from 29.09.2023 to 30.12.2023 (4.2) | PM-FEE-006, PM-FEE-007 | Uses the recommended regimes by date | `Charges.kt:188` | — |
 | The last day to elect a new manager: by 3 months before expiry, or within the last 3? (13) | PM-PMC-006 | Reminds at 3 months and refuses nothing | `Constants.kt:207`, `Constants.kt:211`, `FirmContract.kt:45` | — |
 | Payments: do initiation and account information need a licence, or a licensed partner? (14) | ADR-007 | Nothing is built; ADR-007 is Proposed | — not built | — |
-| The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette | PM-FUND-002 | Both held, released by the owner without legal sign-off; before 2026-01-01, no floor is checked | `Constants.kt:308`, `Constants.kt:319`, `FundFloorCheck.kt:30` | [#1181](https://github.com/stpdimitrov/domuvai/issues/1181), [#1182](https://github.com/stpdimitrov/domuvai/issues/1182) |
+| The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette | PM-FUND-002 | Both held, released by the owner without legal sign-off; before 2026-01-01, no floor is checked | `Constants.kt:308`, `Constants.kt:319`, `FundFloorCheck.kt:31` | [#1181](https://github.com/stpdimitrov/domuvai/issues/1181), [#1182](https://github.com/stpdimitrov/domuvai/issues/1182) |
 | VAT and tax treatment of the firm's management fee (an accountant's question) | PM-PMC-009 | The amount is stored as entered; no VAT applied | `FirmLedger.kt:75`, `V202612261209__firm_ledger.sql:14` | — |
 | Whether a professional manager in breach of a filing is fined under чл. 56 ал. 5 instead of ал. 2–3 | PM-SYS-009 | Filings are mapped to the chair's paragraphs only | `PenaltyRisk.kt:76` | — |
 | Any amendment of ЗУЕС after ДВ 49 of 17.06.2025 | all ЗУЕС rules | Not covered by the text read | — not built | — |
@@ -55,30 +55,31 @@ Not matched to a row above: most wait only for a lawyer to confirm a figure or r
 | PM-FEE-010 | `Charges.kt:201`, `Charges.kt:230` |
 | PM-FUND-002 | `RiskBoard.kt:188`, `Constants.kt:791` |
 | PM-FUND-004 | `FundAccountService.kt:61`, `V202612241821__fund_account_condominium.sql:4` |
-| PM-GA-003 | `Petition.kt:172`, `Petition.kt:226`, `Petition.kt:234`, `Petition.kt:239`, `Policy.kt:459` |
+| PM-GA-003 | `Petition.kt:172`, `Petition.kt:226`, `Petition.kt:234`, `Petition.kt:239`, `Policy.kt:461` |
 | PM-GA-004 | `NoticePeriod.kt:28` |
 | PM-GA-005 | `NoticePeriod.kt:22`, `NoticePeriod.kt:53` |
 | PM-GA-009 | `AssemblyActs.kt:148`, `BookHouseholds.kt:41` |
 | PM-GA-010 | `Proxy.kt:160` |
 | PM-GA-012 | `AgendaBinding.kt:51`, `MinutesContent.kt:83`, `Sitting.kt:230`, `Sitting.kt:241`, `Vote.kt:112` |
-| PM-GA-012, PM-ORG-005 | `AbsenteeBallot.kt:151`, `Vote.kt:152` |
+| PM-GA-012, PM-ORG-005 | `AbsenteeBallot.kt:286`, `Vote.kt:152` |
 | PM-GA-013 | `Sitting.kt:182`, `Constants.kt:241` |
 | PM-GA-014 | `Sitting.kt:115`, `Sitting.kt:120`, `Sitting.kt:190` |
 | PM-GA-015 | `Sitting.kt:251`, `Sitting.kt:300`, `Sitting.kt:309` |
 | PM-GA-016 | `Attendance.kt:144` |
 | PM-GA-017 | `AssemblyService.kt:161`, `AssemblyService.kt:243`, `Constants.kt:976` |
-| PM-GOV-004 | `ComplianceSweep.kt:757`, `MandateAdministration.kt:483`, `MandateRoles.kt:270` |
+| PM-GOV-004 | `ComplianceSweep.kt:801`, `MandateAdministration.kt:483`, `MandateRoles.kt:270` |
 | PM-GOV-010 | `Constants.kt:938` |
-| PM-GOV-012 | `ComplianceSweep.kt:718`, `ComplianceSweep.kt:727` |
+| PM-GOV-012 | `ComplianceSweep.kt:762`, `ComplianceSweep.kt:771` |
 | PM-MNT-004 | `AccessRequests.kt:90`, `AccessRequests.kt:103`, `Constants.kt:715` |
 | PM-MNT-007, PM-MNT-008 | `Assets.kt:274` |
 | PM-MNT-008 | `Assets.kt:219`, `Constants.kt:713` |
-| PM-PMC-002 | `ComplianceSweep.kt:133`, `ComplianceSweep.kt:892`, `Constants.kt:343` |
-| PM-PMC-003 | `ComplianceSweep.kt:912`, `PmInsurance.kt:55`, `Constants.kt:353` |
+| PM-PMC-002 | `ComplianceSweep.kt:138`, `ComplianceSweep.kt:954`, `Constants.kt:343` |
+| PM-PMC-003 | `ComplianceSweep.kt:974`, `PmInsurance.kt:55`, `Constants.kt:353` |
 | PM-PMC-006 | `Constants.kt:198` |
 | PM-PMC-009 | `FirmLedger.kt:117` |
-| PM-REG-001 | `ComplianceSweep.kt:849`, `FilingTasks.kt:56`, `Constants.kt:329` |
-| PM-REG-002 | `ComplianceSweep.kt:850`, `ComplianceSweep.kt:868`, `FilingTasks.kt:57`, `Constants.kt:335` |
+| PM-REG-001 | `ComplianceSweep.kt:911`, `FilingTasks.kt:56`, `Constants.kt:329` |
+| PM-REG-002 | `ComplianceSweep.kt:912`, `ComplianceSweep.kt:930`, `FilingTasks.kt:57`, `Constants.kt:335` |
+| PM-REG-012 | `AssociationActivity.kt:188`, `V202612301253__association_activity.sql:3` |
 | PM-SEC-005 | `OutboxRetention.kt:15`, `OutboxRetention.kt:26`, `ProcessingRegister.kt:26` |
 | PM-SYS-009 | `PenaltyRisk.kt:114`, `Constants.kt:619` |
 | PM-VOTE-004 | `Constants.kt:910` |
