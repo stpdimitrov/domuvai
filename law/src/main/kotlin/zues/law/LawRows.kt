@@ -125,6 +125,18 @@ internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-
     SignOff.RELEASED_WITHOUT_SIGN_OFF,
     owner = "Stoyan",
     ownerDecision = "Stoyan, 2026-12-26 21:28, project chat: \"Take all recommended answers\"",
+) + LawRowSignOff(
+    // PM-FUND-002 — the 2027 national minimum wage. Released on the owner's decision, not counsel's approval; verified stays false.
+    "CONSTANT", "$MINIMUM_WAGE_MINOR|66000|2027-01-01|verified=false",
+    null, null, null,
+    listOf(GazetteSource("ПМС № 235 от 29.10.2026", "ДВ бр. 100/2026", "чл. 1")),
+    "$NO_SIGN_OFF released on the owner's decision, never counsel's approval (claim #1443). The amount, decree and issue " +
+        "were read in secondary sources (БСК, bia-bg.com/news/view/36791, among others), not in the gazette, which was not " +
+        "opened. The article, чл. 1, was not read either: it is assumed from the form of the 2026 decree.",
+    SignOff.RELEASED_WITHOUT_SIGN_OFF,
+    owner = "Stoyan",
+    ownerDecision = "Stoyan, 2026-12-30, project chat, as recorded in claim #1443 (opened 2026-12-30 14:27 UTC): " +
+        "\"Continue with the implementation of Backend and Frontend. Take recommended answers. Don't wait legal or my answers.\"",
 )
 
 /** Rule: PM-LAW-006 — the sign-off state of a live row: approved, historical, or null when the gate refuses it. */
