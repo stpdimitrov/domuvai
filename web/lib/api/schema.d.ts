@@ -843,7 +843,7 @@ export interface paths {
         /** The association's years, answered or unanswered once ended, each exempt or with a reporting task that may be owed; for the manager, the board and the controller (403 to anyone else) */
         get: operations["get_compliance_entrances_entranceId_association_activity"];
         put?: never;
-        /** Record the management board's one answer for an ended year: did the association carry on any activity beyond чл. 25 ал. 1, with a document stored for the entrance in evidence; no records the year exempt under чл. 25 ал. 6, yes raises the year's reporting task (no due day); for the board (403 to anyone else), 400 for a form with no association, an unended or already answered year or an incomplete answer */
+        /** Record the management board's one answer for an ended year: did the association carry on any activity beyond чл. 25 ал. 1, with a document stored for the entrance in evidence; no records the year exempt under чл. 25 ал. 6, yes raises the year's reporting task (no due day); for the management board or the sole manager (403 to anyone else), 400 for a form with no association, an unended or already answered year or an incomplete answer */
         post: operations["post_compliance_entrances_entranceId_association_activity"];
         delete?: never;
         options?: never;
