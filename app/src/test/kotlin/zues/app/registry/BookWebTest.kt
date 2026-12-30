@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import zues.app.IssuerKeys
@@ -147,6 +149,21 @@ class BookWebTest {
             .andExpect(jsonPath("$.rule").value("PM-BOOK-006"))
             .andExpect(jsonPath("$.units").doesNotExist())
         verify(access).read(eq(entranceId), any(), eq(Asking(Login(ISSUER, "login-of-nobody"), null)), eq("проверка"))
+    }
+
+    @Test
+    fun `PM-BOOK-001 the extract is a CSV attachment in UTF-8, and a refused reader gets a 403 and none of it`() {
+        whenever(logins.partyOf(ISSUER, "login-manager")).thenReturn(manager)
+        whenever(access.extract(eq(entranceId), any(), eq(theManager), eq("архив"))).thenReturn(BookAnswer.Served("\uFEFF\"Книга\""))
+        whenever(access.extract(eq(entranceId), any(), eq(Asking(Login(ISSUER, "login-of-nobody"), null)), eq("архив"))).thenReturn(BookAnswer.Refused("PM-BOOK-006"))
+        mvc.perform(get("$url/extract").param("purpose", "архив").by("login-manager"))
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
+            .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"book-extract-2026-06-01.csv\""))
+            .andExpect(content().bytes("\uFEFF\"Книга\"".toByteArray()))
+        mvc.perform(get("$url/extract").param("purpose", "архив").by("login-of-nobody"))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.rule").value("PM-BOOK-006"))
     }
 
     @Test

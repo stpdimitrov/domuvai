@@ -1,6 +1,9 @@
 package zues.app.registry
 
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
@@ -43,6 +46,26 @@ class BookController(
         signedIn: JwtAuthenticationToken?,
     ): CondominiumBook =
         access.read(entranceId, on?.let { LocalDate.parse(it) } ?: LocalDate.parse(toSofiaDate(clock.instant())), who.of(signedIn), purpose.orEmpty()).orForbidden()
+
+    /**
+     * The book as a CSV to keep, not the ministry-approved layout (PM-BOOK-001). Read by whoever may read the book, with
+     * a purpose, as of a date; served or refused it is logged as a read of the book (PM-BOOK-006, PM-BOOK-007).
+     */
+    // Rule: PM-BOOK-001
+    @GetMapping("/extract", produces = ["text/csv;charset=UTF-8"])
+    fun extract(
+        @PathVariable entranceId: UUID,
+        @RequestParam(required = false) on: String?,
+        @RequestParam(required = false) purpose: String?,
+        signedIn: JwtAuthenticationToken?,
+    ): ResponseEntity<String> {
+        val asOf = on?.let { LocalDate.parse(it) } ?: LocalDate.parse(toSofiaDate(clock.instant()))
+        val csv = access.extract(entranceId, asOf, who.of(signedIn), purpose.orEmpty()).orForbidden()
+        return ResponseEntity.ok()
+            .contentType(MediaType("text", "csv", Charsets.UTF_8))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"book-extract-$asOf.csv\"")
+            .body(csv)
+    }
 
     /** Who read the book, or was refused it, why and when (PM-BOOK-007) — the entrance's entries, oldest first. This export is an entry too. */
     @GetMapping("/access-log")

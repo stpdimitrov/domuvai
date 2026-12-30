@@ -226,6 +226,16 @@ class BookAccessService(
     fun read(entranceId: UUID, on: LocalDate, who: Asking, purpose: String): BookAnswer<CondominiumBook> =
         decided(entranceId, who, purpose, BookAccessKind.BOOK_READ, on, Action.READ_BOOK) { book.forEntrance(entranceId, on) }
 
+    /** The book as an archival extract (PM-BOOK-001): decided, and entered as a read of the book is (PM-BOOK-006, PM-BOOK-007, PM-SEC-004). */
+    // Rule: PM-BOOK-001
+    // Rule: PM-BOOK-007
+    // Rule: PM-SEC-004
+    @Transactional
+    fun extract(entranceId: UUID, on: LocalDate, who: Asking, purpose: String): BookAnswer<String> =
+        decided(entranceId, who, purpose, BookAccessKind.BOOK_READ, on, Action.READ_BOOK) {
+            BookExtract.csv(book.forEntrance(entranceId, on), entrances.findById(entranceId).orElseThrow().label)
+        }
+
     /** Rule: PM-BOOK-007 — the entrance's entries, oldest first, this export's own among them. Read by whoever may read the book (Rule: PM-BOOK-006). */
     @Transactional
     fun export(entranceId: UUID, who: Asking, purpose: String): BookAnswer<List<BookAccessView>> =
