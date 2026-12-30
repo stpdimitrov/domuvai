@@ -132,7 +132,9 @@ internal val LAW_ROW_SIGN_OFFS: List<LawRowSignOff> = listOf(   // Rule: PM-LAW-
     listOf(GazetteSource("ПМС № 235 от 29.10.2026", "ДВ бр. 100/2026", "чл. 1")),
     "$NO_SIGN_OFF released on the owner's decision, never counsel's approval (claim #1443). The amount, decree and issue " +
         "were read in secondary sources (БСК, bia-bg.com/news/view/36791, among others), not in the gazette, which was not " +
-        "opened. The article, чл. 1, was not read either: it is assumed from the form of the 2026 decree.",
+        "opened. A departure: docs/legal/assumptions-2026-12-30.md §A1 says to wait for the gazette; the owner's instruction of " +
+        "2026-12-30 (\"Don't wait legal or my answers\") overrides it, and the figure stays unverified. The article, чл. 1, " +
+        "was not read either: it is assumed from the form of the 2026 decree.",
     SignOff.RELEASED_WITHOUT_SIGN_OFF,
     owner = "Stoyan",
     ownerDecision = "Stoyan, 2026-12-30, project chat, as recorded in claim #1443 (opened 2026-12-30 14:27 UTC): " +

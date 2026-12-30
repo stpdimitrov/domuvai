@@ -35,7 +35,7 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 | What applied to absences from 29.09.2023 to 30.12.2023 (4.2) | PM-FEE-006, PM-FEE-007 | Uses the recommended regimes by date | `Charges.kt:188` | — |
 | The last day to elect a new manager: by 3 months before expiry, or within the last 3? (13) | PM-PMC-006 | Reminds at 3 months and refuses nothing | `Constants.kt:207`, `Constants.kt:211`, `FirmContract.kt:45` | — |
 | Payments: do initiation and account information need a licence, or a licensed partner? (14) | ADR-007 | Nothing is built; ADR-007 is Proposed | — not built | — |
-| The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette | PM-FUND-002 | Both held, released by the owner without legal sign-off; before it, no floor is checked | `Constants.kt:308`, `FundFloorCheck.kt:30` | [#1181](https://github.com/stpdimitrov/domuvai/issues/1181), [#1182](https://github.com/stpdimitrov/domuvai/issues/1182) |
+| The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette | PM-FUND-002 | Both held, released by the owner without legal sign-off; before 2026-01-01, no floor is checked | `Constants.kt:308`, `Constants.kt:319`, `FundFloorCheck.kt:30` | [#1181](https://github.com/stpdimitrov/domuvai/issues/1181), [#1182](https://github.com/stpdimitrov/domuvai/issues/1182) |
 | VAT and tax treatment of the firm's management fee (an accountant's question) | PM-PMC-009 | The amount is stored as entered; no VAT applied | `FirmLedger.kt:75`, `V202612261209__firm_ledger.sql:14` | — |
 | Whether a professional manager in breach of a filing is fined under чл. 56 ал. 5 instead of ал. 2–3 | PM-SYS-009 | Filings are mapped to the chair's paragraphs only | `PenaltyRisk.kt:76` | — |
 | Any amendment of ЗУЕС after ДВ 49 of 17.06.2025 | all ЗУЕС rules | Not covered by the text read | — not built | — |
@@ -53,7 +53,7 @@ Not matched to a row above: most wait only for a lawyer to confirm a figure or r
 | PM-DEBT-006 | `DefaultInterest.kt:74`, `Constants.kt:666`, `Constants.kt:678`, `Constants.kt:693`, `Interest.kt:24` |
 | PM-FEE-007 | `Units.kt:77` |
 | PM-FEE-010 | `Charges.kt:201`, `Charges.kt:230` |
-| PM-FUND-002 | `RiskBoard.kt:188`, `Constants.kt:319`, `Constants.kt:791` |
+| PM-FUND-002 | `RiskBoard.kt:188`, `Constants.kt:791` |
 | PM-FUND-004 | `FundAccountService.kt:61`, `V202612241821__fund_account_condominium.sql:4` |
 | PM-GA-003 | `Petition.kt:172`, `Petition.kt:226`, `Petition.kt:234`, `Petition.kt:239`, `Policy.kt:459` |
 | PM-GA-004 | `NoticePeriod.kt:28` |
