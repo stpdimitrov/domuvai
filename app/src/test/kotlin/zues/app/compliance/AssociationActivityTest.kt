@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.evidence.Documents
 import zues.app.evidence.StoredDocument
@@ -18,6 +19,7 @@ import zues.app.policy.Held
 import zues.app.policy.Policy
 import zues.app.policy.Role
 import zues.app.policy.RoleSource
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -30,6 +32,7 @@ class AssociationActivityTest {
     private val entrance = UUID.randomUUID()
     private val board = Asking(null, UUID.randomUUID())
     private val manager = Asking(null, UUID.randomUUID())
+    private val controller = Asking(null, UUID.randomUUID())
     private var form = "ASSOCIATION"
     private var foundedOn: LocalDate? = null
     private val document = UUID.randomUUID()
@@ -46,6 +49,7 @@ class AssociationActivityTest {
         when (who.party) {
             board.party -> setOf(Held(Role.MB, entranceId))
             manager.party -> setOf(Held(Role.BM, entranceId))
+            controller.party -> setOf(Held(Role.CTL, entranceId))
             else -> emptySet()
         }
     }))
@@ -57,19 +61,30 @@ class AssociationActivityTest {
         whenever(aggregates.insert(any<Any>())).thenAnswer { a ->
             when (val row = a.arguments[0]) {
                 is AssociationActivity -> answers += row
-                is AssociationReportTask -> raised += row
             }
             a.arguments[0]
         }
+        whenever(tasks.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer { a ->
+            val year = a.arguments[2] as Int
+            if (raised.any { it.activityYear == year }) 0 else {
+                raised += AssociationReportTask(
+                    a.arguments[0] as UUID, a.arguments[1] as UUID, year, a.arguments[3] as String, a.arguments[4] as String,
+                    a.arguments[5] as String, a.arguments[6] as String, (a.arguments[7] as Timestamp).toInstant(),
+                )
+                1
+            }
+        }
     }
 
-    private val activities = AssociationActivities(
+    private val activities = activitiesAt(at)
+
+    private fun activitiesAt(instant: Instant) = AssociationActivities(
         declarations, tasks,
         AssociationFounders { _, _, _ -> FoundersHolding(form, emptyMap(), emptyList()) },
         mock<AssociationReading> {
             on { foundedBy(any(), any()) }.thenAnswer { foundedOn?.let { on -> mock<FoundedAssociation> { on { agreedOn }.thenReturn(on) } } }
         },
-        documents, policy, aggregates, Clock.fixed(at, ZoneOffset.UTC),
+        documents, policy, aggregates, Clock.fixed(instant, ZoneOffset.UTC),
     )
 
     private fun answer(beyond: Boolean, year: Int = 2026) = DeclareActivity(year, beyond, document)
@@ -115,6 +130,25 @@ class AssociationActivityTest {
     }
 
     @Test
+    fun `PM-REG-012 the sole manager answers as the board of one`() {
+        assertThat(activities.declare(entrance, answer(false), manager).declaration!!.basis).contains("as BM")
+    }
+
+    @Test
+    fun `PM-REG-012 a year has ended once it has ended in Sofia, not in UTC`() {
+        val late = activitiesAt(Instant.parse("2026-12-31T22:30:00Z"))                       // 00:30 on 1 January 2027 in Sofia
+        assertThat(late.declare(entrance, answer(false), board).status).isEqualTo(ActivityStatus.EXEMPT)
+    }
+
+    @Test
+    fun `PM-REG-012 an answer that lost the race is refused as a known duplicate is`() {
+        whenever(aggregates.insert(any<Any>())).thenThrow(RuntimeException(DuplicateKeyException("association_activity_once")))
+        assertThatThrownBy { activities.declare(entrance, answer(true), board) }
+            .isInstanceOf(ActivityRefused::class.java).hasMessageContaining("already answered")
+        assertThat(raised).isEmpty()
+    }
+
+    @Test
     fun `PM-REG-012 a non-association raises nothing and is not declared`() {
         form = "GA"
         assertThat(activities.sweep(entrance, today, at)).isZero()
@@ -123,8 +157,8 @@ class AssociationActivityTest {
     }
 
     @Test
-    fun `PM-REG-012 only the board answers, for an ended year since the founding, with a stored document`() {
-        assertThatThrownBy { activities.declare(entrance, answer(false), manager) }.isInstanceOf(ActivityForbidden::class.java)
+    fun `PM-REG-012 only the board or the sole manager answers, for an ended year since the founding, with a stored document`() {
+        assertThatThrownBy { activities.declare(entrance, answer(false), controller) }.isInstanceOf(ActivityForbidden::class.java)
         assertThatThrownBy { activities.declare(entrance, answer(false, 2027), board) }.hasMessageContaining("has not ended")
         foundedOn = LocalDate.parse("2026-01-01")
         assertThatThrownBy { activities.declare(entrance, answer(false, 2025), board) }.hasMessageContaining("not founded")

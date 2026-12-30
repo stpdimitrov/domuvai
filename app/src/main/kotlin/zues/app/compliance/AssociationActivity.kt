@@ -1,6 +1,9 @@
 package zues.app.compliance
 
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.annotation.Id
+import org.springframework.data.jdbc.repository.query.Modifying
+import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.repository.Repository
@@ -26,6 +29,7 @@ import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -70,6 +74,18 @@ interface AssociationActivityRepository : Repository<AssociationActivity, UUID> 
 
 interface AssociationReportTaskRepository : Repository<AssociationReportTask, UUID> {
     fun findByEntranceId(entranceId: UUID): List<AssociationReportTask>
+
+    /** Inserts the year's task unless it is already there, so a race fails no transaction. Returns the rows inserted. */
+    @Modifying
+    @Query(
+        "INSERT INTO compliance.association_report_task (id, entrance_id, activity_year, basis, basis_hash, law_version, engine_version, raised_at) " +
+            "VALUES (:id, :entranceId, :year, :basis, :basisHash, :lawVersion, :engineVersion, :raisedAt) " +
+            "ON CONFLICT (entrance_id, activity_year) DO NOTHING",
+    )
+    fun insertIfAbsent(
+        id: UUID, entranceId: UUID, year: Int, basis: String, basisHash: String, lawVersion: String, engineVersion: String,
+        raisedAt: Timestamp,
+    ): Int
 }
 
 data class DeclareActivity(val year: Int? = null, val beyondPrimaryActivity: Boolean? = null, val documentId: UUID? = null)
@@ -85,7 +101,7 @@ class ActivityRefused(message: String) : RuntimeException(message)
 
 /** The caller may not → 403 naming the rule. */
 class ActivityForbidden(val ruleId: String) :
-    RuntimeException("an association's activity is declared by its management board and read by the manager, board and controller")
+    RuntimeException("an association's activity is declared by its management board or sole manager and read by the manager, board and controller")
 
 /**
  * An association's yearly declaration of activity (Rule: PM-REG-012), for an entrance whose form of management is
@@ -123,12 +139,16 @@ class AssociationActivities(
         val by = requireNotNull(who.party) { "a role is held by a party" }
         val basis = "association's activity in $year beyond чл. 25 ал. 1 ЗУЕС: ${if (beyond) "yes" else "no, exempt under чл. 25 ал. 6"}; " +
             "evidence document $documentId; recorded by party $by as ${decision.role} (matrix v${decision.matrixVersion}) on $today"
-        val row = aggregates.insert(
-            AssociationActivity(UUID.randomUUID(), entranceId, year, beyond, documentId, by, at, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION),
-        )
-        val task = tasks.findByEntranceId(entranceId).firstOrNull { it.activityYear == year }
-            ?: if (beyond) raise(entranceId, year, "declared activity beyond чл. 25 ал. 1", today, at) else null
-        return view(year, row, task)
+        val row = try {
+            aggregates.insert(
+                AssociationActivity(UUID.randomUUID(), entranceId, year, beyond, documentId, by, at, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION),
+            )
+        } catch (e: RuntimeException) {                                                     // another answer got in first
+            if (generateSequence<Throwable>(e) { it.cause }.any { it is DuplicateKeyException }) refuse("$year is already answered")
+            throw e
+        }
+        if (beyond) raise(entranceId, year, "declared activity beyond чл. 25 ал. 1", today, at)
+        return view(year, row, tasks.findByEntranceId(entranceId).firstOrNull { it.activityYear == year })
     }
 
     /**
@@ -144,8 +164,7 @@ class AssociationActivities(
         val done = declarations.findByEntranceId(entranceId).map { it.activityYear }.toSet() +
             tasks.findByEntranceId(entranceId).map { it.activityYear }
         val owed = (since..lastEnded).filter { it !in done }
-        owed.forEach { raise(entranceId, it, "no answer recorded once the year ended", today, at) }
-        return owed.size
+        return owed.sumOf { raise(entranceId, it, "no answer recorded once the year ended", today, at) }
     }
 
     /** The years answered or with a task, the latest first. */
@@ -167,10 +186,10 @@ class AssociationActivities(
         else AssociationYear(year, ActivityStatus.REPORT_MAY_BE_OWED, answer, task)
 
     // TODO(legal): PM-REG-012 — no report due day has been read on a source, so the task states none.
-    private fun raise(entranceId: UUID, year: Int, why: String, today: LocalDate, at: Instant): AssociationReportTask {
+    private fun raise(entranceId: UUID, year: Int, why: String, today: LocalDate, at: Instant): Int {
         val basis = "reporting under ЗСч / ЗСтат / tax law may be owed for $year; ask the accountant. $why, as of $today; no due day"
-        return aggregates.insert(
-            AssociationReportTask(UUID.randomUUID(), entranceId, year, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, at),
+        return tasks.insertIfAbsent(
+            UUID.randomUUID(), entranceId, year, basis, ComplianceSweep.sha256(basis), CATALOGUE_VERSION, ENGINE_VERSION, Timestamp.from(at),
         )
     }
 
@@ -183,7 +202,7 @@ class AssociationActivities(
 
 @RestController
 class AssociationActivityController(private val activities: AssociationActivities, private val who: WhoAsks) {
-    /** The management board answers for an ended year; 403 to anyone else, 400 for an incomplete or second answer. */
+    /** The management board or the sole manager answers for an ended year; 403 to anyone else, 400 for an incomplete or second answer. */
     // Rule: PM-REG-012
     @PostMapping("/api/compliance/entrances/{entranceId}/association-activity")
     @ResponseStatus(HttpStatus.CREATED)

@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.DataAccessException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -26,6 +28,7 @@ import zues.app.registry.OwnershipService
 import zues.app.registry.RegistryService
 import zues.kernel.PreconditionOutcome
 import zues.kernel.toSofiaDate
+import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -65,6 +68,8 @@ class ComplianceIsolationIT {
     @Autowired lateinit var filings: MunicipalFilings
     @Autowired lateinit var events: ApplicationEventPublisher
     @Autowired lateinit var transactions: TransactionTemplate
+    @Autowired lateinit var declarations: AssociationActivityRepository
+    @Autowired lateinit var reportTasks: AssociationReportTaskRepository
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
@@ -112,6 +117,16 @@ class ComplianceIsolationIT {
                 "VALUES (?, ?, ?, 'BM', ?, now(), 'x', repeat('0', 64), 'x', 'x')",
             UUID.randomUUID(), entrance, task, manager,
         )
+        jdbc.update(
+            "INSERT INTO compliance.association_activity (id, entrance_id, activity_year, beyond_primary, document_id, recorded_by, recorded_at, basis, basis_hash, law_version, engine_version) " +
+                "VALUES (?, ?, 2000, false, ?, ?, now(), 'x', repeat('0', 64), 'x', 'x')",
+            UUID.randomUUID(), entrance, UUID.randomUUID(), manager,
+        )
+        jdbc.update(
+            "INSERT INTO compliance.association_report_task (id, entrance_id, activity_year, basis, basis_hash, law_version, engine_version, raised_at) " +
+                "VALUES (?, ?, 2000, 'x', repeat('0', 64), 'x', 'x', now())",
+            UUID.randomUUID(), entrance,
+        )
         val notice = UUID.randomUUID()
         jdbc.update(
             "INSERT INTO compliance.demotion_notice (id, class_log_id, entrance_id, capability, previous_class, new_class, demoted_on, model_provider, model_id, " +
@@ -155,6 +170,7 @@ class ComplianceIsolationIT {
             "compliance.filing_acknowledgement", "compliance.filing_contact_read", "compliance.cashbox_report",
             "compliance.founding_filing", "compliance.obligation_record", "compliance.filing_lodged",
             "compliance.demotion_notice", "compliance.demotion_notice_seen", "compliance.escalation_notice",
+            "compliance.association_activity", "compliance.association_report_task",
         )
         assertThat(bare).describedAs("no entrance_id, and not reached through a parent: the night's record only").containsExactly("sweep_run")
 
@@ -200,6 +216,31 @@ class ComplianceIsolationIT {
             tables.forEach { table ->
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java)).describedAs(table).isPositive()
             }
+        }
+    }
+
+    @Test
+    fun `PM-REG-012 the declaration and its task are kept - no update, delete or truncate, one per entrance and year, unseen by another`() {
+        val a = entranceWithCompliance()
+        val b = entranceWithCompliance()
+        EntranceScope.within(EntranceScope.System("test: the records as their keeper")) {
+            for (table in listOf("compliance.association_activity", "compliance.association_report_task")) {
+                val row = { jdbc.queryForList("SELECT * FROM $table WHERE entrance_id = ?", a.id) }
+                val before = row()
+                assertThat(before).describedAs(table).hasSize(1)
+                jdbc.update("UPDATE $table SET basis = 'changed' WHERE entrance_id = ?", a.id)
+                jdbc.update("DELETE FROM $table WHERE entrance_id = ?", a.id)
+                assertThat(row()).describedAs(table).isEqualTo(before)
+                assertThatThrownBy { jdbc.execute("TRUNCATE $table") }.describedAs(table).isInstanceOf(DataAccessException::class.java)
+                assertThatThrownBy {
+                    jdbc.update("INSERT INTO $table SELECT (jsonb_populate_record(t, jsonb_build_object('id', gen_random_uuid()))).* FROM $table t WHERE entrance_id = ?", a.id)
+                }.describedAs(table).isInstanceOf(DuplicateKeyException::class.java).hasMessageContaining("_once")
+            }
+        }
+        assertThat(reportTasks.insertIfAbsent(UUID.randomUUID(), a.id, 2000, "x", "0".repeat(64), "x", "x", Timestamp.from(Instant.now()))).isZero()
+        EntranceScope.within(EntranceScope.of(b.id)) {
+            assertThat(reportTasks.findByEntranceId(a.id)).isEmpty()
+            assertThat(declarations.findByEntranceId(a.id)).isEmpty()
         }
     }
 }

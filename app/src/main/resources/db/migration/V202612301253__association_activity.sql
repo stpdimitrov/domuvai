@@ -1,4 +1,4 @@
--- CMP-ASSOC. Rule: PM-REG-012 — an association's yearly declaration of activity: the board's one answer for an ended year
+-- CMP-ASSOC. Rule: PM-REG-012 — an association's yearly declaration of activity: the board's (or sole manager's) one answer for an ended year
 -- (did it carry on anything beyond чл. 25 ал. 1), with a document stored for the entrance in evidence; and the task raised
 -- where the answer is yes or missing. The task carries no due day: none has been read on a source (TODO(legal): PM-REG-012).
 -- Both insert-only (PM-SEC-004), once per entrance and year.
@@ -28,11 +28,15 @@ CREATE TABLE compliance.association_report_task (
   CONSTRAINT association_report_task_once UNIQUE (entrance_id, activity_year)
 );
 
+-- An update changes nothing, as for the other records — by a trigger, not a rule: PostgreSQL refuses ON CONFLICT on a
+-- table with an UPDATE rule, and the sweep inserts its task ON CONFLICT DO NOTHING.
+CREATE FUNCTION compliance.association_keeps_its_rows() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END';
+
 DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['association_activity', 'association_report_task'] LOOP
-    EXECUTE format('CREATE RULE %I AS ON UPDATE TO compliance.%I DO INSTEAD NOTHING', t || '_no_update', t);
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON compliance.%I FOR EACH ROW EXECUTE FUNCTION compliance.association_keeps_its_rows()', t || '_no_update', t);
     EXECUTE format('CREATE RULE %I AS ON DELETE TO compliance.%I DO INSTEAD NOTHING', t || '_no_delete', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE TRUNCATE ON compliance.%I FOR EACH STATEMENT EXECUTE FUNCTION compliance.sweep_keeps_its_records()', t || '_no_truncate', t);
     -- RLS-05's policy on entrance_id (V202612200948__compliance_entrance_rls), for the tables it did not yet see.
