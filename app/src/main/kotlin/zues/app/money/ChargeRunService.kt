@@ -51,6 +51,8 @@ data class ComputedRun(
     val units: List<UnitForCharging>,
     val version: TariffVersionView,
     val counting: HouseholdCountingBasis? = null,
+    /** Why the run is not stored: a unit's fund contribution is below the floor in force (PM-FUND-002). */
+    val belowFloor: FundBelowFloor? = null,
 )
 
 /**
@@ -66,11 +68,13 @@ class ChargeRunService(
     private val units: Units,
     private val tariffs: TariffVersions,
     private val household: HouseholdCounting,
+    private val floors: FundFloors,
 ) {
 
     // Rule: PM-FEE-012
     // Rule: PM-FEE-010
     // Rule: PM-FEE-005
+    // Rule: PM-FUND-002
     fun compute(entranceId: UUID, request: StoredChargeRunRequest): ComputedRun {
         require(request.businessMultiplier == null && request.businessMultiplierDecisionId.isNullOrBlank()) {   // Rule: PM-FEE-010
             "a run takes no multiple: each business unit's is the one the tariff version in force adopted under its decision (PM-FEE-010)"
@@ -138,9 +142,15 @@ class ChargeRunService(
         )
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read
-        return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version, counting)
+        val run = computeChargeRun(entranceId.toString(), propertyUnits, tariff)
+        val belowFloor = floors.on(on)?.let { runBelowFloor(run, it, on) }                  // Rule: PM-FUND-002
+        return ComputedRun(run, stored, version, counting, belowFloor)
     }
 
-    fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse =
-        compute(entranceId, request).run.toResponse()
+    /** Computes whatever the floor says: a unit below it is a warning here, and a refusal at issuing (PM-FUND-002). */
+    // Rule: PM-FUND-002
+    fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse {
+        val computed = compute(entranceId, request)
+        return computed.run.toResponse().copy(warnings = listOfNotNull(computed.belowFloor?.message))
+    }
 }

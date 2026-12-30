@@ -61,6 +61,7 @@ class ChargeRunStore(
             throw ChargeRunAlreadyIssued("entrance $entranceId already has a charge run for ${request.period}")
         }
         val computed = runs.compute(entranceId, request)
+        computed.belowFloor?.let { throw it }                                           // Rule: PM-FUND-002 — nothing is stored
         computed.version.basisSupersededBy?.let { correction ->                         // Rule: PM-FEE-012 — billed on the decision in force (DEC-02)
             throw IllegalArgumentException(
                 "the tariff version in force in ${request.period} rests on decision ${computed.version.decisionId}, superseded by its correction " +

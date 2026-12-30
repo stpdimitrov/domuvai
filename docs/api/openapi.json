@@ -2733,6 +2733,12 @@
           "totalMinor": {
             "format": "int64",
             "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2743,7 +2749,8 @@
           "legalDate",
           "missingReadings",
           "period",
-          "totalMinor"
+          "totalMinor",
+          "warnings"
         ],
         "type": "object"
       },
@@ -32672,17 +32679,25 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
             "description": "Conflict"
           }
         },
-        "summary": "Issue a charge run — stored with its basis, meter readings included, never altered afterwards. A period already billed is a 409; so is, in a professional deployment, an entrance no fee sheet of which has reproduced to the cent through the dry-run (ADR-012 §7) — previews are never gated",
+        "summary": "Issue a charge run — stored with its basis, meter readings included, never altered afterwards. A period already billed is a 409; so is a unit whose fund contribution is below the floor in force on the legal date; so is, in a professional deployment, an entrance no fee sheet of which has reproduced to the cent through the dry-run (ADR-012 §7) — previews are never gated",
         "tags": [
           "money"
         ],
@@ -32692,6 +32707,7 @@
           "PM-FEE-015",
           "PM-FEE-016",
           "PM-FEE-017",
+          "PM-FUND-002",
           "PM-SEC-001"
         ]
       }
@@ -32771,7 +32787,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored",
+        "summary": "Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning",
         "tags": [
           "money"
         ],
@@ -32779,6 +32795,7 @@
           "PM-FEE-001",
           "PM-FEE-014",
           "PM-FEE-017",
+          "PM-FUND-002",
           "PM-SEC-001"
         ]
       }

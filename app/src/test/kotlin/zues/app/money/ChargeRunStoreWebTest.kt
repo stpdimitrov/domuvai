@@ -60,4 +60,10 @@ class ChargeRunStoreWebTest {
         whenever(store.issue(any(), any(), any())).thenThrow(NoSuchElementException("no units"))
         mvc.perform(postRun()).andExpect(status().isNotFound)
     }
+
+    @Test
+    fun `PM-FUND-002 a run below the floor in force is a 409 naming the rule`() {
+        whenever(store.issue(any(), any(), any())).thenThrow(FundBelowFloor(mapOf("error" to "below the floor", "rule" to "PM-FUND-002")))
+        mvc.perform(postRun()).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-FUND-002"))
+    }
 }

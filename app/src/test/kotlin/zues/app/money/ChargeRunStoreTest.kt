@@ -75,6 +75,19 @@ class ChargeRunStoreTest {
     private val run = StoredChargeRunRequest(period = "2026-05", legalDate = "2026-05-01")
 
     @Test
+    fun `PM-FUND-002 a run below the floor in force is refused and nothing is posted`() {
+        val computed = computeChargeRun(
+            entranceId.toString(),
+            listOf(PropertyUnit(UUID.randomUUID().toString(), "ап. 1", IdealParts.of("100.0000"), occupants = 0)),
+            Tariff(entranceId.toString(), "2026-05", "2026-05-01", listOf(TariffLine(CostStream.REPAIR_FUND, AllocationKey.BY_IDEAL_PARTS, "GA-2026-1", totalMinor = 1))),
+        )
+        val refusal = FundBelowFloor(mapOf("error" to "below the floor (PM-FUND-002)"))
+        whenever(runs.compute(entranceId, run)).thenReturn(ComputedRun(computed, emptyList(), version(), belowFloor = refusal))
+        assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isSameAs(refusal)
+        verifyNoInteractions(aggregates, events)                                             // nothing stored, nothing billed
+    }
+
+    @Test
     fun `PM-FEE-012 a period with no version in force is refused and nothing is posted`() {
         whenever(runs.compute(entranceId, run)).thenThrow(IllegalArgumentException("no tariff version of this entrance is in force in 2026-05 (PM-FEE-012)"))
         assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-012")

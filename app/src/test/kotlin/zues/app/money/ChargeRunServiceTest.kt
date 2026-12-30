@@ -16,6 +16,7 @@ import zues.app.registry.HouseholdMember
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.law.constantOn
+import zues.law.fundFloorOn
 import zues.law.numberOn
 import java.time.LocalDate
 import java.time.YearMonth
@@ -40,7 +41,7 @@ class ChargeRunServiceTest {
             ChildrenCounted.of(m, born, period, constantOn("CHILD_AGE_NOT_COUNTED", on.toString()).value.toInt())
         }
     }
-    private val service = ChargeRunService(units, tariffVersionsOver { rows }, household)
+    private val service = ChargeRunService(units, tariffVersionsOver { rows }, household, FundFloors())   // the law's own floor
 
     private fun resident(unitId: UUID, flaggedChild: Boolean, bornIn: String? = null) =
         HouseholdMember(UUID.randomUUID(), entranceId, unitId, null, flaggedChild, LocalDate.of(2020, 1, 1), null) to bornIn?.let(YearMonth::parse)
@@ -393,5 +394,34 @@ class ChargeRunServiceTest {
         rows = listOf(versionRow(entranceId, "2026-01", to = "2026-03", lines = listOf(maintenance(10_000))))
         assertThat(previewIn("2026-03").totalMinor).isEqualTo(10_000)                             // its last month
         assertThatThrownBy { previewIn("2026-04") }.hasMessageContaining("PM-FEE-012")
+    }
+
+    /** A run of [period] on a fund contribution of [aUnit] for each of two equal shares, in a version in force since May 2026. */
+    private fun fundRun(period: String, aUnit: Long): ComputedRun {
+        whenever(units.forEntrance(eq(entranceId), any())).thenReturn(
+            listOf(UnitForCharging(u1, "ап. 1", "50.0000", false), UnitForCharging(u2, "ап. 2", "50.0000", false)),
+        )
+        val lines = listOf(AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 2 * aUnit))
+        return service.compute(entranceId, adopted(period, "$period-01", lines = lines, since = "2026-05"))
+    }
+
+    @Test
+    fun `PM-FUND-002 a version that met the floor when recorded is refused once the floor passes it, and a preview warns`() {
+        assertThat(fundRun("2026-12", 630).belowFloor).isNull()
+
+        val refused = fundRun("2027-01", 630)
+        val floor = fundFloorOn("2027-01-01")!!.floorMinor
+        assertThat(refused.belowFloor!!.shown).containsEntry("rule", "PM-FUND-002").containsEntry("floorMinor", floor)
+        assertThat(refused.belowFloor!!.message).contains("$floor minor units").contains("unit ап. 1 would pay 630").contains("unit ап. 2 would pay 630")
+
+        val preview = service.preview(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"))
+        assertThat(preview.totalMinor).isEqualTo(1_260)                                     // still computed
+        assertThat(preview.warnings).containsExactly(refused.belowFloor!!.message)
+    }
+
+    @Test
+    fun `PM-FUND-002 a contribution that reaches both floors is billed in either year`() {
+        assertThat(fundRun("2026-12", 660).belowFloor).isNull()
+        assertThat(fundRun("2027-01", 660).belowFloor).isNull()
     }
 }

@@ -2,6 +2,7 @@ package zues.app.money
 
 import org.springframework.stereotype.Component
 import zues.app.registry.UnitForCharging
+import zues.charges.ChargeRun
 import zues.charges.PropertyUnit
 import zues.charges.Tariff
 import zues.charges.TariffLine
@@ -23,7 +24,7 @@ class FundFloors {
     fun on(day: LocalDate): FundFloor? = fundFloorOn(day.toString())
 }
 
-/** A version whose fund contribution leaves a unit below the floor: refused, with the floor [shown] (PM-FUND-002). */
+/** A version or a stored run whose fund contribution leaves a unit below the floor: refused, with the floor [shown] (PM-FUND-002). */
 class FundBelowFloor(val shown: Map<String, Any?>) : RuntimeException(shown["error"] as String)
 
 /** What a version's basis says when no floor could be checked (owner, 2026-12-05). */
@@ -66,6 +67,31 @@ fun fundFloorBasis(entranceId: UUID, decisionId: String, lines: List<AdoptedLine
         "minimumWage" to floor.minimumWage.dated(),
         "share" to floor.share.dated(),
         "unitsChecked" to units.size,
+    )
+}
+
+/**
+ * Rule: PM-FUND-002 — a stored run against the [floor] in force on its legal date [on]. A version met the floor of its
+ * first day; a later wage can leave it below. Each unit's fund lines as the run built them reach the floor, or this is
+ * the refusal, naming every unit that does not. A unit with no fund line pays nothing into the fund.
+ */
+// Rule: PM-FUND-002
+internal fun runBelowFloor(run: ChargeRun, floor: FundFloor, on: LocalDate): FundBelowFloor? {
+    val below = run.charges.map { unit ->
+        unit to unit.lines.filter { it.stream == CostStream.REPAIR_FUND }.sumOf { it.amount.amountMinor }
+    }.filter { (_, fund) -> fund < floor.floorMinor }
+    if (below.isEmpty()) return null
+    return FundBelowFloor(
+        sortedMapOf(
+            "error" to "the fund contribution is below the floor in force on $on, ${floor.floorMinor} minor units a unit a month " +
+                "(${floor.share.value}% of the minimum wage, up to the cent): " +
+                below.joinToString { (unit, fund) -> "unit ${unit.designation} would pay $fund" } +
+                " — record a tariff version that meets it (PM-FUND-002)",
+            "rule" to "PM-FUND-002",
+            "legalDate" to on.toString(),
+            "floorMinor" to floor.floorMinor,
+            "units" to below.map { (unit, fund) -> sortedMapOf("unit" to unit.designation, "unitChargeMinor" to fund) },
+        ),
     )
 }
 
