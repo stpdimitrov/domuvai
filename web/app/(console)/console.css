@@ -63,7 +63,11 @@
   display: flex;
   flex-direction: column;
   padding: 14px 0;
-  overflow-y: auto;
+  overflow-y: auto; /* bounded by the shell's 100vh row, so it scrolls on its own */
+}
+/* in a short window the list scrolls: a flex child would otherwise shrink, and the labels print over each other */
+.sidebar > * {
+  flex: none;
 }
 .sidebar-brand {
   display: flex;
