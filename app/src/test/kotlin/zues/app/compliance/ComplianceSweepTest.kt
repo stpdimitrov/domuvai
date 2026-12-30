@@ -21,6 +21,8 @@ import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.FoundedAssociation
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.EntranceGovernance
+import zues.app.identity_org.FirmInForce
+import zues.app.identity_org.FirmMandate
 import zues.app.identity_org.ExecutiveForm
 import zues.app.identity_org.FirmRegistration
 import zues.app.identity_org.Governance
@@ -95,6 +97,9 @@ class ComplianceSweepTest {
     private val entered = mutableListOf<ContactEntered>()                     // the contact entries, whose and when
     private val governance = mock<Governance>()
     private var firmManagerFrom: LocalDate? = null                            // a firm alone the manager from that day
+    private val holders = mutableMapOf<Int, UUID?>()     // the [i]th office's party where not [partyOf]; null: unnamed
+    private val firmsInForce = mock<FirmInForce>()
+    private val engaged = mutableListOf<Triple<UUID, LocalDate, LocalDate?>>()  // the firm's own mandates: firm, from, ends on
     private val acknowledgements = mock<FilingAcknowledgementRepository>()
     private val acks = mutableListOf<FilingAcknowledgement>()
     private val tasks = mock<StatutoryTaskRepository>()
@@ -138,7 +143,7 @@ class ComplianceSweepTest {
         whenever(standing.of(any(), any())).thenAnswer { a ->
             val on = a.arguments[1] as LocalDate
             offices.withIndex().filter { (_, o) -> o.second <= on && (o.third == null || on < o.third!!) }
-                .map { (i, o) -> StandingMandate(UUID.randomUUID(), partyOf(i), o.first, o.second, o.second.plusYears(3), Standing(StandingKind.IN_TERM)) } +
+                .map { (i, o) -> StandingMandate(UUID(1, i.toLong()), if (i in holders) holders[i] else partyOf(i), o.first, o.second, o.second.plusYears(3), Standing(StandingKind.IN_TERM)) } +
                 owing.filter { (m, owedFrom) -> owedFrom <= on && m.mandateId !in successors }.map { it.first }
         }
         whenever(governance.of(any(), any())).thenAnswer { a ->
@@ -150,6 +155,10 @@ class ComplianceSweepTest {
                 else -> null
             }
             EntranceGovernance(a.arguments[0] as UUID, on, form)
+        }
+        whenever(firmsInForce.of(any(), any())).thenAnswer { a ->
+            val on = a.arguments[1] as LocalDate
+            engaged.lastOrNull { (_, from, out) -> from <= on && (out == null || on < out) }?.let { FirmMandate(UUID.randomUUID(), it.first) }
         }
         whenever(particulars.contactsEntered(any())).thenAnswer { entered.toList() }
         whenever(acknowledgements.findByTaskIdIn(any())).thenAnswer { a -> val ids = (a.arguments[0] as Collection<*>).toSet(); acks.filter { it.taskId in ids } }
@@ -183,10 +192,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations, firmsInForce).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations, firmsInForce).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {
@@ -553,6 +562,108 @@ class ComplianceSweepTest {
         assertThat(change.basis).contains("the executive's form BOARD became MANAGER on 2026-06-01", "after the filing acknowledged on 2026-01-20")
         sweepAt("2026-06-04T22:15:00Z")
         assertThat(filings()).hasSize(2)
+    }
+
+    @Test
+    fun `PM-REG-002 a new manager after the filing re-opens it from the day the mandate began, once`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        val firm = UUID.randomUUID()
+        firmManagerFrom = LocalDate.parse("2026-07-01")                                  // a month with no executive between
+        engaged += Triple(firm, LocalDate.parse("2026-07-01"), null)
+        sweepAt("2026-07-03T22:15:00Z")                                                  // the nights before were missed
+        sweepAt("2026-07-04T22:15:00Z")
+        val change = filings().single { it.ruleId == "PM-REG-002" }
+        assertThat(change.subject).isEqualTo("2026-07-01")
+        assertThat(change.basis).contains("the executive's holder changed from ${partyOf(0)} to $firm on 2026-07-01")
+    }
+
+    @Test
+    fun `PM-REG-002 the same manager elected again re-opens nothing`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        offices += Triple(Role.BM, LocalDate.parse("2026-06-01"), null)
+        holders[1] = partyOf(0)
+        sweepAt("2026-06-03T22:15:00Z")
+        assertThat(filings()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-REG-002 one unnamed manager after another is a change, and naming the holder later is none`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        holders[0] = null
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        offices += Triple(Role.BM, LocalDate.parse("2026-06-01"), null)
+        holders[1] = null
+        sweepAt("2026-06-03T22:15:00Z")
+        val change = filings().single { it.ruleId == "PM-REG-002" }
+        assertThat(change.subject).isEqualTo("2026-06-01")
+        acknowledge(change, "2026-06-05")
+        holders[1] = UUID.randomUUID()
+        sweepAt("2026-06-06T22:15:00Z")
+        assertThat(filings()).hasSize(2)
+    }
+
+    @Test
+    fun `PM-REG-002 another firm beside the board after the filing re-opens it from the day its mandate began`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        repeat(3) { offices += Triple(Role.MB, LocalDate.parse("2026-01-05"), null) }
+        val (first, second) = UUID.randomUUID() to UUID.randomUUID()
+        engaged += Triple(first, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        engaged += Triple(second, LocalDate.parse("2026-07-01"), null)
+        sweepAt("2026-07-03T22:15:00Z")
+        val change = filings().single { it.ruleId == "PM-REG-002" }
+        assertThat(change.subject).isEqualTo("2026-07-01")
+        assertThat(change.basis).contains("the executive's holder changed from $first to $second on 2026-07-01")
+    }
+
+    @Test
+    fun `PM-REG-002 a firm replacing the manager, or another firm, after the filing re-opens it from the day its mandate began`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        val (first, second) = UUID.randomUUID() to UUID.randomUUID()
+        firmManagerFrom = LocalDate.parse("2026-06-01")
+        engaged += Triple(first, LocalDate.parse("2026-06-01"), null)
+        sweepAt("2026-06-03T22:15:00Z")
+        sweepAt("2026-06-04T22:15:00Z")
+        val change = filings().single { it.ruleId == "PM-REG-002" }
+        assertThat(change.subject).isEqualTo("2026-06-01")
+        assertThat(change.dueOn).isEqualTo(LocalDate.parse("2026-06-15"))
+        assertThat(change.basis).contains("the executive's holder changed from ${partyOf(0)} to $first on 2026-06-01")
+        acknowledge(change, "2026-06-05")
+
+        engaged += Triple(second, LocalDate.parse("2026-09-01"), null)
+        sweepAt("2026-09-02T22:15:00Z")
+        assertThat(filings().map { it.subject }).containsExactlyInAnyOrder("2026-01-05", "2026-06-01", "2026-09-01")
+    }
+
+    @Test
+    fun `PM-REG-002 the same firm under a new mandate re-opens nothing`() {
+        entrances(entrance)
+        heldBy[2026] = 1
+        offices += Triple(Role.BM, LocalDate.parse("2026-01-05"), null)
+        val firm = UUID.randomUUID()
+        engaged += Triple(firm, LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-01"))
+        sweepAt("2026-01-05T22:15:00Z")
+        acknowledge(filings().single(), "2026-01-20")
+        engaged += Triple(firm, LocalDate.parse("2026-06-01"), null)
+        sweepAt("2026-06-03T22:15:00Z")
+        assertThat(filings()).hasSize(1)
     }
 
     private val firmMandate = UUID.randomUUID()
