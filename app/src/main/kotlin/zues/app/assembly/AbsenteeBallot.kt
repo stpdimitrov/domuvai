@@ -122,8 +122,13 @@ fun withinAbsenteeWindow(decidedOn: CivilDate, receivedOn: CivilDate, today: Civ
 fun signedDeclaration(signature: String, documentRef: String, documentSha256: String) {
     require(signature == "HANDWRITTEN" || signature == "QES") { "a ballot is a handwritten-signed declaration or signed with a qualified electronic signature, not \"$signature\" (PM-GA-018)" }
     require(documentRef.isNotBlank()) { "a ballot names the declaration it is entered from" }
-    require(Regex("^[0-9a-f]{64}$").matches(documentSha256)) { "a ballot carries the SHA-256 of the declaration's scan, 64 hex digits" }
+    documentHash(documentSha256)
 }
+
+/** The form of a ballot's hash, asked of it both as it is validated and as it is recorded. */
+// Rule: PM-GA-018
+private fun documentHash(sha256: String) =
+    require(Regex("^[0-9a-f]{64}$").matches(sha256)) { "a ballot carries the SHA-256 of the declaration's scan, 64 hex digits" }
 
 /** The version of the ballot document's template, stored with each QES ballot so its hash is reproduced; a new wording is a new version. */
 const val BALLOT_TEMPLATE = "absentee-ballot/1"
@@ -299,6 +304,7 @@ class AbsenteeBallotService(
     fun validate(who: Asking, entranceId: UUID, assemblyId: UUID, itemId: UUID, request: BallotValidationRequest): BallotValidationView {
         acts.runBy(who, entranceId, assemblyId, Action.RECORD_VOTE)
         val chose = VoteChoice.entries.firstOrNull { it.name == request.choice } ?: throw IllegalArgumentException("a ballot is FOR, AGAINST or ABSTAIN, not \"${request.choice}\"")
+        documentHash(request.documentSha256)
         val artefact = decoded(request.qesSignature)
         if (artefact.isEmpty()) throw QesRefused(NOTHING_ATTACHED)
         val receivedOn = day(request.receivedOn)

@@ -108,6 +108,19 @@ class AbsenteeBallotValidationTest {
     }
 
     @Test
+    fun `PM-GA-018 validation with nothing attached is refused before anything is asked or written`() {
+        val request = BallotValidationRequest(owner, "FOR", sha, "2026-11-05", "")
+        assertThatThrownBy { service.validate(Asking(null, null), entrance, assembly, itemId, request) }.isInstanceOf(QesRefused::class.java)
+        verifyNoInteractions(validator, names, aggregates, keys)
+    }
+
+    @Test
+    fun `PM-GA-018 validation refuses a malformed hash as the record call does`() {
+        assertThatThrownBy { validate("AB".repeat(32)) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("64 hex digits")
+        verifyNoInteractions(validator, names, aggregates, keys)
+    }
+
+    @Test
     fun `PM-GA-018 validation with no signature provider configured is refused as unavailable`() {
         whenever(provider.getIfAvailable()).thenReturn(null)
         assertThatThrownBy { validate() }.isInstanceOf(QesValidationUnavailable::class.java)
