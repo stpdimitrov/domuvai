@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { announcementLine, claimRows, debtorGroups, debtorLine, groupHeading, groupRows, packetLine, periodLine, tallyLines, totalRows, type Packet, type PacketGroup } from "./enforcement.ts";
+import { announcementLine, claimRows, debtorGroups, debtorLine, groupHeading, groupRows, packetLine, packetRequest, periodLine, tallyLines, totalRows, type Packet, type PacketGroup } from "./enforcement.ts";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const issued: Packet = {
@@ -58,6 +58,18 @@ test("PM-DEBT-004 each debtor's group has its own items and claim, the advance n
     ["Аванс, приспаднат от претендираните задължения", "€15,00"],
     ["Претендирана сума", "€185,00"],
   ]);
+});
+
+test("PM-DEBT-004 a packet with one group names its advance as what was applied to the claimed items", () => {
+  assert.equal(totalRows({ ...issued.contents, groups: [sold] })[1][0], "Аванс, приспаднат от претендираните задължения");
+});
+
+test("PM-DEBT-012 a request for one debtor carries debtorPartyId, and a debtor naming no one is refused", () => {
+  assert.deepEqual(packetRequest("GA-1", null), { decisionId: "GA-1" });
+  assert.deepEqual(packetRequest("GA-1", OWNER), { decisionId: "GA-1", debtorPartyId: OWNER });
+  for (const bad of ["", "  ", "not-a-uuid"]) assert.ok("refused" in packetRequest("GA-1", bad));
+  assert.equal(packetLine({ ...issued, contents: { ...issued.contents, debtorPartyId: OWNER } }),
+    "08.12.2026 · решение GA-2026-03-12-4 · претендирано €185,00 · само за един длъжник");
 });
 
 test("PM-DEBT-012 debts are shown under the person liable when they accrued, apart only where there is more than one", () => {

@@ -36,7 +36,21 @@ const day = (iso: string) => iso.split("-").reverse().join(".");
 /** Rule: PM-DEBT-003 — one issued packet in a line: its day, the decision it is issued under and the sum claimed. */
 // Rule: PM-DEBT-003
 export const packetLine = (p: Packet) =>
-  `${day(p.contents.issuedOn)} · решение ${p.contents.decision.decisionId} · претендирано ${eur(p.contents.claimMinor)}`;
+  `${day(p.contents.issuedOn)} · решение ${p.contents.decision.decisionId} · претендирано ${eur(p.contents.claimMinor)}${p.contents.debtorPartyId ? " · само за един длъжник" : ""}`;
+
+const PARTY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Rule: PM-DEBT-012 — the issue request's body from the form: with no `debtor` field, the unit's whole claim; with one,
+ * the claim against that person alone. A `debtor` that names no one is refused, never read as the whole unit.
+ */
+// Rule: PM-DEBT-012
+export function packetRequest(decisionId: string, debtor: unknown): { decisionId: string; debtorPartyId?: string } | { refused: string } {
+  if (debtor === null) return { decisionId };
+  const debtorPartyId = typeof debtor === "string" ? debtor.trim() : "";
+  if (!PARTY_ID.test(debtorPartyId)) return { refused: "Длъжникът не е посочен — пакет не е поискан." };
+  return { decisionId, debtorPartyId };
+}
 
 /**
  * Rule: PM-DEBT-003 — the decision's tally as recorded: the majority it needed, on its denominator (ADR-008), and the

@@ -77,6 +77,12 @@ export default async function PacketPage({ searchParams }: { searchParams: Promi
         <p style={{ margin: 0 }}>{announcementLine(c.announcement)}</p>
 
         <h2 style={H2}>3. Длъжници</h2>
+        {c.debtorPartyId && (
+          <p style={{ margin: "0 0 4px" }}>
+            Пакетът е само за един длъжник, не за целия дълг на обекта.
+            {groups.length === 0 && c.groups?.[0] && <> {periodLine(c.groups[0])}.</>}
+          </p>
+        )}
         {groups.length === 0 ? (
           <ul style={{ margin: 0 }} data-debtors="">{c.debtors.map((d) => <li key={d.partyId}>{debtorLine(d)}</li>)}</ul>
         ) : groups.map((g, i) => (

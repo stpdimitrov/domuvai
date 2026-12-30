@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { reach } from "@/lib/console";
+import { packetRequest } from "@/lib/enforcement";
 import { dunningStepOf, type DunningInput } from "@/lib/dunning";
 import { remissionOf, type RemissionInput } from "@/lib/remission";
 import { undoneBy } from "@/lib/refusal";
@@ -112,12 +113,13 @@ export async function issuePacket(_: PacketState, form: FormData): Promise<Packe
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
   const [entranceId, unitId, key, decisionId] = [text("entrance"), text("unit"), text("key"), text("decision")];
   if (!UUID.test(entranceId) || !UUID.test(unitId) || !UUID.test(key)) return { key: randomUUID(), decision: decisionId, refused: "Входът или обектът не е посочен." };
-  const debtorPartyId = text("debtor") || undefined;
   if (!decisionId) return { key, refused: "Изберете решението на общото събрание, което длъжникът не изпълнява." };
+  const body = packetRequest(decisionId, form.get("debtor"));
+  if ("refused" in body) return { key, decision: decisionId, refused: body.refused };
 
   const answer = await reach(() =>
     api.POST("/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets", {
-      params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } }, body: { decisionId, debtorPartyId },
+      params: { path: { entranceId, unitId }, header: { "Idempotency-Key": key } }, body,
     }),
   );
   if (!answer?.data) {
