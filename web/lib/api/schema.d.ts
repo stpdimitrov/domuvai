@@ -3118,7 +3118,7 @@ export interface paths {
         /** A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, the board and the controller; the read is logged */
         get: operations["get_money_entrances_entranceId_units_unitId_enforcement_packets"];
         put?: never;
-        /** Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged */
+        /** Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, and the itemised claim of its debts past due grouped by the debtor each is attributed to (the convention its charge run recorded and the registry's dated ownership, never today's owners), or one debtor's claim alone — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged */
         post: operations["post_money_entrances_entranceId_units_unitId_enforcement_packets"];
         delete?: never;
         options?: never;
@@ -5395,6 +5395,8 @@ export interface components {
             stages: components["schemas"]["ProgrammeStageEntry"][];
         };
         EnforcementPacketRequest: {
+            /** Format: uuid */
+            debtorPartyId?: string;
             decisionId: string;
         };
         EnforcementPacketView: {
@@ -6718,6 +6720,13 @@ export interface components {
             /** Format: uuid */
             recordedBy: string;
         };
+        PacketAttributionSource: {
+            /** Format: uuid */
+            journalId: string;
+            /** Format: uuid */
+            runId?: string;
+            saleSplit: string;
+        };
         PacketClaimItem: {
             debtDate: string;
             dueOn: string;
@@ -6730,10 +6739,12 @@ export interface components {
             announcement: components["schemas"]["PacketAnnouncement"];
             /** Format: int64 */
             claimMinor: number;
+            debtorSource?: components["schemas"]["PacketDebtorSource"];
             debtors: components["schemas"]["PacketDebtor"][];
             decision: components["schemas"]["PacketDecision"];
             /** Format: uuid */
             entranceId: string;
+            groups: components["schemas"]["PacketDebtorGroup"][];
             issuedOn: string;
             items: components["schemas"]["PacketClaimItem"][];
             /** Format: int64 */
@@ -6748,6 +6759,20 @@ export interface components {
             /** Format: uuid */
             partyId: string;
             share: string;
+        };
+        PacketDebtorGroup: {
+            /** Format: int64 */
+            claimMinor: number;
+            debtors: components["schemas"]["PacketDebtor"][];
+            from?: string;
+            items: components["schemas"]["PacketClaimItem"][];
+            /** Format: int64 */
+            overdueMinor: number;
+            until?: string;
+        };
+        PacketDebtorSource: {
+            charges: components["schemas"]["PacketAttributionSource"][];
+            ownershipChangedOn: string[];
         };
         PacketDecision: {
             decisionId: string;

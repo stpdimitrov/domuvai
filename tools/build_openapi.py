@@ -669,9 +669,10 @@ RUNNING = {
     "basis; read as the unit's charges are, the read logged", ['PM-DEBT-007', 'PM-SEC-002', 'PM-SEC-004']),
  ('post', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets'):
    ("Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of "
-    "its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — "
-    "frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a "
-    "claim; the issue is logged", ['PM-DEBT-003', 'PM-DEBT-004', 'PM-SYS-004', 'PM-SEC-004', 'PM-PMC-017']),
+    "its announcement, and the itemised claim of its debts past due grouped by the debtor each is attributed to (the "
+    "convention its charge run recorded and the registry's dated ownership, never today's owners), or one debtor's claim "
+    "alone — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner "
+    "or a claim; the issue is logged", ['PM-DEBT-003', 'PM-DEBT-004', 'PM-DEBT-012', 'PM-SYS-004', 'PM-SEC-004', 'PM-PMC-017']),
  ('get', '/api/money/entrances/{entranceId}/units/{unitId}/enforcement-packets'):
    ("A unit's чл. 410 ГПК packets, the latest first, each as issued — read as the entrance's arrears are, by the manager, "
     "the board and the controller; the read is logged", ['PM-DEBT-003', 'PM-SEC-002', 'PM-SEC-004']),
