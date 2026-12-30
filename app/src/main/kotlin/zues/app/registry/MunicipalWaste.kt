@@ -14,7 +14,9 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
+import zues.law.Constant
 import zues.law.ENGINE_VERSION
+import zues.law.LegalDate
 import zues.law.ZMDT_USERS_STATEMENTS
 import zues.law.ZMDT_USERS_STATEMENT_DUE
 import zues.law.ZmdtStatementTable
@@ -77,6 +79,11 @@ data class AcknowledgeContainerApplication(val reference: String?, val acknowled
 /** The acknowledgement slot is filled once: a second one → 409. */
 class ContainerAcknowledged(message: String) : RuntimeException(message)
 
+/** The national constant's row for the statement's due day in force on a date, if law holds one. Rule: PM-REG-006 */
+fun interface NationalDueDay {
+    fun inForce(on: LegalDate): Constant?
+}
+
 /**
  * What the GA decides of municipal waste (чл. 11 ал. 1 т. 17–18 ЗУЕС): the ЗМДТ statement of users (Rule: PM-REG-006)
  * and an application for containers (Rule: PM-REG-007). Each is recorded against a GA decision in force of the entrance
@@ -94,11 +101,13 @@ class MunicipalWaste(
     private val policy: Policy,
     private val clock: Clock,
     municipalTable: ObjectProvider<ZmdtStatementTable>,
+    nationalDay: ObjectProvider<NationalDueDay>,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
-    // law's own table, unless a test gives rows of its own
+    // law's own figures, unless a test gives its own: no main-source bean provides either (LawFiguresNotProvidedTest)
     private val municipalDays = municipalTable.getIfAvailable { ZMDT_USERS_STATEMENTS }
+    private val national = nationalDay.getIfAvailable { NationalDueDay { constantInForce(ZMDT_USERS_STATEMENT_DUE, it) } }
     private val json = ObjectMapper().findAndRegisterModules().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
 
     /** The statement the book gives on [asOf] — what the GA is asked to adopt. */
@@ -155,8 +164,9 @@ class MunicipalWaste(
     }
 
     /**
-     * The year's task, due on the day the entrance's municipality sets, as law's table holds it on 1 January of the year;
-     * with no row, or no municipality recorded, on the national constant's day; with neither, on none.
+     * The year's task, due on the day the entrance's municipality sets; with no row, or no municipality recorded, on the
+     * national constant's day; with neither, on none. Our assumption (§A7 does not settle it): the row in force on
+     * 1 January of the statement's year applies — a row adopted later in that year applies from the next year.
      */
     // Rule: PM-REG-006
     // Rule: PM-SYS-002
@@ -164,11 +174,11 @@ class MunicipalWaste(
         val on = LocalDate.of(year, 1, 1).toString()
         val municipality = jdbc.queryForList("SELECT municipality_code FROM registry.entrance WHERE id = ?", String::class.java, entranceId).singleOrNull()
         val row = municipality?.let { municipalDays.inForce(it, on) }
-        val national = if (row == null) constantInForce(ZMDT_USERS_STATEMENT_DUE, on) else null
-        val due = (row?.dueMonthDay ?: national?.value)?.let { MonthDay.parse("--$it").atYear(year) }
+        val constant = if (row == null) national.inForce(on) else null
+        val due = (row?.dueMonthDay ?: constant?.value)?.let { MonthDay.parse("--$it").atYear(year) }
         val basis = when {
             row != null -> "municipality ${row.municipality}: ${row.ordinanceReference}${if (row.verified) "" else " (unverified)"}"
-            national != null -> "national $ZMDT_USERS_STATEMENT_DUE"
+            constant != null -> "national $ZMDT_USERS_STATEMENT_DUE${if (constant.verified) "" else " (unverified)"}"
             else -> null
         }
         val note = when {

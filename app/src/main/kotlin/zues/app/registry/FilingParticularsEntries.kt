@@ -26,6 +26,7 @@ import zues.app.policy.Asking
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
+import zues.law.MUNICIPALITY_CODE
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.LocalDate
@@ -37,10 +38,6 @@ import java.util.UUID
  * SOF46): each a trimmed text, or null when not given (or, in an answer, not stored).
  */
 data class EnterIdentifiers(val cadastralId: String? = null, val eisCode: String? = null, val municipalityCode: String? = null)
-
-/** The form of an EKATTE municipality code, as law's table of due days keys it — no legal number. */
-// Rule: PM-REG-006
-private val MUNICIPALITY_CODE = Regex("^[A-Z]{3}[0-9]{2}$")
 
 /** A party's contacts as entered: each a trimmed text, or null when the party gave none. */
 data class EnterContacts(val phone: String? = null, val email: String? = null)
