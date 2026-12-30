@@ -89,6 +89,7 @@ function Records({ records }: { records: Reproduction[] }) {
               </table>
             )}
             {w.violations.map((v, i) => <div key={i} className="as-refused">{v}</div>)}
+            {w.warnings.map((v, i) => <div key={i}>{v}</div>)}
           </div>
         );
       })}

@@ -207,6 +207,11 @@ export default function IntakeForm({ entrance, offered, golive = false }: { entr
               {state.report.violations.map((v, i) => <li key={i}>{v}</li>)}
             </ul>
           )}
+          {state.report.warnings.length > 0 && (
+            <ul className="wide" role="status" style={{ margin: 0, paddingLeft: 18 }}>
+              {state.report.warnings.map((v, i) => <li key={i}>{v}</li>)}
+            </ul>
+          )}
         </div>
       )}
     </>
