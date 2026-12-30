@@ -82,6 +82,8 @@ RUNNING = {
    ('Record or correct the day an animal left the unit — entered in the book by the manager or the board of the entrance, as the sign-in says who is asking; anybody else is a 403', ['PM-BOOK-005', 'PM-BOOK-008']),
  ('get', '/api/registry/entrances/{entranceId}/book'):
    ('Read the Book of the Condominium as of a date — the id of each party beside the name, never an identity number; only the manager, the board and the controller of the entrance, as the sign-in says who is asking; the read says why, and is logged whether served or refused (403)', ['PM-BOOK-001', 'PM-BOOK-002', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-BOOK-011']),
+ ('get', '/api/registry/entrances/{entranceId}/book/extract'):
+   ("The Book of the Condominium as of a date as an archival CSV, titled as not the approved template — the ministry-approved layout is not implemented; read by whoever may read the book, the read says why, and is logged whether served or refused (403)", ['PM-BOOK-001', 'PM-BOOK-002', 'PM-BOOK-006', 'PM-BOOK-007', 'PM-SEC-004']),
  ('get', '/api/registry/entrances/{entranceId}/book/access-log'):
    ("Export who read the entrance's book or was refused it, why and when — oldest first; read by whoever may read the book, and logged too", ['PM-BOOK-006', 'PM-BOOK-007']),
  ('post', '/api/registry/entrances/{entranceId}/book/disclosures'):

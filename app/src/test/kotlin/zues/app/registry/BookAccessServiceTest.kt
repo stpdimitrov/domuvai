@@ -20,6 +20,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Optional
 import java.util.UUID
 
 /**
@@ -93,6 +94,18 @@ class BookAccessServiceTest {
         assertThat(listOf(entry.actor, entry.purpose, entry.kind, entry.bookDate, entry.outcome, entry.ruleId, entry.loginSubject))
             .containsExactly(ownerA.party, "искам да видя съседите", "BOOK_READ", on, "REFUSED", "PM-BOOK-006", "owner-a")
         verify(book, never()).forEntrance(any(), any())
+    }
+
+    @Test
+    fun `PM-BOOK-007 an extract is served as a logged read of the book, and a refused one is logged and reads nothing`() {
+        whenever(entrances.findById(entranceId)).thenReturn(Optional.of(Entrance(entranceId, UUID.randomUUID(), "Вход А", "GA_AND_CHAIR")))
+        assertThat(service.extract(entranceId, on, ownerA, "сваляне")).isEqualTo(BookAnswer.Refused("PM-BOOK-006"))
+        verify(book, never()).forEntrance(any(), any())
+        assertThat(service.extract(entranceId, on, manager, "архив")).isEqualTo(BookAnswer.Served(BookExtract.csv(theBook, "Вход А")))
+        assertThat(written.map { listOf(it.actor, it.purpose, it.kind, it.bookDate, it.outcome) }).containsExactly(
+            listOf(ownerA.party, "сваляне", "BOOK_READ", on, "REFUSED"),
+            listOf(manager.party, "архив", "BOOK_READ", on, "SERVED"),
+        )
     }
 
     @Test
