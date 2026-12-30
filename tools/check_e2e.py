@@ -2657,11 +2657,15 @@ def book_screen(api, web, entrance, signed_in):
     return failures
 
 
-def municipality_screen(api, web, entrance):
+def municipality_screen(api, web, entrance, signed_in):
     """
     WEB-165 (PM-REG-006) — the municipality code typed into the book's identifiers form is said back as the API now
     keeps it, and `/entrance/zmdt` then shows the year's due day with its basis, or the API's note naming the code.
+    With nobody signed in nothing is written and nothing is checked.
     """
+    if not signed_in:
+        print("—   PM-REG-006 the municipality code NOT checked: nobody is signed in on this run")
+        return []
     path = f"/entrance/book?entrance={entrance}"
     status, page = fetch(web, path)
     s_status, _, answered = submit_form(web, path, page, 'name="municipalityCode"', {"cadastralId": "", "eisCode": "", "municipalityCode": "SOF46"})
@@ -4452,7 +4456,7 @@ def main():
     failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
     failures += violations_energy_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
-    failures += municipality_screen(api, web, entrance)
+    failures += municipality_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
     failures += declarations_screen(api, web, entrance, signed_in=bool(args.user), owner_party=args.owner_party)

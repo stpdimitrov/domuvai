@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { acknowledgementOf, adoptionOf, applicationOf, citedOf, municipalityHint, noticeOf, offersOf } from "./registers.ts";
+import { acknowledgementOf, adoptionOf, applicationOf, citedOf, noticeOf, offersOf, zmdtDueOf } from "./registers.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");
@@ -63,11 +63,18 @@ test("PM-DEBT-011 where permitted, only unit designations are listed; the page h
   for (const href of ["zmdt", "containers", "arrears-notice"]) assert.ok(sidebar.includes(`href: "/entrance/${href}"`));
 });
 
-test("PM-REG-006 the ЗМДТ screen shows the due day's source as served, and hints at the municipality code when none shows", () => {
-  const unsourced = { dueNote: "TODO(legal): PM-REG-006 — the municipal deadline is not sourced; the task carries no due day" };
-  assert.match(municipalityHint(unsourced) ?? "", /не е вписан: впишете го в книгата/);
-  assert.match(municipalityHint({ dueBasis: "national X (unverified)" }) ?? "", /Ако кодът/);   // whether one is recorded is not said
-  assert.equal(municipalityHint({ dueBasis: "municipality SOF46: Наредба" }), null);
-  assert.equal(municipalityHint({ dueNote: "TODO(legal): PM-REG-006 — no municipal deadline recorded for SOF46; the task carries no due day" }), null);
-  assert.ok(code(zmdt).includes("task.data.dueBasis}") && code(zmdt).includes("task.data.dueNote}"));
+test("PM-REG-006 a due day from the municipality's ordinance is shown with its basis, and no hint", () => {
+  assert.deepEqual(zmdtDueOf({ dueOn: "2026-03-01", dueBasis: "municipality SOF46: Наредба" }),
+    { day: "01.03.2026", basis: "municipality SOF46: Наредба", note: null, hint: null });
+});
+
+test("PM-REG-006 a recorded municipality with no deadline is shown in the API's note, with no day and no hint", () => {
+  const dueNote = "TODO(legal): PM-REG-006 — no municipal deadline recorded for SOF46; the task carries no due day";
+  assert.deepEqual(zmdtDueOf({ dueNote }), { day: null, basis: null, note: dueNote, hint: null });
+});
+
+test("PM-REG-006 the municipality code is hinted at when the answer shows none", () => {
+  const unsourced = zmdtDueOf({ dueNote: "TODO(legal): PM-REG-006 — the municipal deadline is not sourced; the task carries no due day" });
+  assert.match(unsourced.hint ?? "", /не е вписан: впишете го в книгата/);
+  assert.match(zmdtDueOf({ dueOn: "2026-03-01", dueBasis: "national X (unverified)" }).hint ?? "", /Ако кодът/);   // whether one is recorded is not said
 });
