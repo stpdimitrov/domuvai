@@ -1,14 +1,13 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
-import { assemblyLines, decisionHistory, fundFacts, notShown, rulesInForce } from "@/lib/myBuilding";
+import { assemblyLines, decisionHistory, fundFacts, notShown, planSummary, postedLines, rulesInForce } from "@/lib/myBuilding";
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
-import { openWorks, planLines } from "@/lib/outstanding";
 import { openPetition } from "./actions";
 
 /**
  * Rule: PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011, PM-SYS-015 — Моят вход: what the resident may read of the
- * entrance they hold a unit in — its assemblies, the full history of the decisions that bind them, the fund with its
+ * entrance they hold a unit in — the notices posted there, the plan and open works, its assemblies, the full history of the decisions that bind them, the fund with its
  * balance and what is available apart, and the house rules in force. The entranceId in the path is never trusted:
  * the API decides every read, and a refused one is said in its words with nothing of what it would have shown.
  * Nothing about another person. Server-rendered, no client script.
@@ -20,17 +19,17 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
   await connection();
   const { entranceId } = await params;
   const path = { params: { path: { entranceId } } };
-  const [assemblies, decisions, fund, standing, rules, plans, works] = await Promise.all([
+  const [assemblies, decisions, fund, standing, rules, summary, posted] = await Promise.all([
     api.GET("/api/assembly/entrances/{entranceId}/assemblies", path).catch(() => null),
     api.GET("/api/registry/entrances/{entranceId}/binding-decisions", path).catch(() => null),
     api.GET("/api/money/entrances/{entranceId}/fund", path).catch(() => null),
     api.GET("/api/identity/entrances/{entranceId}/internal-rules/standing", path).catch(() => null),
     api.GET("/api/identity/entrances/{entranceId}/internal-rules", path).catch(() => null),
-    api.GET("/api/maintenance/entrances/{entranceId}/repair-plans", path).catch(() => null),
-    api.GET("/api/maintenance/entrances/{entranceId}/work-orders", path).catch(() => null),
+    api.GET("/api/maintenance/entrances/{entranceId}/plan-summary", path).catch(() => null),
+    api.GET("/api/assembly/entrances/{entranceId}/posted-notices", path).catch(() => null),
   ]);
-  const plan = plans?.data ? planLines(plans.data) : null;
-  const open = works?.data ? openWorks(works.data) : [];
+  const works = summary?.data ? planSummary(summary.data) : null;
+  const notices = posted?.data ? postedLines(posted.data) : null;
   const inForce = !standing?.data ? { said: notShown(standing, "правилника за вътрешния ред") }
     : standing.data.missing || rules?.data ? rulesInForce(standing.data, rules?.data ?? [])
     : { said: notShown(rules, "правилника за вътрешния ред") };
@@ -41,6 +40,19 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
       <h1>Моят вход</h1>
       <p><a href={`/my/building/${encodeURIComponent(entranceId)}/defects`}>Сигнали за дефекти: подайте и следете</a></p>
       <p><a href={`/my/assistant?entrance=${encodeURIComponent(entranceId)}`}>Попитайте асистента на входа</a></p>
+
+      <section className="period">
+        <h2>Обявени съобщения</h2>
+        {!notices ? <p>{notShown(posted, "обявените съобщения")}</p>
+          : <>
+              <h3>Покани за общо събрание</h3>
+              {notices.invitations.length === 0 ? <p>Няма обявена покана.</p>
+                : <ul>{notices.invitations.map((i) => <li key={i.key}><span>{i.when}<small className="rules-text">{i.agenda}</small></span></li>)}</ul>}
+              <h3>Обявени протоколи</h3>
+              {notices.protocols.length === 0 ? <p>Няма обявен протокол.</p>
+                : <ul>{notices.protocols.map((p) => <li key={p.key}><span>{p.title}{p.decisions.map((d) => <small key={d}>{d}</small>)}</span></li>)}</ul>}
+            </>}
+      </section>
 
       <section className="period">
         <h2>Общи събрания</h2>
@@ -78,14 +90,15 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
 
       <section className="period">
         <h2>Планове и ремонти</h2>
-        <h3>План за ремонти в сила</h3>
-        {!plans?.data ? <p>{notShown(plans, "плана за ремонти")}</p>
-          : !plan ? <p>Няма приет план за ремонти.</p>
-          : <><p><small>{plan.title}</small></p><ul>{plan.items.map((i) => <li key={i.key}><span>{i.text}</span></li>)}</ul></>}
-        <h3>Незавършени ремонти</h3>
-        {!works?.data ? <p>{notShown(works, "ремонтните поръчки")}</p>
-          : open.length === 0 ? <p>Няма незавършени ремонти.</p>
-          : <ul>{open.map((w) => <li key={w.id}><span>{w.text}<small>{w.state}</small></span></li>)}</ul>}
+        {!works ? <p>{notShown(summary, "плана и ремонтите")}</p>
+          : <>
+              <h3>План за ремонти в сила</h3>
+              {!works.plan ? <p>Няма приет план за ремонти.</p>
+                : <><p><small>{works.plan.title}</small></p><ul>{works.plan.items.map((i, n) => <li key={n}><span>{i}</span></li>)}</ul></>}
+              <h3>Незавършени ремонти</h3>
+              {works.open.length === 0 ? <p>Няма незавършени ремонти.</p>
+                : <ul>{works.open.map((w, n) => <li key={n}><span>{w}</span></li>)}</ul>}
+            </>}
       </section>
 
       <section className="period">

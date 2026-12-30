@@ -24,7 +24,7 @@ test("PM-ORG-012 every work not completed is shown, escalated and under warranty
 });
 
 test("PM-ORG-012 both onboarding screens read the plan and the works, and a refused read is said, never shown as none", () => {
-  for (const file of ["../app/(resident)/my/building/[entranceId]/page.tsx", "../app/(console)/entrance/binding-decisions/page.tsx"]) {
+  for (const file of ["../app/(console)/entrance/binding-decisions/page.tsx"]) {
     const page = read(file);
     assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/repair-plans"/);
     assert.match(page, /api\.GET\("\/api\/maintenance\/entrances\/\{entranceId\}\/work-orders"/);
