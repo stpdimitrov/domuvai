@@ -72,7 +72,8 @@ data class UnitChargeResponse(
     val unitId: String,
     val designation: String,
     val totalMinor: Long,
-    val chargeablePersons: Int,
+    val chargeablePersons: Int,     // whole persons, half up
+    val persons: String,            // the exact persons billed, e.g. "0.5": a part only where an absent unit pays a share (PM-FEE-006)
     val lines: List<ChargeLineResponse>,
 )
 

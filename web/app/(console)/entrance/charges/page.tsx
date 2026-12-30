@@ -190,7 +190,7 @@ function Run({ view, period }: { view: Extract<Loaded, { kind: "ok" }>; period: 
           <div key={c.unitId} className="ch-grid ch-row">
             <div style={{ fontWeight: 500 }}>{c.designation}</div>
             <div className="ellipsis">{owners.get(c.unitId) ?? "—"}</div>
-            <div className="num">{c.chargeablePersons}</div>
+            <div className="num">{c.persons.replace(".", ",")}</div>
             <div style={DIM}>—</div>
             <div className="num">{multipleWords(version, c.unitId, units.get(c.unitId))}</div>
             <div className="num">{units.has(c.unitId) ? pctOf(units.get(c.unitId)!.idealParts) : "—"}</div>
@@ -206,7 +206,7 @@ function Run({ view, period }: { view: Extract<Loaded, { kind: "ok" }>; period: 
         <div className="ch-grid ch-foot">
           <div>Общо</div>
           <div style={{ color: "#6B6F6C", fontWeight: 400 }}>{run.charges.length} обекта</div>
-          <div className="num">{run.charges.reduce((t, c) => t + c.chargeablePersons, 0)}</div>
+          <div className="num">{String(run.charges.reduce((t, c) => t + Math.round(Number(c.persons) * 1e6), 0) / 1e6).replace(".", ",")}</div>   {/* summed in millionths (PM-FEE-006) */}
           <div />
           <div />
           <div className="num">{idealTotal}</div>

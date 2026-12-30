@@ -170,7 +170,9 @@ class TariffVersions(
             require(request.lines.any { it.key == AllocationKey.PER_PERSON.name }) {
                 "a reduced share for absence weighs persons, and this version adopts no per-person line (PM-FEE-006)"
             }
-            absentShareOf(text).also { requireAbsentShare(it, request.decisionId, from.toString()) }.toPlainString()
+            // its last day too: an open or later end would carry the share past the exemption's repeal
+            val last = requireNotNull(to) { "a version with a reduced share for absence states its last month (PM-FEE-006)" }
+            absentShareOf(text).also { requireAbsentShare(it, request.decisionId, last.toString()) }.toPlainString()
         }
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002

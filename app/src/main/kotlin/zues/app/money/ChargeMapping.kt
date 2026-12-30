@@ -23,6 +23,7 @@ internal fun ChargeRun.toResponse(): ChargeRunResponse = ChargeRunResponse(
             designation = charge.designation,
             totalMinor = charge.total.amountMinor,
             chargeablePersons = charge.chargeablePersons,
+            persons = charge.persons.toPlainString(),
             lines = charge.lines.map { line ->
                 ChargeLineResponse(line.stream.name, line.key.name, line.amount.amountMinor, line.derivation, line.decisionId, line.item?.name)
             },

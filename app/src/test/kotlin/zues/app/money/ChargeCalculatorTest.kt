@@ -27,6 +27,25 @@ class ChargeCalculatorTest {
     )
 
     @Test
+    fun `PM-FEE-006 the calculator applies a decided share, and refuses it after the repeal, without its decision or with no per-person line`() {
+        val june = request().copy(
+            period = "2023-06", legalDate = "2023-06-01", absentShare = "0.5", absentShareDecisionId = "GA-2023-1",
+            units = listOf(request().units[0].copy(absentDays = 200), request().units[1]),
+        )
+        val unit = ChargeCalculator.run(june).charges.first()
+        assertThat(unit.persons).isEqualTo("1")                                          // two absent, half each
+        assertThat(unit.lines.first { it.key == "PER_PERSON" }.amountMinor).isEqualTo(500)
+        for (bad in listOf(
+            june.copy(period = "2023-10", legalDate = "2023-10-01"),
+            june.copy(absentShareDecisionId = null),
+            june.copy(absentShare = null),
+            june.copy(lines = june.lines.filterNot { it.key == "PER_PERSON" }),
+        )) {
+            assertThatThrownBy { ChargeCalculator.run(bad) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-006")
+        }
+    }
+
+    @Test
     fun `PM-FEE-001 every charge line is typed to one of the three cost streams`() {
         val run = ChargeCalculator.run(request())
         val lines = run.charges.flatMap { it.lines }

@@ -36,6 +36,13 @@ object ChargeCalculator {
             absentShare = request.absentShare?.let { absentShareOf(it) },          // Rule: PM-FEE-006
             absentShareDecisionId = request.absentShareDecisionId,
         )
+        if (tariff.absentShare == null) {                                          // Rule: PM-FEE-006
+            require(request.absentShareDecisionId.isNullOrBlank()) { "a decision for a reduced share is named, and no share with it (PM-FEE-006)" }
+        } else {
+            require(tariff.lines.any { it.key == AllocationKey.PER_PERSON }) {
+                "a reduced share for absence weighs persons, and this run has no per-person line (PM-FEE-006)"
+            }
+        }
         request.businessMultiplier?.let { requireBusinessMultiple(it, request.legalDate) }   // Rule: PM-FEE-010 — in range whether or not a unit pays it
         requireMultiple(units, tariff.lines, tariff.businessMultiplier, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         return computeChargeRun(request.entranceId, units, tariff).toResponse()
