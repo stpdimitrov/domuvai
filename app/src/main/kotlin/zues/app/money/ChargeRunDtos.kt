@@ -63,6 +63,8 @@ data class ChargeRunResponse(
     val totalMinor: Long,
     val charges: List<UnitChargeResponse>,
     val missingReadings: List<MissingReadingResponse> = emptyList(),
+    /** What would stop this run from being issued: a fund contribution below the floor in force (PM-FUND-002). */
+    val warnings: List<String> = emptyList(),
 )
 
 /** A unit a consumption line did not bill: its meter had no reading. Nothing is estimated (PM-FEE-017). */

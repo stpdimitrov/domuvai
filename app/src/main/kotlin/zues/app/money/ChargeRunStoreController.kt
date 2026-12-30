@@ -45,11 +45,17 @@ class ChargeRunStoreController(private val store: ChargeRunStore, private val ac
     /** The period is already billed — a bill is not reissued. */
     @ExceptionHandler(ChargeRunAlreadyIssued::class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    fun onDuplicate(e: ChargeRunAlreadyIssued): Map<String, String> = mapOf("error" to (e.message ?: "already issued"))
+    fun onDuplicate(e: ChargeRunAlreadyIssued): Map<String, Any?> = mapOf("error" to (e.message ?: "already issued"))
+
+    /** A unit's fund contribution is below the floor in force on the run's legal date: nothing stored (PM-FUND-002). */
+    // Rule: PM-FUND-002
+    @ExceptionHandler(FundBelowFloor::class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    fun onBelowFloor(e: FundBelowFloor): Map<String, Any?> = e.shown
 
     /** A professional deployment's entrance whose fee sheet has not reproduced (ADR-012 §7). */
     // Rule: PM-FEE-014
     @ExceptionHandler(NotReproducedYet::class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    fun onNotReproduced(e: NotReproducedYet): Map<String, String> = mapOf("error" to e.message!!)
+    fun onNotReproduced(e: NotReproducedYet): Map<String, Any?> = mapOf("error" to e.message!!)
 }

@@ -25,6 +25,7 @@ import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.fundFloorOn
 import java.util.UUID
 
 /** Issuing with the collaborators mocked — no Spring, no database. ChargeRunPersistenceIT proves the stored rows. */
@@ -75,6 +76,37 @@ class ChargeRunStoreTest {
     private val run = StoredChargeRunRequest(period = "2026-05", legalDate = "2026-05-01")
 
     @Test
+    fun `PM-FUND-002 a run below the floor in force is refused and nothing is posted`() {
+        val computed = computeChargeRun(
+            entranceId.toString(),
+            listOf(PropertyUnit(UUID.randomUUID().toString(), "ап. 1", IdealParts.of("100.0000"), occupants = 0)),
+            Tariff(entranceId.toString(), "2026-05", "2026-05-01", listOf(TariffLine(CostStream.REPAIR_FUND, AllocationKey.BY_IDEAL_PARTS, "GA-2026-1", totalMinor = 1))),
+        )
+        val refusal = FundBelowFloor(mapOf("error" to "below the floor (PM-FUND-002)"))
+        whenever(runs.compute(entranceId, run)).thenReturn(ComputedRun(computed, emptyList(), version(), belowFloor = refusal))
+        assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isSameAs(refusal)
+        verifyNoInteractions(aggregates, events)                                             // nothing stored, nothing billed
+    }
+
+    @Test
+    fun `PM-FUND-002 the issued run's basis keeps the floor it was judged by and its law rows`() {
+        val computed = computeChargeRun(
+            entranceId.toString(),
+            listOf(PropertyUnit(UUID.randomUUID().toString(), "ап. 1", IdealParts.of("100.0000"), occupants = 0)),
+            Tariff(entranceId.toString(), "2027-01", "2027-01-01", listOf(TariffLine(CostStream.REPAIR_FUND, AllocationKey.BY_IDEAL_PARTS, "GA-2026-1", totalMinor = 10_000))),
+        )
+        val floor = fundFloorOn("2027-01-01")!!
+        val unit = UnitForCharging(UUID.fromString(computed.charges.single().unitId), "ап. 1", "100.0000", false)
+        whenever(runs.compute(entranceId, run)).thenReturn(ComputedRun(computed, listOf(unit), version(), floor = floor))
+        store.issue(entranceId, run, aKeeper)
+        val inserted = argumentCaptor<Any>()
+        verify(aggregates, atLeastOnce()).insert(inserted.capture())
+        assertThat(inserted.allValues.filterIsInstance<ChargeRunRow>().single().basis.json)
+            .contains("\"floorMinor\":${floor.floorMinor}", "\"readOn\":\"2027-01-01\"")
+            .contains("\"code\":\"${floor.minimumWage.code}\"", "\"code\":\"${floor.share.code}\"", "\"inForceFrom\":\"${floor.minimumWage.inForceFrom}\"")
+    }
+
+    @Test
     fun `PM-FEE-012 a period with no version in force is refused and nothing is posted`() {
         whenever(runs.compute(entranceId, run)).thenThrow(IllegalArgumentException("no tariff version of this entrance is in force in 2026-05 (PM-FEE-012)"))
         assertThatThrownBy { store.issue(entranceId, run, aKeeper) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("PM-FEE-012")
@@ -96,6 +128,7 @@ class ChargeRunStoreTest {
         verify(aggregates, atLeastOnce()).insert(inserted.capture())
         val basis = inserted.allValues.filterIsInstance<ChargeRunRow>().single().basis.json
         assertThat(basis).contains("\"versionId\":\"${adopted.id}\"").contains("\"decisionId\":\"GA-2026-7\"")
+        assertThat(basis).contains("\"fundFloor\":{\"note\":\"no floor in force\"}")            // Rule: PM-FUND-002
     }
 
     @Test

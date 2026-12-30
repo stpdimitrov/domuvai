@@ -17,6 +17,7 @@ import zues.kernel.IdealParts
 import zues.law.AllocationKey
 import zues.law.CostItem
 import zues.law.CostStream
+import zues.law.FundFloor
 import zues.law.Constant
 import zues.law.constantOn
 import java.time.LocalDate
@@ -51,6 +52,10 @@ data class ComputedRun(
     val units: List<UnitForCharging>,
     val version: TariffVersionView,
     val counting: HouseholdCountingBasis? = null,
+    /** Why the run is not stored: a unit's fund contribution is below the floor in force (PM-FUND-002). */
+    val belowFloor: FundBelowFloor? = null,
+    /** The floor the run was judged by; none where neither of its days has one in force (PM-FUND-002). */
+    val floor: FundFloor? = null,
 )
 
 /**
@@ -66,11 +71,13 @@ class ChargeRunService(
     private val units: Units,
     private val tariffs: TariffVersions,
     private val household: HouseholdCounting,
+    private val floors: FundFloors,
 ) {
 
     // Rule: PM-FEE-012
     // Rule: PM-FEE-010
     // Rule: PM-FEE-005
+    // Rule: PM-FUND-002
     fun compute(entranceId: UUID, request: StoredChargeRunRequest): ComputedRun {
         require(request.businessMultiplier == null && request.businessMultiplierDecisionId.isNullOrBlank()) {   // Rule: PM-FEE-010
             "a run takes no multiple: each business unit's is the one the tariff version in force adopted under its decision (PM-FEE-010)"
@@ -138,9 +145,24 @@ class ChargeRunService(
         )
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read
-        return ComputedRun(computeChargeRun(entranceId.toString(), propertyUnits, tariff), stored, version, counting)
+        val run = computeChargeRun(entranceId.toString(), propertyUnits, tariff)
+        val floor = runFloor(period.atDay(1), on)                                           // Rule: PM-FUND-002
+        return ComputedRun(run, stored, version, counting, floor?.let { runBelowFloor(run, it) }, floor)
     }
 
-    fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse =
-        compute(entranceId, request).run.toResponse()
+    /**
+     * The higher of the floors in force on the first day of the month billed and on the run's legal date, so a legal date
+     * sent from an earlier year does not lower it. A day with no floor row in the law (before 2026) has no floor: with
+     * none on either day the run is not checked.
+     */
+    // Rule: PM-FUND-002
+    private fun runFloor(monthStart: LocalDate, legalDate: LocalDate): FundFloor? =
+        listOfNotNull(floors.on(monthStart), floors.on(legalDate)).maxByOrNull { it.floorMinor }
+
+    /** Computes whatever the floor says: a unit below it is a warning here, and a refusal at issuing (PM-FUND-002). */
+    // Rule: PM-FUND-002
+    fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse {
+        val computed = compute(entranceId, request)
+        return computed.run.toResponse().copy(warnings = listOfNotNull(computed.belowFloor?.message))
+    }
 }
