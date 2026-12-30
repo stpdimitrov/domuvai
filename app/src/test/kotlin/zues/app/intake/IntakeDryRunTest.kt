@@ -232,4 +232,32 @@ class IntakeDryRunTest {
         assertThat(unread.rows).isEmpty()
         assertThat(unread.violations.single()).contains("row 2")
     }
+
+    // --- PM-ORG-009: the sheet's separate street entrance ---
+
+    @Test
+    fun `PM-ORG-009 a sheet's separate-entrance column sets the flag and the unit pays the standard rate`() {
+        val sheet = FeeSheet.parse(
+            "designation,ideal_parts,occupants,fee_minor,business,самостоятелен вход,кратност\n" +
+                "ап. 1,60.0000,2,1000,не,,\nмагазин,40.0000,0,1000,да,да,$multiple",
+        )
+        assertThat(sheet.rows.map { it.separateEntrance }).containsExactly(false, true)
+
+        // no multiple and no decision named: none is charged, so none is asked for
+        val report = IntakeDryRun.of("e1", period, on, null, perUnit(), sheet)
+        assertThat(report.violations).isEmpty()
+        assertThat(report.reproduced).isTrue()
+        assertThat(report.warnings.single()).contains("магазин").contains("PM-FEE-010")
+
+        // a sheet that charged it the multiple is named
+        val multiplied = FeeSheet.parse("designation,ideal_parts,occupants,fee_minor,business,separate_entrance\nмагазин,100.0000,0,${1_000L * multiple},да,да")
+        assertThat(IntakeDryRun.of("e1", period, on, multiple, perUnit(), multiplied, "GA-2026-7").differences.single().ourMinor).isEqualTo(1_000)
+
+        // no column: unset and no warning; a cell that is neither yes nor no is not guessed
+        assertThat(withShop(1_000, 1_000).rows.map { it.separateEntrance }).containsOnly(false)
+        assertThat(IntakeDryRun.of("e1", period, on, multiple, perUnit(), withShop(1_000, 1_000L * multiple), "GA-2026-7").warnings).isEmpty()
+        val unread = FeeSheet.parse("designation,ideal_parts,occupants,fee_minor,separate_entrance\nмагазин,100.0000,0,1000,може би")
+        assertThat(unread.rows).isEmpty()
+        assertThat(unread.violations.single()).contains("row 2")
+    }
 }

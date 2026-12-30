@@ -57,7 +57,8 @@ class ImportAdoption(
                         RegisterUnit(
                             designation = it.designation, unitType = IMPORTED_UNIT_TYPE,
                             areaM2 = it.builtArea?.let(::BigDecimal), idealParts = it.idealParts,
-                            businessUse = it.businessUse,   // Rule: PM-FEE-010 — a sheet has no separate-entrance column, so none is set
+                            businessUse = it.businessUse,   // Rule: PM-FEE-010
+                            separateEntrance = it.separateEntrance,   // Rule: PM-ORG-009
                         ),
                         occupants = it.occupants, childrenUnder6 = it.childrenUnder6, ownerName = it.ownerName,
                     )

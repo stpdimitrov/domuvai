@@ -5207,6 +5207,7 @@ export interface components {
             /** Format: int32 */
             rowsParsed: number;
             violations: string[];
+            warnings: string[];
         };
         DunningStepView: {
             decisionId?: string;
@@ -5470,7 +5471,7 @@ export interface components {
             legalDate: string;
             lines: components["schemas"]["TariffInput"][];
             mapping?: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             };
             period: string;
         };
@@ -6158,7 +6159,7 @@ export interface components {
         ManualEntry: {
             designation: string;
             /** @enum {string} */
-            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+            field: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             rule: string;
             value: string;
         };
@@ -6968,9 +6969,9 @@ export interface components {
         };
         ProposedMapping: {
             mapping: {
-                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE";
+                [key: string]: "DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE";
             };
-            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE")[];
+            missingRequired: ("DESIGNATION" | "IDEAL_PARTS" | "OCCUPANTS" | "FEE_MINOR" | "BUILT_AREA" | "OWNER_NAME" | "CHILDREN_UNDER_6" | "ANIMALS" | "ABSENT_DAYS" | "BUSINESS_USE" | "BUSINESS_MULTIPLE" | "SEPARATE_STREET_ENTRANCE")[];
             unmappedColumns: string[];
         };
         ProtocolArchiveEntry: {

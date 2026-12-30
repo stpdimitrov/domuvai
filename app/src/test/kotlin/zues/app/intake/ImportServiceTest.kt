@@ -194,6 +194,23 @@ class ImportServiceTest {
     }
 
     @Test
+    fun `PM-ORG-009 a commit carries the sheet's separate entrance, and a multiple it does not pay is not asked for by hand`() {
+        val req = FeeSheetDryRunRequest(
+            period = "2026-05", legalDate = "2026-05-01",
+            lines = listOf(TariffInput("MAINTENANCE", "PER_UNIT", "GA-2026-1", rateMinor = 1_000)),
+            csv = "designation,ideal_parts,occupants,fee_minor,business,separate_entrance,multiple\nмагазин,100.0000,0,1000,да,да,$multiple",
+        )
+        val importId = UUID.randomUUID()
+        whenever(imports.readById(importId)).thenReturn(ImportRow(importId, entranceId, "REPRODUCED", sha256(req.csv), 1, 0, 0))
+        whenever(aggregates.update(any<ImportRow>())).thenAnswer { it.getArgument<ImportRow>(0) }
+        val result = service.commit(importId, committedBy, req)
+        val event = argumentCaptor<ImportCommitted>()
+        verify(events).publishEvent(event.capture())
+        assertThat(event.firstValue.units.single().separateEntrance).isTrue()
+        assertThat(result.manualEntries).isEmpty()
+    }
+
+    @Test
     fun `PM-FEE-010 a business unit's own multiple is returned to be entered on the tariff, never adopted`() {
         val req = FeeSheetDryRunRequest(
             period = "2026-05", legalDate = "2026-05-01", businessMultiplierDecisionId = "GA-2026-7",

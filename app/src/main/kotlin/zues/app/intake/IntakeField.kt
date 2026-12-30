@@ -9,8 +9,8 @@ package zues.app.intake
  * parts (PM-BOOK-002, PM-ORG-002), the occupant headcount (PM-FEE-008) and the firm's own fee (for
  * the reproduce-to-the-cent check). The rest are recorded when present: built area and owner name
  * (PM-BOOK-002), children under six (PM-FEE-005), animals (PM-FEE-009), days of non-use (PM-FEE-006)
- * business use (PM-FEE-010 / PM-ORG-009)
- * and the unit's own multiple for it (PM-FEE-010).
+ * business use (PM-FEE-010 / PM-ORG-009),
+ * the unit's own multiple for it (PM-FEE-010) and a separate street entrance (PM-ORG-009 / PM-FEE-010).
  *
  * `aliases` are lower-cased header spellings — English and Bulgarian — the profiler recognises. They
  * only drive a *proposal*: a human confirms or corrects it, so an unrecognised or mis-guessed column
@@ -28,6 +28,7 @@ enum class IntakeField(val required: Boolean, val aliases: List<String>) {
     ABSENT_DAYS(false, listOf("absent_days", "absence", "отсъствие", "дни отсъствие")),
     BUSINESS_USE(false, listOf("business", "business_use", "стопанска дейност", "бизнес")),
     BUSINESS_MULTIPLE(false, listOf("business_multiple", "multiple", "multiplier", "кратност")),
+    SEPARATE_STREET_ENTRANCE(false, listOf("separate_entrance", "separate_street_entrance", "separate entrance", "самостоятелен вход", "отделен вход")),
     ;
 
     companion object {
