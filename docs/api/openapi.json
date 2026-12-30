@@ -1193,6 +1193,63 @@
         ],
         "type": "object"
       },
+      "AssociationActivity": {
+        "properties": {
+          "activityYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "beyondPrimary": {
+            "type": "boolean"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activityYear",
+          "basis",
+          "basisHash",
+          "beyondPrimary",
+          "documentId",
+          "engineVersion",
+          "entranceId",
+          "id",
+          "lawVersion",
+          "recordedAt",
+          "recordedBy"
+        ],
+        "type": "object"
+      },
       "AssociationAgreement": {
         "properties": {
           "agreedOn": {
@@ -1361,6 +1418,75 @@
         "required": [
           "idealPartsPct",
           "partyId"
+        ],
+        "type": "object"
+      },
+      "AssociationReportTask": {
+        "properties": {
+          "activityYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "raisedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activityYear",
+          "basis",
+          "basisHash",
+          "engineVersion",
+          "entranceId",
+          "id",
+          "lawVersion",
+          "raisedAt"
+        ],
+        "type": "object"
+      },
+      "AssociationYear": {
+        "properties": {
+          "declaration": {
+            "$ref": "#/components/schemas/AssociationActivity"
+          },
+          "status": {
+            "enum": [
+              "EXEMPT",
+              "REPORT_MAY_BE_OWED"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/AssociationReportTask"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "year"
         ],
         "type": "object"
       },
@@ -3662,6 +3788,22 @@
           "templateVersion",
           "unitId"
         ],
+        "type": "object"
+      },
+      "DeclareActivity": {
+        "properties": {
+          "beyondPrimaryActivity": {
+            "type": "boolean"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "DefectEntry": {
@@ -21456,6 +21598,139 @@
         "x-rules": [
           "PM-GA-001",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/compliance/entrances/{entranceId}/association-activity": {
+      "get": {
+        "operationId": "get_compliance_entrances_entranceId_association_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssociationYear"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The association's years, answered or unanswered once ended, each exempt or with a reporting task that may be owed; for the manager, the board and the controller (403 to anyone else)",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-REG-012"
+        ]
+      },
+      "post": {
+        "operationId": "post_compliance_entrances_entranceId_association_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclareActivity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssociationYear"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Record the management board's one answer for an ended year: did the association carry on any activity beyond чл. 25 ал. 1, with a document stored for the entrance in evidence; no records the year exempt under чл. 25 ал. 6, yes raises the year's reporting task (no due day); for the management board or the sole manager (403 to anyone else), 400 for a form with no association, an unended or already answered year or an incomplete answer",
+        "tags": [
+          "compliance"
+        ],
+        "x-rules": [
+          "PM-REG-012"
         ]
       }
     },

@@ -192,10 +192,10 @@ class ComplianceSweepTest {
 
     /** A sweep at [instant] (UTC), as the worker runs it. */
     private fun sweepAt(instant: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations, firmsInForce).run()
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), declarations, associations, firmsInForce, mock()).run()
 
     private fun stateOn(day: String) =
-        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations, firmsInForce).of(entrance, LocalDate.parse(day))
+        ComplianceSweep(registry, yearly, ended, handovers, ledger, reports, contracts, ownership, standing, registrations, minutesDue, cashbox, particulars, governance, acknowledgements, tasks, met, aggregates, transactions, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), declarations, associations, firmsInForce, mock()).of(entrance, LocalDate.parse(day))
 
     @Test
     fun `PM-SYS-011 the nightly sweep raises the year's assembly task without anyone creating it, once, with its basis`() {

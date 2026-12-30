@@ -131,6 +131,12 @@ RUNNING = {
  ('get', '/api/compliance/entrances/{entranceId}/cashbox-reports'):
    ("The entrance's cashbox audit reports, by audit day, each with its period, findings, evidence document, filer and basis; for the manager, the board and the controller (403 to anyone else)",
     ['PM-GOV-007', 'PM-GOV-008']),
+ ('post', '/api/compliance/entrances/{entranceId}/association-activity'):
+   ("Record the management board's one answer for an ended year: did the association carry on any activity beyond чл. 25 ал. 1, with a document stored for the entrance in evidence; no records the year exempt under чл. 25 ал. 6, yes raises the year's reporting task (no due day); for the management board or the sole manager (403 to anyone else), 400 for a form with no association, an unended or already answered year or an incomplete answer",
+    ['PM-REG-012']),
+ ('get', '/api/compliance/entrances/{entranceId}/association-activity'):
+   ("The association's years, answered or unanswered once ended, each exempt or with a reporting task that may be owed; for the manager, the board and the controller (403 to anyone else)",
+    ['PM-REG-012']),
  ('get', '/api/compliance/entrances/{entranceId}/processing-register'):
    ("The records-of-processing register: every category of personal data the platform holds, each with its purposes, the catalogue rules behind each purpose and its legal basis — PENDING_COUNSEL on every one until counsel answers the owner-question it names; the same for every entrance, for its manager, board and controller (403 to anyone else)",
     ['PM-SEC-005', 'PM-SYS-006']),

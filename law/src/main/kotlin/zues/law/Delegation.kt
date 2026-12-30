@@ -64,6 +64,8 @@ val NOT_DELEGABLE: Map<String, String> = mapOf(
         "no rule lets a firm's staff sign it",
     "SIGN_CONSTATIVE_PROTOCOL" to "a personal signature, not a delegable power: the protocol is signed by the board's named members, " +
         "or by the manager and owners or users (чл. 57 ЗУЕС), and a staff member signs in none of those capacities",
+    "DECLARE_ASSOCIATION_ACTIVITY" to "no release of this act's delegation is on record (PM-LAW-006): the association's " +
+        "yearly declaration stays with its board or sole manager until a sign-off for it is appended",
 )
 
 /**

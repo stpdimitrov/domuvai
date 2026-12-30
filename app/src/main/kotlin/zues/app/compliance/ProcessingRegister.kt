@@ -133,6 +133,7 @@ object Register {
             "identity_org.municipal_access", "identity_org.municipal_access_end", "identity_org.municipal_access_act",   // name the party given the municipality's export and the login that recorded it (PM-SEC-001)
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
+            "compliance.association_activity", "compliance.association_report_task",   // names the board member who answered (PM-REG-012)
             "assembly.agenda_removal",   // names who took the controller's report item off an agenda (PM-GOV-007)
             "compliance.founding_filing",   // names who recorded each founding step (PM-GOV-012)
             "compliance.filing_lodged",   // names who lodged a filing with its acknowledgement to follow (PM-REG-008)

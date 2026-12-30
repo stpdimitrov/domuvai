@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            56 to listOf(
+            57 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -195,6 +195,8 @@ class PolicyTest {
                 "READ_PLAN_SUMMARY OWN PM-ORG-012",
                 "READ_PLAN_SUMMARY USR PM-ORG-012",
                 "FILE_CASHBOX_REPORT CTL PM-GOV-007",
+                "DECLARE_ASSOCIATION_ACTIVITY BM PM-REG-012",
+                "DECLARE_ASSOCIATION_ACTIVITY MB PM-REG-012",
                 "RECORD_PROTOCOL_ARCHIVE MB PM-GA-022",
                 "RECORD_PROTOCOL_ARCHIVE BM PM-GA-022",
                 "FILE_FOUNDING_EVIDENCE BM PM-GOV-012",
@@ -248,7 +250,7 @@ class PolicyTest {
                 "READ_FUND_PARTIES", "KEEP_ACCOUNTS", "ISSUE_ENFORCEMENT_PACKET", "ISSUE_OBLIGATION_CERTIFICATE", "READ_UNITS", "READ_ASSEMBLY", "READ_POSTED_NOTICES", "READ_CONCENTRATION", "RECORD_VOTE", "READ_VOTES",
                 "LIST_ENTRANCE", "REGISTER_PARTY", "READ_PAPER_DECISION_READS", "READ_HOUSE_RULES", "READ_DEVIATIONS", "READ_BINDING_DECISIONS",
                 "RECORD_SUBJECT_REQUEST", "READ_SUBJECT_REQUESTS", "RECORD_BREACH", "READ_BREACHES", "READ_STAFF_ASSIGNMENTS",
-                "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
+                "RECORD_WORK_ORDER", "READ_WORK_ORDERS", "DECLARE_ASSOCIATION_ACTIVITY", "RECORD_PROTOCOL_ARCHIVE", "FILE_FOUNDING_EVIDENCE",
                 "READ_OBLIGATIONS", "KEEP_OBLIGATIONS", "SIGN_CONSTATIVE_PROTOCOL", "RECORD_PAPER_HANDOVER",
                 "RECORD_MUNICIPAL_ACCESS", "ASK_AGENT", "ESCALATE_TO_MANAGER", "READ_ESCALATIONS", "SET_PROCESSING_MODE", "READ_PROCESSING_MODE",
             ).map { "$it PMC_STAFF PM-PMC-005 delegated" },

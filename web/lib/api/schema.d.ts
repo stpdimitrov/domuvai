@@ -850,6 +850,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compliance/entrances/{entranceId}/association-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The association's years, answered or unanswered once ended, each exempt or with a reporting task that may be owed; for the manager, the board and the controller (403 to anyone else) */
+        get: operations["get_compliance_entrances_entranceId_association_activity"];
+        put?: never;
+        /** Record the management board's one answer for an ended year: did the association carry on any activity beyond чл. 25 ал. 1, with a document stored for the entrance in evidence; no records the year exempt under чл. 25 ал. 6, yes raises the year's reporting task (no due day); for the management board or the sole manager (403 to anyone else), 400 for a form with no association, an unended or already answered year or an incomplete answer */
+        post: operations["post_compliance_entrances_entranceId_association_activity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compliance/entrances/{entranceId}/cashbox-reports": {
         parameters: {
             query?: never;
@@ -4299,6 +4317,25 @@ export interface components {
             validFrom?: string;
             validTo?: string;
         };
+        AssociationActivity: {
+            /** Format: int32 */
+            activityYear: number;
+            basis: string;
+            basisHash: string;
+            beyondPrimary: boolean;
+            /** Format: uuid */
+            documentId: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            recordedBy: string;
+        };
         AssociationAgreement: {
             /** Format: date */
             agreedOn: string;
@@ -4349,6 +4386,28 @@ export interface components {
             idealPartsPct: number;
             /** Format: uuid */
             partyId: string;
+        };
+        AssociationReportTask: {
+            /** Format: int32 */
+            activityYear: number;
+            basis: string;
+            basisHash: string;
+            engineVersion: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            id: string;
+            lawVersion: string;
+            /** Format: date-time */
+            raisedAt: string;
+        };
+        AssociationYear: {
+            declaration?: components["schemas"]["AssociationActivity"];
+            /** @enum {string} */
+            status: "EXEMPT" | "REPORT_MAY_BE_OWED";
+            task?: components["schemas"]["AssociationReportTask"];
+            /** Format: int32 */
+            year: number;
         };
         AttachQuote: {
             /** Format: int64 */
@@ -5065,6 +5124,13 @@ export interface components {
             templateVersion: string;
             /** Format: uuid */
             unitId: string;
+        };
+        DeclareActivity: {
+            beyondPrimaryActivity?: boolean;
+            /** Format: uuid */
+            documentId?: string;
+            /** Format: int32 */
+            year?: number;
         };
         DefectEntry: {
             /** Format: date-time */
@@ -12806,6 +12872,98 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_compliance_entrances_entranceId_association_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssociationYear"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_compliance_entrances_entranceId_association_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclareActivity"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssociationYear"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
