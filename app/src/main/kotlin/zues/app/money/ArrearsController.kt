@@ -42,7 +42,7 @@ class ArrearsController(
 
     /**
      * The unit's arrears split at each change of its owners (Rule: PM-DEBT-012): one block per owner period, each with
-     * what accrued while those owners held the unit — a transfer leaves the earlier debt with the earlier owners. It names
+     * what those owners owe — a charge is theirs by the sale convention (PM-ORG-011), its due day's owner by default. It names
      * the owners, so it is read as the unit's debts by owner are — not by an occupant (Rule: PM-SEC-002); no `on` asks for the legal today (Rule: PM-SYS-004).
      */
     // Rule: PM-DEBT-012, PM-SEC-002

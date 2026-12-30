@@ -99,6 +99,25 @@ class ChargeRunStoreTest {
     }
 
     @Test
+    fun `PM-ORG-011 the issued run's basis records the deployment's sale convention`() {
+        val unit = UUID.randomUUID()
+        val entranceId = UUID.randomUUID()
+        val request = StoredChargeRunRequest("2026-05", "2026-05-01")
+        val computed = computeChargeRun(
+            entranceId.toString(),
+            listOf(PropertyUnit(unit.toString(), "ап. 1", IdealParts.of("100.0000"), occupants = 0)),
+            Tariff(entranceId.toString(), "2026-05", "2026-05-01", listOf(TariffLine(CostStream.MAINTENANCE, AllocationKey.BY_IDEAL_PARTS, "GA-2026-7", totalMinor = 10_000))),
+        )
+        whenever(runs.compute(entranceId, request)).thenReturn(ComputedRun(computed, listOf(UnitForCharging(unit, "ап. 1", "100.0000", false)), version("GA-2026-7")))
+        // not the default, so a basis that drops the setting or takes the default fails here
+        ChargeRunStore(runs, chargeRuns, aggregates, events, mock(), Deployment.SELF_MANAGED, SaleSplit.TO_SELLER).issue(entranceId, request, aKeeper)
+
+        val inserted = argumentCaptor<Any>()
+        verify(aggregates, atLeastOnce()).insert(inserted.capture())
+        assertThat(inserted.allValues.filterIsInstance<ChargeRunRow>().single().basis.json).contains("\"saleSplit\":\"TO_SELLER\"")
+    }
+
+    @Test
     fun `PM-FEE-012 a run on a version whose decision was corrected is refused naming the correction, and nothing is posted`() {
         val unit = UUID.randomUUID()
         val computed = computeChargeRun(
