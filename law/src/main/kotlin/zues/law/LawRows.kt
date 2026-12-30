@@ -2,7 +2,7 @@ package zues.law
 
 /**
  * Rule: PM-LAW-006, PM-SYS-001, PM-SYS-002 — a dated law row is a rule change too. Every dated value the law module
- * holds (a [Constant], a [MajorityRule], an [AbsenteeItemType], a [DelegableAct], an [AwaitingStart] figure) is released
+ * holds (a [Constant], a [MajorityRule], an [AbsenteeItemType], a [DelegableAct], an [AwaitingStart] figure, a [ZmdtStatementRow]) is released
  * like a catalogue version: only once a named human with legal sign-off approves it, the approval recording the ДВ
  * issue and article.
  *
@@ -31,6 +31,7 @@ fun lawRows(
     absentee: List<AbsenteeItemType> = ABSENTEE_ITEM_TYPES,
     delegable: List<DelegableAct> = DELEGABLE_ACTS,
     awaiting: List<AwaitingStart> = AWAITING_START,
+    zmdt: List<ZmdtStatementRow> = ZMDT_USERS_STATEMENTS.rows,
 ): List<LawRow> =
     constants.map { LawRow("CONSTANT", "${it.code}|${it.value}|${it.inForceFrom}|verified=${it.verified}", it.rule) } +
         majorities.map {
@@ -43,7 +44,10 @@ fun lawRows(
         } +
         absentee.map { LawRow("ABSENTEE", "${it.itemType}|${it.point}|${it.inForceFrom}|verified=${it.verified}", it.rule) } +
         delegable.map { LawRow("DELEGABLE", "${it.code}|${it.inForceFrom}", null) } +
-        awaiting.map { LawRow("AWAITING_START", "${it.code}|${it.value}|${it.startsWhen}", it.rule) }
+        awaiting.map { LawRow("AWAITING_START", "${it.code}|${it.value}|${it.startsWhen}", it.rule) } +
+        zmdt.map {
+            LawRow("ZMDT_STATEMENT", "${it.municipality}|${it.dueMonthDay}|${it.ordinanceReference}|${it.validFrom}|verified=${it.verified}", "PM-REG-006")
+        }
 
 /** Rule: PM-LAW-006 — the approval of one law row, appended and never edited. */
 data class LawRowSignOff(
