@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { missingReadingWords } from "@/lib/basis";
+import { fundFloorWords, missingReadingWords } from "@/lib/basis";
 import { eur } from "@/lib/money";
 import { issueRun, type IssueState } from "./actions";
 
@@ -10,10 +10,11 @@ import { issueRun, type IssueState } from "./actions";
  * No tariff is typed — the API bills the version in force. Works without a script — the server's action answers with the
  * preview, the run issued, or the API's refusal and the form as it was. The page computes nothing: every figure is the API's.
  */
-// Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001, PM-FEE-010
+// Rule: PM-FEE-012, PM-FEE-015, PM-SEC-001, PM-FEE-010, PM-FUND-002
 export default function IssueForm({ entrance, period }: { entrance: string; period: string }) {
   const [state, act, pending] = useActionState<IssueState, FormData>(issueRun, {});
   const { preview, issued } = state;
+  const floor = preview && fundFloorWords(preview);
   return (
     <form action={act} className="as-form" style={{ margin: "16px 24px" }}>
       <input type="hidden" name="entrance" value={entrance} />
@@ -30,6 +31,12 @@ export default function IssueForm({ entrance, period }: { entrance: string; peri
         <div className="wide">
           Изчислено от API за {preview.period}: {preview.charges.length} обекта, общо <strong>{eur(preview.totalMinor)}</strong> · {preview.engineVersion} · закон {preview.lawVersion}
           {missingReadingWords(preview).map((w) => <div key={w} className="as-refused" role="alert">{w}</div>)}
+          {floor && (
+            <div className={floor.warning ? "as-refused" : "as-hint"} role={floor.warning ? "alert" : "status"}>
+              {floor.head}
+              {floor.units.length > 0 && <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{floor.units.map((u) => <li key={u}>{u}</li>)}</ul>}
+            </div>
+          )}
           <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
             {preview.charges.map((c) => <li key={c.unitId}>{c.designation}: {eur(c.totalMinor)}</li>)}
           </ul>

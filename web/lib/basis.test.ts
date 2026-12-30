@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asPreviewed, lineWords, missingReadingWords, multipleWords, runKey, runRequest } from "./basis.ts";
+import { asPreviewed, fundFloorWords, lineWords, missingReadingWords, multipleWords, runKey, runRequest } from "./basis.ts";
 
 test("PM-FEE-012 the body asked for carries no lines, only the run's own fields", () => {
   assert.deepEqual(runRequest("2027-01"), { period: "2027-01", legalDate: "2027-01-01" });
@@ -39,4 +39,15 @@ test("PM-FEE-017 each reading the preview reports missing is shown, the unit by 
   assert.match(words[0], /Вода на обект ап\. 1/);
   assert.match(words[1], /обект u9/);
   assert.deepEqual(missingReadingWords({ charges: [], missingReadings: [] } as never), []);
+});
+
+test("PM-FUND-002 a preview below the floor, one not checked and one that meets it are shown as served", () => {
+  const below = fundFloorWords({ fundFloor: { checked: true, floorMinor: 660, readOn: "2027-01-01", lawVersion: "v", units: [{ unitId: "u-1", designation: "Ап. 1", unitChargeMinor: 5 }] } });
+  assert.ok(below?.warning);
+  assert.match(below.head, /ще бъде отказано.*€6,60.*2027-01-01.*закон v/);
+  assert.deepEqual(below.units, ["Ап. 1: €0,05 при минимум €6,60"]);
+  const unchecked = fundFloorWords({ fundFloor: { checked: false, note: "floor not checked: no minimum wage in force", units: [] } });
+  assert.equal(unchecked?.warning, false);
+  assert.match(unchecked!.head, /не е проверен: floor not checked: no minimum wage in force/);
+  assert.equal(fundFloorWords({}), null);
 });

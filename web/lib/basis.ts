@@ -70,3 +70,21 @@ export const ITEM = { CONCIERGE: "Портиер", WATER: "Вода", HEATING: "
 // Rule: PM-FEE-017
 export const missingReadingWords = (run: Schemas["ChargeRunResponse"]): string[] =>
   run.missingReadings.map((m) => `Няма показание за ${ITEM[m.item as keyof typeof ITEM] ?? m.item} на обект ${run.charges.find((c) => c.unitId === m.unitId)?.designation ?? m.unitId}: не е начислено и издаването ще бъде отказано (PM-FEE-017).`);
+
+/**
+ * The fund's floor as the preview found it, in words: absent when the floor is met. Below it, a [warning] — issuing is the
+ * API's to refuse (409) — and each unit served with its monthly fund charge; unchecked, the API's own note. Every figure
+ * is the API's. Rule: PM-FUND-002.
+ */
+// Rule: PM-FUND-002
+export function fundFloorWords({ fundFloor }: Pick<Schemas["ChargeRunResponse"], "fundFloor">): { warning: boolean; head: string; units: string[] } | null {
+  if (!fundFloor) return null;
+  if (!fundFloor.checked)
+    return { warning: false, head: `Минимумът за фонд „Ремонт“ не е проверен${fundFloor.note ? `: ${fundFloor.note}` : ""} (PM-FUND-002).`, units: [] };
+  const floor = eur(fundFloor.floorMinor!);   // a checked floor is served with its figure
+  return {
+    warning: true,
+    head: `Издаването ще бъде отказано: вноската във фонд „Ремонт“ е под минимума от ${floor} на обект на месец към ${fundFloor.readOn}, закон ${fundFloor.lawVersion} (PM-FUND-002).`,
+    units: fundFloor.units.map((u) => `${u.designation}: ${eur(u.unitChargeMinor)} при минимум ${floor}`),
+  };
+}
