@@ -22,6 +22,8 @@ import zues.app.identity_org.EndedKeeping
 import zues.app.identity_org.FoundedAssociation
 import zues.app.identity_org.EndedMandates
 import zues.app.identity_org.FirmRegistration
+import zues.app.identity_org.ExecutiveForm
+import zues.app.identity_org.FirmInForce
 import zues.app.identity_org.Governance
 import zues.app.identity_org.InsuranceBreach
 import zues.app.identity_org.InsuranceStanding
@@ -166,7 +168,7 @@ fun stateOn(task: StatutoryTask, met: StatutoryTaskMet?, on: LocalDate): TaskOnD
  * the monthly income and expense report owed for every ended month (PM-REG-009), and a closed complex's management
  * contract that changed hands unentered with the Registry Agency (PM-ORG-007), and the municipal register's filing owed
  * after an election of a manager or a board (PM-REG-001, PM-REG-002) and the notice of a later change of a member's contact
- * or of the executive's form (PM-REG-002), and the renewal of the managing firm's registration
+ * or of the executive's form or holder (PM-REG-002), and the renewal of the managing firm's registration
  * before its certificate expires (PM-PMC-002), and the firm's professional liability insurance (PM-PMC-003), and the
  * minutes of an assembly that met (PM-GA-019), and the election of a manager's or a board member's successor (PM-GOV-004),
  * and the controller's yearly cashbox audit (PM-GOV-007), and an owner's or user's overdue declaration for the book
@@ -197,6 +199,7 @@ class ComplianceSweep(
     private val clock: Clock,
     private val declarations: DeclarationsOwed,
     private val associations: AssociationReading,
+    private val firmsInForce: FirmInForce,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -386,9 +389,11 @@ class ComplianceSweep(
      * filing task acknowledged (PM-REG-008), none open — the latest acknowledgement's day is what was filed; an open
      * filing carries any later change, as it is filed with what stands when it is made. After that day, a contact
      * entered for a member of the management body in office that day ([FilingParticulars], registry's published read),
-     * or the executive's form changing from the one in force that day ([Governance], identity_org's published read — a
-     * board's place taken by a firm alone, or no executive left), re-opens the filing as a change notice dated the first
-     * day changed, due within the change term in force that day. An election on a day is [sweepMunicipalFiling]'s. The
+     * the executive's form changing from the one in force that day ([Governance], identity_org's published read — a
+     * board's place taken by a firm alone, or no executive left), or, the executive being a manager, another holder of it
+     * — the parties of the `BM` mandates ([MandateStanding]) and the firm in force ([FirmInForce]) — re-opens the filing
+     * as a change notice dated the first day changed, due within the change term in force that day. The same holder under
+     * a new mandate is no change of holder. An election on a day is [sweepMunicipalFiling]'s. The
      * registry holds no change of the entrance's own management form: it is set once, when the entrance is registered,
      * so there is none to read. Returns how many it raised.
      */
@@ -402,17 +407,33 @@ class ComplianceSweep(
         val contacts = particulars.contactsEntered(entranceId)
             .map { it.partyId to LocalDate.parse(toSofiaDate(it.enteredAt)) }           // the Sofia day entered (PM-SYS-004)
             .filter { (party, on) -> on > filedOn && on <= today && standing.of(entranceId, on).any { it.role in EXECUTIVE && it.partyId == party } }
-        val filedForm = governance.of(entranceId, filedOn).executive
-        val formOn = if (governance.of(entranceId, today).executive == filedForm) null
+        val filed = executiveOn(entranceId, filedOn)
+        val executiveChangedOn = if (executiveOn(entranceId, today) == filed) null
         else generateSequence(filedOn.plusDays(1)) { it.plusDays(1) }.takeWhile { it <= today }
-            .first { governance.of(entranceId, it).executive != filedForm }
-        val changedOn = (contacts.map { it.second } + listOfNotNull(formOn)).minOrNull() ?: return 0
+            .first { executiveOn(entranceId, it) != filed }
+        val changedOn = (contacts.map { it.second } + listOfNotNull(executiveChangedOn)).minOrNull() ?: return 0
         val what = contacts.filter { it.second == changedOn }.map { it.first }.distinct().map { "the contact of party $it, a member of the management body, entered on $changedOn" } +
-            listOfNotNull(formOn?.takeIf { it == changedOn }?.let { "the executive's form ${filedForm ?: "none"} became ${governance.of(entranceId, it).executive ?: "none"} on $it" })
+            listOfNotNull(executiveChangedOn?.takeIf { it == changedOn }?.let { executiveChange(filed, executiveOn(entranceId, it), it) })
         val task = changeTask(entranceId, changedOn, "${what.joinToString("; ")}, after the filing acknowledged on $filedOn", today, at) ?: return 0
         aggregates.insert(task)
         return 1
     }
+
+    /** The executive on a day: its form, and — a manager's only, a board's members change by election — the parties holding it. */
+    private data class Executive(val form: ExecutiveForm?, val holders: Set<UUID>)
+
+    // Rule: PM-REG-002
+    private fun executiveOn(entranceId: UUID, on: LocalDate): Executive {
+        val form = governance.of(entranceId, on).executive
+        if (form != ExecutiveForm.MANAGER) return Executive(form, emptySet())
+        val managers = standing.of(entranceId, on).filter { it.role == Role.BM }.mapNotNull { it.partyId }
+        return Executive(form, (managers + listOfNotNull(firmsInForce.of(entranceId, on)?.firmId)).toSet())
+    }
+
+    // Rule: PM-REG-002
+    private fun executiveChange(filed: Executive, now: Executive, on: LocalDate) =
+        if (now.form != filed.form) "the executive's form ${filed.form ?: "none"} became ${now.form ?: "none"} on $on"
+        else "the manager changed from party ${filed.holders.joinToString().ifEmpty { "unnamed" }} to party ${now.holders.joinToString().ifEmpty { "unnamed" }} on $on"
 
     /**
      * The managing firm's registration on [today] (Rule: PM-PMC-002): the certificate is time-limited, so each firm's
