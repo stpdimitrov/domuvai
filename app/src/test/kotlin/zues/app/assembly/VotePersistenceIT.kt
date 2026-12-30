@@ -79,6 +79,7 @@ class VotePersistenceIT {
     @Autowired lateinit var clock: ShiftedClock
     @Autowired lateinit var standing: GaDecisions
     @Autowired lateinit var documents: zues.app.evidence.Documents
+    @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var qes: zues.app.evidence.QesValidator   // the signing port's test double (ADR-015)
 
     /** The app's clock, moved forward by a test that needs a later day — and back, after it. */
     class ShiftedClock(var by: Duration = Duration.ZERO) : Clock() {
@@ -862,9 +863,9 @@ class VotePersistenceIT {
     private val scan = "ab".repeat(32)
 
     /** A ballot sent under [key] — a fresh one each time unless the test replays one; null sends none. */
-    private fun ballot(m: Meeting, owner: UUID, received: String, signature: String = "HANDWRITTEN", hash: String = scan, choice: String = "FOR", key: String? = UUID.randomUUID().toString()): ResultActions =
+    private fun ballot(m: Meeting, owner: UUID, received: String, signature: String = "HANDWRITTEN", hash: String = scan, choice: String = "FOR", key: String? = UUID.randomUUID().toString(), attached: String? = null): ResultActions =
         mvc.perform(
-            post("${m.base}/agenda/${m.item}/absentee-ballots", """{"ownerPartyId":"$owner","choice":"$choice","signature":"$signature","documentRef":"декларация 1","documentSha256":"$hash","receivedOn":"$received"}""")
+            post("${m.base}/agenda/${m.item}/absentee-ballots", """{"ownerPartyId":"$owner","choice":"$choice","signature":"$signature","documentRef":"декларация 1","documentSha256":"$hash","receivedOn":"$received"${attached?.let { ",\"qes\":$it" }.orEmpty()}}""")
                 .also { request -> key?.let { request.header("Idempotency-Key", it) } },
         )
 
@@ -982,6 +983,68 @@ class VotePersistenceIT {
             ballot(m, m.owners[2], today, hash = "").andExpect(status().isBadRequest)
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM assembly.absentee_ballot WHERE agenda_item_id = ?::uuid", Long::class.java, m.item)).isZero()
+    }
+
+    @Test
+    fun `PM-GA-018 a QES ballot is entered over the generated document's hash, its validation kept beside it - a signature not qualified is a 409 naming the rule`() {
+        val today = toSofiaDate(Instant.now())
+        val m = opened(absenteeEligible = true)
+        val absent = m.owners[2]
+        signedIn(m.manager) { close(m).andExpect(status().isCreated) }
+        val sha = signedIn(m.manager) {
+            json.readTree(read("${m.base}/agenda/${m.item}/absentee-ballots/document?ownerPartyId=$absent&choice=FOR").andExpect(status().isOk).andReturn().response.contentAsString)
+        }.get("sha256").asText()
+        signedIn(absent) { read("${m.base}/agenda/${m.item}/absentee-ballots/document?ownerPartyId=$absent&choice=FOR").andExpect(status().isForbidden) }
+        val artefact = "signed by the owner".toByteArray()
+        val attached = """{"signature":"${java.util.Base64.getEncoder().encodeToString(artefact)}","nameMatchConfirmed":true}"""
+        org.mockito.Mockito.`when`(qes.provider).thenReturn("test-double")
+        org.mockito.Mockito.`when`(qes.validate(artefact)).thenReturn(zues.app.evidence.QesValidation(sha, false, true, true, Instant.now(), "Иван Петров"))
+        signedIn(m.manager) {
+            ballot(m, absent, today, signature = "QES", hash = sha, attached = attached).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-018"))
+            ballot(m, absent, today, signature = "QES", hash = sha).andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-018"))   // a portal entry, no QES attached
+        }
+        assertThat(ballotRows(m)).isEmpty()
+        org.mockito.Mockito.`when`(qes.validate(artefact)).thenReturn(zues.app.evidence.QesValidation(sha, true, true, true, Instant.now(), "Мария Петрова"))
+        signedIn(m.manager) {                                                                                   // the certificate names another person
+            ballot(m, absent, today, signature = "QES", hash = sha, attached = attached).andExpect(status().isConflict)
+                .andExpect(jsonPath("$.rule").value("PM-GA-018")).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("not the owner's name of record")))
+        }
+        assertThat(ballotRows(m)).isEmpty()
+        org.mockito.Mockito.`when`(qes.validate(artefact)).thenReturn(zues.app.evidence.QesValidation(sha, true, true, true, Instant.now(), "Иван Петров"))
+        signedIn(m.manager) {
+            ballot(m, absent, today, signature = "QES", hash = sha, attached = attached).andExpect(status().isCreated)
+                .andExpect(jsonPath("$[0].signature").value("QES")).andExpect(jsonPath("$[0].qesProvider").value("test-double"))
+        }
+        val row = jdbc.queryForMap("SELECT signature, document_sha256, qes_signed_hash, qes_signature_sha256, qes_qualified, qes_trusted_list_issuer, qes_certificate_valid, qes_name_matched, qes_document_version FROM assembly.absentee_ballot WHERE agenda_item_id = ?::uuid", m.item)
+        assertThat(row["qes_signed_hash"]).isEqualTo(sha).isEqualTo(row["document_sha256"])
+        assertThat(row["qes_signature_sha256"]).isEqualTo(MessageDigest.getInstance("SHA-256").digest(artefact).joinToString("") { "%02x".format(it) })
+        assertThat(listOf(row["qes_qualified"], row["qes_trusted_list_issuer"], row["qes_certificate_valid"], row["qes_name_matched"])).containsOnly(true)
+        assertThat(row["qes_document_version"]).isEqualTo(BALLOT_TEMPLATE)
+    }
+
+    @Test
+    fun `PM-GA-018 the table refuses a QES ballot missing any one piece of its validation evidence - a CHECK that NULL would pass`() {
+        val today = toSofiaDate(Instant.now())
+        val m = opened(absenteeEligible = true)
+        signedIn(m.manager) { close(m).andExpect(status().isCreated) }
+        signedIn(m.manager) { ballot(m, m.owners[2], today).andExpect(status().isCreated) }                   // a handwritten row to copy the rest from
+        val evidence = listOf(
+            "qes_provider" to "'test-double'", "qes_signed_hash" to "document_sha256", "qes_signature_sha256" to "document_sha256", "qes_qualified" to "true",
+            "qes_trusted_list_issuer" to "true", "qes_certificate_valid" to "true", "qes_signed_at" to "now()", "qes_name_matched" to "true", "qes_document_version" to "'$BALLOT_TEMPLATE'",
+        )
+        fun insert(nulled: String?) = jdbc.update(
+            "INSERT INTO assembly.absentee_ballot (id, entrance_id, assembly_id, agenda_item_id, party_id, unit_id, weight, choice, signature, document_ref, document_sha256, received_on, recorded_by, login_issuer, login_subject, recorded_at, " +
+                evidence.joinToString { it.first } + ") SELECT gen_random_uuid(), entrance_id, assembly_id, agenda_item_id, party_id, gen_random_uuid(), 1, 'FOR', 'QES', 'x', document_sha256, received_on, recorded_by, login_issuer, login_subject, now(), " +
+                evidence.joinToString { (column, value) -> if (column == nulled) "NULL" else value } + " FROM assembly.absentee_ballot WHERE agenda_item_id = ?::uuid AND signature = 'HANDWRITTEN'",
+            m.item,
+        )
+        for ((column, _) in evidence) {
+            assertThatThrownBy { insert(column) }.describedAs(column).isInstanceOf(DataIntegrityViolationException::class.java)
+        }
+        assertThat(insert(null)).isEqualTo(1)                                                                   // with all of it, the same row goes in: the CHECK fired on the NULL
+        assertThatThrownBy {                                                                                    // and a handwritten row carries none of it
+            jdbc.update("INSERT INTO assembly.absentee_ballot (id, entrance_id, assembly_id, agenda_item_id, party_id, unit_id, weight, choice, signature, document_ref, document_sha256, received_on, recorded_by, login_issuer, login_subject, recorded_at, qes_provider) SELECT gen_random_uuid(), entrance_id, assembly_id, agenda_item_id, party_id, gen_random_uuid(), 1, 'FOR', 'HANDWRITTEN', 'x', document_sha256, received_on, recorded_by, login_issuer, login_subject, now(), 'test-double' FROM assembly.absentee_ballot WHERE agenda_item_id = ?::uuid AND signature = 'HANDWRITTEN'", m.item)
+        }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
     private fun ballots(m: Meeting, item: String = m.item): ResultActions = read("${m.base}/agenda/$item/absentee-ballots")

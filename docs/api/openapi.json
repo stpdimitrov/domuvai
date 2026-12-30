@@ -35,6 +35,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "qesProvider": {
+            "type": "string"
+          },
+          "qesSignedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "receivedOn": {
             "type": "string"
           },
@@ -1435,6 +1442,21 @@
         ],
         "type": "object"
       },
+      "BallotDocument": {
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "sha256"
+        ],
+        "type": "object"
+      },
       "BallotRequest": {
         "properties": {
           "choice": {
@@ -1449,6 +1471,9 @@
           "ownerPartyId": {
             "format": "uuid",
             "type": "string"
+          },
+          "qes": {
+            "$ref": "#/components/schemas/QesAttached"
           },
           "receivedOn": {
             "type": "string"
@@ -10240,6 +10265,21 @@
         ],
         "type": "object"
       },
+      "QesAttached": {
+        "properties": {
+          "nameMatchConfirmed": {
+            "type": "boolean"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nameMatchConfirmed",
+          "signature"
+        ],
+        "type": "object"
+      },
       "QuorumView": {
         "properties": {
           "cannotWeigh": {
@@ -16299,6 +16339,19 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "How each absent owner voted on an item, ballot by ballot in the order entered — their choice for each unit, its weight and the declaration it came from; for the manager, the board and the controller only, as the sign-in says who is asking; anybody else, the owner whose ballot it is included, is a 403 naming PM-SEC-002, and every read is entered",
@@ -16426,9 +16479,22 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
-        "summary": "Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan (a QES is a 409 until its provider is chosen); one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409",
+        "summary": "Enter an absent owner's ballot on an item tagged for them whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017), after its sitting and by day 7 — from a handwritten-signed declaration, with its reference and the SHA-256 of its scan, or from the generated ballot document signed with a qualified electronic signature (signature QES, the document's SHA-256, the signature artefact attached as qes, base64, with the enterer's confirmation that its certificate names the owner): accepted only when the provider's validation reports a qualified signature over that hash, from an issuer on the EU trusted list, on a certificate valid at signing, signed within the absentee window, and the certificate's name is the owner's of record — anything less, or QES with nothing attached, is a 409 naming PM-GA-018, and with no provider configured a 503; the validation is kept beside the ballot, never the artefact; one row per unit they own, weighed by their title share; once per owner; an owner represented at the sitting is a 400; by whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Sent under an Idempotency-Key: the same request again enters nothing more and is answered with the rows it first made, even once day 7 has passed; the same key for another request is a 409",
         "tags": [
           "assembly"
         ],
@@ -16437,6 +16503,143 @@
           "PM-GA-018",
           "PM-SEC-001",
           "PM-SYS-014"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/document": {
+      "get": {
+        "operationId": "get_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ownerPartyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "choice",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "The ballot document an absent owner signs with a qualified electronic signature for one choice on an item — the text the platform generates for that owner, sitting and choice, and its SHA-256, the hash the signature must be over; on an item tagged for absentee ballots, closed, whose sitting decided to hold absentee voting on it (otherwise a 409 naming PM-GA-017); for whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-018",
+          "PM-GA-017",
+          "PM-SEC-001"
         ]
       }
     },
