@@ -3,6 +3,7 @@ package zues.app.registry
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.module.kotlin.readValue
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -13,8 +14,12 @@ import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
+import zues.law.Constant
 import zues.law.ENGINE_VERSION
+import zues.law.LegalDate
+import zues.law.ZMDT_USERS_STATEMENTS
 import zues.law.ZMDT_USERS_STATEMENT_DUE
+import zues.law.ZmdtStatementTable
 import zues.law.constantInForce
 import java.security.MessageDigest
 import java.sql.Timestamp
@@ -47,9 +52,10 @@ data class ZmdtStatement(
 
 /**
  * The annual task (PM-REG-006): the year, the day it is due as the law holds it — null while no deadline is sourced,
- * with [dueNote] saying so — and the statements adopted for that year, the latest last.
+ * with [dueNote] saying so — the source [dueBasis] that day was read from, and the statements adopted for that year,
+ * the latest last.
  */
-data class ZmdtStatementTask(val year: Int, val dueOn: LocalDate?, val dueNote: String?, val adopted: List<ZmdtStatement>)
+data class ZmdtStatementTask(val year: Int, val dueOn: LocalDate?, val dueNote: String?, val dueBasis: String?, val adopted: List<ZmdtStatement>)
 
 data class AdoptZmdtStatement(val year: Int?, val asOf: LocalDate?, val decisionId: UUID?)
 
@@ -73,6 +79,11 @@ data class AcknowledgeContainerApplication(val reference: String?, val acknowled
 /** The acknowledgement slot is filled once: a second one → 409. */
 class ContainerAcknowledged(message: String) : RuntimeException(message)
 
+/** The national constant's row for the statement's due day in force on a date, if law holds one. Rule: PM-REG-006 */
+fun interface NationalDueDay {
+    fun inForce(on: LegalDate): Constant?
+}
+
 /**
  * What the GA decides of municipal waste (чл. 11 ал. 1 т. 17–18 ЗУЕС): the ЗМДТ statement of users (Rule: PM-REG-006)
  * and an application for containers (Rule: PM-REG-007). Each is recorded against a GA decision in force of the entrance
@@ -89,9 +100,14 @@ class MunicipalWaste(
     private val access: BookAccessService,
     private val policy: Policy,
     private val clock: Clock,
+    municipalTable: ObjectProvider<ZmdtStatementTable>,
+    nationalDay: ObjectProvider<NationalDueDay>,
     @Value("\${domuvai.auth.mode:}") mode: String = "",
 ) {
     private val open = mode.trim().equals("off", ignoreCase = true)
+    // law's own figures, unless a test gives its own: no main-source bean provides either (LawFiguresNotProvidedTest)
+    private val municipalDays = municipalTable.getIfAvailable { ZMDT_USERS_STATEMENTS }
+    private val national = nationalDay.getIfAvailable { NationalDueDay { constantInForce(ZMDT_USERS_STATEMENT_DUE, it) } }
     private val json = ObjectMapper().findAndRegisterModules().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
 
     /** The statement the book gives on [asOf] — what the GA is asked to adopt. */
@@ -130,14 +146,14 @@ class MunicipalWaste(
      * before the answer leaves, whatever follows. No transaction is held around this: the entry is never read-only's.
      */
     // Rule: PM-REG-006
+    // Rule: PM-SYS-002
     // Rule: PM-SEC-001
     // Rule: PM-SEC-004
     fun task(entranceId: UUID, year: Int, who: Asking): ZmdtStatementTask {
         val build = {
             require(year > 0) { "PM-REG-006: a statement is for a year" }
             if (!units.entranceExists(entranceId)) throw NoSuchElementException("no entrance $entranceId")
-            val due = constantInForce(ZMDT_USERS_STATEMENT_DUE, LocalDate.of(year, 1, 1).toString())?.let { MonthDay.parse("--${it.value}").atYear(year) }
-            ZmdtStatementTask(year, due, if (due == null) NO_DUE_DAY else null, statements(entranceId, year))
+            dueTask(entranceId, year)
         }
         val today = LocalDate.parse(toSofiaDate(clock.instant()))
         if (open && who.login == null && who.party == null) return build()
@@ -145,6 +161,32 @@ class MunicipalWaste(
         if (readsBook.allowed) return build()
         if (!policy.decide(who, Action.EXPORT_ZMDT_STATEMENT, Resource.OfEntrance(entranceId), today).allowed) throw BookReadForbidden(readsBook.ruleId)
         return access.standing(entranceId, who, BookAccessKind.HEADCOUNT_READ, Action.EXPORT_ZMDT_STATEMENT, today, EXPORT_PURPOSE, serve = build).orForbidden()
+    }
+
+    /**
+     * The year's task, due on the day the entrance's municipality sets; with no row, or no municipality recorded, on the
+     * national constant's day; with neither, on none. Our assumption (§A7 does not settle it): the row in force on
+     * 1 January of the statement's year applies — a row adopted later in that year applies from the next year.
+     */
+    // Rule: PM-REG-006
+    // Rule: PM-SYS-002
+    private fun dueTask(entranceId: UUID, year: Int): ZmdtStatementTask {
+        val on = LocalDate.of(year, 1, 1).toString()
+        val municipality = jdbc.queryForList("SELECT municipality_code FROM registry.entrance WHERE id = ?", String::class.java, entranceId).singleOrNull()
+        val row = municipality?.let { municipalDays.inForce(it, on) }
+        val constant = if (row == null) national.inForce(on) else null
+        val due = (row?.dueMonthDay ?: constant?.value)?.let { MonthDay.parse("--$it").atYear(year) }
+        val basis = when {
+            row != null -> "municipality ${row.municipality}: ${row.ordinanceReference}${if (row.verified) "" else " (unverified)"}"
+            constant != null -> "national $ZMDT_USERS_STATEMENT_DUE${if (constant.verified) "" else " (unverified)"}"
+            else -> null
+        }
+        val note = when {
+            due != null -> null
+            municipality == null -> NO_DUE_DAY
+            else -> "TODO(legal): PM-REG-006 — no municipal deadline recorded for $municipality; the task carries no due day"
+        }
+        return ZmdtStatementTask(year, due, note, basis, statements(entranceId, year))
     }
 
     // Rule: PM-REG-007

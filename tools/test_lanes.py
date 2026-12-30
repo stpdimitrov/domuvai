@@ -38,5 +38,17 @@ class GateSection(unittest.TestCase):
                          len(lanes.covered() & {r['id'] for r in lanes.RULES['rules']}))
 
 
+
+class ClosedIn(unittest.TestCase):
+    """The body fallback when GitHub leaves a PR unlinked (PR 1476)."""
+
+    def test_keyword_lines_name_the_issues_once_each_in_order(self):
+        body = "Slice: x\n\nCloses #1475\nFixes #12\ncloses #1475\nsee #99\n  Resolves #7 later"
+        self.assertEqual(lanes.closed_in(body), [1475, 12, 7])
+
+    def test_a_mention_inside_a_sentence_closes_nothing(self):
+        self.assertEqual(lanes.closed_in("This follows #1470 and Closes nothing"), [])
+
+
 if __name__ == '__main__':
     unittest.main()

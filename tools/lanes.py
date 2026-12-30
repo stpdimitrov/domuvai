@@ -283,11 +283,22 @@ def claim(lanes: list[str], title: str, body_file: str) -> int:
     return 0
 
 
+CLOSING = re.compile(r'(?im)^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b')
+
+
+def closed_in(body: str) -> list[int]:
+    """The issues a PR body closes by keyword, in order and once each (`Closes #12` on a line of its own)."""
+    return list(dict.fromkeys(int(n) for n in CLOSING.findall(body)))
+
+
 def covers(pr: int) -> int:
     """0 if every lane PR #pr touches is named by an issue it closes; 1, naming the missing lanes, otherwise.
     A slice that edits a second lane claims it (`claim … --also <lane>`): without this, a claim on `registry`
     could change `policy` while someone else holds `policy`, and nothing would say so until both merged."""
-    view = json.loads(gh('pr', 'view', str(pr), '--json', 'files,closingIssuesReferences'))
+    view = json.loads(gh('pr', 'view', str(pr), '--json', 'files,closingIssuesReferences,body'))
+    # GitHub sometimes leaves a PR unlinked although its body says `Closes #n` (PR 1476): read the body then.
+    view['closingIssuesReferences'] = view['closingIssuesReferences'] or [
+        {'number': n} for n in closed_in(view.get('body') or '')]
     touched = {lane for f in view['files'] if (lane := lane_of(f['path']))}
     if not touched:
         print(f'PR #{pr} touches no lane (shared files only) — nothing to claim')

@@ -21,7 +21,8 @@ data class ZmdtStatementRow(
     val verified: Boolean = false,
 )
 
-private val MUNICIPALITY_CODE = Regex("^[A-Z]{3}[0-9]{2}$")
+/** The form of an EKATTE municipality code, as the table keys it — no legal number. Rule: PM-REG-006 */
+val MUNICIPALITY_CODE = Regex("^[A-Z]{3}[0-9]{2}$")
 
 /** Rule: PM-REG-006 — a table of those rows, refused when it is built if two rows of one municipality share a day. */
 class ZmdtStatementTable(rows: List<ZmdtStatementRow>) {
