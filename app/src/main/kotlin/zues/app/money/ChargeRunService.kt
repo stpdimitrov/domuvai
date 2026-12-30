@@ -163,6 +163,9 @@ class ChargeRunService(
     // Rule: PM-FUND-002
     fun preview(entranceId: UUID, request: StoredChargeRunRequest): ChargeRunResponse {
         val computed = compute(entranceId, request)
-        return computed.run.toResponse().copy(warnings = listOfNotNull(computed.belowFloor?.message))
+        return computed.run.toResponse().copy(
+            warnings = listOfNotNull(computed.belowFloor?.message),
+            fundFloor = runFloorWarning(computed.run, computed.floor),
+        )
     }
 }

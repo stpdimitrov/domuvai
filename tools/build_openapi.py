@@ -494,7 +494,7 @@ RUNNING = {
    ('Compute a charge run from a stated basis, metered consumption included — nothing is stored',
     ['PM-FEE-001', 'PM-FEE-010', 'PM-FEE-012', 'PM-FEE-017', 'PM-ORG-002', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/charge-runs/preview'):
-   ("Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning", ['PM-FEE-001', 'PM-FEE-014', 'PM-FEE-017', 'PM-FUND-002', 'PM-SEC-001']),
+   ("Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning, in words and as fundFloor with the units below it; with no floor in force fundFloor says it was not checked", ['PM-FEE-001', 'PM-FEE-014', 'PM-FEE-017', 'PM-FUND-002', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/charge-runs'):
    ('Issue a charge run — stored with its basis, meter readings included, never altered afterwards. A period already billed is a 409; so is a unit whose fund contribution is below the floor in force on the legal date; so is, in a professional deployment, an entrance no fee sheet of which has reproduced to the cent through the dry-run (ADR-012 §7) — previews are never gated',
     ['PM-FEE-012', 'PM-FEE-014', 'PM-FEE-015', 'PM-FEE-016', 'PM-FEE-017', 'PM-FUND-002', 'PM-SEC-001']),

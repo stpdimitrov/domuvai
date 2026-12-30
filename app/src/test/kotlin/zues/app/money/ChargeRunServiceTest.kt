@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import zues.app.identity_org.Deployment
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -419,6 +420,30 @@ class ChargeRunServiceTest {
         val preview = service.preview(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"))
         assertThat(preview.totalMinor).isEqualTo(1_260)                                     // still computed
         assertThat(preview.warnings).containsExactly(refused.belowFloor!!.message)
+        assertThat(preview.fundFloor).isEqualTo(
+            FundFloorWarningResponse(
+                checked = true, floorMinor = floor, readOn = "2027-01-01", lawVersion = preview.lawVersion,
+                units = listOf(UnitBelowFloorResponse(u1.toString(), "ап. 1", 630), UnitBelowFloorResponse(u2.toString(), "ап. 2", 630)),
+            ),
+        )
+        // the same input issued is refused: the store answers the service's own finding, a 409 at the controller
+        val store = ChargeRunStore(service, mock(), mock(), mock(), mock(), Deployment.SELF_MANAGED)
+        assertThatThrownBy { store.issue(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"), aKeeper) }
+            .isInstanceOf(FundBelowFloor::class.java).hasMessage(refused.belowFloor!!.message)
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview that meets the floor carries no warning`() {
+        fundRun("2027-01", 660)
+        val preview = service.preview(entranceId, StoredChargeRunRequest("2027-01", "2027-01-01"))
+        assertThat(preview.fundFloor).isNull()
+        assertThat(preview.warnings).isEmpty()
+    }
+
+    @Test
+    fun `PM-FUND-002 a preview with no floor in force says it was not checked`() {
+        rows = listOf(versionRow(entranceId, "2025-01", lines = listOf(maintenance(10_000))))
+        assertThat(previewIn("2025-05").fundFloor).isEqualTo(FundFloorWarningResponse(checked = false, note = FLOOR_NOT_CHECKED))
     }
 
     @Test

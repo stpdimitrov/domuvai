@@ -2715,6 +2715,9 @@
           "entranceId": {
             "type": "string"
           },
+          "fundFloor": {
+            "$ref": "#/components/schemas/FundFloorWarningResponse"
+          },
           "lawVersion": {
             "type": "string"
           },
@@ -5771,6 +5774,37 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "FundFloorWarningResponse": {
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "floorMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lawVersion": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "readOn": {
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/UnitBelowFloorResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked",
+          "units"
         ],
         "type": "object"
       },
@@ -14385,6 +14419,26 @@
           "netMinor",
           "remittedMinor",
           "totalMinor",
+          "unitId"
+        ],
+        "type": "object"
+      },
+      "UnitBelowFloorResponse": {
+        "properties": {
+          "designation": {
+            "type": "string"
+          },
+          "unitChargeMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "designation",
+          "unitChargeMinor",
           "unitId"
         ],
         "type": "object"
@@ -32777,7 +32831,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning",
+        "summary": "Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning, in words and as fundFloor with the units below it; with no floor in force fundFloor says it was not checked",
         "tags": [
           "money"
         ],

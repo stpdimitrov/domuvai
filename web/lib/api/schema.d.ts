@@ -2617,7 +2617,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning */
+        /** Compute a charge run from the entrance's registered units and the stated meter readings — nothing is stored; a fund contribution below the floor in force is a warning, in words and as fundFloor with the units below it; with no floor in force fundFloor says it was not checked */
         post: operations["post_money_entrances_entranceId_charge_runs_preview"];
         delete?: never;
         options?: never;
@@ -4791,6 +4791,7 @@ export interface components {
             charges: components["schemas"]["UnitChargeResponse"][];
             engineVersion: string;
             entranceId: string;
+            fundFloor?: components["schemas"]["FundFloorWarningResponse"];
             lawVersion: string;
             legalDate: string;
             missingReadings: components["schemas"]["MissingReadingResponse"][];
@@ -5752,6 +5753,15 @@ export interface components {
             note?: string;
             /** @enum {string} */
             state: "BELOW" | "NOT_CHECKED" | "MET";
+        };
+        FundFloorWarningResponse: {
+            checked: boolean;
+            /** Format: int64 */
+            floorMinor?: number;
+            lawVersion?: string;
+            note?: string;
+            readOn?: string;
+            units: components["schemas"]["UnitBelowFloorResponse"][];
         };
         FundView: {
             /** Format: int64 */
@@ -8440,6 +8450,12 @@ export interface components {
             /** Format: int64 */
             totalMinor: number;
             /** Format: uuid */
+            unitId: string;
+        };
+        UnitBelowFloorResponse: {
+            designation: string;
+            /** Format: int64 */
+            unitChargeMinor: number;
             unitId: string;
         };
         UnitChargeResponse: {

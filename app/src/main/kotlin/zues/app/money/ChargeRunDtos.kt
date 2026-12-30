@@ -65,7 +65,25 @@ data class ChargeRunResponse(
     val missingReadings: List<MissingReadingResponse> = emptyList(),
     /** What would stop this run from being issued: a fund contribution below the floor in force (PM-FUND-002). */
     val warnings: List<String> = emptyList(),
+    /** On an entrance's preview only: the floor the run is below, or that none was checked; absent when the floor is met. */
+    val fundFloor: FundFloorWarningResponse? = null,
 )
+
+/**
+ * The fund's floor as a preview found it (PM-FUND-002). [checked] with the [floorMinor], the day it was [readOn] and the
+ * [units] below it; unchecked, only the [note] saying why.
+ */
+data class FundFloorWarningResponse(
+    val checked: Boolean,
+    val note: String? = null,
+    val floorMinor: Long? = null,      // per unit per month
+    val readOn: String? = null,
+    val lawVersion: String? = null,
+    val units: List<UnitBelowFloorResponse> = emptyList(),
+)
+
+/** A unit whose monthly fund charge is below the floor (PM-FUND-002). */
+data class UnitBelowFloorResponse(val unitId: String, val designation: String, val unitChargeMinor: Long)
 
 /** A unit a consumption line did not bill: its meter had no reading. Nothing is estimated (PM-FEE-017). */
 data class MissingReadingResponse(val unitId: String, val item: String)
