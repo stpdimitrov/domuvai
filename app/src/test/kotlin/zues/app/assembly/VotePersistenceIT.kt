@@ -1011,6 +1011,19 @@ class VotePersistenceIT {
         }
         assertThat(ballotRows(m)).isEmpty()
         org.mockito.Mockito.`when`(qes.validate(artefact)).thenReturn(zues.app.evidence.QesValidation(sha, true, true, true, Instant.now(), "Иван Петров"))
+        // validate-only: the name before the confirmation, each call in the book's access log, nothing recorded (PM-GA-018, PM-SEC-004)
+        fun named() = jdbc.queryForObject("SELECT count(*) FROM registry.book_access WHERE kind = 'PARTY_NAMES' AND actor = ?::uuid", Long::class.java, m.manager)!!
+        fun validation(hash: String) = mvc.perform(
+            post("${m.base}/agenda/${m.item}/absentee-ballots/validation", """{"ownerPartyId":"$absent","choice":"FOR","documentSha256":"$hash","receivedOn":"$today","qesSignature":"${java.util.Base64.getEncoder().encodeToString(artefact)}"}"""),
+        )
+        val before = named()
+        signedIn(m.manager) {
+            validation(sha).andExpect(status().isOk).andExpect(jsonPath("$.signerName").value("Иван Петров")).andExpect(jsonPath("$.provider").value("test-double")).andExpect(jsonPath("$.acceptable").value(true))
+            validation("ab".repeat(32)).andExpect(status().isOk).andExpect(jsonPath("$.acceptable").value(false)).andExpect(jsonPath("$.checks[0].passed").value(false))
+        }
+        signedIn(absent) { validation(sha).andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001")) }
+        assertThat(named()).isEqualTo(before + 2)
+        assertThat(ballotRows(m)).isEmpty()
         signedIn(m.manager) {
             ballot(m, absent, today, signature = "QES", hash = sha, attached = attached).andExpect(status().isCreated)
                 .andExpect(jsonPath("$[0].signature").value("QES")).andExpect(jsonPath("$[0].qesProvider").value("test-double"))

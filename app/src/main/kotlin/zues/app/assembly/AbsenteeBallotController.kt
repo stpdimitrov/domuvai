@@ -69,6 +69,15 @@ class AbsenteeBallotController(private val ballots: AbsenteeBallotService, priva
         @RequestParam ownerPartyId: UUID, @RequestParam choice: String, signedIn: JwtAuthenticationToken?,
     ): BallotDocument = ballots.document(who.of(signedIn), entranceId, assemblyId, itemId, ownerPartyId, choice)
 
+    // Rule: PM-GA-018
+    // Rule: PM-SEC-001
+    // Rule: PM-SEC-004
+    @PostMapping("/validation")
+    fun validation(
+        @PathVariable entranceId: UUID, @PathVariable assemblyId: UUID, @PathVariable itemId: UUID,
+        @RequestBody request: BallotValidationRequest, signedIn: JwtAuthenticationToken?,
+    ): BallotValidationView = ballots.validate(who.of(signedIn), entranceId, assemblyId, itemId, request)
+
     // Rule: PM-SEC-002
     // Rule: PM-SEC-001
     // Rule: PM-GOV-008

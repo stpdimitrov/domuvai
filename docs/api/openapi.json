@@ -1618,6 +1618,65 @@
         ],
         "type": "object"
       },
+      "BallotValidationRequest": {
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "documentSha256": {
+            "type": "string"
+          },
+          "ownerPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "qesSignature": {
+            "type": "string"
+          },
+          "receivedOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice",
+          "documentSha256",
+          "ownerPartyId",
+          "qesSignature",
+          "receivedOn"
+        ],
+        "type": "object"
+      },
+      "BallotValidationView": {
+        "properties": {
+          "acceptable": {
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/QesCheck"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "signedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptable",
+          "checks",
+          "provider",
+          "signedAt",
+          "signerName"
+        ],
+        "type": "object"
+      },
       "BgnOriginLine": {
         "properties": {
           "account": {
@@ -10567,6 +10626,30 @@
         ],
         "type": "object"
       },
+      "QesCheck": {
+        "properties": {
+          "check": {
+            "enum": [
+              "BALLOT_HASH",
+              "QUALIFIED_SIGNATURE",
+              "SIGNING_TIME",
+              "SIGNER_NAME"
+            ],
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "passed"
+        ],
+        "type": "object"
+      },
       "QuorumView": {
         "properties": {
           "cannotWeigh": {
@@ -16950,6 +17033,137 @@
           "PM-GA-018",
           "PM-GA-017",
           "PM-SEC-001"
+        ]
+      }
+    },
+    "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/validation": {
+      "post": {
+        "operationId": "post_assembly_entrances_entranceId_assemblies_assemblyId_agenda_itemId_absentee_ballots_validation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assemblyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BallotValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotValidationView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Validate a QES ballot without recording it, so that whoever enters it sees the certificate's name before confirming that it names the owner: the owner, choice, ballot document's SHA-256, day received and signature artefact (base64) of the record call, on a ballot that call would take. Answers the signer's name as the certificate states it, the provider, the signing time and the verdict of each of the four checks (ballot hash, qualified signature, signing time, signer's name), acceptable when all pass; nothing is stored. Nothing attached is a 409 naming PM-GA-018, and so is a caller from whom the owner's name of record is withheld, who is given no name; with no provider configured a 503. For whoever runs the assembly, as the sign-in says who is asking; anybody else, the owner included, is a 403. Each answered call is entered in the book's access log as the record call's read of the name is",
+        "tags": [
+          "assembly"
+        ],
+        "x-rules": [
+          "PM-GA-018",
+          "PM-GA-017",
+          "PM-SEC-001",
+          "PM-SEC-004"
         ]
       }
     },

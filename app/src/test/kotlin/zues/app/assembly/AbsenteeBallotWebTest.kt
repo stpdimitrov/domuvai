@@ -36,4 +36,22 @@ class AbsenteeBallotWebTest {
         whenever(ballots.enter(any(), any(), any(), any(), any(), any())).thenThrow(QesRefused("the certificate's name is not the owner's name of record"))
         enter().andExpect(status().isConflict).andExpect(jsonPath("$.rule").value("PM-GA-018"))
     }
+
+    private fun validation() = mvc.perform(
+        post("$path/validation").contentType(MediaType.APPLICATION_JSON)
+            .content("""{"ownerPartyId":"${UUID.randomUUID()}","choice":"FOR","documentSha256":"${"ab".repeat(32)}","receivedOn":"2026-11-02","qesSignature":"c2lnbmVk"}"""),
+    )
+
+    @Test
+    fun `PM-GA-018 a validation with no signature provider configured is the record call's 503`() {
+        whenever(ballots.validate(any(), any(), any(), any(), any())).thenThrow(QesValidationUnavailable())
+        validation().andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.rule").value("PM-GA-018"))
+            .andExpect(jsonPath("$.error").value(QesValidationUnavailable().message!!))
+    }
+
+    @Test
+    fun `PM-GA-018 a validation by a role the policy refuses is a 403 naming the rule`() {
+        whenever(ballots.validate(any(), any(), any(), any(), any())).thenThrow(ActRefused("PM-SEC-001"))
+        validation().andExpect(status().isForbidden).andExpect(jsonPath("$.rule").value("PM-SEC-001"))
+    }
 }
