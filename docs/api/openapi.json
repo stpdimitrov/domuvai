@@ -8936,6 +8936,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "debtorPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "debtorSource": {
             "$ref": "#/components/schemas/PacketDebtorSource"
           },
@@ -9019,6 +9023,10 @@
       },
       "PacketDebtorGroup": {
         "properties": {
+          "advanceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
           "claimMinor": {
             "format": "int64",
             "type": "integer"
@@ -9047,6 +9055,7 @@
           }
         },
         "required": [
+          "advanceMinor",
           "claimMinor",
           "debtors",
           "items",

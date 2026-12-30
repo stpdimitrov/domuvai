@@ -71,7 +71,9 @@ class EnforcementPacketTest {
             HeldOn(listOf(Holding(owner, unitId, "OWN", "1", "100", "100", "DECLARED"), Holding(UUID.randomUUID(), UUID.randomUUID(), "OWN", "1", "0", "0", "DECLARED")), emptyList())
         }
     }
-    private val names = PartyNames { _, _, ids, _ -> ids.associateWith { "Иван Петров" } }
+    /** Each party its own name: the owner Иван Петров, any other its id's first letters. */
+    private fun nameOf(party: UUID) = if (party == owner) "Иван Петров" else "Страна ${party.toString().take(8)}"
+    private val names = PartyNames { _, _, ids, _ -> ids.associateWith(::nameOf) }
     private val cipher: FieldCipher = mock {
         on { seal(any(), any(), any()) } doAnswer { it.getArgument<String>(2).reversed().toByteArray() }
         on { open(any(), any(), any()) } doAnswer { String(it.getArgument<ByteArray>(2)).reversed() }
@@ -191,7 +193,7 @@ class EnforcementPacketTest {
         assertThat(c.groups[1].items).containsExactly(PacketClaimItem("2026-07-01", "2026-07-31", 10_000))
         assertThat(c.groups.map { it.claimMinor }).containsExactly(7_000L, 10_000L)
         assertThat(c.claimMinor).isEqualTo(17_000L)
-        assertThat(c.groups.flatMap { g -> g.debtors.map { it.name } }).containsOnly("Иван Петров")   // each group identified
+        assertThat(c.groups.map { g -> g.debtors.single().name }).containsExactly(nameOf(seller), nameOf(buyer))   // each group identified
         assertThat(c.debtorSource!!.ownershipChangedOn).containsExactly("2026-06-14")
         assertThat(c.debtorSource!!.charges.single { it.journalId == june }).isEqualTo(PacketAttributionSource(june, june, "TO_SELLER"))
 
@@ -203,16 +205,100 @@ class EnforcementPacketTest {
         assertThatThrownBy { issue("k-3", UUID.randomUUID()) }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("owes nothing")
     }
 
+    /** The unit's owners: [before] until [sale], [after] from it. */
+    private fun sold(sale: LocalDate, before: List<Holding>, after: List<Holding>) {
+        whenever(holdings.inForce(any(), any(), any())).thenAnswer { call -> HeldOn(if (call.getArgument<LocalDate>(1) < sale) before else after, emptyList()) }
+        whenever(changes.changedOn(any(), any())).thenReturn(listOf(sale))
+    }
+
+    private fun own(party: UUID, share: String = "1") = Holding(party, unitId, "OWN", share, "100", "100", "DECLARED")
+
+    private fun advance(amountMinor: Long) = whenever(postings.findByUnitIdAndAccount(unitId, Ledger.ADVANCE)).thenReturn(
+        listOf(PostingRow(UUID.randomUUID(), entranceId, UUID.randomUUID(), Ledger.ADVANCE, unitId, -amountMinor, "EUR", LocalDate.parse("2026-08-01"), null)),
+    )
+
+    private fun recorded(journal: UUID, period: String, split: SaleSplit) = whenever(runs.findById(journal)).thenReturn(
+        Optional.of(ChargeRunRow(journal, entranceId, period, LocalDate.parse("$period-01"), JsonbValue("""{"saleSplit":"${split.name}"}"""), "h", "l", "e", RUN_ISSUED)),
+    )
+
     @Test
-    fun `PM-DEBT-012 no debtor is claimed for what the unit's advance may cover`() {
-        val periods = listOf(
-            OwnerSplit.Period(null, LocalDate.parse("2026-06-14"), listOf(OwnerOfRecord(owner, "1"))),
-            OwnerSplit.Period(LocalDate.parse("2026-06-14"), null, listOf(OwnerOfRecord(UUID.randomUUID(), "1"))),
-        )
-        val debts = listOf(OpenDebt(LocalDate.parse("2026-05-01"), LocalDate.parse("2026-05-31"), 3_000), OpenDebt(LocalDate.parse("2026-07-01"), LocalDate.parse("2026-07-31"), 10_000))
-        val shares = listOf(DebtShare(LocalDate.parse("2026-05-01"), 0, 3_000, 0), DebtShare(LocalDate.parse("2026-07-01"), 1, 10_000, 0))
-        val groups = DebtorGroups.of(Attributed(periods, shares), debts, advanceMinor = 4_000)
-        assertThat(groups.map { it.overdueMinor to it.claimMinor }).containsExactly(3_000L to 0L, 10_000L to 6_000L)
+    fun `PM-DEBT-012 the advance is applied once, oldest debt first, and a debtor it covers in full is not named`() {
+        val buyer = UUID.randomUUID()
+        sold(LocalDate.parse("2026-06-14"), listOf(own(owner)), listOf(own(buyer)))
+        posted("2026-05-01", 3_000)               // the seller's
+        posted("2026-07-01", 10_000)              // the buyer's
+        advance(4_000)                            // Rule: PM-DEBT-008 — covers May, then 1 000 of July
+
+        val c = issue("k-1").contents
+        assertThat(c.debtors.map { it.partyId }).containsExactly(buyer)
+        val group = c.groups.single()
+        assertThat(Triple(group.overdueMinor, group.advanceMinor, group.claimMinor)).isEqualTo(Triple(10_000L, 1_000L, 9_000L))
+        assertThat(Triple(c.overdueMinor, c.advanceMinor, c.claimMinor)).isEqualTo(Triple(10_000L, 1_000L, 9_000L))
+        assertThat(c.items).containsExactly(PacketClaimItem("2026-07-01", "2026-07-31", 10_000))
+        assertThatThrownBy { issue("k-2", owner) }.isInstanceOf(PacketRefused::class.java).hasMessageContaining("owes nothing")
+    }
+
+    @Test
+    fun `PM-DEBT-012 a debt its run split by days is claimed in part from each owner`() {
+        val buyer = UUID.randomUUID()
+        sold(LocalDate.parse("2026-06-14"), listOf(own(owner)), listOf(own(buyer)))
+        val june = UUID.randomUUID()
+        recorded(june, "2026-06", SaleSplit.BY_DAYS)
+        posted("2026-06-01", 3_000, june)         // 13 of June's 30 days the seller's: 1 300, the buyer 1 700
+
+        val c = issue("k-1").contents
+        assertThat(c.groups.map { it.debtors.single().partyId to it.items.single().outstandingMinor }).containsExactly(owner to 1_300L, buyer to 1_700L)
+        assertThat(c.items.map { it.debtDate }).containsExactly("2026-06-01", "2026-06-01")
+        assertThat(c.claimMinor).isEqualTo(3_000L)
+        assertThat(c.debtorSource!!.charges.single()).isEqualTo(PacketAttributionSource(june, june, "BY_DAYS"))
+    }
+
+    @Test
+    fun `PM-DEBT-012 a party in two owner periods is in both groups, the advance deducted once`() {
+        val partner = UUID.randomUUID()
+        sold(LocalDate.parse("2026-06-14"), listOf(own(owner)), listOf(own(owner, "0.5"), own(partner, "0.5")))
+        posted("2026-05-01", 3_000)
+        posted("2026-07-01", 10_000)
+        advance(1_000)
+
+        val both = issue("k-1", owner).contents
+        assertThat(both.groups.map { g -> g.debtors.map { it.partyId }.toSet() }).containsExactly(setOf(owner), setOf(owner, partner))
+        assertThat(both.groups.map { it.claimMinor }).containsExactly(2_000L, 10_000L)
+        assertThat(Triple(both.overdueMinor, both.advanceMinor, both.claimMinor)).isEqualTo(Triple(13_000L, 1_000L, 12_000L))
+        assertThat(both.debtors.map { it.partyId }).containsExactlyInAnyOrder(owner, partner)
+
+        // the partner is jointly the debtor of the later period only
+        val joint = issue("k-2", partner).contents
+        assertThat(joint.groups.single().from).isEqualTo("2026-06-14")
+        assertThat(Triple(joint.overdueMinor, joint.advanceMinor, joint.claimMinor)).isEqualTo(Triple(10_000L, 0L, 10_000L))
+    }
+
+    @Test
+    fun `PM-DEBT-012 a key reused for another debtor, or for none, is refused`() {
+        val buyer = UUID.randomUUID()
+        sold(LocalDate.parse("2026-06-14"), listOf(own(owner)), listOf(own(buyer)))
+        posted("2026-05-01", 3_000)
+        posted("2026-07-01", 10_000)
+        val first = issue("k-1", buyer)
+        assertThat(first.contents.debtorPartyId).isEqualTo(buyer)
+        whenever(packets.findByEntranceIdAndIdempotencyKey(entranceId, "k-1")).thenReturn(stored.single())
+
+        assertThat(issue("k-1", buyer).packetId).isEqualTo(first.packetId)    // the same ask: served again
+        for (other in listOf(owner, null)) {
+            assertThatThrownBy { issue("k-1", other) }.isInstanceOf(IdempotencyKeyReused::class.java).hasMessageContaining("another debtor")
+        }
+        assertThat(rows()).hasSize(1)
+    }
+
+    @Test
+    fun `PM-DEBT-004 a unit whose first owner's title began in its history still issues, naming that owner`() {
+        sold(LocalDate.parse("2026-03-01"), emptyList(), listOf(own(owner)))   // no owner before: a first title, not a sale
+        posted("2026-06-01", 4_000)
+        posted("2026-07-01", 10_000)
+
+        val c = issue("k-1").contents
+        assertThat(c.groups.single().debtors).containsExactly(PacketDebtor(owner, "1", "Иван Петров"))
+        assertThat(c.claimMinor).isEqualTo(14_000L)
     }
 
     @Test

@@ -6739,6 +6739,8 @@ export interface components {
             announcement: components["schemas"]["PacketAnnouncement"];
             /** Format: int64 */
             claimMinor: number;
+            /** Format: uuid */
+            debtorPartyId?: string;
             debtorSource?: components["schemas"]["PacketDebtorSource"];
             debtors: components["schemas"]["PacketDebtor"][];
             decision: components["schemas"]["PacketDecision"];
@@ -6761,6 +6763,8 @@ export interface components {
             share: string;
         };
         PacketDebtorGroup: {
+            /** Format: int64 */
+            advanceMinor: number;
             /** Format: int64 */
             claimMinor: number;
             debtors: components["schemas"]["PacketDebtor"][];
