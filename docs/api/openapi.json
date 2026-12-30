@@ -4594,6 +4594,10 @@
       },
       "EnforcementPacketRequest": {
         "properties": {
+          "debtorPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "decisionId": {
             "type": "string"
           }
@@ -8879,6 +8883,26 @@
         ],
         "type": "object"
       },
+      "PacketAttributionSource": {
+        "properties": {
+          "journalId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "runId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "saleSplit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "journalId",
+          "saleSplit"
+        ],
+        "type": "object"
+      },
       "PacketClaimItem": {
         "properties": {
           "debtDate": {
@@ -8912,6 +8936,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "debtorPartyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "debtorSource": {
+            "$ref": "#/components/schemas/PacketDebtorSource"
+          },
           "debtors": {
             "items": {
               "$ref": "#/components/schemas/PacketDebtor"
@@ -8924,6 +8955,12 @@
           "entranceId": {
             "format": "uuid",
             "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PacketDebtorGroup"
+            },
+            "type": "array"
           },
           "issuedOn": {
             "type": "string"
@@ -8956,6 +8993,7 @@
           "debtors",
           "decision",
           "entranceId",
+          "groups",
           "issuedOn",
           "items",
           "overdueMinor",
@@ -8980,6 +9018,69 @@
         "required": [
           "partyId",
           "share"
+        ],
+        "type": "object"
+      },
+      "PacketDebtorGroup": {
+        "properties": {
+          "advanceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "claimMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/PacketDebtor"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PacketClaimItem"
+            },
+            "type": "array"
+          },
+          "overdueMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "advanceMinor",
+          "claimMinor",
+          "debtors",
+          "items",
+          "overdueMinor"
+        ],
+        "type": "object"
+      },
+      "PacketDebtorSource": {
+        "properties": {
+          "charges": {
+            "items": {
+              "$ref": "#/components/schemas/PacketAttributionSource"
+            },
+            "type": "array"
+          },
+          "ownershipChangedOn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "charges",
+          "ownershipChangedOn"
         ],
         "type": "object"
       },
@@ -36514,13 +36615,14 @@
             "description": "Conflict"
           }
         },
-        "summary": "Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, the unit's owners on today's Sofia date as debtors, and the itemised claim of its debts past due — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged",
+        "summary": "Issue a чл. 410 ГПК application packet for the unit in one call — the passed decision cited, its tally and the act of its announcement, and the itemised claim of its debts past due grouped by the debtor each is attributed to (the convention its charge run recorded and the registry's dated ownership, never today's owners), or one debtor's claim alone — frozen at issue, by the manager or the board; 409 without the announcement act, a passed decision, an owner or a claim; the issue is logged",
         "tags": [
           "money"
         ],
         "x-rules": [
           "PM-DEBT-003",
           "PM-DEBT-004",
+          "PM-DEBT-012",
           "PM-SYS-004",
           "PM-SEC-004",
           "PM-PMC-017"

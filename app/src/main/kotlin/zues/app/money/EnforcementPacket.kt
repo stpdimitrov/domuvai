@@ -22,8 +22,6 @@ import zues.app.PlaintextToSeal
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.PartyNames
 import zues.app.policy.Asking
-import zues.app.registry.Holdings
-import zues.app.registry.TitleRole
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
@@ -91,7 +89,7 @@ data class PacketTally(
 data class PacketAnnouncement(val postedOn: String, val place: String?, val recordedBy: UUID, val recordedAt: String)
 
 /**
- * A debtor (PM-DEBT-004): an owner of the unit on the issue day, by party and title share — frozen. [name] is not frozen:
+ * A debtor (PM-DEBT-004): an owner the claimed debts are attributed to (PM-DEBT-012), by party and title share — frozen. [name] is not frozen:
  * it is served from the book at each reading, and each serving is entered in the book's access log (PM-BOOK-007).
  */
 data class PacketDebtor(val partyId: UUID, val share: String, val name: String? = null)
@@ -99,11 +97,36 @@ data class PacketDebtor(val partyId: UUID, val share: String, val name: String? 
 /** One item of the claim (PM-DEBT-004): a debt still open on the issue day and past its due day. */
 data class PacketClaimItem(val debtDate: String, val dueOn: String, val outstandingMinor: Long)
 
-/** What the packet holds, frozen at issue — the basis its hash pins. */
+/**
+ * The claim against one debtor (Rule: PM-DEBT-004, PM-DEBT-012): the owners of one owner period ([from] inclusive,
+ * [until] exclusive, open-ended where absent) — co-owners of a period are jointly its debtor — the items attributed to
+ * them, gross, the part of the unit's advance that fell on those items ([advanceMinor]) and the rest, their claim.
+ * One application is filed against one group.
+ */
+data class PacketDebtorGroup(
+    val from: String?, val until: String?, val debtors: List<PacketDebtor>, val items: List<PacketClaimItem>,
+    val overdueMinor: Long, val advanceMinor: Long, val claimMinor: Long,
+)
+
+/** The charge run a claimed journal's attribution was read from, and the convention applied (Rule: PM-ORG-011). */
+data class PacketAttributionSource(val journalId: UUID, val runId: UUID?, val saleSplit: String)
+
+/**
+ * What the debtors were attributed from (Rule: PM-DEBT-012), so the packet can be reproduced: the days the registry
+ * records ownership changing hands, and each charge's run and convention — empty where the unit had one owner period.
+ */
+data class PacketDebtorSource(val ownershipChangedOn: List<String>, val charges: List<PacketAttributionSource>)
+
+/**
+ * What the packet holds, frozen at issue — the basis its hash pins. A packet issued before groups has none.
+ * [debtorPartyId] is the debtor it was asked for, if any; [overdueMinor], [advanceMinor] and [claimMinor] are its
+ * groups' sums, so `overdue − advance = claim`.
+ */
 data class PacketContents(
     val rule: String, val entranceId: UUID, val unitId: UUID, val issuedOn: String,
     val decision: PacketDecision, val tally: PacketTally?, val announcement: PacketAnnouncement, val debtors: List<PacketDebtor>,
     val items: List<PacketClaimItem>, val overdueMinor: Long, val advanceMinor: Long, val claimMinor: Long,
+    val groups: List<PacketDebtorGroup> = emptyList(), val debtorSource: PacketDebtorSource? = null, val debtorPartyId: UUID? = null,
 )
 
 /** A packet as issued (Rule: PM-DEBT-003, PM-DEBT-004): its frozen contents, who issued it and what pins its basis. */
@@ -114,17 +137,21 @@ data class EnforcementPacketView(
 
 /**
  * чл. 410 ал. 1 т. 1 ГПК application packets (Rule: PM-DEBT-003, PM-DEBT-004), issued on today's legal date in Sofia
- * (PM-SYS-004): the decision with its tally and the act of its announcement (assembly's [GaDecisions] port), the unit's
- * owners on that date (registry's [Holdings] port) and the itemised claim — the unit's debts open and past due that day.
- * Refused, and nothing stored, where the announcement act is missing (a paper decision records none), the decision has
- * not passed, the unit has no owner or nothing is claimed. Every issue and every read is logged (PM-SEC-004).
+ * (PM-SYS-004): the decision with its tally and the act of its announcement (assembly's [GaDecisions] port) and the
+ * itemised claim — the unit's debts open and past due that day — grouped by the debtor each debt is attributed to
+ * ([OwnerAttribution]: the convention the charge's run recorded and the registry's dated ownership, never the issue
+ * day's owners; PM-DEBT-012). Asked for one debtor, it holds only the groups that debtor is among — with their
+ * co-owners, who are jointly the debtor of that period. Refused, and nothing stored,
+ * where the announcement act is missing (a paper decision records none), the decision has not passed, a claimed debt
+ * has no owner to name or nothing is claimed. Every issue and every read is logged (PM-SEC-004).
  */
 @Service
 class EnforcementPacketService(
     private val packets: EnforcementPacketRepository,
     private val arrears: ArrearsService,
     private val decisions: GaDecisions,
-    private val holdings: Holdings,
+    private val postings: PostingRepository,
+    private val attribution: OwnerAttribution,
     private val names: PartyNames,
     private val units: Units,
     private val aggregates: JdbcAggregateTemplate,
@@ -134,14 +161,18 @@ class EnforcementPacketService(
 ) {
     // Rule: PM-DEBT-003
     // Rule: PM-DEBT-004
+    // Rule: PM-DEBT-012
     @Transactional
-    fun issue(entranceId: UUID, unitId: UUID, decisionId: String, idempotencyKey: String, who: Asking, ruleId: String): EnforcementPacketView {
+    fun issue(
+        entranceId: UUID, unitId: UUID, decisionId: String, idempotencyKey: String, who: Asking, ruleId: String, debtorPartyId: UUID? = null,
+    ): EnforcementPacketView {
         require(idempotencyKey.isNotBlank()) { "an Idempotency-Key is required" }
         // The unit's payments take the same lock: the claim is the debt as it stands.
         jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(?, 0))", Int::class.java, unitId.toString())
 
         packets.findByEntranceIdAndIdempotencyKey(entranceId, idempotencyKey)?.let { prior ->
             if (prior.unitId != unitId) throw IdempotencyKeyReused("Idempotency-Key $idempotencyKey was used for another unit's packet")
+            if (contentsOf(prior).debtorPartyId != debtorPartyId) throw IdempotencyKeyReused("Idempotency-Key $idempotencyKey was used for another debtor's packet")
             return served(prior, PacketAct.READ, who, ruleId)   // served again: a read of it
         }
 
@@ -151,14 +182,26 @@ class EnforcementPacketService(
             ?: throw PacketRefused("decision $decisionId is no decision this entrance's general assembly passed (PM-DEBT-003)")
         val posting = announced.posting
             ?: throw PacketRefused("decision $decisionId has no recorded act of its announcement; the packet is not issued without it (PM-DEBT-004)")
-        val owners = holdings.inForce(entranceId, today, TitleRole.OWN).holdings.filter { it.unitId == unitId }
-            .sortedBy { it.partyId.toString() }.map { PacketDebtor(it.partyId, it.share) }
-        if (owners.isEmpty()) throw PacketRefused("unit $unitId has no owner on $today to name as debtor (PM-DEBT-004)")
-        val items = arrears.openDebts(unitId, today).mapNotNull { d -> d.dueOn?.takeIf { it < today }?.let { PacketClaimItem(d.debtDate.toString(), it.toString(), d.outstandingMinor) } }   // Rule: PM-DEBT-002 — only a debt fallen due is claimed
-        val overdue = items.sumOf { it.outstandingMinor }
+        val due = arrears.openDebts(unitId, today).filter { d -> d.dueOn?.let { it < today } == true }   // Rule: PM-DEBT-002 — only a debt fallen due is claimed
+        val attributed = attribution.of(entranceId, unitId, postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).filter { !it.valueDate.isAfter(today) }, today)
         val advance = arrears.forUnit(unitId, today).advanceMinor
-        val claim = maxOf(0, overdue - advance)
-        if (claim == 0L) throw PacketRefused("unit $unitId owes nothing past its due day on $today, after its advance (PM-DEBT-003)")
+        // Only a group with something claimed is in the packet: no one is named for nothing.
+        val groups = DebtorGroups.of(attributed, due, advance)
+            .filter { g -> g.claimMinor > 0 && (debtorPartyId == null || g.debtors.any { it.partyId == debtorPartyId }) }
+        if (groups.any { it.debtors.isEmpty() }) throw PacketRefused("a debt of unit $unitId has no owner of record to name as debtor (PM-DEBT-004)")
+        val items = groups.flatMap { it.items }.sortedBy { it.debtDate }
+        val overdue = groups.sumOf { it.overdueMinor }
+        val applied = groups.sumOf { it.advanceMinor }
+        val claim = groups.sumOf { it.claimMinor }
+        if (claim == 0L) {
+            val whom = debtorPartyId?.let { "debtor $it of unit $unitId" } ?: "unit $unitId"
+            throw PacketRefused("$whom owes nothing past its due day on $today, after its advance (PM-DEBT-003)")
+        }
+        val owners = groups.flatMap { it.debtors }.distinctBy { it.partyId }.sortedBy { it.partyId.toString() }
+        val source = PacketDebtorSource(
+            attributed.periods.mapNotNull { it.from?.toString() },
+            attributed.sources.map { PacketAttributionSource(it.journalId, it.runId, it.saleSplit.name) },
+        )
 
         val contents = PacketContents(
             "PM-DEBT-003", entranceId, unitId, today.toString(),
@@ -170,7 +213,7 @@ class EnforcementPacketService(
                 )
             },
             PacketAnnouncement(posting.postedOn.toString(), posting.place, posting.recordedBy, posting.recordedAt.toString()),
-            owners, items, overdue, advance, claim,
+            owners, items, overdue, applied, claim, groups, source, debtorPartyId,
         )
         val row = written.insert(UUID.randomUUID(), contents, announced.decisionId, today, idempotencyKey, who.party)
         return served(packets.findById(row.id).orElse(row), PacketAct.ISSUE, who, ruleId)   // with the database's timestamp
@@ -198,7 +241,7 @@ class EnforcementPacketService(
     // Rule: PM-DEBT-004 — the debtor's identification: the frozen parties, named from the book at this serving.
     private fun served(row: EnforcementPacketRow, act: PacketAct, who: Asking, ruleId: String): EnforcementPacketView {
         logged(act, row.entranceId, row.unitId, row.id, who, ruleId)
-        val parties = contentsOf(row).debtors.map { it.partyId }
+        val parties = contentsOf(row).let { c -> (c.debtors + c.groups.flatMap { it.debtors }).map { it.partyId }.distinct() }
         val named = names.named(row.entranceId, who, parties, NAMES_PURPOSE)
         if (act == PacketAct.ISSUE && (named == null || !named.keys.containsAll(parties))) {
             throw PacketRefused("the debtor's identification cannot be served to this sign-in; the packet is not issued without it (PM-DEBT-004)")
@@ -208,7 +251,8 @@ class EnforcementPacketService(
 
     private fun view(row: EnforcementPacketRow, named: Map<UUID, String>?): EnforcementPacketView {
         val contents = contentsOf(row)
-        val shown = if (named == null) contents else contents.copy(debtors = contents.debtors.map { it.copy(name = named[it.partyId]) })
+        fun List<PacketDebtor>.named() = map { it.copy(name = named?.get(it.partyId)) }
+        val shown = if (named == null) contents else contents.copy(debtors = contents.debtors.named(), groups = contents.groups.map { it.copy(debtors = it.debtors.named()) })
         return EnforcementPacketView(row.id, shown, row.issuedBy, row.issuedAt, row.basisHash, row.lawVersion, row.engineVersion)
     }
 
@@ -225,6 +269,47 @@ class EnforcementPacketService(
 
     private companion object {
         const val NAMES_PURPOSE = "чл. 410 ГПК enforcement packet"
+    }
+}
+
+/**
+ * A unit's claimed debts grouped by the owner period each is attributed to (Rule: PM-DEBT-012, PM-DEBT-004), oldest
+ * first, only groups with an item. A debt split by a sale is an item in each group, for that group's part. The unit's
+ * advance is applied once, across all its claimed debts, in the order a payment is allocated ([PaymentAllocation],
+ * Rule: PM-DEBT-008: the oldest debt first); within a debt a sale split, to the earlier owners' part first, as
+ * [OwnerSplit.shares] credits it. Who paid the advance is not recorded — this order is our assumption, not counsel's.
+ * One owner period gives one group, as before groups.
+ */
+object DebtorGroups {
+    private class Part(val period: Int, val item: PacketClaimItem, val advanceMinor: Long)
+
+    // Rule: PM-DEBT-012, PM-DEBT-008
+    fun of(attributed: Attributed, due: List<OpenDebt>, advanceMinor: Long): List<PacketDebtorGroup> {
+        val byDebt = attributed.shares.filter { it.outstandingMinor > 0 }.groupBy { it.debtDate }
+        val covered = if (advanceMinor <= 0) emptyMap() else PaymentAllocation.allocate(
+            due.map { PaymentAllocation.OutstandingDebt(it.debtDate, it.outstandingMinor) }, advanceMinor,
+        ).entries.associate { it.debtDate to it.amountMinor }
+        val parts = due.flatMap { d ->
+            val shares = byDebt[d.debtDate].orEmpty().sortedBy { it.period }
+            check(shares.sumOf { it.outstandingMinor } == d.outstandingMinor) {
+                "the debt of ${d.debtDate} does not attribute in full (${shares.sumOf { it.outstandingMinor }} of ${d.outstandingMinor}); no packet is issued"
+            }
+            var left = covered[d.debtDate] ?: 0
+            shares.map { share ->
+                val applied = minOf(left, share.outstandingMinor).also { left -= it }
+                Part(share.period, PacketClaimItem(d.debtDate.toString(), d.dueOn.toString(), share.outstandingMinor), applied)
+            }
+        }
+        return parts.groupBy { it.period }.toSortedMap().map { (i, owed) ->
+            val period = attributed.periods[i]
+            val overdue = owed.sumOf { it.item.outstandingMinor }
+            val applied = owed.sumOf { it.advanceMinor }
+            PacketDebtorGroup(
+                period.from?.toString(), period.until?.toString(),
+                period.owners.sortedBy { it.partyId.toString() }.map { PacketDebtor(it.partyId, it.share) },
+                owed.map { it.item }.sortedBy { it.debtDate }, overdue, applied, overdue - applied,
+            )
+        }
     }
 }
 

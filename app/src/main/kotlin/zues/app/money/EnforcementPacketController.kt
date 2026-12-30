@@ -16,7 +16,8 @@ import zues.app.identity_org.WhoAsks
 import java.util.UUID
 
 /** The decision a packet is issued under (Rule: PM-DEBT-003). */
-data class EnforcementPacketRequest(val decisionId: String)
+/** [debtorPartyId], where given, limits the packet to the claim against that debtor (Rule: PM-DEBT-012). */
+data class EnforcementPacketRequest(val decisionId: String, val debtorPartyId: UUID? = null)
 
 /**
  * чл. 410 ал. 1 т. 1 ГПК application packets for a unit (Rule: PM-DEBT-003, PM-DEBT-004): issued by the manager or the
@@ -43,7 +44,7 @@ class EnforcementPacketController(
     ): EnforcementPacketView {
         val asking = who.of(signedIn)
         val rule = access.claimant(entranceId, asking)
-        return packets.issue(entranceId, unitId, request.decisionId, idempotencyKey, asking, rule)
+        return packets.issue(entranceId, unitId, request.decisionId, idempotencyKey, asking, rule, request.debtorPartyId)
     }
 
     // Rule: PM-DEBT-003

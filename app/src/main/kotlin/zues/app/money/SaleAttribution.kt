@@ -32,8 +32,14 @@ data class DebtShare(val debtDate: LocalDate, val period: Int, val chargedMinor:
     val outstandingMinor get() = chargedMinor - settledMinor
 }
 
-/** A unit's owner periods and each debt's parts in them. */
-data class Attributed(val periods: List<OwnerSplit.Period>, val shares: List<DebtShare>)
+/**
+ * Where a charge's attribution came from (Rule: PM-ORG-011): the journal posted, the charge run whose basis was read
+ * (none for a charge outside a run) and the convention applied — the run's recorded one, or the deployment's.
+ */
+data class AttributionSource(val journalId: UUID, val runId: UUID?, val saleSplit: SaleSplit)
+
+/** A unit's owner periods and each debt's parts in them; [sources], what each charge's split was read from (none with one period). */
+data class Attributed(val periods: List<OwnerSplit.Period>, val shares: List<DebtShare>, val sources: List<AttributionSource> = emptyList())
 
 /**
  * Rule: PM-ORG-011, PM-DEBT-012 — who owes which part of a unit's debts. Who owned the unit when is read only through
@@ -70,19 +76,22 @@ class OwnerAttribution(
         // With one owner period there is nothing to choose between: no term and no run is read.
         if (periods.size == 1) return Attributed(periods, OwnerSplit.shares(rows) { listOf(0 to it.amountMinor) })
         val begun = starts.of(rows)
-        val recorded = HashMap<UUID, Pair<SaleSplit, YearMonth?>>()
-        return Attributed(periods, OwnerSplit.shares(rows) { charge ->
-            val (split, billed) = recorded.getOrPut(charge.journalId) { conventionOf(charge.journalId) }
-            val month = billed ?: YearMonth.from(Ledger.debtDate(charge))
+        val recorded = LinkedHashMap<UUID, Convention>()
+        val shares = OwnerSplit.shares(rows) { charge ->
+            val convention = recorded.getOrPut(charge.journalId) { conventionOf(charge.journalId) }
+            val month = convention.month ?: YearMonth.from(Ledger.debtDate(charge))
             val due = dueOf(begun[Ledger.debtDate(charge)], termOn)?.on
-            OwnerSplit.portions(split, periods, charge.amountMinor, month, minOf(due ?: month.atEndOfMonth(), month.atEndOfMonth()))
-        })
+            OwnerSplit.portions(convention.split, periods, charge.amountMinor, month, minOf(due ?: month.atEndOfMonth(), month.atEndOfMonth()))
+        }
+        return Attributed(periods, shares, recorded.map { (journal, c) -> AttributionSource(journal, c.runId, c.split) })
     }
 
-    private fun conventionOf(journalId: UUID): Pair<SaleSplit, YearMonth?> {
-        val run = runs.findById(journalId).orElse(null) ?: correctedBy(journalId) ?: return setting to null
+    private class Convention(val split: SaleSplit, val month: YearMonth?, val runId: UUID?)
+
+    private fun conventionOf(journalId: UUID): Convention {
+        val run = runs.findById(journalId).orElse(null) ?: correctedBy(journalId) ?: return Convention(setting, null, null)
         val split = ObjectMapper().readTree(run.basis.json).get("saleSplit")?.asText()?.let(SaleSplit::valueOf)
-        return (split ?: setting) to YearMonth.parse(run.period)
+        return Convention(split ?: setting, YearMonth.parse(run.period), run.id)
     }
 
     /** The run of the charge line a note corrects (Rule: PM-FEE-015 — a note's journal is the note), or none. */
