@@ -12,6 +12,7 @@ import zues.app.registry.Holdings
 import zues.app.registry.OwnershipChanges
 import zues.app.registry.TitleRole
 import zues.app.registry.Units
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -39,10 +40,12 @@ class ArrearsByOwnerTest {
     private val changes: OwnershipChanges = mock()
     private val clock = Clock.fixed(Instant.parse("2026-07-31T22:30:00Z"), ZoneOffset.UTC)   // already 1 August in Sofia
     private val runs: ChargeRunRepository = mock()
+    private val notes: ChargeNoteRepository = mock()
+    private val lines: ChargeLineRepository = mock()
 
     /** A term of no days: each debt falls due on its own date, or the next working day. */
     private fun service(split: SaleSplit = SaleSplit.BY_DUE_DAY, term: Long = 0) = ArrearsByOwnerService(
-        postings, units, OwnerAttribution(holdings, changes, runs, TermStarts.OwnDate, split) { term }, clock,
+        postings, units, OwnerAttribution(holdings, changes, runs, notes, lines, TermStarts.OwnDate, split) { term }, clock,
     )
 
     private fun row(amount: Long, on: String, settles: String? = null) = PostingRow(
@@ -135,5 +138,46 @@ class ArrearsByOwnerTest {
 
         assertThat(periods.map { it.chargedMinor }).containsExactly(1_400, 1_600)
         assertThat(periods.map { it.settledMinor }).containsExactly(1_400, 100)
+    }
+
+    @Test
+    fun `PM-ORG-011 a month that ended before the sale stays with the seller, whatever its term and whenever it is read`() {
+        val sale = LocalDate.parse("2026-06-14")
+        whenever(holdings.inForce(eq(entranceId), any(), eq(TitleRole.OWN))).thenAnswer { call ->
+            HeldOn(listOf(held(if (call.getArgument<LocalDate>(1) < sale) seller else buyer)), emptyList())
+        }
+        whenever(changes.changedOn(eq(entranceId), any())).thenReturn(listOf(sale))
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(listOf(row(1_000, "2026-05-01")))
+
+        // May's charge falls due 60 days on, in June after the sale
+        for (on in listOf("2026-06-20", "2026-12-31")) {
+            val periods = service(term = 60).forUnit(unitId, LocalDate.parse(on)).periods
+            assertThat(periods.map { it.outstandingMinor }).containsExactly(1_000, 0)
+        }
+    }
+
+    @Test
+    fun `PM-ORG-011 a debit note follows the month of the charge it corrects, not its own date`() {
+        val charge = row(1_000, "2026-05-01")
+        val note = row(200, "2026-07-02")
+        val line = UUID.randomUUID()
+        val run = ChargeRunRow(charge.journalId, entranceId, "2026-05", charge.valueDate, JsonbValue("""{}"""), "h", "l", "e", RUN_ISSUED)
+        whenever(runs.findById(charge.journalId)).thenReturn(Optional.of(run))
+        whenever(notes.findAllById(listOf(note.journalId))).thenReturn(
+            listOf(
+                ChargeNoteRow(
+                    note.journalId, entranceId, line, unitId, "DEBIT", 200, "EUR", note.valueDate, "r", JsonbValue("""{}"""), "h", "l", "e", "k", null,
+                ),
+            ),
+        )
+        whenever(lines.findById(line)).thenReturn(
+            Optional.of(ChargeLineRow(line, entranceId, charge.journalId, unitId, "MAINTENANCE", "PER_UNIT", BigDecimal.ONE, 1_000, "EUR", "d")),
+        )
+        whenever(changes.changedOn(eq(entranceId), any())).thenReturn(listOf(transfer))
+        whenever(postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE)).thenReturn(listOf(charge, note))
+
+        val periods = service().forUnit(unitId, LocalDate.parse("2026-07-31")).periods
+
+        assertThat(periods.map { it.chargedMinor }).containsExactly(1_200, 0)
     }
 }

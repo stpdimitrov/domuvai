@@ -6601,7 +6601,6 @@ export interface components {
         };
         PacketClaimItem: {
             debtDate: string;
-            debtorPartyIds: string[];
             dueOn: string;
             /** Format: int64 */
             outstandingMinor: number;

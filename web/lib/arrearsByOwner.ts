@@ -14,8 +14,11 @@ export type OwnerPeriod = {
 /** One block of the section: its heading, its days, its owners and its three figures, worded as the console prints them. */
 export type PeriodBlock = { heading: string; span: string; owners: string; figures: string };
 
-/** The note under the section: a debt stays with whoever owned the unit when it accrued, never passing to a new owner. */
-export const STAYS = "Задължението остава за лицата, които са били собственици, когато е възникнало — не преминава автоматично към новия собственик.";
+/**
+ * The note under the section, worded for the default convention (Rule: PM-ORG-011, BY_DUE_DAY): a debt stays with whoever
+ * owned the unit on its due day, or at its month's end if that is earlier, and never passes to a new owner.
+ */
+export const STAYS = "Задължението е на лицата, които са били собственици на падежа му, но не по-късно от края на месеца, за който е начислено — не преминава автоматично към новия собственик.";
 
 const day = (iso: string) => iso.split("-").reverse().join(".");
 

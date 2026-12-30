@@ -8676,13 +8676,6 @@
           "debtDate": {
             "type": "string"
           },
-          "debtorPartyIds": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          },
           "dueOn": {
             "type": "string"
           },
@@ -8693,7 +8686,6 @@
         },
         "required": [
           "debtDate",
-          "debtorPartyIds",
           "dueOn",
           "outstandingMinor"
         ],

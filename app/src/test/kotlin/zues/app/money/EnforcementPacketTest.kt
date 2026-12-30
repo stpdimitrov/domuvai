@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
@@ -27,7 +26,6 @@ import zues.app.policy.Role
 import zues.app.policy.RoleSource
 import zues.app.registry.HeldOn
 import zues.app.registry.Holding
-import zues.app.registry.OwnershipChanges
 import zues.app.registry.Holdings
 import zues.app.registry.TitleRole
 import zues.app.registry.UnitForCharging
@@ -79,9 +77,7 @@ class EnforcementPacketTest {
     }
     private val jdbc: JdbcTemplate = mock()
     private val writer = EnforcementPacketWriter(jdbc, cipher)
-    private val changes: OwnershipChanges = mock()
-    private val attribution = OwnerAttribution(holdings, changes, mock(), TermStarts.OwnDate, SaleSplit.BY_DUE_DAY) { 30L }
-    private val service = EnforcementPacketService(packets, ArrearsService(postings) { 30L }, postings, decisions, attribution, names, units, aggregates, jdbc, clock, writer)
+    private val service = EnforcementPacketService(packets, ArrearsService(postings) { 30L }, decisions, holdings, names, units, aggregates, jdbc, clock, writer)
 
     /** The packets written, rebuilt from what the insert bound, in its column order. */
     private fun rows(): List<EnforcementPacketRow> = mockingDetails(jdbc).invocations
@@ -116,7 +112,7 @@ class EnforcementPacketTest {
         assertThat(c.issuedOn).isEqualTo("2026-09-10")
         assertThat(c.decision.decisionId to c.decision.text).isEqualTo(decisionId to "Месечна вноска за управление")
         assertThat(c.tally!!.forParts to c.tally!!.represented).isEqualTo("70.25" to "80.5")
-        assertThat(c.items).containsExactly(PacketClaimItem("2026-07-01", "2026-07-31", 10_000, listOf(owner)))
+        assertThat(c.items).containsExactly(PacketClaimItem("2026-07-01", "2026-07-31", 10_000))
         assertThat(c.claimMinor).isEqualTo(10_000L)
         assertThat(stored.single().lawVersion to stored.single().engineVersion).isEqualTo(CATALOGUE_VERSION to ENGINE_VERSION)
         assertThat(stored.single().basisHash).isEqualTo(BasisJson.hash(stored.single().basis.json))
@@ -146,24 +142,6 @@ class EnforcementPacketTest {
         announced = null                                                                          // not passed, or not this entrance's
         assertThatThrownBy { issue("k-3") }.isInstanceOf(PacketRefused::class.java)
         assertThat(rows()).hasSize(1)
-    }
-
-    @Test
-    fun `PM-DEBT-012 a sale does not pass the seller's debt to the buyer - each claimed item names who owes it`() {
-        val buyer = UUID.randomUUID()
-        val sale = LocalDate.parse("2026-08-14")
-        whenever(changes.changedOn(eq(entranceId), any())).thenReturn(listOf(sale))
-        whenever(holdings.inForce(any(), any(), any())).thenAnswer {
-            HeldOn(listOf(Holding(if (it.getArgument<LocalDate>(1) < sale) owner else buyer, unitId, "OWN", "1", "100", "100", "DECLARED")), emptyList())
-        }
-        posted("2026-07-01", 10_000)   // due 31 July, before the sale
-
-        assertThat(issue("k-1").contents.debtors.map { it.partyId }).containsExactly(owner)
-
-        posted("2026-08-01", 7_000)    // due 31 August, after it
-        val c = issue("k-2").contents
-        assertThat(c.items.map { it.outstandingMinor to it.debtorPartyIds }).containsExactly(10_000L to listOf(owner), 7_000L to listOf(buyer))
-        assertThat(c.debtors.map { it.partyId }).containsExactlyInAnyOrder(owner, buyer)
     }
 
     @Test

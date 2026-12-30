@@ -22,6 +22,8 @@ import zues.app.PlaintextToSeal
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.PartyNames
 import zues.app.policy.Asking
+import zues.app.registry.Holdings
+import zues.app.registry.TitleRole
 import zues.app.registry.Units
 import zues.kernel.toSofiaDate
 import zues.law.CATALOGUE_VERSION
@@ -89,16 +91,13 @@ data class PacketTally(
 data class PacketAnnouncement(val postedOn: String, val place: String?, val recordedBy: UUID, val recordedAt: String)
 
 /**
- * A debtor (PM-DEBT-004): an owner who owes a claimed item (PM-DEBT-012), by party and title share — frozen. [name] is not frozen:
+ * A debtor (PM-DEBT-004): an owner of the unit on the issue day, by party and title share — frozen. [name] is not frozen:
  * it is served from the book at each reading, and each serving is entered in the book's access log (PM-BOOK-007).
  */
 data class PacketDebtor(val partyId: UUID, val share: String, val name: String? = null)
 
-/**
- * One item of the claim (PM-DEBT-004): a debt still open on the issue day and past its due day, or the part of it
- * [debtorPartyIds] owe (PM-DEBT-012) — empty on a packet stored before items named them.
- */
-data class PacketClaimItem(val debtDate: String, val dueOn: String, val outstandingMinor: Long, val debtorPartyIds: List<UUID> = emptyList())
+/** One item of the claim (PM-DEBT-004): a debt still open on the issue day and past its due day. */
+data class PacketClaimItem(val debtDate: String, val dueOn: String, val outstandingMinor: Long)
 
 /** What the packet holds, frozen at issue — the basis its hash pins. */
 data class PacketContents(
@@ -115,9 +114,8 @@ data class EnforcementPacketView(
 
 /**
  * чл. 410 ал. 1 т. 1 ГПК application packets (Rule: PM-DEBT-003, PM-DEBT-004), issued on today's legal date in Sofia
- * (PM-SYS-004): the decision with its tally and the act of its announcement (assembly's [GaDecisions] port), the itemised
- * claim — the unit's debts open and past due that day — and the owners who owe each item ([OwnerAttribution]: a sale
- * does not pass the seller's debt to the buyer, PM-DEBT-012).
+ * (PM-SYS-004): the decision with its tally and the act of its announcement (assembly's [GaDecisions] port), the unit's
+ * owners on that date (registry's [Holdings] port) and the itemised claim — the unit's debts open and past due that day.
  * Refused, and nothing stored, where the announcement act is missing (a paper decision records none), the decision has
  * not passed, the unit has no owner or nothing is claimed. Every issue and every read is logged (PM-SEC-004).
  */
@@ -125,9 +123,8 @@ data class EnforcementPacketView(
 class EnforcementPacketService(
     private val packets: EnforcementPacketRepository,
     private val arrears: ArrearsService,
-    private val postings: PostingRepository,
     private val decisions: GaDecisions,
-    private val attribution: OwnerAttribution,
+    private val holdings: Holdings,
     private val names: PartyNames,
     private val units: Units,
     private val aggregates: JdbcAggregateTemplate,
@@ -154,21 +151,10 @@ class EnforcementPacketService(
             ?: throw PacketRefused("decision $decisionId is no decision this entrance's general assembly passed (PM-DEBT-003)")
         val posting = announced.posting
             ?: throw PacketRefused("decision $decisionId has no recorded act of its announcement; the packet is not issued without it (PM-DEBT-004)")
-        // Rule: PM-DEBT-002 — only a debt fallen due is claimed
-        val due = arrears.openDebts(unitId, today).filter { d -> d.dueOn != null && d.dueOn < today }.associate { it.debtDate to it.dueOn!! }
-        // Rule: PM-DEBT-012 — each item is claimed from the owners liable for it, not from whoever owns the unit today
-        val rows = postings.findByUnitIdAndAccount(unitId, Ledger.RECEIVABLE).filter { it.amountMinor < 0 || !it.valueDate.isAfter(today) }
-        val attributed = attribution.of(entranceId, unitId, rows, today)
-        val claimed = attributed.shares.filter { it.debtDate in due && it.outstandingMinor > 0 }.sortedWith(compareBy({ it.debtDate }, { it.period }))
-        val liable = claimed.map { it.period }.distinct().sorted().map { attributed.periods[it].owners }
-        if (liable.any { it.isEmpty() }) throw PacketRefused("unit $unitId has no owner to name as debtor for a claimed debt (PM-DEBT-004)")
-        val debtors = liable.flatten().associateBy { it.partyId }.values.sortedBy { it.partyId.toString() }.map { PacketDebtor(it.partyId, it.share) }
-        val items = claimed.map { share ->
-            PacketClaimItem(
-                share.debtDate.toString(), due.getValue(share.debtDate).toString(), share.outstandingMinor,
-                attributed.periods[share.period].owners.map { it.partyId }.sortedBy { it.toString() },
-            )
-        }
+        val owners = holdings.inForce(entranceId, today, TitleRole.OWN).holdings.filter { it.unitId == unitId }
+            .sortedBy { it.partyId.toString() }.map { PacketDebtor(it.partyId, it.share) }
+        if (owners.isEmpty()) throw PacketRefused("unit $unitId has no owner on $today to name as debtor (PM-DEBT-004)")
+        val items = arrears.openDebts(unitId, today).mapNotNull { d -> d.dueOn?.takeIf { it < today }?.let { PacketClaimItem(d.debtDate.toString(), it.toString(), d.outstandingMinor) } }   // Rule: PM-DEBT-002 — only a debt fallen due is claimed
         val overdue = items.sumOf { it.outstandingMinor }
         val advance = arrears.forUnit(unitId, today).advanceMinor
         val claim = maxOf(0, overdue - advance)
@@ -184,7 +170,7 @@ class EnforcementPacketService(
                 )
             },
             PacketAnnouncement(posting.postedOn.toString(), posting.place, posting.recordedBy, posting.recordedAt.toString()),
-            debtors, items, overdue, advance, claim,
+            owners, items, overdue, advance, claim,
         )
         val row = written.insert(UUID.randomUUID(), contents, announced.decisionId, today, idempotencyKey, who.party)
         return served(packets.findById(row.id).orElse(row), PacketAct.ISSUE, who, ruleId)   // with the database's timestamp
