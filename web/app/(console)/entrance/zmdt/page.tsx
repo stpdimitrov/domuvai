@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, isDay, reach, thisPeriod } from "@/lib/console";
-import { citedOf, dayOf, offersOf } from "@/lib/registers";
+import { citedOf, dayOf, municipalityHint, offersOf } from "@/lib/registers";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import AdoptForm from "./AdoptForm";
@@ -44,6 +44,7 @@ export default async function ZmdtPage({ searchParams }: { searchParams: Promise
         reach(() => api.GET("/api/registry/entrances/{entranceId}/binding-decisions", { params: { path } })),
       ])
     : [null, null, null];
+  const hint = task?.data ? municipalityHint(task.data) : null;
   const at = (y: number) => `/entrance/zmdt?entrance=${path.entranceId}&year=${y}`;
   return (
     <>
@@ -66,6 +67,9 @@ export default async function ZmdtPage({ searchParams }: { searchParams: Promise
           {task?.data && (
             <div style={NOTE}>
               {task.data.dueOn ? <>Срок: <span className="num">{dayOf(task.data.dueOn)}</span></> : <>Срок: общинският срок още не е въведен в системата (PM-REG-006).</>}
+              {task.data.dueBasis && <div>Основание на срока: <code>{task.data.dueBasis}</code></div>}
+              {task.data.dueNote && <div><code>{task.data.dueNote}</code></div>}
+              {hint && <div>{hint} <Link href={`/entrance/book?entrance=${path.entranceId}`}>Книга →</Link></div>}
               {task.data.adopted.length === 0 && <div>Още не е приета справка за {year}.</div>}
             </div>
           )}

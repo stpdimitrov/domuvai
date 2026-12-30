@@ -9,10 +9,10 @@ const FORM = { margin: "16px 24px" } as const;
 
 /**
  * The building's identifiers for the municipal filing (WEB-109) — works without a script. Rule: PM-REG-003 — the
- * cadastral identifier and the construction register's code, entered whole: a field left blank is recorded as not
- * known. Shown to whoever opens the book: who may enter is the API's (Rule: PM-SEC-001), its refusal in its words.
+ * cadastral identifier and the construction register's code; Rule: PM-REG-006 — the municipality code. A field left
+ * blank keeps what stands. Shown to whoever opens the book: who may enter is the API's (Rule: PM-SEC-001), its refusal in its words.
  */
-// Rule: PM-REG-003, PM-SEC-001
+// Rule: PM-REG-003, PM-REG-006, PM-SEC-001
 export function IdentifiersForm({ entrance }: { entrance: string }) {
   const [state, act, pending] = useActionState<ParticularsState, FormData>(enterIdentifiers, {});
   const v = state.values ?? {};
@@ -20,9 +20,10 @@ export function IdentifiersForm({ entrance }: { entrance: string }) {
     <form action={act} key={JSON.stringify(v)} className="as-form" style={FORM}>
       <input type="hidden" name="entrance" value={entrance} />
       <div className="wide acct-title">Идентификатори на сградата</div>
-      <div className="wide as-hint">За регистрацията в общината (чл. 47е ал. 1 ЗУЕС). Вписват се и двата наведнъж: празно поле се записва като неизвестно. Всяко вписване остава в историята.</div>
+      <div className="wide as-hint">За регистрацията в общината (чл. 47е ал. 1 ЗУЕС). Празно поле запазва вписаното досега. Кодът на общината определя срока на справката по ЗМДТ. Всяко вписване остава в историята.</div>
       <label>Кадастрален идентификатор<input type="text" name="cadastralId" defaultValue={v.cadastralId} autoComplete="off" /></label>
       <label>Код в единния строителен регистър<input type="text" name="eisCode" defaultValue={v.eisCode} autoComplete="off" /></label>
+      <label>Код на общината (ЕКАТТЕ)<input type="text" name="municipalityCode" defaultValue={v.municipalityCode} placeholder="SOF46" autoComplete="off" /></label>
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       {state.done && <div className="wide" role="status">{state.done}</div>}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Впиши идентификаторите"}</button></div>

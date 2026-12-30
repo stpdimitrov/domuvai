@@ -73,3 +73,16 @@ export function noticeOf(n: Schemas["ArrearsNotice"]) {
     units: n.units,
   };
 }
+
+/**
+ * Rule: PM-REG-006 — what to say about the entrance's municipality beside the served due day, or nothing when the answer
+ * shows one is recorded. No read names the code: it is known missing only when there is neither a day nor a code (the
+ * API's note), and unknown when the day is the national one.
+ */
+// Rule: PM-REG-006
+export function municipalityHint(task: { dueBasis?: string | null; dueNote?: string | null }): string | null {
+  if (task.dueBasis?.startsWith("municipality ") || task.dueNote?.includes("no municipal deadline recorded for")) return null;
+  return task.dueBasis
+    ? "Срокът не е от наредба на общината на входа. Ако кодът на общината не е вписан, впишете го в книгата."
+    : "Кодът на общината на входа не е вписан: впишете го в книгата.";
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { acknowledgementOf, adoptionOf, applicationOf, citedOf, noticeOf, offersOf } from "./registers.ts";
+import { acknowledgementOf, adoptionOf, applicationOf, citedOf, municipalityHint, noticeOf, offersOf } from "./registers.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const code = (s: string) => s.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, "");
@@ -61,4 +61,13 @@ test("PM-DEBT-011 where permitted, only unit designations are listed; the page h
   assert.equal(yes.basis, "Правилник за вътрешния ред, версия 2");
   assert.doesNotMatch(code(notice), /eur\(|Minor|partyName|owners|\/arrears"/);
   for (const href of ["zmdt", "containers", "arrears-notice"]) assert.ok(sidebar.includes(`href: "/entrance/${href}"`));
+});
+
+test("PM-REG-006 the ЗМДТ screen shows the due day's source as served, and hints at the municipality code when none shows", () => {
+  const unsourced = { dueNote: "TODO(legal): PM-REG-006 — the municipal deadline is not sourced; the task carries no due day" };
+  assert.match(municipalityHint(unsourced) ?? "", /не е вписан: впишете го в книгата/);
+  assert.match(municipalityHint({ dueBasis: "national X (unverified)" }) ?? "", /Ако кодът/);   // whether one is recorded is not said
+  assert.equal(municipalityHint({ dueBasis: "municipality SOF46: Наредба" }), null);
+  assert.equal(municipalityHint({ dueNote: "TODO(legal): PM-REG-006 — no municipal deadline recorded for SOF46; the task carries no due day" }), null);
+  assert.ok(code(zmdt).includes("task.data.dueBasis}") && code(zmdt).includes("task.data.dueNote}"));
 });

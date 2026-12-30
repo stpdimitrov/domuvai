@@ -2657,6 +2657,30 @@ def book_screen(api, web, entrance, signed_in):
     return failures
 
 
+def municipality_screen(api, web, entrance):
+    """
+    WEB-165 (PM-REG-006) — the municipality code typed into the book's identifiers form is said back as the API now
+    keeps it, and `/entrance/zmdt` then shows the year's due day with its basis, or the API's note naming the code.
+    """
+    path = f"/entrance/book?entrance={entrance}"
+    status, page = fetch(web, path)
+    s_status, _, answered = submit_form(web, path, page, 'name="municipalityCode"', {"cadastralId": "", "eisCode": "", "municipalityCode": "SOF46"})
+    failures = [] if status == 200 and s_status == 200 and "код на общината: SOF46" in visible_text(answered) else [
+        f"{path}: recording the municipality code answered HTTP {s_status} without the code said back"]
+    t_status, raw = fetch(api, f"/api/registry/entrances/{entrance}/zmdt-statements/2026")
+    task = json.loads(raw) if t_status == 200 else {}
+    zmdt = f"/entrance/zmdt?entrance={entrance}&year=2026"
+    z_status, z_page = fetch(web, zmdt)
+    shown = visible_text(z_page)
+    served = [task[k] for k in ("dueBasis", "dueNote") if task.get(k)]
+    if task.get("dueNote") and "SOF46" not in task["dueNote"]:
+        failures.append(f"{zmdt}: the API's note does not name the code just recorded: {task['dueNote']!r}")
+    failures += [f"{zmdt}: the API serves neither a basis nor a note (HTTP {t_status})"] if not served else []
+    failures += [f"{zmdt}: HTTP {z_status}, does not show {w!r}" for w in served if w not in shown]
+    print(f"{'ok ' if not failures else 'BAD'} PM-REG-006 the municipality code recorded from the book, the due day's source shown on the ЗМДТ screen")
+    return failures
+
+
 def household_screen(api, web, entrance, signed_in):
     """
     WEB-45 (PM-BOOK-008, PM-FEE-005, PM-FEE-008, PM-BOOK-005, PM-SEC-001) — `/entrance/household`: every unit the API
@@ -4428,6 +4452,7 @@ def main():
     failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
     failures += violations_energy_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += municipality_screen(api, web, entrance)
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
     failures += declarations_screen(api, web, entrance, signed_in=bool(args.user), owner_party=args.owner_party)
