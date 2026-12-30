@@ -32679,18 +32679,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "additionalProperties": {
-                        "type": "string"
-                      },
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": {},
-                      "type": "object"
-                    }
-                  ]
+                  "additionalProperties": {},
+                  "type": "object"
                 }
               }
             },
