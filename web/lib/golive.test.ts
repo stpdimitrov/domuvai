@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { gateWords, recordWords, refusedRecording, type Reproduction } from "./golive.ts";
 
 const record = (reproduced: boolean, covered: boolean): Reproduction => ({
@@ -7,7 +8,7 @@ const record = (reproduced: boolean, covered: boolean): Reproduction => ({
   basisHash: "h", lawVersion: "l", engineVersion: "v", covered,
   coverage: { missingUnits: covered ? [] : ["3"], repeatedUnits: [], unknownUnits: covered ? [] : ["9"], zeroTotal: false },
   report: {
-    reproduced, rowsParsed: 1, matched: reproduced ? 1 : 0, differing: reproduced ? 0 : 1, violations: [],
+    reproduced, rowsParsed: 1, matched: reproduced ? 1 : 0, differing: reproduced ? 0 : 1, violations: [], warnings: [],
     differences: reproduced ? [] : [{ designation: "1", theirMinor: 123456, ourMinor: 123449, deltaMinor: -7 }],
   },
 });
@@ -23,6 +24,15 @@ test("PM-FEE-014 a reproduction's cent differences are shown from minor units", 
   assert.deepEqual(words.differences, [{ unit: "1", theirs: "€1.234,56", ours: "€1.234,49", delta: "−€0,07" }]);
   assert.deepEqual(words.coverage, ["Липсващи обекти: 3", "Непознати обекти: 9"]);
   assert.equal(words.verdict, "Възпроизведена: не · обхваща всеки обект: не");
+});
+
+test("PM-FEE-010 a dry run's warnings are shown as the API serves them, on both screens", () => {
+  const served = record(true, true);
+  served.report.warnings = ["магазин: the API's words"];
+  assert.deepEqual(recordWords(served).warnings, ["магазин: the API's words"]);
+  const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/intake/${f}`, import.meta.url), "utf8");
+  assert.match(source("golive/page.tsx"), /w\.warnings\.map/);
+  assert.match(source("IntakeForm.tsx"), /state\.report\.warnings\.map/);
 });
 
 test("PM-FEE-014 a refused recording keeps the form and shows the API's words", () => {

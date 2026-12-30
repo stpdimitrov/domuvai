@@ -68,6 +68,18 @@ export function petitionStanding(p: S["PetitionView"]): { facts: [string, string
 }
 
 /**
+ * Rule: PM-GA-003 — the convening form is offered only while the API says the petition is unlocked and no assembly is
+ * convened on it. Whether the term on the demand has run, and whether this person signed, the API answers when asked.
+ */
+// Rule: PM-GA-003
+export const mayConvene = (p: S["PetitionView"]): boolean => p.unlocked && !p.assemblyId;
+
+/** Rule: PM-GA-003 — the API's 201 in words: convened by the owners, with the share and the threshold it weighed. */
+// Rule: PM-GA-003
+export const convenedSaid = (c: { heldPct: string; thresholdPct: string }): string =>
+  `Общото събрание е свикано по петицията: събрани ${c.heldPct}% при праг ${c.thresholdPct}%.`;
+
+/**
  * Rule: PM-GA-009 — the resident appoints their own proxy: who the agent is (a household member, another owner, a third
  * party), the agent, the form and the scope. No principal is sent — the signed-in person is the principal — and no
  * written authorisation's hash: recording one handed over is the manager's. Whether the agent is who the kind says, and

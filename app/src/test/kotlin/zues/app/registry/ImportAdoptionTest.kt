@@ -122,7 +122,7 @@ class ImportAdoptionTest {
     }
 
     @Test
-    fun `PM-FEE-010 the import listener hands the sheet's business use to the registry, with no separate entrance`() {
+    fun `PM-FEE-010 the import listener hands the sheet's business use and separate entrance to the registry`() {
         whenever(entrances.existsById(entranceId)).thenReturn(true)
         whenever(units.findByImportId(importId)).thenReturn(emptyList())
         val written = argumentCaptor<Any>()
@@ -132,7 +132,7 @@ class ImportAdoptionTest {
             ImportCommitted(
                 entranceId, importId, importId, UUID.randomUUID(), 2, 0,
                 listOf(
-                    AdoptedUnit("магазин", "40.0000", null, 0, 0, null, businessUse = true),
+                    AdoptedUnit("магазин", "40.0000", null, 0, 0, null, businessUse = true, separateEntrance = true),
                     AdoptedUnit("ап. 1", "60.0000", null, 2, 0, null),
                 ),
                 on,
@@ -140,7 +140,7 @@ class ImportAdoptionTest {
         )
 
         assertThat(written.allValues.filterIsInstance<PropertyUnit>().map { Triple(it.designation, it.businessUse, it.separateEntrance) })
-            .containsExactly(Triple("магазин", true, false), Triple("ап. 1", false, false))
+            .containsExactly(Triple("магазин", true, true), Triple("ап. 1", false, false))
     }
 
     @Test

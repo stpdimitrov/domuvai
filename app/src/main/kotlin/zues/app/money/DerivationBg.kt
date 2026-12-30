@@ -34,7 +34,7 @@ object DerivationBg {
                 it.get("item")?.takeUnless { n -> n.isNull }?.asText() == line.item
         } ?: return null to null
         val count = when (line.allocationKey) {
-            "PER_PERSON" -> line.quantity.toInt().let { if (it == 1) "1 човек" else "$it души" }
+            "PER_PERSON" -> line.quantity.stripTrailingZeros().toPlainString().replace('.', ',').let { if (it == "1") "1 човек" else "$it души" }   // PM-FEE-006: may be a part
             "PER_UNIT" -> line.quantity.toInt().let { if (it == 1) "1 обект" else "$it обекта" }
             "BY_IDEAL_PARTS" -> "${decimal(line, 6) ?: return null to null} %"
             else -> return null to null

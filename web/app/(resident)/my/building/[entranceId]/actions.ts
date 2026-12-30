@@ -5,8 +5,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api/client";
 import { signInMode } from "@/lib/auth/server";
-import { ANSWER_COOKIE, ANSWER_SECONDS, encodeSaid, myProxy, petitionHref, type Said } from "@/lib/myParticipation";
-import { openRefused, petitionIdOf, signingRefused, subjectOf } from "@/lib/petition";
+import { ANSWER_COOKIE, ANSWER_SECONDS, convenedSaid, encodeSaid, myProxy, petitionHref, type Said } from "@/lib/myParticipation";
+import { conveningOf, conveningRefused, openRefused, petitionIdOf, signingRefused, subjectOf } from "@/lib/petition";
 import { proxyRefused } from "@/lib/proxy";
 import { unknownOutcome } from "@/lib/refusal";
 
@@ -49,6 +49,24 @@ export async function signPetition(form: FormData): Promise<void> {
   const r = await api.POST("/api/assembly/entrances/{entranceId}/petitions/{petitionId}/signatures", { params: { path: { entranceId, petitionId } } }).catch(() => null);
   if (!r) return answer({ page, refused: unknownOutcome("подписването") });
   return answer(r.data ? { page, done: "Подписахте петицията." } : { page, refused: signingRefused(r) });
+}
+
+/**
+ * Rule: PM-GA-003 — a signatory convenes on their unlocked petition: how the demand went unmet, the day it was served,
+ * where and when. The term, the signature and the threshold are judged by the API, a refusal said in its words.
+ */
+// Rule: PM-GA-003, PM-SYS-015
+export async function conveneOnPetition(form: FormData): Promise<void> {
+  const [entranceId, petitionId] = [text(form, "entrance"), petitionIdOf(text(form, "petition"))];
+  if (!UUID.test(entranceId) || !petitionId) redirect("/my");
+  const page = petitionHref(entranceId, petitionId)!;
+  const body = conveningOf({ demandUnmet: text(form, "demandUnmet"), demandServedOn: text(form, "demandServedOn"), mode: text(form, "mode"),
+    place: text(form, "place"), scheduledAt: text(form, "scheduledAt"), urgent: form.get("urgent") === "on", urgencyReason: text(form, "urgencyReason") });
+  if ("refused" in body) return answer({ page, refused: body.refused });
+  const r = await api.POST("/api/assembly/entrances/{entranceId}/petitions/{petitionId}/assembly", { params: { path: { entranceId, petitionId } }, body }).catch(() => null);
+  // no answer: the assembly may be convened — and it is convened once
+  if (!r) return answer({ page, refused: unknownOutcome("свикването") });
+  return answer(r.data ? { page, done: convenedSaid(r.data) } : { page, refused: conveningRefused(r) });
 }
 
 /**

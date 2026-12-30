@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
 import zues.app.registry.Units
+import zues.charges.absentShareOf
+import zues.charges.requireAbsentShare
 import zues.charges.requireBusinessMultiple
 import zues.law.AllocationKey
 import zues.law.CATALOGUE_VERSION
@@ -73,6 +75,8 @@ data class RecordTariffVersion(
     val keyDecisionId: String? = null,
     /** The multiple of each business unit, set by the version's own decision (PM-FEE-010); none where no unit pays one. */
     val businessMultiples: List<UnitMultiple>? = null,
+    /** The share of a person's weight an absent person pays, as the version's own decision set it; only before the exemption's repeal (PM-FEE-006). */
+    val absentShare: String? = null,
 )
 
 data class TariffVersionView(
@@ -86,10 +90,12 @@ data class TariffVersionView(
     val basisSupersededBy: String? = null,
     /** Each business unit's multiple, under [decisionId] (PM-FEE-010); empty where the version sets none. */
     val businessMultiples: List<UnitMultiple> = emptyList(),
+    /** The reduced share for absent persons under [decisionId] (PM-FEE-006); none = the full exemption. */
+    val absentShare: String? = null,
 )
 
 /** The adopted tariff as stored in the row's `lines` column; a row recorded before CHG-BIZ reads with no multiples. */
-data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>, val businessMultiples: List<UnitMultiple> = emptyList())
+data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>, val businessMultiples: List<UnitMultiple> = emptyList(), val absentShare: String? = null)
 
 /**
  * Mapped unqualified; the search_path resolves `tariff_version` to `money.tariff_version`. Never altered. A version
@@ -160,6 +166,14 @@ class TariffVersions(
         }
         val splitKey = splitKeyBasis(entranceId, request, from)                            // Rule: PM-FEE-002, PM-FEE-003
         requireMultiples(entranceId, request, from)                                        // Rule: PM-FEE-010
+        val absentShare = request.absentShare?.let { text ->                              // Rule: PM-FEE-006
+            require(request.lines.any { it.key == AllocationKey.PER_PERSON.name }) {
+                "a reduced share for absence weighs persons, and this version adopts no per-person line (PM-FEE-006)"
+            }
+            // its last day too: an open or later end would carry the share past the exemption's repeal
+            val last = requireNotNull(to) { "a version with a reduced share for absence states its last month (PM-FEE-006)" }
+            absentShareOf(text).also { requireAbsentShare(it, request.decisionId, last.toString()) }.toPlainString()
+        }
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
             entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
@@ -172,11 +186,12 @@ class TariffVersions(
             ).apply {
                 if (splitKey != null) put("splitKey", splitKey)                            // only where one is needed: older bases unchanged
                 if (!request.businessMultiples.isNullOrEmpty()) put("businessMultiples", request.businessMultiples.sortedBy { it.unitId })   // Rule: PM-FEE-010, PM-FEE-014
+                if (absentShare != null) put("absentShare", absentShare)                  // Rule: PM-FEE-006, PM-FEE-014
             },
         )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
-            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption, request.businessMultiples.orEmpty()))),
+            JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption, request.businessMultiples.orEmpty(), absentShare))),
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION,
         )
         aggregates.insert(row)
@@ -264,6 +279,7 @@ class TariffVersions(
             id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption,
             decisions.supersededBy(entranceId, decisionId),                                  // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
             tariff.businessMultiples,
+            tariff.absentShare,
         )
     }
 

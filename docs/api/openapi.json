@@ -2620,6 +2620,12 @@
       },
       "ChargeRunRequest": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
+          "absentShareDecisionId": {
+            "type": "string"
+          },
           "businessMultiplier": {
             "format": "int32",
             "type": "integer"
@@ -4299,6 +4305,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4307,7 +4319,8 @@
           "matched",
           "reproduced",
           "rowsParsed",
-          "violations"
+          "violations",
+          "warnings"
         ],
         "type": "object"
       },
@@ -5133,7 +5146,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },
@@ -7340,7 +7354,8 @@
               "ANIMALS",
               "ABSENT_DAYS",
               "BUSINESS_USE",
-              "BUSINESS_MULTIPLE"
+              "BUSINESS_MULTIPLE",
+              "SEPARATE_STREET_ENTRANCE"
             ],
             "type": "string"
           },
@@ -10036,7 +10051,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },
@@ -10055,7 +10071,8 @@
                 "ANIMALS",
                 "ABSENT_DAYS",
                 "BUSINESS_USE",
-                "BUSINESS_MULTIPLE"
+                "BUSINESS_MULTIPLE",
+                "SEPARATE_STREET_ENTRANCE"
               ],
               "type": "string"
             },
@@ -11633,6 +11650,9 @@
       },
       "RecordTariffVersion": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
           "businessMultiples": {
             "items": {
               "$ref": "#/components/schemas/UnitMultiple"
@@ -13979,6 +13999,9 @@
       },
       "TariffVersionView": {
         "properties": {
+          "absentShare": {
+            "type": "string"
+          },
           "basisSupersededBy": {
             "type": "string"
           },
@@ -14334,6 +14357,9 @@
             },
             "type": "array"
           },
+          "persons": {
+            "type": "string"
+          },
           "totalMinor": {
             "format": "int64",
             "type": "integer"
@@ -14346,6 +14372,7 @@
           "chargeablePersons",
           "designation",
           "lines",
+          "persons",
           "totalMinor",
           "unitId"
         ],
