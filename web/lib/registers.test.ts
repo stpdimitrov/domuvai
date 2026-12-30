@@ -32,7 +32,7 @@ test("PM-REG-006 the screen reads the task, drafts only for a day asked, and sho
   assert.match(zmdt, /asOf \? reach\(\(\) => api\.GET\("\/api\/registry\/entrances\/\{entranceId\}\/zmdt-statements\/draft"/);
   assert.match(zmdt, /s\.basisHash\.slice/);
   assert.match(zmdt, /citedOf\(decisions\?\.data \?\? \[\], s\.decisionId\)/);
-  assert.match(zmdt, /task\.data\.dueOn \?.*срок още не е въведен/);   // no day is made up where the law holds none
+  assert.match(zmdt, /due\.day \?.*срок още не е въведен/);   // no day is made up where the law holds none
 });
 
 test("PM-REG-007 an application needs a decision, a count and a day; the acknowledgement a reference and a day", () => {
