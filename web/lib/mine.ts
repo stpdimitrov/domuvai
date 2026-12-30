@@ -5,6 +5,8 @@
  */
 import { COMPONENT, KEY, type StatementLine } from "./statement.ts";
 import { eur } from "./money.ts";
+import { ownerBlocks, type OwnerPeriod, type PeriodBlock } from "./arrearsByOwner.ts";
+import { figures, signatory, type Certificate } from "./certificate.ts";
 import { remissionText, type RemissionLine } from "./remission.ts";
 import { declarationHref } from "./myDeclaration.ts";
 import { buildingHref } from "./myBuilding.ts";
@@ -84,3 +86,21 @@ export const noRemissions = "Няма опростени суми";
  */
 // Rule: PM-FEE-018, PM-DEBT-010
 export const remissionLines = (remissions: RemissionLine[]): string[] => remissions.map((r) => remissionText(r, eur));
+
+/**
+ * Rule: PM-DEBT-012 — the unit's arrears per owner period, as the API serves them, the pre-transfer and post-transfer
+ * balances apart. The API names no one here, only ids, so an owner is said as one, with their share and no id.
+ */
+// Rule: PM-DEBT-012, PM-BOOK-011
+export function myArrears(periods: OwnerPeriod[], on: string): PeriodBlock[] {
+  const unnamed = Object.fromEntries(periods.flatMap((p) => p.owners.map((o) => [o.partyId, "собственик"])));
+  return ownerBlocks(periods, unnamed, on);
+}
+
+/**
+ * Rule: PM-DEBT-007 — each issued certificate of the unit, the latest first as listed: its day, its three figures as
+ * frozen at issue and who signed it — by the id the API serves, no name read from elsewhere.
+ */
+// Rule: PM-DEBT-007
+export const myCertificates = (issued: Certificate[]) =>
+  issued.map((c) => ({ id: c.certificateId, on: c.issuedOn.split("-").reverse().join("."), figures: figures(c), signed: signatory(c.issuedBy, undefined) }));

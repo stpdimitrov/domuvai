@@ -2854,6 +2854,9 @@ def petitions_screen(api, web, entrance, signed_in, owner=None):
         s, _, again = submit_form(web, here, fetch(web, here)[1], "Подпиши петицията", {})
         failures += [] if s == 200 and word(visible_text(again)) else [f"{here}: signing a second time answered HTTP {s} without the API's words"]
         failures += [] if len(json.loads(fetch(api, f"/api/assembly/entrances/{entrance}/petitions/{petition}")[1])["signatories"]) == 1 else [f"{here}: a second signature was taken"]
+        # WEB-159 (PM-GA-003) — the resident's page of the same petition offers convening only while the API holds it unlocked
+        mine = fetch(web, f"/my/building/{entrance}/petition?id={petition}", headers=owner)[1]
+        failures += [] if subject in visible_text(mine) and ('name="demandServedOn"' in mine) == (weighed["unlocked"] and not weighed.get("assemblyId")) else [f"/my/building petition {petition}: the convening form does not follow the API's unlocked"]
         # PM-GA-003 — locked while the owner holds less than the threshold (the API's call): convening is refused in its words, the form kept
         if weighed["unlocked"]:
             print("—   /entrance/petitions  convening NOT checked: the seeded owner's petition is unlocked, and convening would add an assembly to the demo")
@@ -3603,7 +3606,7 @@ def passport_assets_screen(web, entrance, signed_in):
     return failures
 
 
-def my_statement_screen(web, owner):
+def my_statement_screen(api, web, entrance, owner):
     """
     WEB-87 (PM-FEE-018, PM-DEBT-010) — `/my/statement/{unitId}`: the seeded owner, signed in, follows Начало's link to
     the statement of the unit they hold and reads its remissions apart from its charges. The seed remits nothing (no
@@ -3622,6 +3625,18 @@ def my_statement_screen(web, owner):
     missing = [w for w in want if w not in text]
     failures = [f"{link.group(1)}: HTTP {status}"] if status != 200 else []
     failures += [f"{link.group(1)}: does not show {w!r}" for w in missing]
+    # WEB-159 (PM-DEBT-012, PM-DEBT-007) — the unit's arrears per owner period and its certificates, as the API serves them
+    unit = link.group(1).rsplit("/", 1)[1]
+    a_status, a_raw = fetch(api, f"/api/money/units/{unit}/arrears-by-owner")
+    c_status, c_raw = fetch(api, f"/api/money/entrances/{entrance}/units/{unit}/obligation-certificates")
+    if a_status != 200 or c_status != 200:
+        failures.append(f"GET arrears-by-owner / obligation-certificates of the owner's unit: HTTP {a_status} / {c_status}")
+    else:
+        split, issued = json.loads(a_raw), json.loads(c_raw)
+        want = ["Задължения по собственици", f"Общо {eur(split['totalMinor'])}", "Удостоверения за задължения"]
+        want += [f"остава {eur(p['outstandingMinor'])}" for p in split["periods"]]
+        want += [f"Дължимо към датата на удостоверението: {eur(c['netMinor'])}" for c in issued] or ["Няма издадени удостоверения"]
+        failures += [f"{link.group(1)}: does not show {w!r} (PM-DEBT-012/007)" for w in want if w not in text]
     print(f"{'ok ' if not failures else 'BAD'} /my/statement  the owner's statement, its remissions apart (none seeded)")
     return failures
 
@@ -4377,7 +4392,7 @@ def main():
     failures += [] if shown else [f"/entrance/fund: the month of the fund's payout does not show {payout!r}"]
     print(f"{'ok ' if shown else 'BAD'} /entrance/fund  the fund's payout in the journal of its month")
 
-    failures += my_statement_screen(web, owner)
+    failures += my_statement_screen(api, web, entrance, owner)
     failures += my_declaration_screen(web, owner)
     failures += my_building_screen(web, owner)
     failures += my_defects_screen(web, owner)
