@@ -48,5 +48,5 @@ test("PM-SEC-001 a refusal is shown in the API's own words, led by its rule", ()
 });
 
 test("PM-SEC-004 the web names no author of an entry: who made it is the sign-in's, recorded by the API", () => {
-  assert.doesNotMatch(source("entrance/household/birth.ts") + source("entrance/fund/handover/paperAct.ts"), /recordedBy/);
+  assert.doesNotMatch(source("entrance/household/birth.ts") + source("entrance/fund/handover/recordPaperAct.ts"), /recordedBy/);
 });
