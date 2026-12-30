@@ -49,7 +49,7 @@ class MinutesTest {
     fun `PM-GA-019 a last day on a weekend or a holiday rolls to the next working day, as the one deadline utility has it`() {
         assertThat(minutes("2026-11-14", null, "2026-11-23")).isEqualTo(Minutes("2026-11-23", overdue = false, late = false))   // day 7 a Saturday → Monday
         assertThat(minutes("2026-11-14", null, "2026-11-24")!!.overdue).isTrue()
-        assertThat(minutes("2026-12-17", null, "2026-12-28")!!.dueOn).isEqualTo("2026-12-28")                                   // day 7 Christmas Eve
+        assertThat(minutes("2026-12-17", null, "2026-12-29")!!.dueOn).isEqualTo("2026-12-29")                                   // day 7 Christmas Eve; the 28th stands in for Saturday 26th
     }
 
     @Test

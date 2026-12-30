@@ -51,4 +51,46 @@ class SysDeadlinesTest {
         assertTrue(meta.todoLegal!!.contains("PM-SYS-005"))
         assertTrue(meta.source.contains("чл. 154"))
     }
+
+    @Test
+    fun `PM-SYS-005 Orthodox Easter is computed by the Julian computus in the Gregorian calendar`() {
+        assertEquals(java.time.LocalDate.parse("2024-05-05"), orthodoxEaster(2024))
+        assertEquals(java.time.LocalDate.parse("2025-04-20"), orthodoxEaster(2025))
+        assertEquals(java.time.LocalDate.parse("2026-04-12"), orthodoxEaster(2026))
+        assertEquals(java.time.LocalDate.parse("2027-05-02"), orthodoxEaster(2027))
+    }
+
+    @Test
+    fun `PM-SYS-005 Orthodox Easter Monday 2027-05-03 is a non-working day`() {
+        assertTrue(isStatutoryNonWorkingDay("2027-05-03", "2027-05-03"))
+        assertEquals("Велики понеделник", statutoryHolidaysOn("2027-05-03")["05-03"])
+        assertEquals("Разпети петък", statutoryHolidaysOn("2027-04-30")["04-30"])
+        assertFalse(isStatutoryNonWorkingDay("2026-05-04", "2026-05-04")) // a Monday that is no holiday
+    }
+
+    @Test
+    fun `PM-SYS-005 a deadline that ends on Good Friday moves to the following Tuesday`() {
+        // 2026-04-10 is Разпети петък; Saturday to Easter Monday follow, so the term ends on Tuesday 14 April.
+        assertEquals("2026-04-14", statutoryDeadline("2026-04-03", 7, "2026-04-03"))
+    }
+
+    @Test
+    fun `PM-SYS-005 a holiday on a Saturday makes the next Monday non-working from 2017`() {
+        // 25 Dec 2027 is a Saturday and 26 Dec a Sunday: Monday 27 and Tuesday 28 stand in for them.
+        assertTrue(isStatutoryNonWorkingDay("2027-12-27", "2027-12-27"))
+        assertTrue(isStatutoryNonWorkingDay("2027-12-28", "2027-12-28"))
+        assertFalse(isStatutoryNonWorkingDay("2027-12-29", "2027-12-29"))
+        // 1 May 2027 is a Saturday; Monday is Easter Monday already, so Tuesday 4 May stands in.
+        assertTrue(isStatutoryNonWorkingDay("2027-05-04", "2027-05-04"))
+        // before 2017 there is no substitution: 1 Jan 2011 was a Saturday, Monday 3 Jan was a working day.
+        assertFalse(isStatutoryNonWorkingDay("2011-01-03", "2011-01-03"))
+        // and a law date before 2017 reads no substitution for a later holiday.
+        assertFalse(isStatutoryNonWorkingDay("2027-12-27", "2016-12-31"))
+    }
+
+    @Test
+    fun `PM-GA-014 the sitting the day after a Holy Saturday sitting is held on the Tuesday after Easter Monday`() {
+        // 2026-04-11 is Велика събота: the next day is Easter Sunday, then Easter Monday, so the sitting is on 14 April.
+        assertEquals("2026-04-14", statutoryDeadline("2026-04-11", 1, "2026-04-11"))
+    }
 }

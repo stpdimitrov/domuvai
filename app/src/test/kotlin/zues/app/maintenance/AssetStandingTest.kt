@@ -194,9 +194,9 @@ class AssetStandingTest {
 
     @Test
     fun `PM-SYS-005 an inspection due on a weekend or holiday is due the next working day, and is not overdue before it`() {
-        // twelve months from 2025-12-25 is a holiday, then another, then a weekend
+        // twelve months from 2025-12-25 is a holiday, then another, then a weekend, then Monday standing in for Saturday 26th
         val on = LocalDate.of(2025, 12, 25)
-        val due = LocalDate.of(2026, 12, 28)
+        val due = LocalDate.of(2026, 12, 29)
         assertThat(nextDue(AssetType.LIFT, on, null)).isEqualTo(due)
         val lift = asset(AssetType.LIFT, listOf(inspection(on, due), check(due.minusDays(5))), listOf(contract("ДАМТН-123").copy(validFrom = on)))
         assertThat(assetStanding(lift, due).compliant).isTrue()

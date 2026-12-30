@@ -22,7 +22,7 @@ class ProtocolNoticeTest {
         }
         assertThat(annulmentCloses("2026-11-03")).isEqualTo("2026-12-03")                     // a Thursday: as counted
         assertThat(annulmentCloses("2026-11-05")).isEqualTo("2026-12-07")                     // the last day a Saturday → Monday
-        assertThat(annulmentCloses("2026-11-24")).isEqualTo("2026-12-28")                     // Christmas Eve → past Christmas
+        assertThat(annulmentCloses("2026-11-24")).isEqualTo("2026-12-29")                     // Christmas Eve → past Christmas and Monday 28th, standing in for Saturday 26th
     }
 
     @Test
