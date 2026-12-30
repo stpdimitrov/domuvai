@@ -3714,6 +3714,39 @@ def my_defects_screen(web, owner):
     return failures
 
 
+def my_fund_screen(web, owner):
+    """
+    WEB-160 (PM-FUND-004, PM-FUND-010, PM-FEE-020, PM-DOC-001, PM-ORG-008) — `/my/building/{entranceId}/fund`: the seeded
+    owner follows the links from Начало and reads the fund's account, the common income, the seeded handover statement
+    opened with its signatures and paper act, their own documents (the defect photo my_defects_screen filed) and the
+    common parts — with no party id on either page. Every read is already in CALLS.
+    """
+    if not owner:
+        print("—   /my/building fund  NOT checked: no seeded owner signed in")
+        return []
+    link = re.search(r'href="(/my/building/[0-9a-f-]{36})"', fetch(web, "/my", headers=owner)[1])
+    if not link:
+        return ["/my: no link to the seeded owner's entrance"]
+    path = link.group(1) + "/fund"
+    failures = [] if f'href="{path}"' in fetch(web, link.group(1), headers=owner)[1] else [f"{link.group(1)}: no link to the fund page"]
+    status, page = fetch(web, path, headers=owner)
+    text = visible_text(page)
+    failures += [f"{path}: HTTP {status}"] if status != 200 else []
+    want = ["Фонд и документи", "Банкови сметки", "Сметка на фонд „Ремонт и обновяване“", "Приходи от общи части", "Предаване на фонда",
+            "Документи", "Снимка на дефект", "Общи части", "История на регистъра"]
+    failures += [f"{path}: does not show {w!r}" for w in want if w not in text]
+    one = re.search(r'href="(/my/building/[0-9a-f-]{36}/fund\?statement=[0-9a-f-]{36})"', page)
+    if not one:
+        return failures + [f"{path}: the seeded handover statement is not listed to the owner"]
+    opened_status, opened = fetch(web, one.group(1), headers=owner)
+    opened_text = visible_text(opened)
+    failures += [f"{one.group(1)}: HTTP {opened_status}"] if opened_status != 200 else []
+    failures += [f"{one.group(1)}: does not show {w!r}" for w in ("Крайно салдо", "Подписи на страните", "Хартиен акт за предаване") if w not in opened_text]
+    failures += [f"{one.group(1)}: names a party ({f!r})" for f in ("PartyId", "recordedBy") if f in opened]
+    print(f"{'ok ' if not failures else 'BAD'} PM-FUND-010 {path}  the owner's fund, documents and common parts, a handover opened")
+    return failures
+
+
 def remission_screen(web, entrance):
     """
     WEB-83 (PM-DEBT-010) — `/debts`: a unit's remission form, opened from its row, posted as a browser with no script
@@ -4381,6 +4414,7 @@ def main():
     failures += my_declaration_screen(web, owner)
     failures += my_building_screen(web, owner)
     failures += my_defects_screen(web, owner)
+    failures += my_fund_screen(web, owner)
     failures += units_screen(api, web, entrance, signed_in=bool(args.user), owner=owner)
     failures += owner_arrears_screen(api, web, entrance)
     failures += registry_screen(web=web, api=api, signed_in=bool(args.user), entrance=entrance, administrator=administrator, owner=owner, nobody=nobody, owner_party=args.owner_party)   # last: it registers an entrance
