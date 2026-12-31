@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { currentSession } from "@/lib/auth/server";
 import { unansweredBy } from "@/lib/refusal";
 import { ANSWER_COOKIE, decodeAnswer, filedText, KIND, NOT_YOURS, standingLines, WHY } from "@/lib/myDeclaration";
@@ -23,7 +24,8 @@ export default async function MyDeclaration({ params }: { params: Promise<{ unit
   const mine = session ? await api.GET("/api/registry/me/units", {}).catch(() => null) : null;
   const row = mine?.data?.find((r) => r.unitId === unitId && (r.titleRole === "OWN" || r.titleRole === "USR"));
   if (!session || !row) {
-    const why = !session ? "Тук не се влиза с профил." : !mine?.data ? "Обектите ви не са налични. Опитайте отново по-късно." : NOT_YOURS;
+    const why = !session ? "Тук не се влиза с профил." : !mine?.data ? "Обектите ви не са налични. Опитайте отново по-късно."
+      : occupantOnly(mine.data, { unitId }) ? occupantRefusal("декларациите за обекта") : NOT_YOURS;
     return <>{back}<h1>Декларация за книгата</h1><p>{why}</p></>;
   }
   // Rule: PM-BOOK-009 — where the unit's declarations stand is the API's; it serves the list to the manager, the board and

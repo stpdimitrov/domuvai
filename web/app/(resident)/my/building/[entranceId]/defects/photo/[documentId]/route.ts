@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { ownPhoto, SHOWN_PHOTO } from "@/lib/myDefects";
 import { unansweredBy } from "@/lib/refusal";
 
@@ -12,6 +13,9 @@ const said = (text: string, status: number) =>
 // Rule: PM-MNT-014, PM-SEC-002
 export async function GET(_: Request, { params }: { params: Promise<{ entranceId: string; documentId: string }> }) {
   const { entranceId, documentId } = await params;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for neither read below
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(held?.data, { entranceId })) return said(occupantRefusal("снимката"), 403);
   const mine = await api.GET("/api/maintenance/entrances/{entranceId}/defect-reports/mine", { params: { path: { entranceId } } }).catch(() => null);
   if (!mine?.data) return said(unansweredBy(mine, "сигналите ви"), mine?.response.status ?? 502);
   if (!ownPhoto(mine.data, documentId)) return said("Няма такава снимка към вашите сигнали.", 404);
