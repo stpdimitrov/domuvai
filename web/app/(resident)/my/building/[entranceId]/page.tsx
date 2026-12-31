@@ -6,6 +6,7 @@ import { assemblyLines, decisionHistory, fundFacts, notShown, planSummary, rules
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
 import { openPetition } from "./actions";
 import Notices from "../../Notices";
+import Units from "./Units";
 
 /**
  * Rule: PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011, PM-SYS-015 — Моят вход: what the resident may read of the
@@ -106,6 +107,8 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
         {!fund?.data ? <p>{notShown(fund, "фонда")}</p>
           : <ul>{fundFacts(fund.data).map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul>}
       </section>
+
+      <Units entranceId={entranceId} />
 
       <section className="period">
         <h2>Правилник за вътрешния ред</h2>

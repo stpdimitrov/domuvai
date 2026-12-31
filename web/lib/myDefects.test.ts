@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { captureOf, exifCapturedAt, myDefectLines, reportOf } from "./myDefects.ts";
+import { captureOf, exifCapturedAt, myDefectLines, ownPhoto, photoHref, reportOf, SHOWN_PHOTO } from "./myDefects.ts";
 
 /** A JPEG holding only an EXIF block with DateTimeOriginal and, when given, OffsetTimeOriginal (little-endian). */
 function jpeg(taken: string, offset = ""): Uint8Array {
@@ -33,11 +34,20 @@ test("PM-MNT-014 a report names one place and what is wrong", () => {
 });
 
 test("PM-MNT-014 one's own reports show status, urgency class, due day and overdue as the API said", () => {
-  const report = (over: object) => ({ defectReportId: "r", description: "тече", reportedOn: "2026-12-01", status: "REPORTED", overdue: false, ...over }) as unknown as Parameters<typeof myDefectLines>[0][number];
+  const report = (over: object) => ({ defectReportId: "r", description: "тече", reportedOn: "2026-12-01", status: "REPORTED", overdue: false, photoDocumentIds: [], ...over }) as unknown as Parameters<typeof myDefectLines>[0][number];
   const [newer, older] = myDefectLines(
     [report({ commonPart: "покрив" }), report({ reportedOn: "2026-12-10", unitId: "u1", status: "TRIAGED", urgency: "URGENT", dueOn: "2026-12-12", overdue: true })],
     () => "ап. 3",
   );
   assert.deepEqual([newer.how, newer.status, newer.overdue], ["10.12.2026 · ап. 3 · спешен · срок 12.12.2026", "класифициран", true]);
   assert.deepEqual([older.how, older.status, older.overdue], ["01.12.2026 · покрив · още не е класифициран", "подаден", false]);
+});
+
+test("PM-MNT-014 a resident sees the photographs of their own reports, and no other document is asked for", () => {
+  const reports = [{ photoDocumentIds: ["d1", "d2"] }] as unknown as Parameters<typeof ownPhoto>[0];
+  assert.deepEqual([ownPhoto(reports, "d2"), ownPhoto(reports, "d3"), ownPhoto([], "d1")], [true, false, false]);
+  assert.equal(photoHref("e/1", "d1"), "/my/building/e%2F1/defects/photo/d1");
+  assert.ok(SHOWN_PHOTO.test("image/jpeg") && !SHOWN_PHOTO.test("image/svg+xml") && !SHOWN_PHOTO.test("text/html"));
+  const route = readFileSync(new URL("../app/(resident)/my/building/[entranceId]/defects/photo/[documentId]/route.ts", import.meta.url), "utf8");
+  assert.ok(route.indexOf("!ownPhoto(mine.data, documentId)) return") > 0 && route.indexOf("!ownPhoto(") < route.indexOf("/documents/{documentId}/content"));
 });

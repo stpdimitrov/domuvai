@@ -5,7 +5,10 @@ import { api } from "@/lib/api/client";
 import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { assemblyFacts, attendanceLines, notShown, protocolNotice, proxyLines, quorumFacts } from "@/lib/myBuilding";
 import { ABSENTEE_HOW, absenteeItems, absenteeStanding, AGENT_KIND, ANSWER_COOKIE, decodeSaid, FORM, PROXY_WHY, SCOPE } from "@/lib/myParticipation";
+import { itemResult, paperLines, paperWindow, yearHeld, yearOf } from "@/lib/myResults";
+import { PAPER_DECISIONS } from "@/lib/paperDecision";
 import { appointMyProxy } from "../../actions";
+import History from "./History";
 
 /**
  * Rule: PM-SEC-002, PM-GA-020, PM-BOOK-011, PM-SYS-015 — one assembly as the resident reads it: when, where, how, its
@@ -15,14 +18,16 @@ import { appointMyProxy } from "../../actions";
  * Rule: PM-GA-009 — the resident appoints their own proxy for it with one plain form (WEB-112), the API's answer said
  * in its words. Rule: PM-GA-017, PM-GA-018 — each item the API tagged for absentee ballots, with the window's last day
  * as the API's decision names it, and how such a ballot is cast: a signed declaration, never a click here.
+ * Rule: PM-VOTE-013, PM-GA-023, PM-GOV-014, PM-ORG-012 — how each item was decided, whether that year's assembly was
+ * held, and the decisions taken on paper (WEB-171), asked only once the assembly itself was given.
  */
-// Rule: PM-SEC-002, PM-GA-020, PM-BOOK-011, PM-SYS-015, PM-GA-009, PM-GA-012, PM-GA-017, PM-GA-018
+// Rule: PM-SEC-002, PM-GA-020, PM-BOOK-011, PM-SYS-015, PM-GA-009, PM-GA-012, PM-GA-017, PM-GA-018, PM-VOTE-013, PM-GA-023, PM-GOV-014, PM-ORG-012
 export default async function MyAssembly({ params }: { params: Promise<{ entranceId: string; assemblyId: string }> }) {
   await connection();
   const { entranceId, assemblyId } = await params;
   // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
-  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
-  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Общо събрание</h1><p>{occupantRefusal("събранието")}</p></>;
+  const mine = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(mine?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Общо събрание</h1><p>{occupantRefusal("събранието")}</p></>;
   const path = { params: { path: { entranceId, assemblyId } } };
   const [assembly, posting, quorum, attendance, proxies] = await Promise.all([
     api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}", path).catch(() => null),
@@ -37,8 +42,18 @@ export default async function MyAssembly({ params }: { params: Promise<{ entranc
   const notice = protocolNotice(posting);
   const meter = quorum?.data ? quorumFacts(quorum.data) : null;
   const tagged = absenteeItems(assembly.data);
-  const windows = await Promise.all(tagged.map((i) =>
-    api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", { params: { path: { entranceId, assemblyId, itemId: i.id } } }).catch(() => null)));
+  const items = [...assembly.data.agenda].sort((x, y) => x.ordinal - y.ordinal);
+  const year = yearOf(assembly.data.scheduledAt);
+  const [decisions, held, papers] = await Promise.all([
+    Promise.all(items.map((i) =>
+      api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision", { params: { path: { entranceId, assemblyId, itemId: i.id } } }).catch(() => null))),
+    api.GET("/api/assembly/entrances/{entranceId}/years/{year}", { params: { path: { entranceId, year } } }).catch(() => null),
+    api.GET("/api/assembly/entrances/{entranceId}/paper-decisions", { params: { path: { entranceId } } }).catch(() => null),
+  ]);
+  const windows = tagged.map((t) => decisions[items.findIndex((i) => i.id === t.id)]);
+  const onPaper = papers?.data ? paperLines(papers.data) : null;
+  const postings = await Promise.all((onPaper ?? []).map((d) =>
+    api.GET("/api/assembly/entrances/{entranceId}/paper-decisions/{paperDecisionId}/protocol-posting", { params: { path: { entranceId, paperDecisionId: d.id } } }).catch(() => null)));
   const said = decodeSaid((await cookies()).get(ANSWER_COOKIE)?.value, `/my/building/${entranceId}/assembly/${assemblyId}`);
   return (
     <>
@@ -66,6 +81,20 @@ export default async function MyAssembly({ params }: { params: Promise<{ entranc
         {!proxies?.data ? <p>{notShown(proxies, "пълномощните")}</p>
           : proxies.data.length === 0 ? <p>Няма вписани пълномощни.</p>
           : <ul>{proxyLines(proxies.data).map((l) => <li key={l.key}><span>{l.text}<small>{l.note}</small></span></li>)}</ul>}
+      </section>
+      <section className="period">
+        <h2>Резултати от гласуването</h2>
+        {items.length === 0 ? <p>Няма точки в дневния ред.</p> : items.map((i, n) => {
+          const result = itemResult(decisions[n]);
+          return (
+            <div key={i.id}>
+              <h3>{i.ordinal}. {i.text}</h3>
+              {"said" in result ? <p>{result.said}</p> : <ul>{result.facts.map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul>}
+            </div>
+          );
+        })}
+        <h3>Годишно общо събрание</h3>
+        <p>{yearHeld(held)}</p>
       </section>
       {tagged.length > 0 && (
         <section className="period">
@@ -102,6 +131,13 @@ export default async function MyAssembly({ params }: { params: Promise<{ entranc
         {"said" in notice ? <p>{notice.said}</p>
           : <ul>{notice.facts.map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul>}
       </section>
+      <section className="period">
+        <h2>Решения, вписани от хартиени протоколи</h2>
+        {!onPaper ? <p>{notShown(papers, PAPER_DECISIONS)}</p>
+          : onPaper.length === 0 ? <p>Няма вписани такива решения.</p>
+          : <ul>{onPaper.map((d, n) => <li key={d.id}><span>{d.title}<small>{d.text}</small>{d.type && <small>{d.type}</small>}<small>{paperWindow(postings[n])}</small></span></li>)}</ul>}
+      </section>
+      <History entranceId={entranceId} assemblyId={assemblyId} papers={onPaper ?? []} />
     </>
   );
 }

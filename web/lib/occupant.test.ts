@@ -42,7 +42,7 @@ async function run(file: string, rows: object[]) {
     }
     const exports: Record<string, unknown> = {};
     new Function("require", "exports", code)((name: string) => modules.get(name), exports);
-    return exports.default as Page;
+    return (exports.default ?? exports.GET) as Page;
   };
   const text: string[] = [];
   const hrefs: string[] = [];
@@ -56,14 +56,18 @@ async function run(file: string, rows: object[]) {
     await walk(props.children);
   };
   const page = await load(new URL(`../app/(resident)/${file}`, import.meta.url));
-  await walk(await page({ params: Promise.resolve({ entranceId: E, unitId: U, assemblyId: U, documentId: U }), searchParams: Promise.resolve({ entrance: E, id: U }), children: null }));
+  const params = Promise.resolve({ entranceId: E, unitId: U, assemblyId: U, documentId: U });
+  if (file.endsWith("route.ts")) {
+    const answer = await (page as unknown as (request: unknown, context: unknown) => Promise<Response>)(null, { params });
+    text.push(await answer.text());
+  } else await walk(await page({ params, searchParams: Promise.resolve({ entrance: E, id: U }), children: null }));
   return { asked, hrefs, text: text.join(" ") };
 }
 
 const UNITS = "/api/registry/me/units";   // the asker's own rows: how a page knows the role
 const GRANTED = [UNITS, "/api/money/units/{unitId}/statement", "/api/assembly/entrances/{entranceId}/posted-notices"];
 const PAGES = ["layout.tsx", "my/page.tsx", "my/statement/[unitId]/page.tsx", "my/assistant/page.tsx", "my/declaration/[unitId]/page.tsx",
-  "my/building/[entranceId]/page.tsx", "my/building/[entranceId]/assembly/[assemblyId]/page.tsx", "my/building/[entranceId]/defects/page.tsx",
+  "my/building/[entranceId]/page.tsx", "my/building/[entranceId]/assembly/[assemblyId]/page.tsx", "my/building/[entranceId]/defects/page.tsx", "my/building/[entranceId]/defects/photo/[documentId]/route.ts",
   "my/building/[entranceId]/execution/page.tsx", "my/building/[entranceId]/finances/page.tsx", "my/building/[entranceId]/fund/page.tsx", "my/building/[entranceId]/petition/page.tsx"];
 const OPEN = new Set(["layout.tsx", "my/page.tsx", "my/statement/[unitId]/page.tsx"]);
 

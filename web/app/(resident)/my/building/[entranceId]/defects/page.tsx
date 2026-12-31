@@ -3,13 +3,13 @@ import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
 import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { notShown } from "@/lib/myBuilding";
-import { myDefectLines } from "@/lib/myDefects";
+import { myDefectLines, photoHref } from "@/lib/myDefects";
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
 import { reportDefect } from "./actions";
 
 /**
  * Rule: PM-MNT-014, PM-DOC-009, PM-SYS-015 — Дефекти: a resident reports a defect with photographs and its place, and
- * sees their own reports with their status. The units offered are those they hold here; the API decides every read and
+ * sees their own reports with their status and photographs. The units offered are those they hold here; the API decides every read and
  * write. Server-rendered, no client script.
  */
 // Rule: PM-MNT-014, PM-DOC-009, PM-SYS-015
@@ -51,7 +51,17 @@ export default async function MyDefects({ params }: { params: Promise<{ entrance
         {!mine?.data ? <p>{notShown(mine, "сигналите ви")}</p>
           : mine.data.length === 0 ? <p>Не сте подавали сигнали.</p>
           : <ul>{myDefectLines(mine.data, (id) => units.get(id)).map((d) => (
-              <li key={d.id}><span>{d.what}<small>{d.how}</small></span><b>{d.status}{d.overdue ? " · просрочен" : ""}</b></li>
+              <li key={d.id}>
+                <span>{d.what}<small>{d.how}</small>
+                  {/* closed until asked for: a lazy picture inside it is not downloaded before (PM-SYS-015) */}
+                  {d.photos.length > 0 && (
+                    <details><summary>Снимки: {d.photos.length}</summary>
+                      {d.photos.map((p, n) => <img key={p} src={photoHref(entranceId, p)} alt={`Снимка ${n + 1}`} loading="lazy" style={{ maxWidth: "100%" }} />)}
+                    </details>
+                  )}
+                </span>
+                <b>{d.status}{d.overdue ? " · просрочен" : ""}</b>
+              </li>
             ))}</ul>}
       </section>
     </>
