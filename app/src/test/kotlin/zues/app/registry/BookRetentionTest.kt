@@ -5,10 +5,18 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
+import zues.app.identity_org.MandateStanding
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -23,7 +31,10 @@ class BookRetentionTest {
     private val aggregates: JdbcAggregateTemplate = mock()
     private val household: HouseholdMemberRepository = mock()
     private val animals: AnimalRepository = mock()
-    private val retention = BookRetentionService(aggregates, household, animals)
+    private val store: BookRetentionStore = mock()
+    private val mandates: MandateStanding = mock()
+    private val clock = Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC)
+    private val retention = BookRetentionService(aggregates, household, animals, store, mandates, clock)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -48,6 +59,70 @@ class BookRetentionTest {
         whenever(aggregates.existsById(entranceId, Entrance::class.java)).thenReturn(true)
         whenever(aggregates.update(any<Any>())).thenAnswer { it.arguments[0].also { row -> updates += row } }
         whenever(animals.update(any())).thenAnswer { (it.arguments[0] as Animal).also { row -> updates += row } }
+        whenever(store.anonymiseStay(any(), any())).thenReturn(true)
+        whenever(store.clearContacts(any(), any(), any())).thenReturn(true)
+    }
+
+    private fun stay(stayTo: String, entered: String = stayTo) = NamedStay(UUID.randomUUID(), LocalDate.parse(stayTo), LocalDate.parse(entered))
+
+    @Test
+    fun `PM-BOOK-010 a temporary occupant's name is anonymised after the window from the stay's last day`() {
+        val over = stay("2026-06-30")
+        whenever(store.namedStays(entranceId)).thenReturn(listOf(over))
+        holding()
+
+        assertThat(on("2026-09-29").temporaryOccupantsAnonymised).isZero()
+        verify(store, never()).anonymiseStay(any(), any())
+        assertThat(on("2026-09-30").temporaryOccupantsAnonymised).isEqualTo(1)
+        verify(store).anonymiseStay(over.id, LocalDate.parse("2026-09-30"))
+    }
+
+    @Test
+    fun `PM-BOOK-010 a current temporary stay is untouched, and one entered late is dated from its entry`() {
+        whenever(store.namedStays(entranceId)).thenReturn(listOf(stay("2027-01-15"), stay("2026-01-10", entered = "2026-09-01")))
+        holding()
+
+        assertThat(on("2026-11-30").temporaryOccupantsAnonymised).isZero()
+        verify(store, never()).anonymiseStay(any(), any())
+    }
+
+    @Test
+    fun `PM-BOOK-010 a former occupant's contacts are cleared after the window, a current resident's are not`() {
+        val former = UUID.randomUUID()
+        val current = UUID.randomUUID()
+        holding(residents = listOf(resident(former, validTo = movedOut), resident(current, validTo = movedOut), resident(current, validTo = null)))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(former, current))
+        whenever(store.titledParties(entranceId)).thenReturn(emptySet())
+        whenever(mandates.partiesNamed(entranceId)).thenReturn(emptyMap())
+
+        assertThat(on("2026-09-29").contactsCleared).isZero()
+        assertThat(on("2026-09-30").contactsCleared).isEqualTo(1)
+        verify(store).clearContacts(entranceId, former, LocalDate.parse("2026-09-30"))
+        verify(store, never()).clearContacts(any(), eq(current), any())
+    }
+
+    @Test
+    fun `PM-BOOK-010 a former owner's and a former officer's contacts are untouched`() {
+        val owner = UUID.randomUUID()
+        val officer = UUID.randomUUID()
+        holding(residents = listOf(resident(owner, validTo = movedOut), resident(officer, validTo = movedOut)))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(owner, officer))
+        whenever(store.titledParties(entranceId)).thenReturn(setOf(owner))
+        whenever(mandates.partiesNamed(entranceId)).thenReturn(mapOf(officer to listOf(UUID.randomUUID())))
+
+        assertThat(on("2027-06-01").contactsCleared).isZero()
+        verify(store, never()).clearContacts(any(), any(), any())
+    }
+
+    @Test
+    fun `PM-SEC-004 each pass records one count per field group`() {
+        holding(residents = listOf(resident(UUID.randomUUID(), validTo = movedOut)))
+        whenever(store.namedStays(entranceId)).thenReturn(emptyList())
+        on("2026-09-30")
+        verify(store).recordPass(eq(entranceId), eq(LocalDate.parse("2026-09-30")), eq(RetentionGroup.HOUSEHOLD), eq(1), anyOrNull())
+        RetentionGroup.entries.filter { it != RetentionGroup.HOUSEHOLD }.forEach {
+            verify(store).recordPass(eq(entranceId), eq(LocalDate.parse("2026-09-30")), eq(it), eq(0), anyOrNull())
+        }
     }
 
     @Test
@@ -81,8 +156,8 @@ class BookRetentionTest {
 
     @Test
     fun `PM-BOOK-010 each field group runs on its own window`() {
-        val longerForAnimals = object : BookRetentionService(aggregates, household, animals) {
-            override fun windowMonths(constant: String, on: LocalDate) = if (constant == "BOOK_RETENTION_ANIMAL_MONTHS") 6L else 3L
+        val longerForAnimals = object : BookRetentionService(aggregates, household, animals, store, mandates, clock) {
+            override fun windowMonths(group: RetentionGroup, on: LocalDate) = if (group == RetentionGroup.ANIMAL) 6L else 3L
         }
         holding(residents = listOf(resident(UUID.randomUUID(), validTo = movedOut)), pets = listOf(animal("VP-3", validTo = movedOut)))
 

@@ -26,7 +26,8 @@ data class TemporaryOccupant(
     val id: UUID,
     val entranceId: UUID,
     val unitId: UUID,
-    val displayName: String,
+    /** null once the retention has anonymised the entry (PM-BOOK-010) */
+    val displayName: String?,
     val from: LocalDate,
     val to: LocalDate,
     val corrects: UUID?,
@@ -51,7 +52,7 @@ class JdbcTemporaryOccupants(private val jdbc: JdbcTemplate, private val cipher:
         jdbc.update(
             """INSERT INTO registry.temporary_occupant (id, entrance_id, unit_id, display_name_sealed, stay_from, stay_to, corrects, entered_by, entered_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            entry.id, entry.entranceId, entry.unitId, cipher.seal(entry.entranceId, TEMPORARY_OCCUPANT_DISPLAY_NAME, entry.displayName),
+            entry.id, entry.entranceId, entry.unitId, cipher.seal(entry.entranceId, TEMPORARY_OCCUPANT_DISPLAY_NAME, requireNotNull(entry.displayName)),
             entry.from, entry.to, entry.corrects, entry.enteredBy, Timestamp.from(entry.enteredAt),
         )
         return entry

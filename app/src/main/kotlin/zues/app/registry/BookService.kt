@@ -57,7 +57,8 @@ class BookService(
                 ownerUserRights = rightsByUnit[unit.id].orEmpty().map {
                     BookOwnerUserRights(it.id, it.agreedOn, it.ownerPartyId, nameById[it.ownerPartyId], it.userPartyId, nameById[it.userPartyId], it.terms, it.documentRef)
                 },
-                temporaryOccupants = occupantsByUnit[unit.id].orEmpty().map { BookTemporaryOccupant(it.id, it.displayName, it.from, it.to) },
+                // Rule: PM-BOOK-010 — a stay the retention anonymised names no one, so the list of names leaves it out
+                temporaryOccupants = occupantsByUnit[unit.id].orEmpty().mapNotNull { o -> o.displayName?.let { BookTemporaryOccupant(o.id, it, o.from, o.to) } },
             )
         }
         return CondominiumBook(entranceId, on, entries, complete = entries.isNotEmpty() && entries.all { it.complete })

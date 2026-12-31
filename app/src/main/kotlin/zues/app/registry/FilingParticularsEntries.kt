@@ -55,7 +55,7 @@ internal val CONTACT_EMAIL = PersonalField("registry.party_contact_entry.email",
 /** A party's current contact document — its phone and e-mail as they now stand — is personal data too (PM-SEC-005, PM-SEC-010). */
 internal val PARTY_CONTACT = PersonalField("registry.party.contact")
 
-private val DOCUMENTS = ObjectMapper()
+internal val DOCUMENTS = ObjectMapper()
 
 /**
  * The party's current contact document as JSON text, opened through the field cipher under [entranceId], the party's own
@@ -64,6 +64,22 @@ private val DOCUMENTS = ObjectMapper()
 // Rule: PM-SEC-010
 internal fun currentContact(cipher: FieldCipher, entranceId: UUID, plain: String?, sealed: ByteArray?): String =
     sealed?.let { cipher.open(entranceId, PARTY_CONTACT, it) } ?: plain ?: "{}"
+
+/**
+ * Stores [document] as the party's current contact document, sealed under [entranceId], its own entrance — or none at
+ * all when it holds nothing (the retention, PM-BOOK-010, after it removed the phone and the e-mail).
+ */
+// Rule: PM-SEC-010
+internal fun storeContactDocument(jdbc: JdbcTemplate, cipher: FieldCipher, entranceId: UUID, partyId: UUID, document: ObjectNode) {
+    if (document.isEmpty) {
+        jdbc.update("UPDATE registry.party SET contact = NULL, contact_sealed = NULL WHERE id = ? AND entrance_id = ?", partyId, entranceId)
+    } else {
+        jdbc.update(
+            "UPDATE registry.party SET contact = NULL, contact_sealed = ? WHERE id = ? AND entrance_id = ?",
+            cipher.seal(entranceId, PARTY_CONTACT, DOCUMENTS.writeValueAsString(document)), partyId, entranceId,
+        )
+    }
+}
 
 /** The longest identifier or contact kept — a bound on a short text, no legal number. */
 const val FILING_TEXT_MAX = 200
