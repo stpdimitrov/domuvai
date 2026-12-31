@@ -39,7 +39,7 @@ class PolicyTest {
     fun `PM-SEC-001 the matrix is exactly these lines at this version — a change to it is a change to the number`() {
         val lines = Policy.MATRIX.map { "${it.action} ${it.role} ${it.ruleId}${if (it.ownUnitOnly) " own unit" else ""}${if (it.delegatedOnly) " delegated" else ""}" }
         assertThat(Policy.MATRIX_VERSION to lines).isEqualTo(
-            57 to listOf(
+            58 to listOf(
                 "READ_BOOK BM PM-BOOK-006",
                 "READ_BOOK MB PM-BOOK-006",
                 "READ_BOOK CTL PM-BOOK-006",
@@ -243,6 +243,9 @@ class PolicyTest {
                 "READ_PROCESSING_MODE CTL PM-AI-013",
                 "RECORD_PROVIDER_AGREEMENT SYS_ADMIN PM-AI-013",
                 "READ_PROVIDER_AGREEMENTS SYS_ADMIN PM-AI-013",
+                "INITIATE_PAYMENT OWN PM-SEC-001 own unit",
+                "INITIATE_PAYMENT USR PM-SEC-001 own unit",
+                "INITIATE_PAYMENT OCC PM-SEC-001 own unit",
                 "READ_RISK_BOARD PMC_STAFF PM-PMC-011 delegated",
             ) + listOf(
                 "READ_BOOK", "READ_UNIT_BOOK_DATA", "DISCLOSE_BOOK", "ANONYMISE_BOOK", "CONVENE_ASSEMBLY", "RECORD_PROXY", "KEEP_REGISTER",
@@ -312,7 +315,7 @@ class PolicyTest {
     }
 
     @Test
-    fun `PM-SEC-002 an occupant reads their own unit's charges and the posted notices and nothing else — no other unit's, no book, fund, assembly or vote`() {
+    fun `PM-SEC-002 an occupant reads their own unit's charges and the posted notices, pays their own unit's, and nothing else — no other unit's, no book, fund, assembly or vote`() {
         val occupant = holder(Role.OCC, setOf(flat1))
         assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
         assertThat(policy.decide(occupant, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat2), day).allowed).describedAs("another unit").isFalse()
@@ -321,9 +324,13 @@ class PolicyTest {
         assertThat(policy.decide(occupant, Action.READ_POSTED_NOTICES, Resource.OfEntrance(entrance), day)).isEqualTo(Decision(true, "PM-SEC-002", Role.OCC, Policy.MATRIX_VERSION))
         assertThat(policy.decide(occupant, Action.READ_POSTED_NOTICES, Resource.OfEntrance(another), day).allowed).describedAs("another entrance's notices").isFalse()
         assertThat(policy.decide(occupant, Action.READ_ASSEMBLY, Resource.OfEntrance(entrance), day).allowed).describedAs("the full assembly read").isFalse()
-        for (action in Action.entries - Action.READ_UNIT_CHARGES - Action.READ_POSTED_NOTICES)
+        // and pays into the fund for their own unit alone (RAIL-1b; PM-DEBT-003, PM-FEE-006 name occupants among those who carry the charges)
+        assertThat(policy.decide(occupant, Action.INITIATE_PAYMENT, Resource.OfUnit(entrance, flat1), day)).isEqualTo(Decision(true, "PM-SEC-001", Role.OCC, Policy.MATRIX_VERSION))
+        assertThat(policy.decide(occupant, Action.INITIATE_PAYMENT, Resource.OfUnit(entrance, flat2), day).allowed).describedAs("another unit's payment").isFalse()
+        for (action in Action.entries - Action.READ_UNIT_CHARGES - Action.READ_POSTED_NOTICES - Action.INITIATE_PAYMENT)
             for (resource in listOf(Resource.OfEntrance(entrance), Resource.OfUnit(entrance, flat1)))
                 assertThat(policy.decide(occupant, action, resource, day).allowed).describedAs("$action $resource").isFalse()
+        assertThat(policy.decide(occupant, Action.INITIATE_PAYMENT, Resource.OfEntrance(entrance), day).allowed).describedAs("the entrance as such").isFalse()
         // the stay over, the role is over
         val leftYesterday = person().also { holds(it, Role.OCC, setOf(flat1), until = day) }
         assertThat(policy.decide(leftYesterday, Action.READ_UNIT_CHARGES, Resource.OfUnit(entrance, flat1), day).allowed).isFalse()

@@ -235,6 +235,9 @@ enum class Action(val governedBy: String) {
 
     /** reading the deployment's record of its model providers' processing agreements */
     READ_PROVIDER_AGREEMENTS("PM-AI-013"),
+
+    /** initiating a payment from one's own unit into the entrance's fund account, through the sandbox rail (ADR-007) */
+    INITIATE_PAYMENT("PM-SEC-001"),
 }
 
 /**
@@ -333,7 +336,7 @@ class Policy(private val sources: List<RoleSource>) {
 
     companion object {
         /** Raised with every change to [MATRIX]; a test pins the content to the number (PM-SEC-001: testable and versioned). */
-        const val MATRIX_VERSION = 57
+        const val MATRIX_VERSION = 58
 
         /**
          * The book: the management board or the manager, the control board or the controller, and the owner for their
@@ -666,6 +669,13 @@ class Policy(private val sources: List<RoleSource>) {
             // the model provider's processing agreement: a fact of the deployment its administrator records and reads, no entrance's book (ADR-002, 2026-10-10)
             Permit(Action.RECORD_PROVIDER_AGREEMENT, Role.SYS_ADMIN, "PM-AI-013"),
             Permit(Action.READ_PROVIDER_AGREEMENTS, Role.SYS_ADMIN, "PM-AI-013"),
+            // a payment into the entrance's fund (RAIL-1b, ADR-007, sandbox only): whoever carries the unit's charges — "owners, users or
+            // occupants" (PM-DEBT-003, PM-FEE-006) — for their own unit only (PM-SEC-002). OCC is the recommended reading, recorded as an
+            // assumption under the owner's standing release (Stoyan, 2026-12-30: "Take recommended answers"); no legal sign-off. No office
+            // initiates another's payment, no firm's staff (no BM line, so none is derived), and no line for the agent (PM-AI-008)
+            Permit(Action.INITIATE_PAYMENT, Role.OWN, "PM-SEC-001", ownUnitOnly = true),
+            Permit(Action.INITIATE_PAYMENT, Role.USR, "PM-SEC-001", ownUnitOnly = true),
+            Permit(Action.INITIATE_PAYMENT, Role.OCC, "PM-SEC-001", ownUnitOnly = true),
             // the firm's risk board, per entrance: a staff member reads only the entrances their assignment there carries PMC_STAFF in (PM-PMC-007),
             // and only where the firm's checklist delegates it, as every staff line (PM-PMC-005) — no office of the entrance holds it (PM-PMC-011)
             Permit(Action.READ_RISK_BOARD, Role.PMC_STAFF, "PM-PMC-011", delegatedOnly = true),

@@ -6638,6 +6638,18 @@
         ],
         "type": "object"
       },
+      "InitiatePaymentRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amountMinor"
+        ],
+        "type": "object"
+      },
       "Inspection": {
         "properties": {
           "documentId": {
@@ -6811,6 +6823,45 @@
           "on",
           "policies",
           "status"
+        ],
+        "type": "object"
+      },
+      "IntentInitiated": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "basisHash": {
+            "type": "string"
+          },
+          "destinationIbanLast4": {
+            "type": "string"
+          },
+          "entranceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "intentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "unitId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "basisHash",
+          "destinationIbanLast4",
+          "entranceId",
+          "intentId",
+          "provider",
+          "unitId"
         ],
         "type": "object"
       },
@@ -38441,6 +38492,110 @@
         ]
       }
     },
+    "/api/rail/entrances/{entranceId}/units/{unitId}/payment-intents": {
+      "post": {
+        "operationId": "post_rail_entrances_entranceId_units_unitId_payment_intents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entranceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unitId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiatePaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntentInitiated"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; Idempotency-Key returns the intent already recorded; the sign-in stored as who initiated it",
+        "tags": [
+          "rail"
+        ],
+        "x-rules": [
+          "PM-SEC-001",
+          "PM-SEC-002",
+          "PM-PMC-007",
+          "PM-FEE-016"
+        ]
+      }
+    },
     "/api/registry/entrances": {
       "get": {
         "operationId": "get_registry_entrances",
@@ -42821,6 +42976,10 @@
     {
       "description": "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
       "name": "policy"
+    },
+    {
+      "description": "",
+      "name": "rail"
     },
     {
       "description": "Entrances, units, households, ownership, the Book of the Condominium. Owns ORG and BOOK.",

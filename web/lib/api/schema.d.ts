@@ -3368,6 +3368,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rail/entrances/{entranceId}/units/{unitId}/payment-intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; Idempotency-Key returns the intent already recorded; the sign-in stored as who initiated it */
+        post: operations["post_rail_entrances_entranceId_units_unitId_payment_intents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances": {
         parameters: {
             query?: never;
@@ -6085,6 +6102,10 @@ export interface components {
             passportMeasure?: string;
             purpose: string;
         };
+        InitiatePaymentRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+        };
         Inspection: {
             /** Format: uuid */
             documentId: string;
@@ -6135,6 +6156,19 @@ export interface components {
             policies: components["schemas"]["InsurancePolicy"][];
             /** @enum {string} */
             status: "COMPLIANT" | "NON_COMPLIANT";
+        };
+        IntentInitiated: {
+            /** Format: int64 */
+            amountMinor: number;
+            basisHash: string;
+            destinationIbanLast4: string;
+            /** Format: uuid */
+            entranceId: string;
+            /** Format: uuid */
+            intentId: string;
+            provider: string;
+            /** Format: uuid */
+            unitId: string;
         };
         InteractionEvidence: {
             basis: string;
@@ -24293,6 +24327,68 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_rail_entrances_entranceId_units_unitId_payment_intents: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                entranceId: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitiatePaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentInitiated"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
