@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, eur, isPeriod, monthName, reach, shiftPeriod as shift, thisPeriod, type EntranceAt } from "@/lib/console";
 import { unanswered, unansweredBy } from "@/lib/refusal";
-import { lineWords, missingReadingWords, multipleWords, runRequest } from "@/lib/basis";
+import { groundWords, lineWords, missingReadingWords, multipleWords, runRequest } from "@/lib/basis";
 import { idealSum, pctOf } from "@/lib/idealParts";
 import IssueForm from "./IssueForm";
 import { NONE_IN_FORCE, versionInForce } from "./version";
@@ -159,7 +159,7 @@ function Run({ view, period }: { view: Extract<Loaded, { kind: "ok" }>; period: 
               {[...version.lines.map(lineWords), ...version.consumption.map((m) => `${m.item} ${eur(m.priceMinor)}`)].join(" · ")}
             </div>
             <div style={{ font: "400 11.5px/1.5 'IBM Plex Mono', monospace", color: "#6B6F6C", marginTop: 4 }}>
-              По решение на общото събрание <code>{version.decisionId}</code> (PM-FEE-012). Сумите са на API и не се въвеждат тук.
+              {groundWords(version).head} <code>{groundWords(version).ref}</code>{groundWords(version).hash && <> · хеш на договора <code>{groundWords(version).hash}</code></>} (PM-FEE-012). Сумите са на API и не се въвеждат тук.
             </div>
             {supersededBasis(version) && <div className="badge warn" style={{ marginTop: 4 }}>{supersededBasis(version)}</div>}   {/* Rule: PM-FEE-012 — the decision was corrected (FEE-14) */}
             <div style={{ font: "400 12.5px/1.6 'IBM Plex Sans'", color: "#3D413E", marginTop: 8 }}>

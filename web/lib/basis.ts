@@ -15,6 +15,19 @@ const STREAM: Record<string, string> = { MANAGEMENT: "управление", MAI
 const KEY: Record<string, string> = { PER_PERSON: "живущ", PER_UNIT: "обект" };
 
 /**
+ * What the version in force rests on, in words: the general assembly's decision, or — a closed complex only — the clause
+ * of its registered management contract and the hash of the contract's stored copy (catalogue v1.10, the owner's
+ * assumption A3, released without legal sign-off).
+ */
+// Rule: PM-FEE-012
+export function groundWords(version: Pick<Schemas["TariffVersionView"], "decisionId" | "contractClause">): { head: string; ref: string; hash?: string } {
+  if (version.contractClause) {
+    return { head: "По клауза от вписания договор за управление", ref: version.contractClause.clauseRef, hash: version.contractClause.contractHash };
+  }
+  return { head: "По решение на общото събрание", ref: version.decisionId ?? "" };
+}
+
+/**
  * The multiple a unit pays on [version], in words: the version's own figure, as the API serves it — "—" where it sets
  * none, or where the unit is not in business use reached through the common parts (it pays the standard rate; [unit]
  * unread leaves the version's figure shown).

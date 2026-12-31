@@ -89,6 +89,15 @@ class BasisJsonTest {
     }
 
     @Test
+    fun `PM-FEE-012 a charge priced on a closed complex's contract clause keeps the clause and the contract's hash in its basis`() {
+        val clause = ContractClauseBasis("чл. 7", java.util.UUID.randomUUID(), "cd".repeat(32))
+        val json = ObjectMapper().readTree(BasisJson.of(run(10_000), contractClause = clause))
+        assertThat(json.get("contractClause").get("contractHash").asText()).isEqualTo("cd".repeat(32))
+        assertThat(json.get("contractClause").get("clauseRef").asText()).isEqualTo("чл. 7")
+        assertThat(BasisJson.of(run(10_000))).doesNotContain("contractClause")             // a GA-decided run hashes as before
+    }
+
+    @Test
     fun `a different tariff produces a different basis hash`() {
         assertThat(BasisJson.hash(BasisJson.of(run(20_000))))
             .isNotEqualTo(BasisJson.hash(BasisJson.of(run(10_000))))

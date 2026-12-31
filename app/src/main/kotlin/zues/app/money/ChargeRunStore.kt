@@ -64,7 +64,7 @@ class ChargeRunStore(
         computed.belowFloor?.let { throw it }                                           // Rule: PM-FUND-002 — nothing is stored
         computed.version.basisSupersededBy?.let { correction ->                         // Rule: PM-FEE-012 — billed on the decision in force (DEC-02)
             throw IllegalArgumentException(
-                "the tariff version in force in ${request.period} rests on decision ${computed.version.decisionId}, superseded by its correction " +
+                "the tariff version in force in ${request.period} rests on decision ${computed.version.basisRef()}, superseded by its correction " +
                     "$correction: record a version under $correction before issuing; nothing issued is changed (PM-FEE-012)",
             )
         }
@@ -80,7 +80,7 @@ class ChargeRunStore(
         val unitsById = computed.units.associateBy { it.unitId.toString() }
         val runId = UUID.randomUUID()
 
-        val basisJson = BasisJson.of(run, computed.version.id, computed.counting, saleSplit, runFloorBasis(computed.floor))   // Rule: PM-FEE-012, PM-FEE-005, PM-ORG-011, PM-FUND-002
+        val basisJson = BasisJson.of(run, computed.version.id, computed.counting, saleSplit, runFloorBasis(computed.floor), computed.version.contractClause)   // Rule: PM-FEE-012, PM-FEE-005, PM-ORG-011, PM-FUND-002
         aggregates.insert(
             ChargeRunRow(
                 id = runId,

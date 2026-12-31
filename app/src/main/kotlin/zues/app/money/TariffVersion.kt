@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
 import zues.app.registry.ClosedComplexContracts
-import zues.app.registry.ContractClauseSubject
 import zues.app.registry.Units
 import zues.charges.absentShareOf
 import zues.charges.requireAbsentShare
@@ -255,7 +254,6 @@ class TariffVersions(
             "no clause $clauseRef of a registered contract in force on $from (${answer.reason}): only a closed complex with a registered " +
                 "management contract in force on the version's first day may rest a tariff on its clause; every other entrance needs a GA decision (PM-FEE-012)",
         )
-        require(found.subject == ContractClauseSubject.CHARGE_AMOUNT) { "clause $clauseRef does not set the amount of the charges (PM-FEE-012)" }
         require(request.businessMultiples.isNullOrEmpty()) {
             "a business multiple is set by a GA decision, and this version rests on a contract clause: record it under a GA decision (PM-FEE-010, PM-ORG-006)"
         }

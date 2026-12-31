@@ -36521,7 +36521,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the one in force then: the latest begun by that month unless its own last month has passed",
+        "summary": "The entrance's tariff versions, the latest begun first, each with its decision or contract clause and months — or, for a period, the one in force then: the latest begun by that month unless its own last month has passed",
         "tags": [
           "money"
         ],

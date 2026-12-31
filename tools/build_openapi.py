@@ -548,7 +548,7 @@ RUNNING = {
     "contract in force on the first month's first day, kept with the contract's hash; any other entrance is a 400 "
     "(catalogue v1.10: the owner's assumption A3, released without legal sign-off)", ['PM-FEE-012', 'PM-ORG-006', 'PM-FEE-002', 'PM-FEE-003', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/tariff-versions'):
-   ("The entrance's tariff versions, the latest begun first, each with its decision and months — or, for a period, the "
+   ("The entrance's tariff versions, the latest begun first, each with its decision or contract clause and months — or, for a period, the "
     "one in force then: the latest begun by that month unless its own last month has passed", ['PM-FEE-012', 'PM-SEC-001']),
  ('post', '/api/money/entrances/{entranceId}/budgets'):
    ("Record the entrance's annual budget for a calendar year — one line per charge kind (management, maintenance, the "

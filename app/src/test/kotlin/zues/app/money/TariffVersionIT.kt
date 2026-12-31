@@ -220,13 +220,19 @@ class TariffVersionIT {
         assertThat(row["contract_hash"] as String).matches("[0-9a-f]{64}").also { assertThat(row["basis"] as String).contains(row["contract_hash"] as String) }
 
         onClause(entrance(), "2027-02").andExpect(status().isBadRequest)                  // an ordinary entrance needs a GA decision
-        // the table holds one ground, never both, never none
-        assertThat(runCatching {
-            jdbc.update(
-                "INSERT INTO money.tariff_version (id, entrance_id, decision_id, contract_clause_ref, valid_from, lines, basis, basis_hash, law_version, engine_version) " +
-                    "VALUES (gen_random_uuid(), ?, 'GA-1', 'чл. 7', '2027-05-01', '{}', '{}', repeat('a', 64), 'v', 'e')",
-                closed,
-            )
-        }.exceptionOrNull()).hasStackTraceContaining("tariff_version_one_basis")
+        // the table holds one ground: never both, never none, never a clause without its contract and hash
+        for ((columns, values) in listOf(
+            "decision_id, contract_clause_ref" to "'GA-1', 'чл. 7'",                                   // both
+            "valid_to" to "NULL",                                                                       // neither
+            "contract_clause_ref, contract_id" to "'чл. 7', gen_random_uuid()",                        // a clause without the contract's hash
+        )) {
+            assertThat(runCatching {
+                jdbc.update(
+                    "INSERT INTO money.tariff_version (id, entrance_id, $columns, valid_from, lines, basis, basis_hash, law_version, engine_version) " +
+                        "VALUES (gen_random_uuid(), ?, $values, '2027-05-01', '{}', '{}', repeat('a', 64), 'v', 'e')",
+                    closed,
+                )
+            }.exceptionOrNull()).describedAs(columns).hasStackTraceContaining("tariff_version_one_basis")
+        }
     }
 }

@@ -29,9 +29,11 @@ object BasisJson {
         counting: HouseholdCountingBasis? = null,
         saleSplit: SaleSplit? = null,
         fundFloor: Map<String, Any?>? = null,
+        contractClause: ContractClauseBasis? = null,
     ): String =
         mapper.writeValueAsString(
             basisMap(run.basis, tariffVersionId).apply {
+                contractClause?.let { put("contractClause", it) }   // Rule: PM-FEE-012 — the clause and the contract's hash, a closed complex only
                 fundFloor?.let { put("fundFloor", it) }        // Rule: PM-FUND-002
                 saleSplit?.let { put("saleSplit", it.name) }   // Rule: PM-ORG-011
                 counting?.takeIf { it.members.isNotEmpty() }?.let { put("householdCounting", countingMap(it)) }
