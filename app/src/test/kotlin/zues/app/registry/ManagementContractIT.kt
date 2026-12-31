@@ -74,7 +74,8 @@ class ManagementContractIT {
 
         assertThat(jdbc.update("UPDATE registry.management_contract SET notary_deed = 'x'")).isZero()
         assertThat(jdbc.update("DELETE FROM registry.management_contract")).isZero()
-        assertThatThrownBy { jdbc.execute("TRUNCATE registry.management_contract CASCADE") }.hasMessageContaining("not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.management_contract CASCADE") }
+            .hasMessageContaining("management contracts, and is not emptied").hasMessageContaining("registry.management_contract holds")
         val listed = json.readTree(mvc.perform(get("/api/registry/entrances/$closed/management-contracts")).andReturn().response.contentAsByteArray)
         assertThat(listed.map { it["id"].asText() to it["notaryDeed"].asText() }).containsExactly(firstId to "нот. акт № 12")
     }

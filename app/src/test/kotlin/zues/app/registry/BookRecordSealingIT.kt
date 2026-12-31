@@ -213,7 +213,14 @@ class BookRecordSealingIT {
                 assertThat(jdbc.update("UPDATE registry.$table SET ${column}_sealed = ? WHERE id = ?", seal, id)).isZero()
             }
             assertThat(jdbc.update("DELETE FROM registry.$table WHERE id = ?", id)).describedAs(table).isZero()
-            assertThatThrownBy { jdbc.execute("TRUNCATE registry.$table") }.hasMessageContaining("not emptied")
+            if (table == "management_contract") {
+                // its clauses' foreign key refuses a bare TRUNCATE before any trigger; CASCADE reaches the table's own
+                assertThatThrownBy { jdbc.execute("TRUNCATE registry.$table") }.hasMessageContaining("referenced in a foreign key constraint")
+                assertThatThrownBy { jdbc.execute("TRUNCATE registry.$table CASCADE") }
+                    .hasMessageContaining("registry.$table holds a closed complex's management contracts, and is not emptied")
+            } else {
+                assertThatThrownBy { jdbc.execute("TRUNCATE registry.$table") }.hasMessageContaining("not emptied")
+            }
             // nor by the scoped role of a request: its DELETE changes nothing, and it holds no TRUNCATE at all
             assertThat(scoped(flat) { jdbc.update("DELETE FROM registry.$table WHERE id = ?", id) }).describedAs(table).isZero()
             assertThatThrownBy { scoped(flat) { jdbc.execute("TRUNCATE registry.$table") } }.rootCause().hasMessageContaining("permission denied")
