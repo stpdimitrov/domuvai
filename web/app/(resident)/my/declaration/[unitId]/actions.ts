@@ -33,7 +33,7 @@ async function say(unit: string, form: FormData): Promise<Answer> {
   const body = ownDeclaration(unit, text(form, "kind"));
   if ("refused" in body) return { unit, refused: body.refused };
   const mine = await api.GET("/api/registry/me/units", {}).catch(() => null);
-  const row = mine?.data?.find((r) => r.unitId === body.unitId);
+  const row = mine?.data?.find((r) => r.unitId === body.unitId && (r.titleRole === "OWN" || r.titleRole === "USR"));
   if (!row) return { unit, refused: "Обектът не е сред вашите — декларацията не е подадена." };
   const r = await api
     .POST("/api/registry/entrances/{entranceId}/book/declarations", { params: { path: { entranceId: row.entranceId } }, body })

@@ -21,7 +21,7 @@ export default async function MyDeclaration({ params }: { params: Promise<{ unit
   const back = <p><a href="/my">← Начало</a></p>;
   const session = await currentSession();
   const mine = session ? await api.GET("/api/registry/me/units", {}).catch(() => null) : null;
-  const row = mine?.data?.find((r) => r.unitId === unitId);
+  const row = mine?.data?.find((r) => r.unitId === unitId && (r.titleRole === "OWN" || r.titleRole === "USR"));
   if (!session || !row) {
     const why = !session ? "Тук не се влиза с профил." : !mine?.data ? "Обектите ви не са налични. Опитайте отново по-късно." : NOT_YOURS;
     return <>{back}<h1>Декларация за книгата</h1><p>{why}</p></>;

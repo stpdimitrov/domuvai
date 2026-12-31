@@ -40,7 +40,7 @@ export function blocks(rows: MyUnitRow[]): Block[] {
   return rows.map((r) => ({
     unitId: r.unitId,
     where: `${r.entranceLabel} · ${r.designation} · ${r.unitType}`,
-    roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole,
+    roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole === "OCC" ? "обитател" : r.titleRole,
     share: r.share ? shareOf(r.share) : null,   // an occupant holds no share
     statementHref: r.titleRole === "OWN" ? `/my/statement/${encodeURIComponent(r.unitId)}` : null,
     declarationHref: declarationHref(r.titleRole, r.unitId),

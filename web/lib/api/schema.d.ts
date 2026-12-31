@@ -3943,7 +3943,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The units the person signed in holds or lives in on a date — their own titles (owner or user) and, as occupant (OCC), the units the book's household says they live in, one row per unit and role; each with the entrance's label, the unit's designation and type, and for a title their own share and the ideal parts that share stands for (null for an occupant); no co-owner, name, identity number or address. The party is the one the sign-in is tied to, never a parameter; nobody asking is a 401, a login tied to no party gets an empty list */
+        /** The units the person signed in holds or lives in on a date — their own titles (owner or user) and, as occupant (OCC), the units the book's household says they live in, one row per unit and role; each with the entrance's label, the unit's designation and type, and for a title their own share and the ideal parts that share stands for (absent for an occupant); no co-owner, name, identity number or address. The party is the one the sign-in is tied to, never a parameter; nobody asking is a 401, a login tied to no party gets an empty list */
         get: operations["get_registry_me_units"];
         put?: never;
         post?: never;

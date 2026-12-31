@@ -29,8 +29,9 @@ data class MyUnit(
 /**
  * Which units are mine: the asker's own titles in force on a date, and the units the book's household says they live in
  * then — the occupant's role as the policy derives it ([HouseholdRoles], ADR-002), never a copy. A person who holds a
- * title and lives there gets one row per role. Titles and household entries are looked up by the asker's party in the
- * query (Rule: PM-SEC-002); nothing of another person is returned.
+ * title and lives there gets one row per role. Titles are looked up by the asker's party in the query. The OCC rows come
+ * from [HouseholdRoles], which loads the entrance's whole household and filters it by party in memory; only the asker's
+ * own units are returned (Rule: PM-SEC-002).
  */
 @Service
 class MyUnits(
@@ -62,6 +63,7 @@ class MyUnits(
     }
 
     /** The units the asker lives in on the day: whatever [HouseholdRoles] grants them OCC of, entrance by entrance. */
+    // Rule: PM-SEC-002, PM-SEC-001
     private fun occupied(party: UUID, on: LocalDate, lived: Set<UUID>): List<MyUnit> {
         val held = lived.flatMap { occupancy.held(Asking(null, party), it, on) }
         if (held.isEmpty()) return emptyList()
