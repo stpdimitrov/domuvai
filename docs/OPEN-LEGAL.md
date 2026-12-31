@@ -13,12 +13,12 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 | How is the month split when a unit is sold mid-month? (4.7) | PM-ORG-011, PM-DEBT-012 | Charges post to the unit; no split between seller and buyer is built | `OwnershipService.kt:20` | — |
 | In a closed complex, which statutory charge rules still bind? (4.8) | PM-ORG-006, PM-ORG-007 | Records the registered contract and its standing; no charge rule is switched off | `ManagementContracts.kt:102` | — |
 | The day ЕИСЕС starts operating, from which the 2026 ordinance's terms apply (5.1) | PM-REG-001, PM-REG-002, PM-PMC-002 | No day held; filing tasks use the catalogue's terms, unverified | `Constants.kt:746`, `Constants.kt:750`, `Constants.kt:755`, `Constants.kt:759`, `Constants.kt:763`, `Constants.kt:748`, `Constants.kt:749`, `ComplianceSweep.kt:149`, `StatedTerms.kt:32` | — |
-| Municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users (5.4) | PM-REG-006 | The annual task carries no due day | `Constants.kt:711`, `MunicipalWaste.kt:253` | — |
+| Municipal deadline for the ЗМДТ чл. 67 ал. 15 statement of users (5.4) | PM-REG-006 | The annual task carries no due day | `Constants.kt:711`, `MunicipalWaste.kt:295` | — |
 | Form the municipality requires for that statement (5.5) | PM-REG-006 | Records and returns the statement's lines from the book; no municipal template | `MunicipalWasteController.kt:33`, `MunicipalWasteController.kt:38`, `MunicipalWasteController.kt:44` | — |
 | Which reporting duties an association has beyond the чл. 25 ал. 6 exemption (5.6) | PM-REG-012 | No report set is built | — not built | — |
 | How long documents must be kept, apart from the technical passport (6.4) | PM-DOC-005 | Nothing is deleted | `Constants.kt:730` | — |
 | How long video footage is kept (6.5) | PM-SEC-009 | No retention row is registered | `Constants.kt:717`, `Assets.kt:181` | — |
-| Several debtors for one debt in a чл. 410 packet (7.3) | PM-DEBT-004 | The packet names each owner of the unit with their share; it states no joint or several liability | `EnforcementPacket.kt:94` | [#742](https://github.com/stpdimitrov/domuvai/issues/742) |
+| Several debtors for one debt in a чл. 410 packet (7.3) | PM-DEBT-004 | The packet names each owner of the unit with their share; it states no joint or several liability | `EnforcementPacket.kt:92` | [#742](https://github.com/stpdimitrov/domuvai/issues/742) |
 | The custodian entrance's position when a sharing entrance refuses, and whether a decision binds an entrance that voted against (8.1, 8.3) | ADR-004 | No shared-facility decision is built; ADR-004 §7 routes repairs to a joint meeting | — not built | [#963](https://github.com/stpdimitrov/domuvai/issues/963) |
 | Nobody present at the last sitting, or a postponed sitting falling past midnight (9.4) | PM-GA-013, PM-GA-014 | Both are refused | `Sitting.kt:179`, `Sitting.kt:188` | — |
 | In an association, do absent votes add to the represented share? (9.5) | PM-GA-017, PM-GA-018 | Merges absent owners into the represented share the same way for every entrance; no association variant | `AbsenteeMerge.kt:76` | — |
@@ -34,7 +34,7 @@ The questions with **no recommended answer**, kept so we know them later (owner,
 | The first day of rules now dated from the catalogue baseline, and the 2009 start dates before 2023 (13.11) | PM-VOTE-003, PM-VOTE-005, PM-VOTE-006, PM-VOTE-007, PM-GOV-010, PM-GOV-011, PM-GOV-012, PM-GA-019, PM-GA-025 | Earlier legal dates are refused; no date is invented | `Constants.kt:891`, `Constants.kt:892`, `Constants.kt:893`, `Constants.kt:894`, `Constants.kt:895`, `Constants.kt:901`, `Constants.kt:276`, `Constants.kt:279`, `Constants.kt:283`, `Constants.kt:286`, `Constants.kt:291`, `Constants.kt:294`, `Constants.kt:425`, `Minutes.kt:27`, `Minutes.kt:80`, `Execution.kt:45` | [#1069](https://github.com/stpdimitrov/domuvai/issues/1069) |
 | What applied to absences from 29.09.2023 to 30.12.2023 (4.2) | PM-FEE-006, PM-FEE-007 | Uses the recommended regimes by date | `Charges.kt:188` | — |
 | The last day to elect a new manager: by 3 months before expiry, or within the last 3? (13) | PM-PMC-006 | Reminds at 3 months and refuses nothing | `Constants.kt:207`, `Constants.kt:211`, `FirmContract.kt:45` | — |
-| Payments: do initiation and account information need a licence, or a licensed partner? (14) | ADR-007 | Nothing is built; ADR-007 is Proposed | — not built | — |
+| Payments: do initiation and account information need a licence, or a licensed partner? (14) | ADR-007 | ADR-007 accepted by the owner without counsel; no live initiation until counsel answers | — not built | — |
 | The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette | PM-FUND-002 | Both held, released by the owner without legal sign-off; before 2026-01-01, no floor is checked | `Constants.kt:308`, `Constants.kt:319`, `FundFloorCheck.kt:31` | [#1181](https://github.com/stpdimitrov/domuvai/issues/1181), [#1182](https://github.com/stpdimitrov/domuvai/issues/1182) |
 | VAT and tax treatment of the firm's management fee (an accountant's question) | PM-PMC-009 | The amount is stored as entered; no VAT applied | `FirmLedger.kt:75`, `V202612261209__firm_ledger.sql:14` | — |
 | Whether a professional manager in breach of a filing is fined under чл. 56 ал. 5 instead of ал. 2–3 | PM-SYS-009 | Filings are mapped to the chair's paragraphs only | `PenaltyRisk.kt:76` | — |
@@ -49,11 +49,11 @@ Not matched to a row above: most wait only for a lawyer to confirm a figure or r
 | (no rule named) | `Constants.kt:878` |
 | PM-AI-007 | `InteractionLog.kt:99`, `InteractionLog.kt:112`, `V202612270145__agent_interaction.sql:5` |
 | PM-AI-011 | `AskController.kt:42`, `EscalationController.kt:64`, `EscalationNotices.kt:51`, `V202612270640__agent_escalation.sql:3`, `V202612281648__escalation_notice_and_marks.sql:3` |
-| PM-BOOK-010 | `BookRetention.kt:34` |
+| PM-BOOK-010 | `BookRetention.kt:85` |
 | PM-DEBT-006 | `DefaultInterest.kt:74`, `Constants.kt:666`, `Constants.kt:678`, `Constants.kt:693`, `Interest.kt:24` |
 | PM-FEE-007 | `Units.kt:77` |
 | PM-FEE-010 | `Charges.kt:201`, `Charges.kt:230` |
-| PM-FUND-002 | `RiskBoard.kt:188`, `Constants.kt:791` |
+| PM-FUND-002 | `RiskBoard.kt:188`, `FundFloorCheck.kt:103`, `Constants.kt:791` |
 | PM-FUND-004 | `FundAccountService.kt:61`, `V202612241821__fund_account_condominium.sql:4` |
 | PM-GA-003 | `Petition.kt:172`, `Petition.kt:226`, `Petition.kt:234`, `Petition.kt:239`, `Policy.kt:461` |
 | PM-GA-004 | `NoticePeriod.kt:28` |
@@ -61,7 +61,7 @@ Not matched to a row above: most wait only for a lawyer to confirm a figure or r
 | PM-GA-009 | `AssemblyActs.kt:148`, `BookHouseholds.kt:41` |
 | PM-GA-010 | `Proxy.kt:160` |
 | PM-GA-012 | `AgendaBinding.kt:51`, `MinutesContent.kt:83`, `Sitting.kt:230`, `Sitting.kt:241`, `Vote.kt:112` |
-| PM-GA-012, PM-ORG-005 | `AbsenteeBallot.kt:286`, `Vote.kt:152` |
+| PM-GA-012, PM-ORG-005 | `AbsenteeBallot.kt:350`, `Vote.kt:152` |
 | PM-GA-013 | `Sitting.kt:182`, `Constants.kt:241` |
 | PM-GA-014 | `Sitting.kt:115`, `Sitting.kt:120`, `Sitting.kt:190` |
 | PM-GA-015 | `Sitting.kt:251`, `Sitting.kt:300`, `Sitting.kt:309` |
@@ -79,6 +79,8 @@ Not matched to a row above: most wait only for a lawyer to confirm a figure or r
 | PM-PMC-009 | `FirmLedger.kt:117` |
 | PM-REG-001 | `ComplianceSweep.kt:911`, `FilingTasks.kt:56`, `Constants.kt:329` |
 | PM-REG-002 | `ComplianceSweep.kt:912`, `ComplianceSweep.kt:930`, `FilingTasks.kt:57`, `Constants.kt:335` |
+| PM-REG-006 | `MunicipalWaste.kt:187` |
+| PM-REG-006, PM-LAW-006 | `Municipalities.kt:55` |
 | PM-REG-012 | `AssociationActivity.kt:188`, `V202612301253__association_activity.sql:3` |
 | PM-SEC-005 | `OutboxRetention.kt:15`, `OutboxRetention.kt:26`, `ProcessingRegister.kt:26` |
 | PM-SYS-009 | `PenaltyRisk.kt:114`, `Constants.kt:619` |

@@ -131,4 +131,4 @@ Run one real slice on both and measure. It costs about $25 and decides roughly 1
 - [x] A8 event schemas merged · CI gate pack green
 - [ ] **Each developer runs `gh auth login`** — so their Claude session can push branches and open PRs (a session with no GitHub auth falls back to direct-to-`main`, which does not scale)
 - [ ] **Branch protection on `main`:** PRs required, the gate-pack CI run a required check
-- [ ] ADR-004 and ADR-007 remain Proposed pending counsel — do not build `maintenance`/`rail` against them
+- [x] ADR-004 and ADR-007 accepted by the owner ahead of counsel — `rail` moves no real money until counsel answers ([ADR-007](adr/ADR-007-no-custody.md))
