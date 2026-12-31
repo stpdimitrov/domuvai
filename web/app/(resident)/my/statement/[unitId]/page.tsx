@@ -3,11 +3,12 @@ import { api } from "@/lib/api/client";
 import { emptyStatement, lineText, noRemissions, owes, refusedStatement, REMISSIONS, remissionLines } from "@/lib/mine";
 import { byPeriod } from "@/lib/statement";
 import OwnerDebts from "./OwnerDebts";
+import Pay from "./Pay";
 
 /**
  * Rule: PM-FEE-018, PM-SEC-002, PM-SYS-015 — Моята сметка: one unit's statement, as the api serves it, newest period
  * first. The unitId in the path is never trusted: the api decides, and a refusal shows no figure. The statement is
- * the unit's, not the person's share of it. Server-rendered, no client script. Rule: PM-DEBT-010 — the unit's
+ * the unit's, not the person's share of it. Server-rendered, no client script; a plain form starts a test payment (WEB-174). Rule: PM-DEBT-010 — the unit's
  * remissions apart from its charges, each with the decision it cites, as remitted, never as paid (WEB-87).
  * Rule: PM-DEBT-012, PM-DEBT-007 — for a unit the person owns, its arrears per owner period and the certificates of
  * obligations issued for it, each as the API serves it, a refusal in its place (WEB-159). Rule: PM-DEBT-001,
@@ -27,6 +28,7 @@ export default async function MyStatement({ params, searchParams }: { params: Pr
       {back}
       <h1>Моята сметка</h1>
       {r.data.balanceMinor != null && <p className="amount">{owes(r.data.balanceMinor)}</p>}
+      <Pay unitId={unitId} />
       {periods.length === 0 && <p>{emptyStatement}</p>}
       {periods.map((p) => (
         <section key={p.period} className="period">
