@@ -3879,7 +3879,8 @@ def my_execution_screen(api, web, owner):
     """
     WEB-166 (PM-GA-025, PM-GA-024, PM-DEBT-005) — `/my/building/{entranceId}/execution`: the seeded owner follows the
     links from Начало and reads every task the API lists to their own bearer, with its subject and due day, or that none
-    is listed. An expulsion asked on a decision nothing has is the API's refusal in its words. No party id is shown.
+    is listed, with its status and the court's acts; only an expulsion's task is linked. `?expulsion=` for a decision not
+    listed as one says so and shows no step. No party id is shown.
     """
     if not owner:
         print("—   /my/building execution  NOT checked: no seeded owner signed in")
@@ -3898,21 +3899,31 @@ def my_execution_screen(api, web, owner):
     if answered != 200:
         return failures + [f"{at}/execution-tasks: the owner's read answers HTTP {answered}"]
     tasks = json.loads(raw)
-    parties = party_ids(tasks)
+    parties, expulsion_items = party_ids(tasks), set()
     for a in json.loads(fetch(api, f"{at}/assemblies")[1]):
         sitting = json.loads(fetch(api, f"{at}/assemblies/{a['id']}")[1])
         parties |= {sitting["convenedBy"]} | {i["respondentPartyId"] for i in sitting["agenda"] if i.get("respondentPartyId")}
+        expulsion_items |= {i["id"] for i in sitting["agenda"] if i["itemType"] == "EXPULSION"}
     status, page = fetch(web, path, headers=owner)
     text = visible_text(page)
     failures += [f"{path}: HTTP {status}"] if status != 200 else []
-    want = [w for t in tasks for w in (t["subject"], ("Спрян срок " if t["status"] == "STAYED" else "Изпълнение до ")
-            + ".".join(reversed((t.get("recomputedDue") or t)["dueOn"].split("-"))))]
+    day = lambda iso: ".".join(reversed(iso.split("-")))
+    status_words = {"RUNNING": "не е спряно от съд", "STAYED": "спряно от съд — срокът не тече"}
+    act_words = {"CHALLENGE": "оспорване — само по себе си не спира изпълнението", "STAY": "съдът спира изпълнението", "LIFTING": "спирането е отменено"}
+    want = [w for t in tasks for w in (
+        t["subject"],
+        f"{'Спрян срок' if t['status'] == 'STAYED' else 'Изпълнение до'} {day((t.get('recomputedDue') or t)['dueOn'])} · {status_words[t['status']]}",
+        *(f"{day(a['actedOn'])} · {act_words[a['kind']]} · {a['court']}, дело {a['caseNumber']}" for a in t["courtActs"]))]
     failures += [f"{path}: does not show {w!r}, the API's" for w in want or ["Входът няма задачи за изпълнение."] if " ".join(w.split()) not in text]
-    refused_status, refused = fetch(api, f"{at}/decisions/{NO_ONE}/expulsion", headers=bearer)
-    asked_status, asked = fetch(web, f"{path}?expulsion={NO_ONE}", headers=owner)
-    asked_text = visible_text(asked)
-    words = json.loads(refused).get("error", "") if refused_status != 200 else ""
-    failures += [] if asked_status == 200 and words and " ".join(words.split()) in asked_text else [f"{path}?expulsion: does not say the API's refusal (HTTP {refused_status})"]
+    plain = [t["decisionId"] for t in tasks if t.get("agendaItemId") not in expulsion_items]
+    failures += [f"{path}: links an expulsion on the decision {d}, which is none" for d in plain if f"?expulsion={d}" in page]
+    asked_text = ""
+    for decision in [NO_ONE, *plain[:1]]:
+        asked_status, asked = fetch(web, f"{path}?expulsion={decision}", headers=owner)
+        said = visible_text(asked)
+        asked_text += said
+        if asked_status != 200 or "Такова изпълнение на изключване не е сред изброените тук." not in said or "Решение на общото събрание за изключване" in said:
+            failures.append(f"{path}?expulsion={decision}: HTTP {asked_status}, not said to be unlisted, or a step shown")
     failures += [] if parties else [f"{path}: the API names no party, so their absence proves nothing"]
     failures += [f"{path}: shows the party id {i}" for shown in (text, asked_text) for i in sorted(parties) if i[:8] in shown]
     print(f"{'ok ' if not failures else 'BAD'} PM-GA-025 {path}  the owner's view of the execution tasks: {len(tasks)}")
