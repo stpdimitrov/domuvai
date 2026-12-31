@@ -10,12 +10,14 @@ import OwnerDebts from "./OwnerDebts";
  * the unit's, not the person's share of it. Server-rendered, no client script. Rule: PM-DEBT-010 — the unit's
  * remissions apart from its charges, each with the decision it cites, as remitted, never as paid (WEB-87).
  * Rule: PM-DEBT-012, PM-DEBT-007 — for a unit the person owns, its arrears per owner period and the certificates of
- * obligations issued for it, each as the API serves it, a refusal in its place (WEB-159).
+ * obligations issued for it, each as the API serves it, a refusal in its place (WEB-159). Rule: PM-DEBT-001,
+ * PM-DEBT-006, PM-DEBT-008 — for that owner also the ageing, the open debts and the default interest (WEB-169).
  */
 // Rule: PM-FEE-018, PM-SEC-002, PM-SYS-015, PM-DEBT-010
-export default async function MyStatement({ params }: { params: Promise<{ unitId: string }> }) {
+export default async function MyStatement({ params, searchParams }: { params: Promise<{ unitId: string }>; searchParams: Promise<{ certificate?: string }> }) {
   await connection();
   const { unitId } = await params;
+  const { certificate } = await searchParams;
   const r = await api.GET("/api/money/units/{unitId}/statement", { params: { path: { unitId } } }).catch(() => null);
   const back = <p><a href="/my">← Начало</a></p>;
   if (!r?.data) return <>{back}<h1>Моята сметка</h1><p>{refusedStatement(r ? r.response.status : null)}</p></>;
@@ -42,7 +44,7 @@ export default async function MyStatement({ params }: { params: Promise<{ unitId
         {r.data.remissions.length === 0 ? <p>{noRemissions}</p>
           : <ul>{remissionLines(r.data.remissions).map((t, i) => <li key={i}><span>{t}</span></li>)}</ul>}
       </section>
-      <OwnerDebts unitId={unitId} />
+      <OwnerDebts unitId={unitId} certificate={typeof certificate === "string" ? certificate : undefined} />
     </>
   );
 }
