@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { chosenEntrance, myEntrances } from "@/lib/myAssistant";
 import { notShown } from "@/lib/myBuilding";
 import { Assistant } from "./Assistant";
@@ -12,12 +13,14 @@ import { Assistant } from "./Assistant";
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ entrance?: string | string[] }> }) {
   await connection();
   const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
-  const mine = myEntrances(held?.data ?? []);
+  // Rule: PM-SEC-002 — the assistant is not asked about an entrance the person only occupies
+  const mine = myEntrances((held?.data ?? []).filter((u) => u.titleRole !== "OCC"));
   const entrance = chosenEntrance(mine, (await searchParams).entrance);
   return (
     <>
       <h1>Асистент</h1>
       {!held?.data ? <p>{notShown(held, "обектите ви")}</p>
+        : occupantOnly(held.data) ? <p>{occupantRefusal("отговорите на асистента")}</p>
         : !entrance ? <p>Нямате вписани обекти. Обърнете се към управителя.</p>
         : (
           <>

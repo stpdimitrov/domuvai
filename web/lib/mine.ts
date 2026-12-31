@@ -10,6 +10,7 @@ import { figures, signatory, type Certificate } from "./certificate.ts";
 import { remissionText, type RemissionLine } from "./remission.ts";
 import { declarationHref } from "./myDeclaration.ts";
 import { buildingHref } from "./myBuilding.ts";
+import { occupantOnly } from "./occupant.ts";
 
 export type MyUnitRow = { unitId: string; entranceId?: string; entranceLabel: string; designation: string; unitType: string; titleRole: string; share?: string | null };
 export type Block = { unitId: string; where: string; roleLabel: string; share: string | null; statementHref: string | null; declarationHref: string | null; buildingHref: string | null };
@@ -30,22 +31,33 @@ export function shareOf(decimal: string): string | null {
 }
 
 /**
- * Rule: PM-SEC-002 — Начало lists exactly the rows the api returned. Only an OWN row links to Моята сметка (the api
- * lets the owner read the unit's charges); a USR row is labelled "ползвател" and links nowhere. A title the web does
- * not know is shown by its code and links nowhere. Rule: PM-BOOK-003 — an OWN or a USR block links to its declaration.
- * Every block links to its entrance's page (WEB-111): what the API lets this person read there is the API's to say.
+ * Rule: PM-SEC-002 — Начало lists exactly the rows the api returned. An OWN row links to Моята сметка, and so does an
+ * OCC row unless an OWN row of the same unit already does (the api lets either read the unit's charges); a USR row is
+ * labelled "ползвател" and links no statement. A title the web does not know is shown by its code and links no
+ * statement. Rule: PM-BOOK-003 — an OWN or a USR block links to its declaration. Every block but an occupant's links to
+ * its entrance's page (WEB-111, WEB-172): what the API lets this person read there is the API's to say.
  */
-// Rule: PM-SEC-002, PM-BOOK-003
+// Rule: PM-SEC-002, PM-SEC-001, PM-BOOK-003
 export function blocks(rows: MyUnitRow[]): Block[] {
-  return rows.map((r) => ({
-    unitId: r.unitId,
-    where: `${r.entranceLabel} · ${r.designation} · ${r.unitType}`,
-    roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole === "OCC" ? "обитател" : r.titleRole,
-    share: r.share ? shareOf(r.share) : null,   // an occupant holds no share
-    statementHref: r.titleRole === "OWN" ? `/my/statement/${encodeURIComponent(r.unitId)}` : null,
-    declarationHref: declarationHref(r.titleRole, r.unitId),
-    buildingHref: buildingHref(r.entranceId),
-  }));
+  return rows.map((r) => {
+    const owned = rows.some((o) => o.unitId === r.unitId && o.titleRole === "OWN");
+    return {
+      unitId: r.unitId,
+      where: `${r.entranceLabel} · ${r.designation} · ${r.unitType}`,
+      roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole === "OCC" ? "обитател" : r.titleRole,
+      share: r.share ? shareOf(r.share) : null,   // an occupant holds no share
+      statementHref: r.titleRole === "OWN" || (r.titleRole === "OCC" && !owned) ? `/my/statement/${encodeURIComponent(r.unitId)}` : null,
+      declarationHref: declarationHref(r.titleRole, r.unitId),
+      buildingHref: r.titleRole === "OCC" ? null : buildingHref(r.entranceId),
+    };
+  });
+}
+
+/** The entrances this person only occupies, once each: Начало shows their posted notices, as there is no page to link. */
+// Rule: PM-SEC-002
+export function occupiedEntrances(rows: MyUnitRow[]): { entranceId: string; label: string }[] {
+  const only = rows.filter((r) => r.entranceId && occupantOnly(rows, { entranceId: r.entranceId }));
+  return [...new Map(only.map((r) => [r.entranceId!, { entranceId: r.entranceId!, label: r.entranceLabel }])).values()];
 }
 
 /** What an OWN block says it owes: the api's ledger balance as euros, shown as it is — no arithmetic. */
