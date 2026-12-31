@@ -66,7 +66,8 @@ class PaymentIntentIT {
     }
 
     private fun unit(entranceId: UUID): UUID = UUID.randomUUID().also {
-        jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, 'ап. 1', 'APARTMENT', 100)", it, entranceId)
+        // a designation of its own: an entrance's designations are unique (registry.unit), and a test may add several units
+        jdbc.update("INSERT INTO registry.unit (id, entrance_id, designation, unit_type, ideal_parts_pct) VALUES (?, ?, ?, 'APARTMENT', 0)", it, entranceId, "ап. $it")
     }
 
     private fun withFund(entranceId: UUID, iban: String = freshIban()) = entranceId.also {
@@ -151,7 +152,8 @@ class PaymentIntentIT {
     @Test
     fun `PM-FEE-016 the amount is stored as integer cents and a non-positive one is refused by the table too`() {
         val a = withFund(entrance())
-        val done = as_(a) { intents.initiate(a, unit(a), 100, UUID.randomUUID().toString(), payer).intent }
+        val u = unit(a)
+        val done = as_(a) { intents.initiate(a, u, 100, UUID.randomUUID().toString(), payer).intent }
         assertThatThrownBy {
             as_(a) {
                 jdbc.update(
@@ -164,7 +166,7 @@ class PaymentIntentIT {
             }
         }.hasMessageContaining("payment_intent_amount_minor_check")
         listOf(0L, -1L).forEach { amount ->
-            assertThatThrownBy { as_(a) { intents.initiate(a, unit(a), amount, UUID.randomUUID().toString(), payer) } }.describedAs("$amount")
+            assertThatThrownBy { as_(a) { intents.initiate(a, u, amount, UUID.randomUUID().toString(), payer) } }.describedAs("$amount")
                 .isInstanceOf(IntentRefused::class.java).hasMessageContaining("PM-FEE-016")
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM rail.payment_intent WHERE entrance_id = ? AND amount_minor <= 0", Long::class.java, a)).isZero()
