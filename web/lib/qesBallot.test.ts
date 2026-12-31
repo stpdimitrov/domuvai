@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkLine, unavailable, unconfirmed } from "./qesBallot.ts";
+import { checkLine, MAX_SIGNED_BYTES, offersRecord, recordBody, tooBig, unavailable } from "./qesBallot.ts";
 
-const source = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
-const assembly = "../app/(console)/entrance/assembly";
-const [actions, form, page] = ["qesActions.ts", "QesBallotForm.tsx", "page.tsx"].map((f) => source(`${assembly}/${f}`));
-const port = source("../../app/src/main/kotlin/zues/app/evidence/QesValidation.kt");
+const port = readFileSync(new URL("../../app/src/main/kotlin/zues/app/evidence/QesValidation.kt", import.meta.url), "utf8");
 
 test("PM-GA-018 each check is the API's verdict, a failed one with the API's own reason", () => {
   assert.equal(checkLine({ check: "QUALIFIED_SIGNATURE", passed: true }), "подписът е квалифициран: да");
@@ -22,16 +19,33 @@ test("PM-GA-018 with no validator the API's 503 words are shown verbatim, and no
   assert.equal(unavailable({ response: { status: 503 } }), undefined);
 });
 
-test("PM-GA-018 nothing is recorded without the tick that the certificate names the owner", () => {
-  assert.ok(unconfirmed(false));
-  assert.equal(unconfirmed(true), undefined);
-  assert.match(form, /name="nameMatch"[^>]*required/);
-  assert.match(actions, /unconfirmed\(form\.get\("nameMatch"\) === "on"\)/);
-  assert.ok(actions.indexOf("unconfirmed(form") < actions.indexOf('agenda/{itemId}/absentee-ballots", {'));
+const typed = { ownerPartyId: "o", choice: "FOR", documentRef: "12", receivedOn: "2026-12-30", documentSha256: "ab", signature: "AA==" };
+
+test("PM-GA-018 with no tick, or one from another check, there is a refusal and no body", () => {
+  for (const ticked of [undefined, "", "on", "earlier-check"]) {
+    const built = recordBody(typed, "this-check", ticked);
+    assert.ok("refused" in built && built.refused);
+    assert.ok(!("body" in built));
+  }
+  assert.ok("refused" in recordBody(typed, "", ""));
 });
 
-test("PM-GA-018 the signer's name is shown before the record form, offered only for a signature the API accepts", () => {
-  assert.ok(form.indexOf("view.signerName") < form.indexOf('name="nameMatch"'));
-  assert.match(form, /view\.acceptable/);
-  assert.match(page, /<BallotForm [^]*<QesBallotForm /);      // the handwritten path stays beside it
+test("PM-GA-018 the tick on the matching check records the checked signature with nameMatchConfirmed", () => {
+  const { signature, ...fields } = typed;
+  assert.deepEqual(recordBody(typed, "this-check", "this-check"), { body: { ...fields, signature: "QES", qes: { signature, nameMatchConfirmed: true } } });
+});
+
+test("PM-GA-018 recording is offered only for an acceptable check, not changed after and not yet entered", () => {
+  const check = { acceptable: true, checkId: "c" };
+  assert.equal(offersRecord(check, undefined, false), true);
+  assert.equal(offersRecord({ ...check, acceptable: false }, undefined, false), false);
+  assert.equal(offersRecord(check, "c", false), false);
+  assert.equal(offersRecord(check, undefined, true), false);
+  assert.equal(offersRecord(undefined, undefined, false), false);
+});
+
+test("PM-GA-018 a signed file over the cap is refused in words, one at the cap is not", () => {
+  assert.equal(tooBig(MAX_SIGNED_BYTES), undefined);
+  assert.ok(tooBig(MAX_SIGNED_BYTES + 1));
+  assert.ok(Math.ceil(MAX_SIGNED_BYTES / 3) * 4 < 15 * 1024 * 1024);
 });

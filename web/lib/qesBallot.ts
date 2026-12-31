@@ -30,7 +30,33 @@ export function unavailable(answer: { error?: unknown; response: { status: numbe
   return typeof said === "string" && said ? said : undefined;
 }
 
-/** Rule: PM-GA-018 — the ballot is not recorded until whoever enters it has ticked that the certificate names the owner. */
+/**
+ * The largest signed file taken: it goes to the server as base64, a third larger, and a server action's body is capped
+ * at 15 MB (next.config). A transport bound, not a legal number.
+ */
+export const MAX_SIGNED_BYTES = 10 * 1024 * 1024;
+
+export const tooBig = (bytes: number): string | undefined =>
+  bytes > MAX_SIGNED_BYTES ? "Подписаният файл е над 10 MB — не може да бъде проверен оттук." : undefined;
+
+type Typed = { ownerPartyId: string; choice: string; documentRef: string; receivedOn: string; documentSha256: string; signature: string };
+
+/**
+ * Rule: PM-GA-018 — what is sent to record a QES ballot, or the refusal in its place: nothing is built unless whoever
+ * enters it ticked that the certificate names the owner, on this very check (`ticked` carries the check's id).
+ */
 // Rule: PM-GA-018
-export const unconfirmed = (ticked: boolean): string | undefined =>
-  ticked ? undefined : "Отбележете, че името в удостоверението е на собственика — без това бюлетината не се вписва.";
+export function recordBody(typed: Typed, checkId: string, ticked: string | undefined):
+  { body: components["schemas"]["BallotRequest"] } | { refused: string } {
+  if (!checkId || ticked !== checkId) return { refused: "Отбележете, че името в удостоверението е на собственика — без това бюлетината не се вписва." };
+  const { ownerPartyId, choice, documentRef, receivedOn, documentSha256, signature } = typed;
+  return { body: { ownerPartyId, choice, signature: "QES", documentRef, documentSha256, receivedOn, qes: { signature, nameMatchConfirmed: true } } };
+}
+
+/**
+ * Rule: PM-GA-018 — whether a check offers to record: only one the API calls acceptable, not one the form was changed
+ * after (`stale`), and not one already recorded.
+ */
+// Rule: PM-GA-018
+export const offersRecord = (check: { acceptable: boolean; checkId: string } | undefined, stale: string | undefined, entered: boolean): boolean =>
+  check !== undefined && check.acceptable && check.checkId !== stale && !entered;
