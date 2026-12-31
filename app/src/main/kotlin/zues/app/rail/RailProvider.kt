@@ -34,7 +34,7 @@ class SandboxRailProvider : RailProvider {
 class RailProviderCheck(value: String) {
     private val value = value.trim()
 
-    // Rule: PM-AI-008, PM-FUND-004
+    // Basis: ADR-007 §4 "Until counsel answers" — the condition of the owner's acceptance (2026-12-31), not a rule of the catalogue.
     fun enforce(): RailProvider {
         if (value.isNotEmpty() && value != SANDBOX) {
             log.error("payment rail ($ADR): $SWITCH is '{}' — refused: no live provider may run before counsel's answer on $ADR §2 is recorded", value)

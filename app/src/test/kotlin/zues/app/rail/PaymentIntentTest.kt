@@ -48,6 +48,19 @@ class PaymentIntentTest {
     }
 
     @Test
+    fun `PM-FUND-004 two fund accounts recorded for the entrance are refused as such, not as none`() {
+        assertThatThrownBy { Destination.resolve(a, listOf(fund(a), fund(a, iban = "BG18RZBB91550123456789"))) }
+            .isInstanceOf(IntentRefused::class.java).hasMessageContaining("2 fund accounts").hasMessageNotContaining("no fund account")
+    }
+
+    @Test
+    fun `PM-FUND-004 a fund account recorded in the chair's name before the cut-over is refused for an intent, which is always today's`() {
+        // money keeps such a row as recorded and carries no opening date; rail refuses it whenever it was recorded
+        assertThatThrownBy { Destination.resolve(a, listOf(fund(a, kind = "MANAGER", mandate = UUID.randomUUID()))) }
+            .isInstanceOf(IntentRefused::class.java).hasMessageContaining("PM-FUND-004")
+    }
+
+    @Test
     fun `PM-FUND-005 another entrance's fund account is never a destination`() {
         assertThatThrownBy { Destination.resolve(a, listOf(fund(b))) }.isInstanceOf(IntentRefused::class.java)
         assertThat(Destination.resolve(a, listOf(fund(b, iban = "BG18RZBB91550123456789"), fund(a))).entranceId).isEqualTo(a)

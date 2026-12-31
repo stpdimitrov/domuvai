@@ -121,7 +121,7 @@ class PaymentIntentIT {
     }
 
     @Test
-    fun `PM-FUND-005 an intent is kept as written - no update, no delete`() {
+    fun `PM-SEC-004 an intent is kept as written - no update, no delete`() {
         val a = withFund(entrance())
         val done = as_(a) { intents.initiate(a, unit(a), 100) }
         assertThatThrownBy { jdbc.update("UPDATE rail.payment_intent SET amount_minor = 1 WHERE id = ?", done.intentId) }.hasMessageContaining("none is changed")
@@ -131,6 +131,19 @@ class PaymentIntentIT {
 
     @Test
     fun `PM-FEE-016 the amount is stored as integer cents and a non-positive one is refused by the table too`() {
+        val a = withFund(entrance())
+        val done = as_(a) { intents.initiate(a, unit(a), 100) }
+        assertThatThrownBy {
+            as_(a) {
+                jdbc.update(
+                    """INSERT INTO rail.payment_intent (id, entrance_id, unit_id, amount_minor, currency, fund_account_id, destination_iban_last4,
+                         provider, initiated_at, basis, basis_hash, law_version, engine_version)
+                       SELECT gen_random_uuid(), entrance_id, unit_id, 0, currency, fund_account_id, destination_iban_last4,
+                         provider, initiated_at, basis, basis_hash, law_version, engine_version FROM rail.payment_intent WHERE id = ?""",
+                    done.intentId,
+                )
+            }
+        }.hasMessageContaining("payment_intent_amount_minor_check")
         assertThat(jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema = 'rail' AND column_name = 'amount_minor'", String::class.java))
             .isEqualTo("bigint")
         assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'rail' AND data_type IN ('real', 'double precision', 'numeric')", Long::class.java)).isZero()

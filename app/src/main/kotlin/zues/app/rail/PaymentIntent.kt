@@ -21,12 +21,20 @@ class Destination private constructor(val entranceId: UUID, val fundAccountId: U
          * The fund account of [entranceId] among [accounts] — the rows `money` publishes for that entrance. No fund
          * account, one in the chair's or the manager's name, a condominium's with no mandate recorded, or one equal to the
          * operating account: refused. An association's has no mandate, as `money` records none for it (the owner, 2026-11-01).
-         * TODO(legal): PM-FUND-004 — the holder-kind cut-over stays where `money` keeps it; no date is read here.
+         * TODO(legal): PM-FUND-004 — the holder-kind cut-over (29.09.2023) stays where `money` keeps it; no date is read here.
          */
         fun resolve(entranceId: UUID, accounts: List<FundAccountRow>): Destination {
             val own = accounts.filter { it.entranceId == entranceId }   // Rule: PM-FUND-005 — never another entrance's row
-            val fund = own.singleOrNull { it.purpose == FundPurpose.REPAIR_RENEWAL.name }
+            val funds = own.filter { it.purpose == FundPurpose.REPAIR_RENEWAL.name }
+            if (funds.size > 1) {
+                throw IntentRefused("entrance $entranceId has ${funds.size} fund accounts recorded: which one is the fund's is not chosen here (PM-FUND-004, PM-FUND-005)")
+            }
+            val fund = funds.singleOrNull()
                 ?: throw IntentRefused("entrance $entranceId has no fund account recorded: nothing can be paid into it (PM-FUND-004)")
+            // Before 29.09.2023 the fund's account could lawfully be in the chair's (manager's) name, and money keeps such a
+            // row as recorded; its rows carry no opening date, and the cut-over is money's, not rail's. Every intent is
+            // initiated today, after the cut-over, so a MANAGER-held fund account is refused whenever it was recorded: the
+            // money must go to an account in the condominium's or the association's name (чл. 50 ал. 3, as in force today).
             if (fund.holderKind == HolderKind.MANAGER.name) {
                 throw IntentRefused("the fund account of entrance $entranceId is in the name of the chair or the manager, not the condominium's or the association's (PM-FUND-004)")
             }
