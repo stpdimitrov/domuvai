@@ -56,6 +56,11 @@ domuvai:
   transit:
     insecure-local: ${DOMUVAI_INSECURE_LOCAL_TRANSIT:}
 
+  # The payment rail (ADR-007), checked at every start: absent or `sandbox` runs the in-memory sandbox, which reaches no
+  # bank; any other value stops the start until counsel's answer on ADR-007 §2 is recorded. No live provider exists.
+  rail:
+    provider: ${DOMUVAI_RAIL_PROVIDER:}
+
   # The per-entrance keys, checked at every start (PM-SEC-010, ADR-017 §2.3, §2.4 assertions 3–4): the KMS answers and a
   # canary round-trips, and every entrance has its KEK and a wrapped DEK that unwraps — or the start is refused. No KMS
   # vendor is chosen yet (§6): DOMUVAI_LOCAL_KMS=1 is the one adapter, its KEKs in the file DOMUVAI_LOCAL_KMS_FILE, logged

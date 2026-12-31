@@ -112,7 +112,7 @@ object Register {
     )
 
     /** The schemas whose every table is classified here: every schema a migration creates a table in. */
-    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy", "agent", "app")
+    val SCHEMAS: Set<String> = setOf("registry", "identity_org", "assembly", "money", "evidence", "compliance", "intake", "maintenance", "law", "policy", "agent", "app", "rail")
 
     /** Which tables hold which category. A table holding several sits under the one it exists for. */
     // Rule: PM-SEC-005
@@ -171,6 +171,7 @@ object Register {
             "money.posting_bgn_origin",   // the lev amount of a pre-2026 posting, beside it (PM-FEE-016)
             "money.charge_note",   // a credit or debit note on a unit's charge, its reason and who issued it (PM-FEE-015)
             "money.common_income", "money.common_income_use",   // the common parts' income and its uses, and who recorded them (PM-FEE-020)
+            "rail.payment_intent",   // a payment a unit initiated into its entrance's fund: the unit and the amount (PM-FUND-004, ADR-007)
             "money.firm_invoice", "money.firm_posting",   // the firm's own invoices and ledger: the firm, the entrance billed and who issued it (PM-PMC-009)
         ),
         DataCategory.DOCUMENTS to setOf(
