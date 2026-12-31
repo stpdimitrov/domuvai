@@ -2,11 +2,14 @@ import { api } from "@/lib/api/client";
 import { STAYS } from "@/lib/arrearsByOwner";
 import { myArrears, myCertificates } from "@/lib/mine";
 import { eur } from "@/lib/money";
+import { certificateHref } from "@/lib/myOwed";
 import { unansweredBy } from "@/lib/refusal";
+import Certificate from "./Certificate";
+import Owed from "./Owed";
 
-/** The owner's two reads: asked only for a unit the person holds as owner (their own units list says which). */
+/** The owner's reads: asked only for a unit the person holds as owner (their own units list says which). */
 // Rule: PM-DEBT-012, PM-DEBT-007, PM-SEC-002
-export default async function OwnerDebts({ unitId }: { unitId: string }) {
+export default async function OwnerDebts({ unitId, certificate }: { unitId: string; certificate?: string }) {
   const mine = await api.GET("/api/registry/me/units").catch(() => null);
   if (!mine?.data) return <p>{unansweredBy(mine, "вашите обекти")}</p>;
   const entranceId = mine.data.find((u) => u.unitId === unitId && u.titleRole === "OWN")?.entranceId;
@@ -17,6 +20,7 @@ export default async function OwnerDebts({ unitId }: { unitId: string }) {
   ]);
   return (
     <>
+      <Owed unitId={unitId} />
       <section className="period" role="group" aria-label="Задължения по собственици">
         <h2>Задължения по собственици</h2>
         {!arrears?.data ? <p>{unansweredBy(arrears, "задълженията по собственици")}</p>
@@ -33,8 +37,9 @@ export default async function OwnerDebts({ unitId }: { unitId: string }) {
         {!certificates?.data ? <p>{unansweredBy(certificates, "удостоверенията на обекта")}</p>
           : certificates.data.length === 0 ? <p>Няма издадени удостоверения. Издава ги управителят или управителният съвет.</p>
           : <ul>{myCertificates(certificates.data).map((c) => (
-              <li key={c.id}><span>Издадено на {c.on}{c.figures.map(([k, v]) => <small key={k}>{k}: {v}</small>)}<small>Подписано от: {c.signed}</small></span></li>
+              <li key={c.id}><span>Издадено на {c.on}{c.figures.map(([k, v]) => <small key={k}>{k}: {v}</small>)}<small>Подписано от: {c.signed}</small><small><a href={certificateHref(unitId, c.id)}>Подробности</a></small></span></li>
             ))}</ul>}
+        {certificate && <Certificate entranceId={entranceId} unitId={unitId} certificateId={certificate} />}
       </section>
     </>
   );
