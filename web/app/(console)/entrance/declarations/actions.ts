@@ -15,8 +15,11 @@ export type DeclarationState = {
 /** What a pending declaration's answer holds after a submission: the reason as typed, and the API's answer — the decision as recorded, or why not. */
 export type DecisionState = { reason?: string; decided?: { state: string; decidedOn?: string; reason?: string }; refused?: string };
 
-/** What the retention form holds after a submission: the API's three figures, or why not. */
-export type RetentionState = { applied?: { on: string; householdUnlinked: number; animalPassportsCleared: number }; refused?: string };
+/** What the retention form holds after a submission: the API's figures, or why not. */
+export type RetentionState = {
+  applied?: { on: string; householdUnlinked: number; animalPassportsCleared: number; temporaryOccupantsAnonymised: number; contactsCleared: number };
+  refused?: string;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (form: FormData, name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
@@ -46,7 +49,7 @@ export async function file(_: DeclarationState, form: FormData): Promise<Declara
 
 /**
  * The retention run (WEB-47). Rule: PM-BOOK-010 — personal data past its retention window is anonymised, irreversibly,
- * as of today in Sofia: the web sends no body, computes no window and no date, and shows the three figures the API
+ * as of today in Sofia: the web sends no body, computes no window and no date, and shows the figures the API
  * answers. The run is behind an explicit confirmation, checked here too — the form works without a script. Rule:
  * PM-SEC-001 — only the manager and the board may; a refusal is shown in the API's words and nothing said to be done.
  */
@@ -59,7 +62,10 @@ export async function applyRetention(_: RetentionState, form: FormData): Promise
   const answer = await reach(() => api.POST("/api/registry/entrances/{entranceId}/book/retention", { params: { path: { entranceId } } }));
   if (!answer) return { refused: unknownOutcome("заличаването") };
   return answer.data
-    ? { applied: { on: answer.data.on, householdUnlinked: answer.data.householdUnlinked, animalPassportsCleared: answer.data.animalPassportsCleared } }
+    ? { applied: {
+        on: answer.data.on, householdUnlinked: answer.data.householdUnlinked, animalPassportsCleared: answer.data.animalPassportsCleared,
+        temporaryOccupantsAnonymised: answer.data.temporaryOccupantsAnonymised, contactsCleared: answer.data.contactsCleared,
+      } }
     : { refused: retentionRefused(answer) };
 }
 

@@ -65,8 +65,8 @@ export function RetentionForm({ entrance }: { entrance: string }) {
       <input type="hidden" name="entrance" value={entrance} />
       <div className="wide acct-title">Срок на съхранение</div>
       <div className="wide as-hint">
-        Личните данни в книгата се пазят, докато има основание за това. Пускането заличава връзките на живущите с поименни лица и номерата на ветеринарните
-        паспорти на животните, на които срокът е изтекъл. Срокът и денят са на системата. Могат да го пуснат управителят и управителният съвет.
+        Личните данни в книгата се пазят, докато има основание за това. Пускането заличава връзките на живущите с поименни лица, номерата на ветеринарните
+        паспорти на животните, временно пребиваващите и контактите на бивши живущи, на които срокът е изтекъл. Срокът и денят са на системата. Могат да го пуснат управителят и управителният съвет.
       </div>
       <label className="check wide">
         <input type="checkbox" name="confirm" value="yes" required /> Разбирам, че заличаването е необратимо
@@ -74,7 +74,8 @@ export function RetentionForm({ entrance }: { entrance: string }) {
       {state.refused && <div className="wide as-refused" role="alert">{state.refused}</div>}
       {state.applied && (
         <div className="wide" role="status">
-          Заличаването е пуснато за {state.applied.on}: развързани са {state.applied.householdUnlinked} живущи, изчистени са {state.applied.animalPassportsCleared} паспорта.
+          Заличаването е пуснато за {state.applied.on}: развързани са {state.applied.householdUnlinked} живущи, изчистени са {state.applied.animalPassportsCleared} паспорта, заличени са {state.applied.temporaryOccupantsAnonymised} временно
+          пребиваващи и са изчистени контактите на {state.applied.contactsCleared} лица.
         </div>
       )}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Пуска се…" : "Пусни заличаването"}</button></div>
