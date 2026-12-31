@@ -12967,6 +12967,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "contactsKeptNoDatableLink": {
+            "format": "int32",
+            "type": "integer"
+          },
           "householdUnlinked": {
             "format": "int32",
             "type": "integer"
@@ -12983,6 +12987,7 @@
         "required": [
           "animalPassportsCleared",
           "contactsCleared",
+          "contactsKeptNoDatableLink",
           "householdUnlinked",
           "on",
           "temporaryOccupantsAnonymised"

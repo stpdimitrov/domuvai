@@ -24,6 +24,8 @@ data class RetentionApplied(
     val animalPassportsCleared: Int,
     val temporaryOccupantsAnonymised: Int = 0,
     val contactsCleared: Int = 0,
+    /** Parties whose contacts are kept: a resident link this pass can date them by is not held. */
+    val contactsKeptNoDatableLink: Int = 0,
 )
 
 /**
@@ -54,6 +56,10 @@ data class NamedStay(val id: UUID, val stayTo: LocalDate, val enteredOn: LocalDa
  * later). A party's contacts go once it holds nothing in the entrance but household links, every one past the window:
  * no title, no agreed owner–user right, no mandate and no firm's staff assignment, standing or ended.
  *
+ * Unlinking a household row takes away what dated the party's contacts, so the pass records the party and the day that
+ * stay ended, and a later pass dates them from it too. Parties with contacts and neither a household link nor such a
+ * record — unlinked before the record was kept, or never a resident — are only counted: no end day is guessed.
+ *
  * Former owners and users are not anonymised here: a claim for charges they owe outlives their
  * title, and for how long is counsel's to say, not a default. Nor is a former officer, whose mandate's end the published
  * API does not give, nor the person record itself — other modules refer to it. Each pass records, per field group, how
@@ -77,23 +83,26 @@ class BookRetentionService(
         // TODO(legal): PM-BOOK-010 — every window is the owner's 3-month default; counsel confirms no statute needs longer.
         val months = RetentionGroup.entries.associateWith { windowMonths(it, on) }
         val residents = household.findByEntranceId(entranceId)
-        // the contacts first: the household links they are dated by are removed below
-        val contacts = formerResidentsDue(entranceId, residents, months.getValue(RetentionGroup.CONTACT), on)
-            .count { store.clearContacts(entranceId, it, on) }
+        // the contacts are counted on the links as they stand: the household links are removed below
+        val former = formerResidentsContacts(entranceId, residents, months.getValue(RetentionGroup.CONTACT), on)
+        val contactsCleared = former.due.count { store.clearContacts(entranceId, it, on) }
         val unlinked = residents
             .filter { it.partyId != null && past(it.validTo, it.endRecordedOn, months.getValue(RetentionGroup.HOUSEHOLD), on) }
-            .onEach { aggregates.update(it.copy(partyId = null)) }
+            .onEach {
+                store.recordLinkEnd(entranceId, it.partyId!!, lastDay(it.validTo!!, it.endRecordedOn), on)
+                aggregates.update(it.copy(partyId = null))
+            }
         val cleared = animals.findByEntranceId(entranceId)
             .filter { it.vetPassportNo != null && past(it.validTo, it.endRecordedOn, months.getValue(RetentionGroup.ANIMAL), on) }
             .onEach { animals.update(it.copy(vetPassportNo = null)) }
         val stays = store.namedStays(entranceId)
             .filter { past(it.stayTo, it.enteredOn, months.getValue(RetentionGroup.TEMPORARY_OCCUPANT), on) }
             .count { store.anonymiseStay(it.id, on) }
-        val applied = RetentionApplied(on, unlinked.size, cleared.size, stays, contacts)
+        val applied = RetentionApplied(on, unlinked.size, cleared.size, stays, contactsCleared, former.undatable)
         val at = clock.instant().truncatedTo(ChronoUnit.MICROS)
         mapOf(
             RetentionGroup.HOUSEHOLD to applied.householdUnlinked, RetentionGroup.ANIMAL to applied.animalPassportsCleared,
-            RetentionGroup.TEMPORARY_OCCUPANT to stays, RetentionGroup.CONTACT to contacts,
+            RetentionGroup.TEMPORARY_OCCUPANT to stays, RetentionGroup.CONTACT to contactsCleared,
         ).forEach { (group, count) -> store.recordPass(entranceId, on, group, count, Timestamp.from(at)) }
         return applied
     }
@@ -101,20 +110,29 @@ class BookRetentionService(
     /** A field group's window in months, from `:law` as of [on]. */
     protected fun windowMonths(group: RetentionGroup, on: LocalDate): Long = numberOn(group.window, on.toString()).toLong()
 
+    /** The parties whose contacts are due, and how many hold contacts that nothing here can date. */
+    private class FormerResidents(val due: Set<UUID>, val undatable: Int)
+
     /**
-     * The parties whose contacts are due: each holds contacts, is linked to the entrance only as a resident — no title,
-     * no agreed owner–user right, no mandate, no staff assignment, running or ended — and every stay of theirs is past
-     * [months].
+     * A party is due when it holds contacts, is linked to the entrance only as a resident — no title, no agreed
+     * owner–user right, no mandate, no staff assignment, running or ended — and every stay of theirs, on a household
+     * link or recorded when one was removed, is past [months].
      */
     // Rule: PM-BOOK-010
-    private fun formerResidentsDue(entranceId: UUID, residents: List<HouseholdMember>, months: Long, on: LocalDate): Set<UUID> {
-        val stays = residents.filter { it.partyId != null }.groupBy { it.partyId!! }
-        if (stays.isEmpty()) return emptySet()
+    private fun formerResidentsContacts(entranceId: UUID, residents: List<HouseholdMember>, months: Long, on: LocalDate): FormerResidents {
         val holding = store.contactHolders(entranceId)
+        if (holding.isEmpty()) return FormerResidents(emptySet(), 0)
         val heldOtherwise = store.titledParties(entranceId) + mandates.partiesNamed(entranceId).keys + staff.personsAssigned(entranceId)
-        return stays.filter { (party, rows) ->
-            party in holding && party !in heldOtherwise && rows.all { past(it.validTo, it.endRecordedOn, months, on) }
-        }.keys
+        val linked = residents.filter { it.partyId != null }.groupBy { it.partyId!! }
+        val removed = store.linkEnds(entranceId)
+        val residentsOnly = holding - heldOtherwise
+        val due = residentsOnly.filter { party ->
+            val rows = linked[party].orEmpty()
+            val ends = removed[party].orEmpty()
+            (rows.isNotEmpty() || ends.isNotEmpty()) &&
+                rows.all { past(it.validTo, it.endRecordedOn, months, on) } && ends.all { past(it, null, months, on) }
+        }.toSet()
+        return FormerResidents(due, residentsOnly.count { it !in linked && it !in removed })
     }
 
     /**
@@ -122,7 +140,10 @@ class BookRetentionService(
      * day that was recorded. A current stay never is.
      */
     private fun past(ended: LocalDate?, recorded: LocalDate?, months: Long, on: LocalDate): Boolean =
-        ended != null && !on.isBefore(maxOf(ended, recorded ?: ended).plusMonths(months))
+        ended != null && !on.isBefore(lastDay(ended, recorded).plusMonths(months))
+
+    /** The day a window is counted from: the later of the day the stay ended and the day that was recorded. */
+    private fun lastDay(ended: LocalDate, recorded: LocalDate?): LocalDate = maxOf(ended, recorded ?: ended)
 }
 
 /**
@@ -147,6 +168,23 @@ class BookRetentionStore(private val jdbc: JdbcTemplate, private val cipher: Fie
         "UPDATE registry.temporary_occupant SET display_name = NULL, display_name_sealed = NULL, anonymised_on = ? WHERE id = ? AND anonymised_on IS NULL",
         on, id,
     ) == 1
+
+    // Rule: PM-BOOK-010
+    /** Keeps the day a removed household link ended, so the party's contacts can still be dated. */
+    fun recordLinkEnd(entranceId: UUID, partyId: UUID, endedOn: LocalDate, on: LocalDate) {
+        jdbc.update(
+            "INSERT INTO registry.party_link_end (id, entrance_id, party_id, ended_on, recorded_on) VALUES (?, ?, ?, ?, ?)",
+            UUID.randomUUID(), entranceId, partyId, endedOn, on,
+        )
+    }
+
+    // Rule: PM-BOOK-010
+    /** Per party, the recorded ends of its household links that a pass removed. */
+    fun linkEnds(entranceId: UUID): Map<UUID, List<LocalDate>> = jdbc.query(
+        "SELECT party_id, ended_on FROM registry.party_link_end WHERE entrance_id = ?",
+        { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getObject(2, LocalDate::class.java) },
+        entranceId,
+    ).groupBy({ it.first }, { it.second })
 
     // Rule: PM-BOOK-010
     /** The entrance's parties holding a contact: in their current document or in an entry not yet anonymised. */

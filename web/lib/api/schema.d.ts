@@ -8030,6 +8030,8 @@ export interface components {
             /** Format: int32 */
             contactsCleared: number;
             /** Format: int32 */
+            contactsKeptNoDatableLink: number;
+            /** Format: int32 */
             householdUnlinked: number;
             /** Format: date */
             on: string;

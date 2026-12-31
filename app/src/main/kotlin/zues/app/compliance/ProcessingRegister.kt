@@ -124,7 +124,7 @@ object Register {
             // It carries payments too (PaymentPosted: unit and amount), registered as a purpose under PAYMENTS; a table sits under one category.
             "registry.event_publication",
         ),
-        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
+        DataCategory.OCCUPANTS to setOf("registry.household_member", "registry.household_member_birth", "registry.party_link_end", "registry.temporary_occupant", "registry.animal", "registry.absence_declaration", "registry.zmdt_statement"),
         DataCategory.LOGINS to setOf("identity_org.login", "identity_org.login_act"),
         DataCategory.MANAGEMENT_BODIES to setOf(
             "compliance.statutory_task", "compliance.statutory_task_met",   // a basis of before SEC10-11 names an inspector or a passport's issuer (PM-SYS-011)
