@@ -64,7 +64,10 @@ test("PM-BOOK-010 the retention run is one call behind a confirmation, with no w
   // no body, no date, no number of years: what is shown is what the API answered
   assert.doesNotMatch(run, /body|new Date|Date\./);
   assert.doesNotMatch(code(library + actions + form), /\b\d+ (години|месеца|дни)\b|retentionYears|window/i);
-  assert.match(actions, /applied: \{ on: answer\.data\.on, householdUnlinked: answer\.data\.householdUnlinked, animalPassportsCleared: answer\.data\.animalPassportsCleared \}/);
+  for (const figure of ["on", "householdUnlinked", "animalPassportsCleared", "temporaryOccupantsAnonymised", "contactsCleared"]) {
+    assert.ok(run.includes(`${figure}: answer.data.${figure}`), figure);
+    assert.ok(form.includes(`state.applied.${figure}`), figure);
+  }
   // an unanswered run is not said to be done or undone
   assert.ok(run.indexOf("unknownOutcome(") > 0 && run.indexOf("unknownOutcome(") < run.indexOf("answer.data"));
 });
