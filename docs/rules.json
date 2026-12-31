@@ -1142,7 +1142,7 @@
       "domain": "FEE",
       "domain_title": "Charges & allocation",
       "modality": "MUST",
-      "rule": "The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it. Only for a `CLOSED_COMPLEX` entrance with a registered contract in force on the tariff version's first day MAY the basis be a recorded clause of that contract instead of a GA decision; every other entrance needs a GA decision.",
+      "rule": "The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it, except that for a `CLOSED_COMPLEX` entrance with a registered contract in force on the tariff version's first day the basis MAY be a recorded clause of that contract instead; every other entrance needs a GA decision.",
       "source": "чл. 11 ал. 1 т. 5 ЗУЕС; чл. 2 ал. 1–2 ЗУЕС",
       "verified": true,
       "scope": "BOTH",
