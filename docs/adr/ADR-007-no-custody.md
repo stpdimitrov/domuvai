@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Accepted — 2026-12-31, by the owner, without counsel: asked "Do you accept the rule that the platform never holds money (ADR-007) without counsel?", the owner answered "yes" (project chat, 11:28). **Counsel has not approved it.** **Open condition:** counsel confirms the licensing route in §2 before any real money moves; until then `rail` runs against a sandbox only — no live payment initiation against a real bank account (§4, *Until counsel answers*) |
 | **Date** | 2026-09-13 |
-| **Deciders** | Stoyan Dimitrov · counsel on the licensing route in §2 |
+| **Deciders** | Stoyan Dimitrov (accepted 2026-12-31) · counsel on the licensing route in §2, after acceptance — not yet given |
 | **Supersedes** | — |
 | **Blocks** | The `rail` module, A4 licensing, the arrears-recovery line, every price on the sheet |
 
@@ -78,6 +78,12 @@ A and B fail on law, not on cost. D fails on commerce.
 3. A test asserts no transfer can be constructed between two entrance accounts (PM-PMC-008), rejected at the ledger layer, not in the UI.
 4. A posting from an initiation is created `DRAFT`, released only on decision reference plus signatory (PM-FUND-007); the agent role holds no write scope on ledger or rail (PM-AI-008).
 5. A change to this design is a **counsel gate**, not a code review: the regulatory answer follows the money flow.
+
+**Until counsel answers** (the condition of the owner's acceptance, 2026-12-31)
+
+- `rail` may be built against this decision, but no initiation reaches a real bank account: sandbox and test providers only.
+- The switch to a live provider is a configuration check that fails closed — absent, or without a recorded counsel answer on the §2 licensing route, it refuses. A missing answer is never read as consent.
+- Counsel's answer is recorded in this ADR when it comes, and may amend §2. Nothing in the repo may record counsel as having approved before then.
 
 ---
 

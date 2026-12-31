@@ -9,7 +9,7 @@ package zues.law
  */
 data class DelegableAct(val code: String, val inForceFrom: LegalDate, val source: String)
 
-/** The legal baseline of the catalogue (v1.9): the day the delegable acts are held from. */
+/** The legal baseline of the catalogue: the day the delegable acts are held from. */
 private const val BASELINE: LegalDate = "2026-09-03"
 
 /**

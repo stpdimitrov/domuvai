@@ -95,7 +95,7 @@ ROWS = [
     ("The last day to elect a new manager: by 3 months before expiry, or within the last 3? (13)", "PM-PMC-006",
      "Reminds at 3 months and refuses nothing", [("Constants.kt", "3 months of чл. 19"), ("FirmContract.kt", "TODO(legal): PM-PMC-006")], []),
     ("Payments: do initiation and account information need a licence, or a licensed partner? (14)", "ADR-007",
-     "Nothing is built; ADR-007 is Proposed", [], []),
+     "ADR-007 accepted by the owner without counsel; no live initiation until counsel answers", [], []),
     ("The national minimum wage for each period: EUR 620.20 from 2026-01-01 and EUR 660.00 from 2027-01-01, read from secondary sources, not the gazette", "PM-FUND-002",
      "Both held, released by the owner without legal sign-off; before 2026-01-01, no floor is checked",
      [("Constants.kt", "TODO(legal): PM-FUND-002 — read the amount"), ("Constants.kt", "TODO(legal): PM-FUND-002 — read the 2027 amount"), ("FundFloorCheck.kt", "FLOOR_NOT_CHECKED =")], [1181, 1182]),
