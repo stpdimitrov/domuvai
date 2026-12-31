@@ -117,6 +117,26 @@ class BookRetentionOccupantsIT {
     }
 
     @Test
+    fun `PM-BOOK-010 one pass unlinks and clears, and only a phone or e-mail no row names counts as undatable`() {
+        val flat = flat()
+        val former = resident(flat, movedOut)
+        // one party never a resident holds an e-mail, another only a document with neither phone nor e-mail
+        scoped(flat.entrance) {
+            val named = ownership.registerParty(RegisterParty(flat.entrance, "Петър Петров"))
+            contacts.contacts(flat.entrance, named, EnterContacts(null, "petar@example.bg"), Asking(null, null))
+            val noted = ownership.registerParty(RegisterParty(flat.entrance, "Мария Георгиева"))
+            jdbc.update("UPDATE registry.party SET contact_sealed = ? WHERE id = ?", cipher.seal(flat.entrance, PARTY_CONTACT, "{\"note\":\"звънец 2\"}"), noted)
+        }
+
+        val applied = scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due) }
+
+        assertThat(listOf(applied.householdUnlinked, applied.contactsCleared, applied.contactsUndatable)).containsExactly(1, 1, 1)
+        assertThat(contactsHeld(former)).isZero()
+        // the next pass counts the same one: the party just unlinked holds nothing to count
+        assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due.plusDays(1)) }.contactsUndatable).isEqualTo(1)
+    }
+
+    @Test
     fun `PM-BOOK-010 a former owner's contacts are untouched`() {
         val flat = flat()
         val owner = resident(flat, movedOut)

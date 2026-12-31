@@ -119,6 +119,52 @@ class BookRetentionTest {
     }
 
     @Test
+    fun `PM-BOOK-010 one pass removes the household link and clears the contacts it dated`() {
+        val former = UUID.randomUUID()
+        holding(residents = listOf(resident(former, validTo = movedOut)))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(former))
+
+        val applied = on("2026-09-30")
+
+        assertThat(listOf(applied.householdUnlinked, applied.contactsCleared, applied.contactsUndatable)).containsExactly(1, 1, 0)
+        verify(store).clearContacts(entranceId, former, LocalDate.parse("2026-09-30"))
+        // the contacts window is the household one: a longer one would outlive the link that dates the contacts
+        assertThat(RetentionGroup.CONTACT.window).isEqualTo(RetentionGroup.HOUSEHOLD.window)
+    }
+
+    @Test
+    fun `PM-BOOK-010 with two ended stays the contacts wait for the later one, which still names the party`() {
+        val former = UUID.randomUUID()
+        val first = resident(former, validTo = movedOut)
+        val second = resident(former, validTo = LocalDate.parse("2026-08-31"))
+        holding(residents = listOf(first, second))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(former))
+
+        val early = on("2026-09-30")
+        assertThat(listOf(early.householdUnlinked, early.contactsCleared, early.contactsUndatable)).containsExactly(1, 0, 0)
+        verify(store, never()).clearContacts(any(), any(), any())
+        assertThat(updates.single()).isEqualTo(first.copy(partyId = null))
+
+        holding(residents = listOf(first.copy(partyId = null), second))
+        val later = on("2026-11-30")
+        assertThat(listOf(later.householdUnlinked, later.contactsCleared, later.contactsUndatable)).containsExactly(1, 1, 0)
+    }
+
+    @Test
+    fun `PM-BOOK-010 contacts that no household row names are counted and kept`() {
+        val unnamed = UUID.randomUUID()
+        val owner = UUID.randomUUID()
+        holding(residents = listOf(resident(null, validTo = movedOut)))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(unnamed, owner))
+        whenever(store.titledParties(entranceId)).thenReturn(setOf(owner))
+
+        val applied = on("2030-01-01")
+
+        assertThat(applied.contactsUndatable to applied.contactsCleared).isEqualTo(1 to 0)
+        verify(store, never()).clearContacts(any(), any(), any())
+    }
+
+    @Test
     fun `PM-SEC-004 each pass records one count per field group`() {
         holding(residents = listOf(resident(UUID.randomUUID(), validTo = movedOut)))
         whenever(store.namedStays(entranceId)).thenReturn(emptyList())

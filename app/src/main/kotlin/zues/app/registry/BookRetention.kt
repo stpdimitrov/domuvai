@@ -24,6 +24,8 @@ data class RetentionApplied(
     val animalPassportsCleared: Int,
     val temporaryOccupantsAnonymised: Int = 0,
     val contactsCleared: Int = 0,
+    /** Parties whose phone or e-mail is kept because it cannot be dated; may include parties who were never residents. */
+    val contactsUndatable: Int = 0,
 )
 
 /**
@@ -54,6 +56,12 @@ data class NamedStay(val id: UUID, val stayTo: LocalDate, val enteredOn: LocalDa
  * later). A party's contacts go once it holds nothing in the entrance but household links, every one past the window:
  * no title, no agreed owner–user right, no mandate and no firm's staff assignment, standing or ended.
  *
+ * A party's contacts are dated by the household rows that name it, and no copy of a removed link is kept: it would name
+ * the resident the pass has just anonymised. So the contacts are taken in the same pass as the unlink, before it, and
+ * their window must not be longer than the household one. A party holding a phone or e-mail that no household row names,
+ * and that holds nothing else, cannot be dated: it is kept and counted. Such are the parties unlinked before the pass
+ * cleared contacts, those whose contacts were entered after the unlink, and those who were never residents.
+ *
  * Former owners and users are not anonymised here: a claim for charges they owe outlives their
  * title, and for how long is counsel's to say, not a default. Nor is a former officer, whose mandate's end the published
  * API does not give, nor the person record itself — other modules refer to it. Each pass records, per field group, how
@@ -78,8 +86,8 @@ class BookRetentionService(
         val months = RetentionGroup.entries.associateWith { windowMonths(it, on) }
         val residents = household.findByEntranceId(entranceId)
         // the contacts first: the household links they are dated by are removed below
-        val contacts = formerResidentsDue(entranceId, residents, months.getValue(RetentionGroup.CONTACT), on)
-            .count { store.clearContacts(entranceId, it, on) }
+        val former = formerResidentsContacts(entranceId, residents, months.getValue(RetentionGroup.CONTACT), on)
+        val contacts = former.due.count { store.clearContacts(entranceId, it, on) }
         val unlinked = residents
             .filter { it.partyId != null && past(it.validTo, it.endRecordedOn, months.getValue(RetentionGroup.HOUSEHOLD), on) }
             .onEach { aggregates.update(it.copy(partyId = null)) }
@@ -89,7 +97,7 @@ class BookRetentionService(
         val stays = store.namedStays(entranceId)
             .filter { past(it.stayTo, it.enteredOn, months.getValue(RetentionGroup.TEMPORARY_OCCUPANT), on) }
             .count { store.anonymiseStay(it.id, on) }
-        val applied = RetentionApplied(on, unlinked.size, cleared.size, stays, contacts)
+        val applied = RetentionApplied(on, unlinked.size, cleared.size, stays, contacts, former.undatable)
         val at = clock.instant().truncatedTo(ChronoUnit.MICROS)
         mapOf(
             RetentionGroup.HOUSEHOLD to applied.householdUnlinked, RetentionGroup.ANIMAL to applied.animalPassportsCleared,
@@ -101,20 +109,25 @@ class BookRetentionService(
     /** A field group's window in months, from `:law` as of [on]. */
     protected fun windowMonths(group: RetentionGroup, on: LocalDate): Long = numberOn(group.window, on.toString()).toLong()
 
+    /** The parties whose contacts are due, and how many hold contacts that no household row dates. */
+    private class FormerResidents(val due: Set<UUID>, val undatable: Int)
+
     /**
-     * The parties whose contacts are due: each holds contacts, is linked to the entrance only as a resident — no title,
-     * no agreed owner–user right, no mandate, no staff assignment, running or ended — and every stay of theirs is past
-     * [months].
+     * Of the parties holding contacts and nothing else in the entrance but household links — no title, no agreed
+     * owner–user right, no mandate, no staff assignment, running or ended — those whose every stay is past [months] are
+     * due, and those no household row names cannot be dated.
      */
     // Rule: PM-BOOK-010
-    private fun formerResidentsDue(entranceId: UUID, residents: List<HouseholdMember>, months: Long, on: LocalDate): Set<UUID> {
-        val stays = residents.filter { it.partyId != null }.groupBy { it.partyId!! }
-        if (stays.isEmpty()) return emptySet()
+    private fun formerResidentsContacts(entranceId: UUID, residents: List<HouseholdMember>, months: Long, on: LocalDate): FormerResidents {
         val holding = store.contactHolders(entranceId)
+        if (holding.isEmpty()) return FormerResidents(emptySet(), 0)
         val heldOtherwise = store.titledParties(entranceId) + mandates.partiesNamed(entranceId).keys + staff.personsAssigned(entranceId)
-        return stays.filter { (party, rows) ->
-            party in holding && party !in heldOtherwise && rows.all { past(it.validTo, it.endRecordedOn, months, on) }
-        }.keys
+        val stays = residents.filter { it.partyId != null }.groupBy { it.partyId!! }
+        val residentsOnly = holding - heldOtherwise
+        val due = residentsOnly.filter { party ->
+            stays[party]?.all { past(it.validTo, it.endRecordedOn, months, on) } == true
+        }.toSet()
+        return FormerResidents(due, residentsOnly.count { it !in stays })
     }
 
     /**
@@ -149,14 +162,20 @@ class BookRetentionStore(private val jdbc: JdbcTemplate, private val cipher: Fie
     ) == 1
 
     // Rule: PM-BOOK-010
-    /** The entrance's parties holding a contact: in their current document or in an entry not yet anonymised. */
-    fun contactHolders(entranceId: UUID): Set<UUID> = jdbc.queryForList(
-        """SELECT id FROM registry.party WHERE entrance_id = ? AND (contact IS NOT NULL OR contact_sealed IS NOT NULL)
-           UNION
-           SELECT party_id FROM registry.party_contact_entry WHERE entrance_id = ? AND anonymised_on IS NULL
-             AND (phone IS NOT NULL OR email IS NOT NULL OR phone_sealed IS NOT NULL OR email_sealed IS NOT NULL)""",
-        UUID::class.java, entranceId, entranceId,
-    ).toSet()
+    /** The entrance's parties holding a phone or e-mail: in their current document or in an entry not yet anonymised. */
+    fun contactHolders(entranceId: UUID): Set<UUID> {
+        val entered = jdbc.queryForList(
+            """SELECT party_id FROM registry.party_contact_entry WHERE entrance_id = ? AND anonymised_on IS NULL
+                 AND (phone IS NOT NULL OR email IS NOT NULL OR phone_sealed IS NOT NULL OR email_sealed IS NOT NULL)""",
+            UUID::class.java, entranceId,
+        )
+        val current = jdbc.query(
+            "SELECT id, contact::text, contact_sealed FROM registry.party WHERE entrance_id = ? AND (contact IS NOT NULL OR contact_sealed IS NOT NULL)",
+            { rs, _ -> rs.getObject(1, UUID::class.java) to currentContact(cipher, entranceId, rs.getString(2), rs.getBytes(3)) },
+            entranceId,
+        ).filter { (_, document) -> DOCUMENTS.readTree(document).let { it.has("phone") || it.has("email") } }.map { it.first }
+        return (entered + current).toSet()
+    }
 
     // Rule: PM-BOOK-010
     /** The entrance's parties that hold or held a title or an agreed owner–user right: never anonymised here. */
