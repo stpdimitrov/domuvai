@@ -43,6 +43,14 @@ export const filingRefused = (answer: Answer): string => undoneBy(answer, "по�
 export const retentionRefused = (answer: Answer): string => undoneBy(answer, "пускате заличаването на данни след срока на съхранение");
 
 /**
+ * Rule: PM-BOOK-010 — the parties whose phone or e-mail the run kept because it cannot date them (the API's
+ * `contactsUndatable`). Not cleared, and not necessarily former residents: said so, so the figure is not read as done.
+ */
+// Rule: PM-BOOK-010
+export const undatableText = (count: number): string =>
+  `Контакти, запазени без дата за изтриване: ${count} лица. Не са заличени, защото не може да им се определи дата; сред тях може да има лица, които никога не са били живущи.`;
+
+/**
  * Where a declaration stands, in the API's `DeclarationState` (`BookDeclaration.kt`; the spec gives a bare string, ADR-013):
  * entered as filed by the manager or the board, waiting for their answer, or answered. A state the web does not know is
  * shown as the API said it, never guessed into one of these.

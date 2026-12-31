@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { KIND, OUTCOME, stateText } from "@/lib/declaration";
+import { KIND, OUTCOME, stateText, undatableText } from "@/lib/declaration";
 import { applyRetention, decide, file, type DecisionState, type DeclarationState, type RetentionState } from "./actions";
 
 export type UnitChoice = { id: string; designation: string };
@@ -76,6 +76,7 @@ export function RetentionForm({ entrance }: { entrance: string }) {
         <div className="wide" role="status">
           Заличаването е пуснато за {state.applied.on}: развързани са {state.applied.householdUnlinked} живущи, изчистени са {state.applied.animalPassportsCleared} паспорта, заличени са {state.applied.temporaryOccupantsAnonymised} временно
           пребиваващи и са изчистени контактите на {state.applied.contactsCleared} лица.
+          <div>{undatableText(state.applied.contactsUndatable)}</div>
         </div>
       )}
       <div className="wide"><button type="submit" className="chip active" disabled={pending}>{pending ? "Пуска се…" : "Пусни заличаването"}</button></div>
