@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import zues.app.assembly.GaDecisions
 import zues.app.identity_org.WhoAsks
+import zues.app.registry.ClosedComplexContracts
 import zues.app.registry.Units
 import zues.charges.absentShareOf
 import zues.charges.requireAbsentShare
@@ -66,7 +67,8 @@ data class UnitMultiple(val unitId: String, val multiple: Int) {
 }
 
 data class RecordTariffVersion(
-    val decisionId: String,    // the rule's protocol_id: the GA decision the version is adopted under
+    /** The rule's protocol_id: the GA decision the version is adopted under. Exactly one of it and [contractClause]. */
+    val decisionId: String? = null,
     val validFrom: String,     // YYYY-MM, the first month in force
     val validTo: String? = null,   // YYYY-MM, the last month in force; open when absent
     val lines: List<AdoptedLine> = emptyList(),
@@ -77,11 +79,21 @@ data class RecordTariffVersion(
     val businessMultiples: List<UnitMultiple>? = null,
     /** The share of a person's weight an absent person pays, as the version's own decision set it; only before the exemption's repeal (PM-FEE-006). */
     val absentShare: String? = null,
+    /**
+     * A closed complex only: the reference of the clause, recorded on the registered management contract in force on the
+     * version's first day, that sets the amounts in place of a GA decision (PM-FEE-012; the owner's assumption A3,
+     * released without legal sign-off — not counsel's answer).
+     */
+    val contractClause: String? = null,
 )
+
+/** The contract clause a closed complex's version rests on, and the hash of the contract's stored copy (PM-FEE-012). */
+data class ContractClauseBasis(val clauseRef: String, val contractId: UUID, val contractHash: String)
 
 data class TariffVersionView(
     val id: UUID,
-    val decisionId: String,
+    /** The GA decision the version rests on; none when it rests on [contractClause]. */
+    val decisionId: String?,
     val validFrom: String,
     val validTo: String?,
     val lines: List<AdoptedLine>,
@@ -92,7 +104,16 @@ data class TariffVersionView(
     val businessMultiples: List<UnitMultiple> = emptyList(),
     /** The reduced share for absent persons under [decisionId] (PM-FEE-006); none = the full exemption. */
     val absentShare: String? = null,
+    /** The registered contract's clause the version rests on in place of a GA decision (PM-FEE-012); none otherwise. */
+    val contractClause: ContractClauseBasis? = null,
 )
+
+/** What a charge line names as the ground of its amount: the GA decision, or the contract and its clause (PM-FEE-012). */
+// Rule: PM-FEE-012
+fun TariffVersionView.basisRef(): String =
+    decisionId ?: contractClause!!.let { contractBasisRef(it.contractId, it.clauseRef) }
+
+internal fun contractBasisRef(contractId: UUID, clauseRef: String) = "contract:$contractId#$clauseRef"
 
 /** The adopted tariff as stored in the row's `lines` column; a row recorded before CHG-BIZ reads with no multiples. */
 data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<MeteredPrice>, val businessMultiples: List<UnitMultiple> = emptyList(), val absentShare: String? = null)
@@ -106,7 +127,7 @@ data class AdoptedTariff(val lines: List<AdoptedLine>, val consumption: List<Met
 data class TariffVersionRow(
     @Id val id: UUID,
     val entranceId: UUID,
-    val decisionId: String,
+    val decisionId: String?,
     val validFrom: LocalDate,
     val validTo: LocalDate?,
     val lines: JsonbValue,
@@ -114,7 +135,13 @@ data class TariffVersionRow(
     val basisHash: String? = null,
     val lawVersion: String? = null,
     val engineVersion: String? = null,
-)
+    val contractClauseRef: String? = null,
+    val contractId: UUID? = null,
+    val contractHash: String? = null,
+) {
+    /** What this version's charge lines name as their ground (PM-FEE-012). */
+    internal fun basisRef(): String = decisionId ?: contractBasisRef(contractId!!, contractClauseRef!!)
+}
 
 interface TariffVersionRepository : ListCrudRepository<TariffVersionRow, UUID> {
     fun findByEntranceId(entranceId: UUID): List<TariffVersionRow>
@@ -145,6 +172,7 @@ class TariffVersions(
     private val json: ObjectMapper,
     private val units: Units,
     private val floors: FundFloors,
+    private val contracts: ClosedComplexContracts,
 ) {
     // Rule: PM-FEE-012, PM-FUND-002
     @Transactional
@@ -155,12 +183,8 @@ class TariffVersions(
         require(request.lines.isNotEmpty() || request.consumption.isNotEmpty()) { "a tariff version adopts at least one line or metered price" }
         request.lines.forEach(::check)
         request.consumption.forEach { meteredItem(it.item); require(it.priceMinor >= 0) { "a metered price is not negative" } }
-        require(decisions.passed(entranceId, request.decisionId)) {
-            "no passed GA decision of this entrance is ${request.decisionId}: no tariff is recorded without one (PM-FEE-012)"
-        }
-        decisions.supersededBy(entranceId, request.decisionId)?.let { correction ->          // a tariff rests on the decision in force (DEC-02)
-            throw IllegalArgumentException("decision ${request.decisionId} is superseded by its correction $correction: record the version under $correction (PM-FEE-012)")
-        }
+        val clause = groundOf(entranceId, request, from)                                    // Rule: PM-FEE-012, PM-ORG-006
+        val ground = request.decisionId ?: contractBasisRef(clause!!.contractId, clause.clauseRef)
         if (versions.findByEntranceId(entranceId).any { it.validFrom == from }) {
             throw TariffVersionConflict("a tariff version of this entrance already begins in ${request.validFrom}; a later one ends it, two never begin together")
         }
@@ -172,11 +196,11 @@ class TariffVersions(
             }
             // its last day too: an open or later end would carry the share past the exemption's repeal
             val last = requireNotNull(to) { "a version with a reduced share for absence states its last month (PM-FEE-006)" }
-            absentShareOf(text).also { requireAbsentShare(it, request.decisionId, last.toString()) }.toPlainString()
+            absentShareOf(text).also { requireAbsentShare(it, request.decisionId, last.toString()) }.toPlainString()   // a clause sets no share: GA only
         }
         val floor = floors.on(from)                                                        // the version's first day is its legal date (PM-SYS-002)
         val fundFloor = fundFloorBasis(                                                    // Rule: PM-FUND-002
-            entranceId, request.decisionId, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
+            entranceId, ground, request.lines, floor?.let { units.forEntrance(entranceId, from) }.orEmpty(), from, floor,
         )
         val basis = BasisJson.canonical(
             sortedMapOf(
@@ -187,15 +211,53 @@ class TariffVersions(
                 if (splitKey != null) put("splitKey", splitKey)                            // only where one is needed: older bases unchanged
                 if (!request.businessMultiples.isNullOrEmpty()) put("businessMultiples", request.businessMultiples.sortedBy { it.unitId })   // Rule: PM-FEE-010, PM-FEE-014
                 if (absentShare != null) put("absentShare", absentShare)                  // Rule: PM-FEE-006, PM-FEE-014
+                if (clause != null) put("contractClause", clause)                          // Rule: PM-FEE-012 — in place of decisionId
             },
         )
         val row = TariffVersionRow(
             UUID.randomUUID(), entranceId, request.decisionId, from, to,
             JsonbValue(json.writeValueAsString(AdoptedTariff(request.lines, request.consumption, request.businessMultiples.orEmpty(), absentShare))),
             JsonbValue(basis), BasisJson.hash(basis), CATALOGUE_VERSION, ENGINE_VERSION,
+            clause?.clauseRef, clause?.contractId, clause?.contractHash,
         )
         aggregates.insert(row)
         return row.view()
+    }
+
+    /**
+     * What sets the amounts: a passed GA decision of the entrance, not superseded by a correction (DEC-02) — or, for a
+     * CLOSED_COMPLEX entrance only, a clause recorded on its registered management contract in force on the version's
+     * first day, as registry answers it (PM-ORG-006). Exactly one. The clause is recorded, never read: whoever recorded it
+     * answers for it. Catalogue v1.10, the owner's assumption A3, released without legal sign-off — not counsel's answer.
+     * Returns the clause basis, or null for a GA decision.
+     */
+    // Rule: PM-FEE-012
+    // Rule: PM-ORG-006
+    private fun groundOf(entranceId: UUID, request: RecordTariffVersion, from: LocalDate): ContractClauseBasis? {
+        val clauseRef = request.contractClause?.trim()
+        require((request.decisionId == null) != (clauseRef == null)) {
+            "a tariff version rests on a passed GA decision or, for a closed complex, on a clause of its registered contract — exactly one (PM-FEE-012)"
+        }
+        if (clauseRef == null) {
+            val decisionId = request.decisionId!!
+            require(decisions.passed(entranceId, decisionId)) {
+                "no passed GA decision of this entrance is $decisionId: no tariff is recorded without one (PM-FEE-012)"
+            }
+            decisions.supersededBy(entranceId, decisionId)?.let { correction ->          // a tariff rests on the decision in force (DEC-02)
+                throw IllegalArgumentException("decision $decisionId is superseded by its correction $correction: record the version under $correction (PM-FEE-012)")
+            }
+            return null
+        }
+        require(clauseRef.isNotEmpty()) { "a contract clause is named by its reference (PM-FEE-012)" }
+        val answer = contracts.clauseInForce(entranceId, from, clauseRef)
+        val found = answer.clause ?: throw IllegalArgumentException(
+            "no clause $clauseRef of a registered contract in force on $from (${answer.reason}): only a closed complex with a registered " +
+                "management contract in force on the version's first day may rest a tariff on its clause; every other entrance needs a GA decision (PM-FEE-012)",
+        )
+        require(request.businessMultiples.isNullOrEmpty()) {
+            "a business multiple is set by a GA decision, and this version rests on a contract clause: record it under a GA decision (PM-FEE-010, PM-ORG-006)"
+        }
+        return ContractClauseBasis(found.clauseRef, found.contractId, found.documentHash)
     }
 
     /**
@@ -224,6 +286,10 @@ class TariffVersions(
             return null                                                                    // earlier versions as they were
         }
         val keyDecision = request.keyDecisionId ?: request.decisionId
+            ?: throw SplitKeyNotCarried(                                                   // a clause basis keys per person unless a GA decision carried the split (PM-ORG-006)
+                "${keyed.joinToString { "${it.stream} ${it.key}" }}: a key other than per person rests on a passed $RUNNING_COST_SPLIT decision shown to meet ${rule.id}; " +
+                    "a version on a contract clause cites it as keyDecisionId (PM-FEE-003)",
+            )
         decisions.supersededBy(entranceId, keyDecision)?.let { correction ->
             throw IllegalArgumentException("decision $keyDecision is superseded by its correction $correction: cite $correction (PM-FEE-003)")
         }
@@ -277,9 +343,10 @@ class TariffVersions(
         val tariff = json.readValue<AdoptedTariff>(lines.json)
         return TariffVersionView(
             id, decisionId, YearMonth.from(validFrom).toString(), validTo?.let { YearMonth.from(it).toString() }, tariff.lines, tariff.consumption,
-            decisions.supersededBy(entranceId, decisionId),                                  // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
+            decisionId?.let { decisions.supersededBy(entranceId, it) },                     // Rule: PM-FEE-012 — said, never rewritten (PM-SEC-004)
             tariff.businessMultiples,
             tariff.absentShare,
+            contractClauseRef?.let { ContractClauseBasis(it, contractId!!, contractHash!!) },
         )
     }
 

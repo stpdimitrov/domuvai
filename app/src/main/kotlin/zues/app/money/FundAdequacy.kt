@@ -184,7 +184,7 @@ class FundAdequacies(
             val version = inForce(all, month) ?: return 0                                // no version in force that month: nothing billed
             return monthly.getOrPut(version.id) {
                 val lines = json.readValue<AdoptedTariff>(version.lines.json).lines
-                fundCharges(entranceId, version.decisionId, lines, counted, version.validFrom).values.sum()
+                fundCharges(entranceId, version.basisRef(), lines, counted, version.validFrom).values.sum()
             }
         }
         val years = projectAdequacy(held.availableMinor, from, ::inflow, planned, throughYear ?: from.year)

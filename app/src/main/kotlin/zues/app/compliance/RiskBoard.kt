@@ -20,6 +20,7 @@ import zues.app.money.ArrearsService
 import zues.app.money.FundBelowFloor
 import zues.app.money.FundFloors
 import zues.app.money.TariffVersions
+import zues.app.money.basisRef
 import zues.app.money.fundFloorBasis
 import zues.app.policy.Action
 import zues.app.policy.Asking
@@ -191,7 +192,7 @@ class RiskBoardReading(
             ?: return FundFloorStanding(FloorState.NOT_CHECKED, "no tariff version in force in ${YearMonth.from(today)} (PM-FEE-012)", null, null)
         val floor = floors.on(today)
         val checked = try {
-            fundFloorBasis(entranceId, version.decisionId, version.lines, floor?.let { units.forEntrance(entranceId, today) }.orEmpty(), today, floor)
+            fundFloorBasis(entranceId, version.basisRef(), version.lines, floor?.let { units.forEntrance(entranceId, today) }.orEmpty(), today, floor)
         } catch (e: FundBelowFloor) {
             return FundFloorStanding(FloorState.BELOW, e.message, CATALOGUE_VERSION, ENGINE_VERSION)
         }
