@@ -45,7 +45,7 @@ private const val MINE_AUDIENCE = "domuvai-api"
  * [MyUnitsController] between them — so the date test, the share arithmetic and the party filter are the shipped ones.
  */
 @WebMvcTest(MyUnitsController::class, properties = ["domuvai.auth.issuer-uri=$MINE_ISSUER", "domuvai.auth.audience=$MINE_AUDIENCE", "domuvai.auth.mode="])
-@Import(WhoAsks::class, MyUnits::class)
+@Import(WhoAsks::class, MyUnits::class, HouseholdRoles::class)
 class MyUnitsWebTest {
 
     companion object {
@@ -65,6 +65,7 @@ class MyUnitsWebTest {
     @MockitoBean lateinit var titles: TitleRepository
     @MockitoBean lateinit var units: PropertyUnitRepository
     @MockitoBean lateinit var entrances: EntranceRepository
+    @MockitoBean lateinit var household: HouseholdMemberRepository
 
     private val me = UUID.randomUUID()
     private val neighbour = UUID.randomUUID()
@@ -183,6 +184,42 @@ class MyUnitsWebTest {
         assertThat(keys).containsExactlyInAnyOrder("entranceId", "entranceLabel", "unitId", "designation", "unitType", "titleRole", "share", "idealParts", "idealPartsSource")
     }
 
+    private fun member(party: UUID, unit: PropertyUnit, from: String, to: String? = null) =
+        HouseholdMember(UUID.randomUUID(), unit.entranceId, unit.id, party, false, LocalDate.parse(from), to?.let(LocalDate::parse))
+
+    private fun living(vararg entries: HouseholdMember) {
+        whenever(household.findByPartyId(me)).thenReturn(entries.filter { it.partyId == me })
+        whenever(household.findByEntranceId(entrance.id)).thenReturn(entries.toList())
+    }
+
+    @Test
+    fun `PM-SEC-002 an occupant sees their unit and nothing else`() {
+        val theirs = PropertyUnit(UUID.randomUUID(), entrance.id, "ап. 6", "FLAT", null, BigDecimal("10.0000"), false)
+        given(others = listOf(title(neighbour, flat, "2020-01-01", null)))
+        living(member(me, flat, "2025-01-01"), member(neighbour, theirs, "2025-01-01"))
+        val body = mvc.perform(get(url).param("on", "2026-05-14").by()).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].unitId").value(flat.id.toString()))
+            .andExpect(jsonPath("$[0].titleRole").value("OCC")).andReturn().response.contentAsString
+        val row = com.fasterxml.jackson.databind.ObjectMapper().readTree(body)[0]
+        assertThat(listOf("share", "idealParts", "idealPartsSource").map { row.path(it).asText("null") }).containsOnly("null")
+    }
+
+    @Test
+    fun `PM-SEC-001 a former occupant sees none, from the day they left`() {
+        given()
+        living(member(me, flat, "2025-01-01", "2026-05-14"))
+        mvc.perform(get(url).param("on", "2026-05-13").by()).andExpect(jsonPath("$.length()").value(1))
+        mvc.perform(get(url).param("on", "2026-05-14").by()).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(0))
+    }
+
+    @Test
+    fun `PM-SEC-001 an owner who also lives there gets one row per role`() {
+        given(title(me, flat, "2020-01-01", null))
+        living(member(me, flat, "2025-01-01"))
+        mvc.perform(get(url).param("on", "2026-05-14").by()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].titleRole").value("OCC")).andExpect(jsonPath("$[1].titleRole").value("OWN"))
+    }
+
     @Test
     fun `PM-SYS-004 with no date given the read uses the Sofia calendar day, not the UTC one`() {
         // the clock stands at 22:30Z on 31 March = 01:30 on 1 April in Sofia; a title starting 1 April is listed
@@ -207,19 +244,20 @@ class MyUnitsWebTest {
 
 /** Sign-in switched off: nobody is asking, so a 401 and nothing read (PM-SEC-001). */
 @WebMvcTest(MyUnitsController::class)
-@Import(WhoAsks::class, MyUnits::class)
+@Import(WhoAsks::class, MyUnits::class, HouseholdRoles::class)
 class MyUnitsSignInOffWebTest {
     @Autowired lateinit var mvc: MockMvc
     @MockitoBean lateinit var logins: Logins
     @MockitoBean lateinit var titles: TitleRepository
     @MockitoBean lateinit var units: PropertyUnitRepository
     @MockitoBean lateinit var entrances: EntranceRepository
+    @MockitoBean lateinit var household: HouseholdMemberRepository
     @MockitoBean lateinit var clock: Clock
 
     @Test
     fun `PM-SEC-001 nobody asking gets 401`() {
         mvc.perform(get("/api/registry/me/units")).andExpect(status().isUnauthorized)
-        verifyNoInteractions(titles, units, entrances, logins)
+        verifyNoInteractions(titles, units, entrances, household, logins)
     }
 }
 
