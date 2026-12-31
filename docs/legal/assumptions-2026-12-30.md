@@ -56,6 +56,7 @@ Sources used today (2026-12-30):
 - **Code:** first a **catalogue change plan**, because PM-FEE-012 says "MUST NOT bill an amount without a GA decision" and PM-ORG-006's acceptance says "swaps GA-driven fee rules". Then `money`: `TariffVersion` accepts a contract-clause basis only for `CLOSED_COMPLEX` with a contract in force, read through registry's published `ManagementContracts`. The basis records the clause and the contract hash. About 150 lines.
 - **Number:** no.
 - *Assumption, not counsel's answer, not the owner's sign-off.*
+- **Released in catalogue v1.10** (2026-12-31, CAT-110) as the owner's assumption, **without legal sign-off** (Stoyan, 2026-12-31 11:28, project chat: "Release it without sign-off"). Catalogue text only (PM-FEE-012, PM-ORG-006); counsel has not answered. The money code is MNY-CC.
 
 ### A4. PM-GOV-018: what an open handover blocks
 - **Q:** What writes does the open handover task block?
@@ -126,6 +127,7 @@ Sources used today (2026-12-30):
 - **Code:** catalogue text only (`docs/rules.json`, `RULES.md`), about 5 lines.
 - **Number:** no.
 - *Assumption, not counsel's answer, not the owner's sign-off.*
+- **Released in catalogue v1.10** (2026-12-31, CAT-110) as the owner's assumption, **without legal sign-off** (Stoyan, 2026-12-31 11:28, project chat: "Release it without sign-off"). PM-SYS-001's acceptance now reads as above; counsel has not answered.
 
 ### A11. PM-REG-012: an association's own reports
 - **Q:** Which reports does an association owe, per entity type, and when?
