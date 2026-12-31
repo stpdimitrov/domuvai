@@ -15,6 +15,7 @@ import { stepsOf } from "@/lib/expulsion";
 import { ballotLine } from "@/lib/assemblyRecords";
 import AgendaForm from "./AgendaForm";
 import BallotForm from "./BallotForm";
+import QesBallotForm from "./QesBallotForm";
 import MergeForm from "./MergeForm";
 import ProtocolForm from "./ProtocolForm";
 import AttendanceForm from "./AttendanceForm";
@@ -662,6 +663,7 @@ function Votes({ item, ballots, votes, decision, entrance, assembly, myself, uni
         <div className="co-card" style={{ marginTop: 12 }}>
           <PartyPicker id={`parties-ballot-${item.id}`} entrance={entrance} role="OWN" />
           <BallotForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-ballot-${item.id}`} mintedKey={randomUUID()} />
+          <QesBallotForm entrance={entrance} assembly={assembly} item={item.id} parties={`parties-ballot-${item.id}`} />
           <MergeForm entrance={entrance} assembly={assembly} item={item.id} mintedKey={randomUUID()} />
         </div>
       )}

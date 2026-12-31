@@ -128,6 +128,8 @@ ON_AN_ASSEMBLY = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-merge"),
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/document"),     # WEB-164: the ballot signed with a QES
+    ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/validation"),  # WEB-164
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),   # WEB-72
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance"),
@@ -2064,7 +2066,11 @@ def absentee_before_open(api, web, here, of):
     ballot = {"ownerPartyId": str(uuid.uuid4()), "choice": "FOR", "signature": "HANDWRITTEN", "documentRef": "e2e",
               "documentSha256": "0" * 64, "receivedOn": datetime.datetime.now(ZoneInfo("Europe/Sofia")).date().isoformat()}
     failures = []
-    for what, path, body in (("a ballot", f"{item}/absentee-ballots", ballot), ("the merge", f"{item}/absentee-merge", {})):
+    # WEB-164 (PM-GA-018): a QES ballot's validation is asked under the same policy. Its 503 with no validator cannot be
+    # reached here — the API asks the item's close first, and no item closes on a real clock; its wording is qesBallot.test.ts's.
+    checked = {"ownerPartyId": ballot["ownerPartyId"], "choice": "FOR", "documentSha256": "0" * 64, "receivedOn": ballot["receivedOn"], "qesSignature": "AA=="}
+    for what, path, body in (("a ballot", f"{item}/absentee-ballots", ballot), ("a QES ballot's validation", f"{item}/absentee-ballots/validation", checked),
+                             ("the merge", f"{item}/absentee-merge", {})):
         keyed = {**as_board(), "Idempotency-Key": str(uuid.uuid4())}   # PM-SYS-014: a ballot and a merge carry a key
         status, said = fetch(api, path, body=body, headers=keyed)
         if status != 403 or "PM-SEC-001" not in said:

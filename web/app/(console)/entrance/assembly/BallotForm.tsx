@@ -50,7 +50,7 @@ export default function BallotForm({ entrance, assembly, item, parties, mintedKe
       <div className="wide">
         <button type="submit" className="chip active" disabled={pending}>{pending ? "Вписва се…" : "Впиши бюлетината"}</button>
         <span className="as-hint">
-          Само собственоръчно подписана декларация. Дали денят е в 7-дневния срок, дали собственикът не е бил представен на
+          Само за собственоръчно подписана декларация. Дали денят е в 7-дневния срок, дали собственикът не е бил представен на
           заседанието и с каква тежест — преценява системата. Вписана бюлетина не се променя.
         </span>
       </div>

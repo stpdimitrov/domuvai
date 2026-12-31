@@ -396,7 +396,7 @@ export async function enterBallot(_: BallotState, form: FormData): Promise<Ballo
     api.POST("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots", {
       params: { path: { entranceId: values.entrance, assemblyId: values.assembly, itemId: values.item }, header: { "Idempotency-Key": key } },
       body: {
-        ownerPartyId: values.ownerPartyId, choice: values.choice, signature: "HANDWRITTEN",   // a QES waits for its provider (PM-GA-018)
+        ownerPartyId: values.ownerPartyId, choice: values.choice, signature: "HANDWRITTEN",   // a QES ballot goes through qesActions.ts (PM-GA-018)
         documentRef: values.documentRef, documentSha256: values.documentSha256.toLowerCase(), receivedOn: values.receivedOn,
       },
     }),
