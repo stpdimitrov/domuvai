@@ -35,7 +35,7 @@ data class PaymentInitiated(
     val initiatedAt: Instant,
 )
 
-/** An intent, and whether this request recorded it (201) or found it recorded under its key (200). */
+/** An intent, and whether this request recorded it or found it recorded under its key; the api answers 201 either way. */
 data class Initiated(val intent: IntentInitiated, val created: Boolean)
 
 /** The policy refused: the rule that decided it is named. Nothing is stored and nothing is initiated. */

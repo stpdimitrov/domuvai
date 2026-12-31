@@ -639,7 +639,7 @@ RUNNING = {
  ('get', '/api/money/entrances/{entranceId}/payments/{paymentId}'):
    ("A payment's allocation — the rule applied and what each debt received", ['PM-DEBT-008', 'PM-SEC-002']),
  ('post', '/api/rail/entrances/{entranceId}/units/{unitId}/payment-intents'):
-  ("Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; 201 when recorded, 200 when the Idempotency-Key already holds this intent of this asker, 409 when it holds another or another person's; the sign-in stored as who initiated it",
+  ("Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; 201 with the intent recorded, and a replay — the Idempotency-Key already holds this intent of this asker — a 201 with the intent already recorded, nothing initiated again; 409 when the key holds another intent or another person's; the sign-in stored as who initiated it",
    ['PM-SEC-001', 'PM-SEC-002', 'PM-PMC-007', 'PM-FEE-016']),
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
@@ -848,10 +848,6 @@ PLANNED = [
   'Read a stored document and its hash', ['PM-DOC-001', 'PM-DOC-005']),
 ]
 
-# Idempotent creates whose code answers 201 when it records and 200 when the key already holds the same act (ResponseEntity
-# carries the status, so springdoc publishes only the create's). Each names the status whose body a replay repeats.
-REPLAYED = {('post', '/api/rail/entrances/{entranceId}/units/{unitId}/payment-intents'): '201'}
-
 TAGS = {
  'registry': 'Entrances, units, households, ownership, the Book of the Condominium. Owns ORG and BOOK.',
  'law': 'The rule catalogue and engine versions in force. Dated constants live in the pure `law` module.',
@@ -880,9 +876,6 @@ def publish(raw):
         problems += [f'unknown rule: {op} cites {r}, absent from rules.json' for r in rules if r not in KNOWN]
     if problems: return None, problems
 
-    for (method, path), status in REPLAYED.items():   # a replay answers the create's body with 200: one schema per status
-        responses = running[(method, path)]['responses']
-        responses.setdefault('200', {**responses[status], 'description': 'Already recorded under this Idempotency-Key — the same body, nothing done again'})
     for (method, path), op in running.items():
         summary, rules = RUNNING[(method, path)]
         module = path.split('/')[2]

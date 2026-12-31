@@ -131,11 +131,11 @@ class PaymentIntentWebTest {
     }
 
     @Test
-    fun `PM-SEC-001 a replay of the same intent by its asker is a 200 with the intent recorded, a create a 201`() {
+    fun `PM-SEC-001 a replay of the same intent by its asker is a 201 with the intent already recorded`() {
         asking(Role.OWN)
         val kept = IntentInitiated(UUID.randomUUID(), entrance, unit, 4250, "5678", "sandbox", "a".repeat(64))
         whenever(intents.initiate(any(), any(), any(), any(), any())).thenReturn(Initiated(kept, created = false))
-        pay().andExpect(status().isOk).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
+        pay().andExpect(status().isCreated).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
     }
 
     @Test
@@ -144,7 +144,7 @@ class PaymentIntentWebTest {
         val kept = IntentInitiated(UUID.randomUUID(), entrance, unit, 4250, "5678", "sandbox", "a".repeat(64))
         whenever(intents.initiate(any(), any(), any(), any(), any())).thenThrow(DuplicateKeyException("payment_intent_key_once"))
         whenever(intents.replayed(entrance, unit, 4250L, "k-1", asker.login!!)).thenReturn(kept)
-        pay().andExpect(status().isOk).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
+        pay().andExpect(status().isCreated).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
         whenever(intents.replayed(entrance, unit, 4250L, "k-1", asker.login!!)).thenReturn(null)
         pay().andExpect(status().isConflict)
     }
