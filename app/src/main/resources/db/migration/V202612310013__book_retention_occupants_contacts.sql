@@ -85,6 +85,13 @@ CREATE TABLE registry.book_retention_pass (
 );
 CREATE INDEX book_retention_pass_entrance ON registry.book_retention_pass (entrance_id, at);
 
+-- Under the one registry policy (V202612210916): a pass is seen and written only in its entrance's scope or SYSTEM's.
+ALTER TABLE registry.book_retention_pass ENABLE ROW LEVEL SECURITY;
+ALTER TABLE registry.book_retention_pass FORCE ROW LEVEL SECURITY;
+CREATE POLICY entrance_scope ON registry.book_retention_pass
+  USING (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system())
+  WITH CHECK (entrance_id = ANY (app.scope_entrances()) OR app.scope_is_system());
+
 CREATE RULE book_retention_pass_no_update AS ON UPDATE TO registry.book_retention_pass DO INSTEAD NOTHING;
 CREATE RULE book_retention_pass_no_delete AS ON DELETE TO registry.book_retention_pass DO INSTEAD NOTHING;
 CREATE FUNCTION registry.book_retention_pass_kept() RETURNS trigger

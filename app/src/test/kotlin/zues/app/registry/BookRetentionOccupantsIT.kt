@@ -1,6 +1,7 @@
 package zues.app.registry
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -9,6 +10,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Testcontainers
 import zues.app.EntranceScope
+import zues.app.FieldCipher
 import zues.app.SharedPostgres
 import zues.app.policy.Asking
 import java.time.Instant
@@ -44,6 +46,7 @@ class BookRetentionOccupantsIT {
     @Autowired lateinit var contacts: FilingParticularsEntries
     @Autowired lateinit var retention: BookRetentionService
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var cipher: FieldCipher
 
     private val movedOut = LocalDate.parse("2026-06-30")
     private val due = movedOut.plusMonths(3)
@@ -125,6 +128,47 @@ class BookRetentionOccupantsIT {
         assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due.plusYears(1)) }.contactsCleared).isZero()
         assertThat(contactsHeld(owner)).isEqualTo(2)
     }
+
+    @Test
+    fun `PM-BOOK-010 an owner-user right's owner and user keep their contacts`() {
+        val flat = flat()
+        val owner = resident(flat, movedOut)
+        val user = resident(flat, movedOut)
+        jdbc.update(
+            "INSERT INTO registry.owner_user_rights (id, entrance_id, unit_id, owner_party_id, user_party_id, agreed_on, terms, entered_at) VALUES (?, ?, ?, ?, ?, ?, 'безвъзмездно ползване', now())",
+            UUID.randomUUID(), flat.entrance, flat.unit, owner, user, LocalDate.parse("2024-01-01"),
+        )
+
+        assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due.plusYears(1)) }.contactsCleared).isZero()
+        assertThat(contactsHeld(owner)).isEqualTo(2)
+        assertThat(contactsHeld(user)).isEqualTo(2)
+    }
+
+    @Test
+    fun `PM-BOOK-010 a cleared contact document keeps its other keys, and an anonymised entry takes no second stamp`() {
+        val flat = flat()
+        val former = resident(flat, movedOut)
+        val document = DOCUMENTS.readTree(currentContact(cipher, flat.entrance, null, sealedContact(former))) as com.fasterxml.jackson.databind.node.ObjectNode
+        document.put("note", "звънец 2")
+        jdbc.update(
+            "UPDATE registry.party SET contact_sealed = ? WHERE id = ?",
+            cipher.seal(flat.entrance, PARTY_CONTACT, DOCUMENTS.writeValueAsString(document)), former,
+        )
+
+        assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due) }.contactsCleared).isEqualTo(1)
+        val kept = DOCUMENTS.readTree(currentContact(cipher, flat.entrance, null, sealedContact(former)))
+        assertThat(kept.fieldNames().asSequence().toList()).containsExactly("note")
+        assertThat(kept.get("note").asText()).isEqualTo("звънец 2")
+
+        val restamp = "UPDATE registry.party_contact_entry SET anonymised_on = ? WHERE party_id = ?"
+        assertThat(jdbc.update(restamp, due.plusDays(1), former)).isZero()
+        assertThat(jdbc.queryForList("SELECT anonymised_on FROM registry.party_contact_entry WHERE party_id = ?", LocalDate::class.java, former)).containsOnly(due)
+        // PM-SEC-004 — the passes are not emptied either
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.book_retention_pass") }.hasMessageContaining("not emptied")
+    }
+
+    private fun sealedContact(party: UUID): ByteArray? =
+        jdbc.queryForObject("SELECT contact_sealed FROM registry.party WHERE id = ?", { rs, _ -> rs.getBytes(1) }, party)
 
     @Test
     fun `PM-BOOK-010 the triggers refuse every change of a stay or a contact entry but the retention's own`() {

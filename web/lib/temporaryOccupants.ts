@@ -8,7 +8,7 @@ import { date } from "./book.ts";
 import { undoneBy } from "./refusal.ts";
 
 /** A temporary occupant as the book lists it — the schema's `BookTemporaryOccupant`. */
-export type Occupant = { entryId: string; displayName: string; from: string; to: string };
+export type Occupant = { entryId: string; displayName?: string | null; from: string; to: string };
 
 /** The form as typed: the unit, the name, the stay's days, and the entry it corrects ("" = a new entry). */
 export type OccupantInput = { unit: string; displayName: string; from: string; to: string; corrects: string };
@@ -41,7 +41,8 @@ export function occupantOf(input: OccupantInput): { body: RecordOccupant } | { r
  * by name, so a field the API might add later is never shown by this line.
  */
 // Rule: PM-BOOK-002, PM-BOOK-011
-export const occupantLine = ({ displayName, from, to }: Occupant): string => `${displayName} · ${date(from)} – ${date(to)}`;
+// an entry the retention anonymised (PM-BOOK-010) has no name: its days still show
+export const occupantLine = ({ displayName, from, to }: Occupant): string => `${displayName ?? "(без вписано име)"} · ${date(from)} – ${date(to)}`;
 
 /** Rule: PM-SEC-001, PM-BOOK-005 — who may enter the book is the API's: its refusal in its words, nothing said to be entered. */
 // Rule: PM-SEC-001, PM-BOOK-005

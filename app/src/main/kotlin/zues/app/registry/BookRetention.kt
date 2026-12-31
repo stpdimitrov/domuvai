@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.FieldCipher
 import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.StaffStanding
 import zues.kernel.toSofiaDate
 import zues.law.numberOn
 import java.sql.Timestamp
@@ -51,7 +52,7 @@ data class NamedStay(val id: UUID, val stayTo: LocalDate, val enteredOn: LocalDa
  *
  * A temporary occupant's name goes once the window has passed since the stay's last day (or since it was entered, if
  * later). A party's contacts go once it holds nothing in the entrance but household links, every one past the window:
- * no title, no agreed owner–user right and no mandate, standing or ended.
+ * no title, no agreed owner–user right, no mandate and no firm's staff assignment, standing or ended.
  *
  * Former owners and users are not anonymised here: a claim for charges they owe outlives their
  * title, and for how long is counsel's to say, not a default. Nor is a former officer, whose mandate's end the published
@@ -65,6 +66,7 @@ class BookRetentionService(
     private val animals: AnimalRepository,
     private val store: BookRetentionStore,
     private val mandates: MandateStanding,
+    private val staff: StaffStanding,
     private val clock: Clock,
 ) {
     // Rule: PM-BOOK-010
@@ -101,14 +103,15 @@ class BookRetentionService(
 
     /**
      * The parties whose contacts are due: each holds contacts, is linked to the entrance only as a resident — no title,
-     * no agreed owner–user right, no mandate — and every stay of theirs is past [months].
+     * no agreed owner–user right, no mandate, no staff assignment, running or ended — and every stay of theirs is past
+     * [months].
      */
     // Rule: PM-BOOK-010
     private fun formerResidentsDue(entranceId: UUID, residents: List<HouseholdMember>, months: Long, on: LocalDate): Set<UUID> {
         val stays = residents.filter { it.partyId != null }.groupBy { it.partyId!! }
         if (stays.isEmpty()) return emptySet()
         val holding = store.contactHolders(entranceId)
-        val heldOtherwise = store.titledParties(entranceId) + mandates.partiesNamed(entranceId).keys
+        val heldOtherwise = store.titledParties(entranceId) + mandates.partiesNamed(entranceId).keys + staff.personsAssigned(entranceId)
         return stays.filter { (party, rows) ->
             party in holding && party !in heldOtherwise && rows.all { past(it.validTo, it.endRecordedOn, months, on) }
         }.keys
@@ -129,6 +132,7 @@ class BookRetentionService(
 @Component
 class BookRetentionStore(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) {
 
+    // Rule: PM-BOOK-010
     fun namedStays(entranceId: UUID): List<NamedStay> = jdbc.query(
         """SELECT id, stay_to, entered_at FROM registry.temporary_occupant
              WHERE entrance_id = ? AND anonymised_on IS NULL AND (display_name IS NOT NULL OR display_name_sealed IS NOT NULL)""",
@@ -144,6 +148,7 @@ class BookRetentionStore(private val jdbc: JdbcTemplate, private val cipher: Fie
         on, id,
     ) == 1
 
+    // Rule: PM-BOOK-010
     /** The entrance's parties holding a contact: in their current document or in an entry not yet anonymised. */
     fun contactHolders(entranceId: UUID): Set<UUID> = jdbc.queryForList(
         """SELECT id FROM registry.party WHERE entrance_id = ? AND (contact IS NOT NULL OR contact_sealed IS NOT NULL)
@@ -153,6 +158,7 @@ class BookRetentionStore(private val jdbc: JdbcTemplate, private val cipher: Fie
         UUID::class.java, entranceId, entranceId,
     ).toSet()
 
+    // Rule: PM-BOOK-010
     /** The entrance's parties that hold or held a title or an agreed owner–user right: never anonymised here. */
     fun titledParties(entranceId: UUID): Set<UUID> = jdbc.queryForList(
         """SELECT party_id FROM registry.title WHERE entrance_id = ?

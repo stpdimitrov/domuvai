@@ -40,7 +40,7 @@ object BookExtract {
         holders(unit, TitleRole.USR),
         unit.household.joinToString("; ") { "${it.name ?: "(без вписано име)"} (от ${it.from}${it.to?.let { to -> " до $to" }.orEmpty()})" },
         unit.nonUse.sortedBy { it.from }.joinToString("; ") { "${it.from} – ${it.to}" },
-        unit.temporaryOccupants.joinToString("; ") { "${it.displayName} (${it.from} – ${it.to})" },
+        unit.temporaryOccupants.joinToString("; ") { "${it.displayName ?: "(без вписано име)"} (${it.from} – ${it.to})" },
         unit.ownerUserRights.joinToString("; ") {
             "${it.agreedOn}, ${it.ownerName.orEmpty()} – ${it.userName.orEmpty()}: ${it.terms}${it.documentRef?.let { ref -> " (документ: $ref)" }.orEmpty()}"
         },

@@ -13,6 +13,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate
 import zues.app.identity_org.MandateStanding
+import zues.app.identity_org.StaffStanding
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -33,8 +34,9 @@ class BookRetentionTest {
     private val animals: AnimalRepository = mock()
     private val store: BookRetentionStore = mock()
     private val mandates: MandateStanding = mock()
+    private val staff: StaffStanding = mock()
     private val clock = Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC)
-    private val retention = BookRetentionService(aggregates, household, animals, store, mandates, clock)
+    private val retention = BookRetentionService(aggregates, household, animals, store, mandates, staff, clock)
 
     private val entranceId = UUID.randomUUID()
     private val unitId = UUID.randomUUID()
@@ -102,11 +104,13 @@ class BookRetentionTest {
     }
 
     @Test
-    fun `PM-BOOK-010 a former owner's and a former officer's contacts are untouched`() {
+    fun `PM-BOOK-010 a former owner's, a former officer's and a firm's staff member's contacts are untouched`() {
         val owner = UUID.randomUUID()
         val officer = UUID.randomUUID()
-        holding(residents = listOf(resident(owner, validTo = movedOut), resident(officer, validTo = movedOut)))
-        whenever(store.contactHolders(entranceId)).thenReturn(setOf(owner, officer))
+        val assigned = UUID.randomUUID()
+        holding(residents = listOf(resident(owner, validTo = movedOut), resident(officer, validTo = movedOut), resident(assigned, validTo = movedOut)))
+        whenever(store.contactHolders(entranceId)).thenReturn(setOf(owner, officer, assigned))
+        whenever(staff.personsAssigned(entranceId)).thenReturn(setOf(assigned))
         whenever(store.titledParties(entranceId)).thenReturn(setOf(owner))
         whenever(mandates.partiesNamed(entranceId)).thenReturn(mapOf(officer to listOf(UUID.randomUUID())))
 
@@ -156,7 +160,7 @@ class BookRetentionTest {
 
     @Test
     fun `PM-BOOK-010 each field group runs on its own window`() {
-        val longerForAnimals = object : BookRetentionService(aggregates, household, animals, store, mandates, clock) {
+        val longerForAnimals = object : BookRetentionService(aggregates, household, animals, store, mandates, staff, clock) {
             override fun windowMonths(group: RetentionGroup, on: LocalDate) = if (group == RetentionGroup.ANIMAL) 6L else 3L
         }
         holding(residents = listOf(resident(UUID.randomUUID(), validTo = movedOut)), pets = listOf(animal("VP-3", validTo = movedOut)))

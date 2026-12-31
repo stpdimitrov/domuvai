@@ -48,9 +48,10 @@ data class BookOwnerUserRights(
 
 /**
  * A temporary occupant of the unit (PM-BOOK-002 "temporary occupants"), as entered and not since corrected: the display
- * name and the stay's first and last day — never an identity number or an address (PM-BOOK-011).
+ * name and the stay's first and last day — never an identity number or an address (PM-BOOK-011). The name is null once
+ * the retention has anonymised the entry (PM-BOOK-010): the unit and the days still show.
  */
-data class BookTemporaryOccupant(val entryId: UUID, val displayName: String, val from: LocalDate, val to: LocalDate)
+data class BookTemporaryOccupant(val entryId: UUID, val displayName: String?, val from: LocalDate, val to: LocalDate)
 
 /** A closed span of declared non-use (PM-BOOK-002 "periods of non-use"). */
 data class BookNonUse(val from: LocalDate, val to: LocalDate)
