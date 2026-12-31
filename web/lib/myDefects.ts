@@ -85,5 +85,17 @@ export function myDefectLines(reports: S["DefectReport"][], unitName: (id: strin
       ].filter(Boolean).join(" · "),
       status: DEFECT[r.status],
       overdue: r.overdue,
+      photos: r.photoDocumentIds,
     }));
 }
+
+/** Rule: PM-MNT-014, PM-SEC-002 — whether a document is a photograph of one of the reports the API gave as one's own. */
+// Rule: PM-MNT-014, PM-SEC-002
+export const ownPhoto = (reports: S["DefectReport"][], documentId: string): boolean => reports.some((r) => r.photoDocumentIds.includes(documentId));
+
+/** Where this server serves one's own photograph from: the browser never calls `api`. */
+export const photoHref = (entranceId: string, documentId: string): string =>
+  `/my/building/${encodeURIComponent(entranceId)}/defects/photo/${encodeURIComponent(documentId)}`;
+
+/** The media types shown in a page: raster pictures only, so nothing stored runs as markup on this origin (SVG does not). */
+export const SHOWN_PHOTO = /^image\/(jpeg|png|webp|gif|avif|heic|heif)$/;
