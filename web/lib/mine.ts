@@ -11,7 +11,7 @@ import { remissionText, type RemissionLine } from "./remission.ts";
 import { declarationHref } from "./myDeclaration.ts";
 import { buildingHref } from "./myBuilding.ts";
 
-export type MyUnitRow = { unitId: string; entranceId?: string; entranceLabel: string; designation: string; unitType: string; titleRole: string; share: string };
+export type MyUnitRow = { unitId: string; entranceId?: string; entranceLabel: string; designation: string; unitType: string; titleRole: string; share?: string | null };
 export type Block = { unitId: string; where: string; roleLabel: string; share: string | null; statementHref: string | null; declarationHref: string | null; buildingHref: string | null };
 
 const gcd = (a: bigint, b: bigint): bigint => (b === BigInt(0) ? a : gcd(b, a % b));
@@ -41,7 +41,7 @@ export function blocks(rows: MyUnitRow[]): Block[] {
     unitId: r.unitId,
     where: `${r.entranceLabel} · ${r.designation} · ${r.unitType}`,
     roleLabel: r.titleRole === "OWN" ? "собственик" : r.titleRole === "USR" ? "ползвател" : r.titleRole,
-    share: shareOf(r.share),
+    share: r.share ? shareOf(r.share) : null,   // an occupant holds no share
     statementHref: r.titleRole === "OWN" ? `/my/statement/${encodeURIComponent(r.unitId)}` : null,
     declarationHref: declarationHref(r.titleRole, r.unitId),
     buildingHref: buildingHref(r.entranceId),

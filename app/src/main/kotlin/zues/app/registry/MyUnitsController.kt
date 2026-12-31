@@ -17,7 +17,7 @@ import java.time.format.DateTimeParseException
 
 /**
  * "Which units are mine, in which entrance" — the one question every resident screen starts from. It answers for the
- * party the sign-in is tied to (ADR-002), never for a parameter, and returns only that party's own titles: no resource
+ * party the sign-in is tied to (ADR-002), never for a parameter, and returns only that party's own titles and household units: no resource
  * is chosen, so the policy has nothing to refuse and gains no line (Rule: PM-SEC-001). Nobody asking is a 401; a login
  * tied to no party is signed in and holds nothing, so it gets the same empty list as a party with no titles.
  */

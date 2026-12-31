@@ -207,6 +207,23 @@ class RegistryIsolationIT {
     }
 
     @Test
+    fun `PM-SEC-002 an occupant's units are read from the household across the database's policy, theirs only`() {
+        val a = booked()
+        booked()
+        val occupant = ownership.registerParty(RegisterParty(a.entrance, "Обитател $run"))
+        EntranceScope.within(EntranceScope.of(a.entrance)) {
+            jdbc.update(
+                "INSERT INTO registry.household_member (id, entrance_id, unit_id, party_id, is_child_under_6, valid_from) VALUES (gen_random_uuid(), ?, ?, ?, false, DATE '2020-01-01')",
+                a.entrance, a.flat, occupant,
+            )
+        }
+        logins.tie(REGISTRY_RLS_REALM_IT, "occupant-$run", occupant)
+        val body = mvc.perform(get("/api/registry/me/units").with(jwt().jwt { it.subject("occupant-$run").issuer(REGISTRY_RLS_REALM_IT) }))
+            .andExpect(status().isOk).andReturn().response.contentAsString
+        assertThat(json.readTree(body).map { UUID.fromString(it["unitId"].asText()) to it["titleRole"].asText() }).containsExactly(a.flat to "OCC")
+    }
+
+    @Test
     fun `PM-PMC-007 B's manager registered in A's book is named beside B's mandates in B's scope - and only the ids B's own rows carry`() {
         val a = booked()
         val b = booked()
