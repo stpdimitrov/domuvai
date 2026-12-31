@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { awaitsAnswer, decisionOf, decisionRefused, declarationOf, filingRefused, KIND, OUTCOME, retentionRefused, STATE, stateText } from "./declaration.ts";
+import { awaitsAnswer, decisionOf, decisionRefused, declarationOf, filingRefused, KIND, OUTCOME, retentionRefused, STATE, stateText, undatableText } from "./declaration.ts";
 
 const source = (f: string) => readFileSync(new URL(`../app/(console)/entrance/declarations/${f}`, import.meta.url), "utf8");
 const [actions, form, page] = ["actions.ts", "DeclarationForm.tsx", "page.tsx"].map(source);
@@ -64,10 +64,13 @@ test("PM-BOOK-010 the retention run is one call behind a confirmation, with no w
   // no body, no date, no number of years: what is shown is what the API answered
   assert.doesNotMatch(run, /body|new Date|Date\./);
   assert.doesNotMatch(code(library + actions + form), /\b\d+ (години|месеца|дни)\b|retentionYears|window/i);
-  for (const figure of ["on", "householdUnlinked", "animalPassportsCleared", "temporaryOccupantsAnonymised", "contactsCleared"]) {
+  for (const figure of ["on", "householdUnlinked", "animalPassportsCleared", "temporaryOccupantsAnonymised", "contactsCleared", "contactsUndatable"]) {
     assert.ok(run.includes(`${figure}: answer.data.${figure}`), figure);
     assert.ok(form.includes(`state.applied.${figure}`), figure);
   }
+  // the undatable are said to be kept, never cleared, and possibly never residents
+  assert.match(form, /undatableText\(state\.applied\.contactsUndatable\)/);
+  assert.equal(undatableText(3), "Контакти, запазени без дата за изтриване: 3 лица. Не са заличени, защото не може да им се определи дата; сред тях може да има лица, които никога не са били живущи.");
   // an unanswered run is not said to be done or undone
   assert.ok(run.indexOf("unknownOutcome(") > 0 && run.indexOf("unknownOutcome(") < run.indexOf("answer.data"));
 });

@@ -17,7 +17,7 @@ export type DecisionState = { reason?: string; decided?: { state: string; decide
 
 /** What the retention form holds after a submission: the API's figures, or why not. */
 export type RetentionState = {
-  applied?: { on: string; householdUnlinked: number; animalPassportsCleared: number; temporaryOccupantsAnonymised: number; contactsCleared: number };
+  applied?: { on: string; householdUnlinked: number; animalPassportsCleared: number; temporaryOccupantsAnonymised: number; contactsCleared: number; contactsUndatable: number };
   refused?: string;
 };
 
@@ -65,6 +65,7 @@ export async function applyRetention(_: RetentionState, form: FormData): Promise
     ? { applied: {
         on: answer.data.on, householdUnlinked: answer.data.householdUnlinked, animalPassportsCleared: answer.data.animalPassportsCleared,
         temporaryOccupantsAnonymised: answer.data.temporaryOccupantsAnonymised, contactsCleared: answer.data.contactsCleared,
+        contactsUndatable: answer.data.contactsUndatable,
       } }
     : { refused: retentionRefused(answer) };
 }
