@@ -35,6 +35,7 @@ async function run(file: string, rows: object[]) {
         : name === "@/lib/api/client" ? { api }
         : name === "@/lib/auth/server" ? { currentSession: async () => ({ name: "Обитател" }) }
         : name === "@/lib/auth/gate" ? { LOGOUT: "/auth/logout" }
+        : name === "@/lib/console" ? {}   // console helpers reach the client through an alias Node does not resolve; no occupant page gets to them
         : name.startsWith("@/lib/") ? await import(new URL(`${name.slice(6)}.ts`, import.meta.url).href)
         : name.endsWith(".css") || name.endsWith("actions") || name === "node:crypto" || name === "./Assistant" || name === "./Certificate" ? {}
         : { default: await load(new URL(`${name}.tsx`, path)) });
@@ -63,7 +64,7 @@ const UNITS = "/api/registry/me/units";   // the asker's own rows: how a page kn
 const GRANTED = [UNITS, "/api/money/units/{unitId}/statement", "/api/assembly/entrances/{entranceId}/posted-notices"];
 const PAGES = ["layout.tsx", "my/page.tsx", "my/statement/[unitId]/page.tsx", "my/assistant/page.tsx", "my/declaration/[unitId]/page.tsx",
   "my/building/[entranceId]/page.tsx", "my/building/[entranceId]/assembly/[assemblyId]/page.tsx", "my/building/[entranceId]/defects/page.tsx",
-  "my/building/[entranceId]/execution/page.tsx", "my/building/[entranceId]/fund/page.tsx", "my/building/[entranceId]/petition/page.tsx"];
+  "my/building/[entranceId]/execution/page.tsx", "my/building/[entranceId]/finances/page.tsx", "my/building/[entranceId]/fund/page.tsx", "my/building/[entranceId]/petition/page.tsx"];
 const OPEN = new Set(["layout.tsx", "my/page.tsx", "my/statement/[unitId]/page.tsx"]);
 
 test("PM-SEC-002 an occupant's pages ask for nothing but the unit's charges and the posted notices", async () => {
