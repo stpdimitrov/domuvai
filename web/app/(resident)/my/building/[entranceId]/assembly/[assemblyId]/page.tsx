@@ -7,6 +7,7 @@ import { ABSENTEE_HOW, absenteeItems, absenteeStanding, AGENT_KIND, ANSWER_COOKI
 import { itemResult, paperLines, paperWindow, yearHeld, yearOf } from "@/lib/myResults";
 import { PAPER_DECISIONS } from "@/lib/paperDecision";
 import { appointMyProxy } from "../../actions";
+import History from "./History";
 
 /**
  * Rule: PM-SEC-002, PM-GA-020, PM-BOOK-011, PM-SYS-015 — one assembly as the resident reads it: when, where, how, its
@@ -132,6 +133,7 @@ export default async function MyAssembly({ params }: { params: Promise<{ entranc
           : onPaper.length === 0 ? <p>Няма вписани такива решения.</p>
           : <ul>{onPaper.map((d, n) => <li key={d.id}><span>{d.title}<small>{d.text}</small>{d.type && <small>{d.type}</small>}<small>{paperWindow(postings[n])}</small></span></li>)}</ul>}
       </section>
+      <History entranceId={entranceId} assemblyId={assemblyId} papers={onPaper ?? []} />
     </>
   );
 }
