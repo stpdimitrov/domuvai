@@ -13,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
@@ -71,7 +72,7 @@ class PaymentIntentWebTest {
     @BeforeEach
     fun answer() {
         whenever(intents.initiate(any(), any(), any(), any(), any())).thenAnswer {
-            IntentInitiated(UUID.randomUUID(), it.getArgument(0), it.getArgument(1), it.getArgument(2), "5678", "sandbox", "a".repeat(64))
+            Initiated(IntentInitiated(UUID.randomUUID(), it.getArgument(0), it.getArgument(1), it.getArgument(2), "5678", "sandbox", "a".repeat(64)), created = true)
         }
     }
 
@@ -96,7 +97,7 @@ class PaymentIntentWebTest {
     }
 
     @Test
-    fun `PM-AI-008 the agent holds no line for a payment - nothing in the matrix initiates one but the unit's own people`() {
+    fun `PM-AI-008 nothing in the matrix initiates a payment but the unit's own people - no office, no staff, no agent line - and nobody signed in is refused`() {
         assertThatOnly(Policy.MATRIX.filter { it.action == Action.INITIATE_PAYMENT }.map { it.role to it.ownUnitOnly })
         whenever(who.of(anyOrNull())).thenReturn(Asking(null, null))   // nobody signed in
         pay().andExpect(status().isForbidden)
@@ -123,9 +124,38 @@ class PaymentIntentWebTest {
     }
 
     @Test
-    fun `a key used for a different intent is a 409`() {
+    fun `PM-SEC-002 a key used for a different intent or by another person is a 409, never someone else's intent`() {
         asking(Role.OWN)
         whenever(intents.initiate(any(), any(), any(), any(), any())).thenThrow(IdempotencyKeyReused())
         pay().andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `PM-SEC-001 a replay of the same intent by its asker is a 200 with the intent recorded, a create a 201`() {
+        asking(Role.OWN)
+        val kept = IntentInitiated(UUID.randomUUID(), entrance, unit, 4250, "5678", "sandbox", "a".repeat(64))
+        whenever(intents.initiate(any(), any(), any(), any(), any())).thenReturn(Initiated(kept, created = false))
+        pay().andExpect(status().isOk).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
+    }
+
+    @Test
+    fun `PM-SEC-001 a concurrent request with the key that won the race is answered with its intent, or a 409 when none matches`() {
+        val asker = asking(Role.OWN)
+        val kept = IntentInitiated(UUID.randomUUID(), entrance, unit, 4250, "5678", "sandbox", "a".repeat(64))
+        whenever(intents.initiate(any(), any(), any(), any(), any())).thenThrow(DuplicateKeyException("payment_intent_key_once"))
+        whenever(intents.replayed(entrance, unit, 4250L, "k-1", asker.login!!)).thenReturn(kept)
+        pay().andExpect(status().isOk).andExpect(jsonPath("$.intentId").value(kept.intentId.toString()))
+        whenever(intents.replayed(entrance, unit, 4250L, "k-1", asker.login!!)).thenReturn(null)
+        pay().andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `PM-PMC-007 a missing Idempotency-Key or a malformed unit id is a 400 of the same shape, and nothing is initiated`() {
+        asking(Role.OWN)
+        mvc.perform(post("/api/rail/entrances/$entrance/units/$unit/payment-intents").contentType(MediaType.APPLICATION_JSON).content("""{"amountMinor":1}"""))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").exists())
+        mvc.perform(post("/api/rail/entrances/$entrance/units/not-a-uuid/payment-intents").header("Idempotency-Key", "k").contentType(MediaType.APPLICATION_JSON).content("""{"amountMinor":1}"""))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error").exists())
+        verify(intents, never()).initiate(any(), any(), any(), any(), any())
     }
 }

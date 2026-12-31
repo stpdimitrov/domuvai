@@ -3377,7 +3377,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; Idempotency-Key returns the intent already recorded; the sign-in stored as who initiated it */
+        /** Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; 201 when recorded, 200 when the Idempotency-Key already holds this intent of this asker, 409 when it holds another or another person's; the sign-in stored as who initiated it */
         post: operations["post_rail_entrances_entranceId_units_unitId_payment_intents"];
         delete?: never;
         options?: never;
@@ -24375,6 +24375,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already recorded under this Idempotency-Key — the same body, nothing done again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentInitiated"];
+                };
+            };
             /** @description Created */
             201: {
                 headers: {

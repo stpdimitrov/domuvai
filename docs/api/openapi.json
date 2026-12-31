@@ -38559,6 +38559,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntentInitiated"
+                }
+              }
+            },
+            "description": "Already recorded under this Idempotency-Key — the same body, nothing done again"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -38609,7 +38619,7 @@
             "description": "Conflict"
           }
         },
-        "summary": "Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; Idempotency-Key returns the intent already recorded; the sign-in stored as who initiated it",
+        "summary": "Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; 201 when recorded, 200 when the Idempotency-Key already holds this intent of this asker, 409 when it holds another or another person's; the sign-in stored as who initiated it",
         "tags": [
           "rail"
         ],
@@ -43003,7 +43013,7 @@
       "name": "policy"
     },
     {
-      "description": "",
+      "description": "Payment initiation into an entrance's own fund account (ADR-007): the platform never holds money; sandbox only until counsel answers.",
       "name": "rail"
     },
     {

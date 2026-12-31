@@ -7,8 +7,10 @@ import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import zues.app.policy.WhoIsAsking
 import java.util.UUID
 
@@ -42,20 +45,33 @@ data class InitiatePaymentRequest(@JsonDeserialize(using = WholeCents::class) va
 class PaymentIntentController(private val intents: PaymentIntents, private val access: PaymentIntentAccess, private val who: WhoIsAsking) {
 
     // Rule: PM-SEC-001, PM-SEC-002, PM-PMC-007, PM-FEE-016
+    /** 201 when this request recorded the intent; 200 when its key already holds this very intent, of this asker. */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.CREATED)   // the published status of a create; a replay answers 200 (REPLAYED in tools/build_openapi.py)
     fun initiate(
         @PathVariable entranceId: UUID,
         @PathVariable unitId: UUID,
         @RequestHeader("Idempotency-Key") idempotencyKey: String,
         @RequestBody request: InitiatePaymentRequest,
         signedIn: JwtAuthenticationToken?,
-    ): IntentInitiated = intents.initiate(entranceId, unitId, request.amountMinor, idempotencyKey, access.payer(entranceId, unitId, who.of(signedIn)))
+    ): ResponseEntity<IntentInitiated> {
+        val payer = access.payer(entranceId, unitId, who.of(signedIn))
+        val done = try {
+            intents.initiate(entranceId, unitId, request.amountMinor, idempotencyKey, payer)
+        } catch (e: DuplicateKeyException) {
+            // a concurrent request with the key won the race: answer with its intent when it is this one, else 409
+            Initiated(intents.replayed(entranceId, unitId, request.amountMinor, idempotencyKey, payer) ?: throw e, created = false)
+        }
+        return ResponseEntity.status(if (done.created) HttpStatus.CREATED else HttpStatus.OK).body(done.intent)
+    }
 
-    /** A fractional, missing or non-positive amount, a blank key → 400; nothing is stored. */
-    @ExceptionHandler(IllegalArgumentException::class, IntentRefused::class, HttpMessageNotReadableException::class)
+    /** A fractional, missing or non-positive amount, a missing or blank key, a malformed id → 400; nothing is stored. */
+    @ExceptionHandler(
+        IllegalArgumentException::class, IntentRefused::class, HttpMessageNotReadableException::class,
+        MissingRequestHeaderException::class, MethodArgumentTypeMismatchException::class,
+    )
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun onInvalid(e: RuntimeException): Map<String, String> = mapOf("error" to (e.message ?: "invalid payment intent"))
+    fun onInvalid(e: Exception): Map<String, String> = mapOf("error" to (e.message ?: "invalid payment intent"))
 
     /** Refused by the policy — a unit not one's own, or not in this entrance, answers the same (PM-SEC-002). */
     @ExceptionHandler(PaymentForbidden::class)

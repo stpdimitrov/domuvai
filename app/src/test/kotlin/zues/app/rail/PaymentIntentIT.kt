@@ -80,7 +80,7 @@ class PaymentIntentIT {
         val iban = freshIban()
         val a = withFund(entrance(), iban)
         val u = unit(a)
-        val done = as_(a) { intents.initiate(a, u, 4250, UUID.randomUUID().toString(), payer) }
+        val done = as_(a) { intents.initiate(a, u, 4250, UUID.randomUUID().toString(), payer).intent }
         assertThat(done.destinationIbanLast4).isEqualTo(iban.takeLast(4))
         assertThat(provider.name).isEqualTo("sandbox")
         assertThat((provider as SandboxRailProvider).initiated).contains(done.intentId)
@@ -97,9 +97,12 @@ class PaymentIntentIT {
     fun `PM-SEC-001 the login that initiated is kept, and a retry under the same key initiates nothing more`() {
         val a = withFund(entrance())
         val u = unit(a)
-        val first = as_(a) { intents.initiate(a, u, 900, "key-1", payer) }
+        val first = as_(a) { intents.initiate(a, u, 900, "key-1", payer) }.also { assertThat(it.created).isTrue() }.intent
         val again = as_(a) { intents.initiate(a, u, 900, "key-1", payer) }
-        assertThat(again.intentId).isEqualTo(first.intentId)
+        assertThat(again.created).isFalse()
+        assertThat(again.intent.intentId).isEqualTo(first.intentId)
+        // another person of the unit under the same key is never handed this one's intent
+        assertThatThrownBy { as_(a) { intents.initiate(a, u, 900, "key-1", Login(payer.issuer, "someone-else")) } }.isInstanceOf(IdempotencyKeyReused::class.java)
         assertThat((provider as SandboxRailProvider).initiated.count { it == first.intentId }).isEqualTo(1)
         assertThatThrownBy { as_(a) { intents.initiate(a, u, 901, "key-1", payer) } }.isInstanceOf(IdempotencyKeyReused::class.java)
         val row = jdbc.queryForMap("SELECT initiated_by_issuer, initiated_by_subject, idempotency_key FROM rail.payment_intent WHERE id = ?", first.intentId)
@@ -121,7 +124,7 @@ class PaymentIntentIT {
         val unitOfB = unit(b)
         assertThatThrownBy { as_(a) { intents.initiate(a, unitOfB, 100, UUID.randomUUID().toString(), payer) } }.isInstanceOf(IntentRefused::class.java)
         // the backstop: scoped to A, a row of B is refused by row-level security
-        val done = as_(b) { intents.initiate(b, unitOfB, 100, UUID.randomUUID().toString(), payer) }
+        val done = as_(b) { intents.initiate(b, unitOfB, 100, UUID.randomUUID().toString(), payer).intent }
         assertThatThrownBy {
             as_(a) {
                 jdbc.update(
@@ -139,7 +142,7 @@ class PaymentIntentIT {
     @Test
     fun `PM-SEC-004 an intent is kept as written - no update, no delete`() {
         val a = withFund(entrance())
-        val done = as_(a) { intents.initiate(a, unit(a), 100, UUID.randomUUID().toString(), payer) }
+        val done = as_(a) { intents.initiate(a, unit(a), 100, UUID.randomUUID().toString(), payer).intent }
         assertThatThrownBy { jdbc.update("UPDATE rail.payment_intent SET amount_minor = 1 WHERE id = ?", done.intentId) }.hasMessageContaining("none is changed")
         assertThatThrownBy { jdbc.update("DELETE FROM rail.payment_intent WHERE id = ?", done.intentId) }.hasMessageContaining("none is changed")
         assertThat(jdbc.queryForObject("SELECT has_table_privilege('domuvai_scoped', 'rail.payment_intent', 'UPDATE')", Boolean::class.java)).isFalse()
@@ -148,7 +151,7 @@ class PaymentIntentIT {
     @Test
     fun `PM-FEE-016 the amount is stored as integer cents and a non-positive one is refused by the table too`() {
         val a = withFund(entrance())
-        val done = as_(a) { intents.initiate(a, unit(a), 100, UUID.randomUUID().toString(), payer) }
+        val done = as_(a) { intents.initiate(a, unit(a), 100, UUID.randomUUID().toString(), payer).intent }
         assertThatThrownBy {
             as_(a) {
                 jdbc.update(
@@ -160,6 +163,11 @@ class PaymentIntentIT {
                 )
             }
         }.hasMessageContaining("payment_intent_amount_minor_check")
+        listOf(0L, -1L).forEach { amount ->
+            assertThatThrownBy { as_(a) { intents.initiate(a, unit(a), amount, UUID.randomUUID().toString(), payer) } }.describedAs("$amount")
+                .isInstanceOf(IntentRefused::class.java).hasMessageContaining("PM-FEE-016")
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rail.payment_intent WHERE entrance_id = ? AND amount_minor <= 0", Long::class.java, a)).isZero()
         assertThat(jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema = 'rail' AND column_name = 'amount_minor'", String::class.java))
             .isEqualTo("bigint")
         assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'rail' AND data_type IN ('real', 'double precision', 'numeric')", Long::class.java)).isZero()

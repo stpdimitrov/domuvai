@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import zues.app.UnitEntrance
@@ -14,7 +15,6 @@ import zues.app.policy.Login
 import zues.app.policy.Policy
 import zues.app.policy.Resource
 import zues.kernel.toSofiaDate
-import org.springframework.stereotype.Component
 import zues.law.CATALOGUE_VERSION
 import zues.law.ENGINE_VERSION
 import java.security.MessageDigest
@@ -34,6 +34,9 @@ data class PaymentInitiated(
     val destinationIbanLast4: String,
     val initiatedAt: Instant,
 )
+
+/** An intent, and whether this request recorded it (201) or found it recorded under its key (200). */
+data class Initiated(val intent: IntentInitiated, val created: Boolean)
 
 /** The policy refused: the rule that decided it is named. Nothing is stored and nothing is initiated. */
 class PaymentForbidden(val ruleId: String) : RuntimeException("not permitted to initiate a payment for this unit ($ruleId)")
@@ -63,12 +66,9 @@ class PaymentIntents(
     // Rule: PM-FUND-004, PM-FUND-005, PM-PMC-008, PM-FEE-016
     /** The intent itself, for the login [PaymentIntentAccess] allowed — reached only through it from the api. */
     @Transactional
-    fun initiate(entranceId: UUID, unitId: UUID, amountMinor: Long, idempotencyKey: String, by: Login): IntentInitiated {
+    fun initiate(entranceId: UUID, unitId: UUID, amountMinor: Long, idempotencyKey: String, by: Login): Initiated {
         require(idempotencyKey.isNotBlank()) { "Idempotency-Key must not be blank" }
-        already(entranceId, idempotencyKey)?.let { kept ->
-            if (kept.unitId != unitId || kept.amountMinor != amountMinor) throw IdempotencyKeyReused()
-            return kept
-        }
+        replayed(entranceId, unitId, amountMinor, idempotencyKey, by)?.let { return Initiated(it, created = false) }
         val destination = Destination.resolve(entranceId, fundAccounts.list(entranceId))
         val intent = PaymentIntent.of(unitId, amountMinor, destination, units)
         val at = clock.instant()
@@ -83,17 +83,31 @@ class PaymentIntents(
         )
         provider.initiate(intent)   // recorded first, then handed on: nothing reaches a provider unrecorded
         events.publishEvent(PaymentInitiated(intent.entranceId, intent.id, intent.unitId, intent.amountMinor, intent.currency, destination.ibanLast4, at))
-        return IntentInitiated(intent.id, intent.entranceId, intent.unitId, intent.amountMinor, destination.ibanLast4, provider.name, hash)
+        return Initiated(IntentInitiated(intent.id, intent.entranceId, intent.unitId, intent.amountMinor, destination.ibanLast4, provider.name, hash), created = true)
     }
 
-    private fun already(entranceId: UUID, key: String): IntentInitiated? = jdbc.query(
-        """SELECT id, entrance_id, unit_id, amount_minor, destination_iban_last4, provider, basis_hash
+    // Rule: PM-SEC-002
+    /**
+     * The intent already recorded under [key] in the entrance, when it is this one: the same unit, amount and the same login
+     * that initiated it. Anything else under the key — another person of the unit included — is [IdempotencyKeyReused],
+     * never someone else's intent. Null when nothing is recorded under it. Its own transaction, so it also answers after a
+     * concurrent insert under the key lost the race and rolled back.
+     */
+    @Transactional(readOnly = true)
+    fun replayed(entranceId: UUID, unitId: UUID, amountMinor: Long, key: String, by: Login): IntentInitiated? {
+        val kept = already(entranceId, key) ?: return null
+        if (kept.second != by || kept.first.unitId != unitId || kept.first.amountMinor != amountMinor) throw IdempotencyKeyReused()
+        return kept.first
+    }
+
+    private fun already(entranceId: UUID, key: String): Pair<IntentInitiated, Login>? = jdbc.query(
+        """SELECT id, entrance_id, unit_id, amount_minor, destination_iban_last4, provider, basis_hash, initiated_by_issuer, initiated_by_subject
              FROM rail.payment_intent WHERE entrance_id = ? AND idempotency_key = ?""",
         { rs, _ ->
             IntentInitiated(
                 rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getObject(3, UUID::class.java),
                 rs.getLong(4), rs.getString(5), rs.getString(6), rs.getString(7),
-            )
+            ) to Login(rs.getString(8), rs.getString(9))
         },
         entranceId, key,
     ).singleOrNull()
