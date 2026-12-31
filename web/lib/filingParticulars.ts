@@ -1,25 +1,31 @@
 /**
  * The building's identifiers and a party's contacts as a municipal filing reads them (WEB-109). Pure: no import but
- * `refusal`, so it is tested on Node's own runner. Each PUT is the whole entry: a field left blank is sent as not known,
- * and the API keeps every entry as a new row of its history (PM-SEC-004). How long a text may be is the API's.
+ * `refusal`, so it is tested on Node's own runner. A field left blank is not sent: of the
+ * identifiers the API keeps what stands, of the contacts the PUT is the whole entry. The API keeps every entry as a new
+ * row of its history (PM-SEC-004). How long a text may be is the API's.
  */
 import { undoneBy } from "./refusal.ts";
 
-export type IdentifiersInput = { cadastralId: string; eisCode: string };
+export type IdentifiersInput = { cadastralId: string; eisCode: string; municipalityCode: string };
 export type ContactInput = { party: string; phone: string; email: string };
 
+/** The form of an EKATTE municipality code, as the API takes it — no legal number. Rule: PM-REG-006 */
+const MUNICIPALITY_CODE = /^[A-Z]{3}[0-9]{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const given = <K extends string>(key: K, value: string): Partial<Record<K, string>> => (value.trim() ? ({ [key]: value.trim() } as Record<K, string>) : {});
 
 /**
  * Rule: PM-REG-003 — the building identifier the filing must carry: the cadastral identifier and the code in the
- * unified construction register, each trimmed, a blank one left out (not known). Both blank is refused here: it would
- * clear what is recorded without a word typed.
+ * unified construction register. Rule: PM-REG-006 — the entrance's municipality code, which sets the ЗМДТ due day; any
+ * other form than the API's is refused here. Each trimmed, a blank one left out (what stands is kept). All blank is
+ * refused: there is nothing to record.
  */
-// Rule: PM-REG-003
-export function identifiersOf(input: IdentifiersInput): { body: { cadastralId?: string; eisCode?: string } } | { refused: string } {
-  const body = { ...given("cadastralId", input.cadastralId), ...given("eisCode", input.eisCode) };
-  return Object.keys(body).length ? { body } : { refused: "Въведете кадастралния идентификатор, кода в единния строителен регистър или двете." };
+// Rule: PM-REG-003, PM-REG-006
+export function identifiersOf(input: IdentifiersInput): { body: { cadastralId?: string; eisCode?: string; municipalityCode?: string } } | { refused: string } {
+  const body = { ...given("cadastralId", input.cadastralId), ...given("eisCode", input.eisCode), ...given("municipalityCode", input.municipalityCode) };
+  if (body.municipalityCode && !MUNICIPALITY_CODE.test(body.municipalityCode))
+    return { refused: "Кодът на общината по ЕКАТТЕ е три главни латински букви и две цифри, например SOF46." };
+  return Object.keys(body).length ? { body } : { refused: "Въведете кадастралния идентификатор, кода в единния строителен регистър или кода на общината." };
 }
 
 /**
@@ -42,10 +48,10 @@ export function contactOf(input: ContactInput): { party: string; body: { phone?:
 export const contactEntered = (kept: { phone?: string | null; email?: string | null }): string =>
   `Записано. Телефон: ${kept.phone ? "вписан" : "няма"} · имейл: ${kept.email ? "вписан" : "няма"}. Предишното вписване остава в историята.`;
 
-/** Rule: PM-REG-003 — the building's identifiers as the API now keeps them (no personal data: said as kept). */
-// Rule: PM-REG-003
-export const identifiersEntered = (kept: { cadastralId?: string | null; eisCode?: string | null }): string =>
-  `Записано. Кадастрален идентификатор: ${kept.cadastralId || "няма"} · код в единния строителен регистър: ${kept.eisCode || "няма"}.`;
+/** Rule: PM-REG-003, PM-REG-006 — the identifiers as the API now keeps them (no personal data: said as kept). */
+// Rule: PM-REG-003, PM-REG-006
+export const identifiersEntered = (kept: { cadastralId?: string | null; eisCode?: string | null; municipalityCode?: string | null }): string =>
+  `Записано. Кадастрален идентификатор: ${kept.cadastralId || "няма"} · код в единния строителен регистър: ${kept.eisCode || "няма"} · код на общината: ${kept.municipalityCode || "няма"}.`;
 
 /** Rule: PM-SEC-001 — who may enter them is the API's (the manager or the board): its 403, 400 and 404 in its words. */
 // Rule: PM-SEC-001

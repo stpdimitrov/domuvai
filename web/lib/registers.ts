@@ -73,3 +73,23 @@ export function noticeOf(n: Schemas["ArrearsNotice"]) {
     units: n.units,
   };
 }
+
+/**
+ * Rule: PM-REG-006 — the year's due day as the screen says it: the day, or that none is held; the basis and the note as
+ * served; and a hint to record the entrance's municipality, or null when the answer shows one is recorded. No read names
+ * the code: it is known missing only when there is neither a day nor a code (the API's note), and unknown when the day
+ * is the national one.
+ */
+// Rule: PM-REG-006
+export function zmdtDueOf(task: { dueOn?: string | null; dueBasis?: string | null; dueNote?: string | null }) {
+  const recorded = task.dueBasis?.startsWith("municipality ") || task.dueNote?.includes("no municipal deadline recorded for");
+  const hint = recorded ? null : task.dueBasis
+    ? "Срокът не е от наредба на общината на входа. Ако кодът на общината не е вписан, впишете го в книгата."
+    : "Кодът на общината на входа не е вписан: впишете го в книгата.";
+  return {
+    day: task.dueOn ? dayOf(task.dueOn) : null,
+    basis: task.dueBasis ?? null,
+    note: task.dueNote ?? null,
+    hint,
+  };
+}
