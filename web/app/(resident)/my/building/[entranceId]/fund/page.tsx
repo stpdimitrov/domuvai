@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { entryLine } from "@/lib/commonIncome";
 import { NOT_QUALIFIED } from "@/lib/handoverSigning";
 import { notShown } from "@/lib/myBuilding";
@@ -17,6 +18,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function MyFund({ params, searchParams }: { params: Promise<{ entranceId: string }>; searchParams: Promise<{ statement?: string }> }) {
   await connection();
   const { entranceId } = await params;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Фонд и документи</h1><p>{occupantRefusal("фонда и документите")}</p></>;
   const asked = (await searchParams).statement;
   const statementId = asked && UUID.test(asked) ? asked : undefined;
   const path = { params: { path: { entranceId } } };

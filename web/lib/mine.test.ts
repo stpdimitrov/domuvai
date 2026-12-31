@@ -133,7 +133,7 @@ test("PM-SEC-002 the owner's debts are read for the unit of the path only, and o
   assert.doesNotMatch(c, /api\.POST|partyId/);
 });
 
-test("PM-SEC-002 an occupant's row has no share and links to no statement or declaration yet", () => {
+test("PM-SEC-002 an occupant's row has no share and links its statement, no declaration and no entrance page", () => {
   const [b] = blocks([row({ titleRole: "OCC", share: undefined })]);
-  assert.deepEqual([b.roleLabel, b.share, b.statementHref, b.declarationHref], ["обитател", null, null, null]);
+  assert.deepEqual([b.roleLabel, b.share, b.statementHref, b.declarationHref, b.buildingHref], ["обитател", null, `/my/statement/${b.unitId}`, null, null]);
 });

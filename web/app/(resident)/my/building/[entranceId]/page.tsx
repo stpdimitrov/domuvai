@@ -1,9 +1,11 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
-import { assemblyLines, decisionHistory, fundFacts, notShown, planSummary, postedLines, rulesInForce } from "@/lib/myBuilding";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
+import { assemblyLines, decisionHistory, fundFacts, notShown, planSummary, rulesInForce } from "@/lib/myBuilding";
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
 import { openPetition } from "./actions";
+import Notices from "../../Notices";
 
 /**
  * Rule: PM-SEC-002, PM-ORG-012, PM-FUND-009, PM-BOOK-011, PM-SYS-015 — Моят вход: what the resident may read of the
@@ -18,6 +20,9 @@ import { openPetition } from "./actions";
 export default async function MyBuilding({ params }: { params: Promise<{ entranceId: string }> }) {
   await connection();
   const { entranceId } = await params;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Моят вход</h1><p>{occupantRefusal("входа")}</p></>;
   const path = { params: { path: { entranceId } } };
   const [assemblies, decisions, fund, standing, rules, summary, posted] = await Promise.all([
     api.GET("/api/assembly/entrances/{entranceId}/assemblies", path).catch(() => null),
@@ -29,7 +34,6 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
     api.GET("/api/assembly/entrances/{entranceId}/posted-notices", path).catch(() => null),
   ]);
   const works = summary?.data ? planSummary(summary.data) : null;
-  const notices = posted?.data ? postedLines(posted.data) : null;
   const inForce = !standing?.data ? { said: notShown(standing, "правилника за вътрешния ред") }
     : standing.data.missing || rules?.data ? rulesInForce(standing.data, rules?.data ?? [])
     : { said: notShown(rules, "правилника за вътрешния ред") };
@@ -45,15 +49,8 @@ export default async function MyBuilding({ params }: { params: Promise<{ entranc
 
       <section className="period">
         <h2>Обявени съобщения</h2>
-        {!notices ? <p>{notShown(posted, "обявените съобщения")}</p>
-          : <>
-              <h3>Покани за общо събрание</h3>
-              {notices.invitations.length === 0 ? <p>Няма обявена покана.</p>
-                : <ul>{notices.invitations.map((i) => <li key={i.key}><span>{i.when}<small className="rules-text">{i.agenda}</small></span></li>)}</ul>}
-              <h3>Обявени протоколи</h3>
-              {notices.protocols.length === 0 ? <p>Няма обявен протокол.</p>
-                : <ul>{notices.protocols.map((p) => <li key={p.key}><span>{p.title}{p.decisions.map((d) => <small key={d}>{d}</small>)}</span></li>)}</ul>}
-            </>}
+        {!posted?.data ? <p>{notShown(posted, "обявените съобщения")}</p>
+          : <Notices posted={posted.data} />}
       </section>
 
       <section className="period">
