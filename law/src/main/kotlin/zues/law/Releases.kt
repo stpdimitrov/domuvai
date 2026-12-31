@@ -12,18 +12,33 @@ package zues.law
  * legal sign-off and flagged on screen; from v2.0 on, nothing ships without a named approver and the ДВ reference.
  * The gate therefore accepts v1.3–v1.9 as historical — never as approved — and refuses any later version without an
  * approved row. `ReleasesTest`'s PM-LAW-006 gate fails the build otherwise.
+ *
+ * The owner then let v1.10, and only v1.10, stand the same way (Stoyan, 2026-12-31 11:28, project chat: "Release it
+ * without sign-off"): its changes are his assumptions, released without legal sign-off, never counsel's answer. Each
+ * version released so cites its own decision in [WITHOUT_SIGN_OFF_DECISIONS]; there is no "last version" bound to
+ * move, so a later decision can never re-cover an earlier version, nor an earlier decision a later one.
  */
 
 /** Rule: PM-LAW-006 — how a published catalogue version was signed off. */
 enum class SignOff { APPROVED, RELEASED_WITHOUT_SIGN_OFF }
 
-/** The newest version the owner's decision of 2026-12-25 lets stand as released without legal sign-off. */
-const val LAST_VERSION_WITHOUT_SIGN_OFF: String = "1.9"
-
-/** The owner's decision every row in [SignOff.RELEASED_WITHOUT_SIGN_OFF] cites. */
+/** The owner's decision that lets v1.3–v1.9 stand as released without legal sign-off. */
 const val WITHOUT_SIGN_OFF_DECISION: String =
     "owner's decision, Stoyan 2026-12-25 16:09, decision card \"Decide how the new legal sign-off gate treats catalogue v1.9\": " +
         "\"Flag old versions, gate the next\""
+
+/** The owner's decision that lets v1.10 alone stand as released without legal sign-off — his assumption, not counsel's. */
+const val V1_10_WITHOUT_SIGN_OFF_DECISION: String =
+    "owner's decision, Stoyan 2026-12-31 11:28, project chat, answering \"Who approves the next rule catalogue (v1.10)? " +
+        "Name a legal approver, or let me release it without sign-off.\": \"Release it without sign-off\""
+
+/**
+ * Rule: PM-LAW-006 — each version the owner let stand as released without legal sign-off, and the one decision its row
+ * must cite. A version not named here ships only approved. Appended by an owner's decision per version, never a range.
+ */
+val WITHOUT_SIGN_OFF_DECISIONS: Map<String, String> =
+    listOf("1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9").associateWith { WITHOUT_SIGN_OFF_DECISION } +
+        ("1.10" to V1_10_WITHOUT_SIGN_OFF_DECISION)
 
 /** Where a rule change comes from: the act, the Държавен вестник issue that published the text, and its article. */
 data class GazetteSource(val act: String, val issue: String?, val article: String)
@@ -89,6 +104,12 @@ internal val CATALOGUE_RELEASES: List<CatalogueRelease> = listOf(   // Rule: PM-
         null, null, null,
         "$NO_SIGN_OFF owner's recommended-answer decision, Stoyan 2026-12-24 (r2 §5, §13); not confirmed by counsel; stands as history under $WITHOUT_SIGN_OFF_DECISION",
     ),
+    CatalogueRelease(
+        "1.10", SignOff.RELEASED_WITHOUT_SIGN_OFF, "2026-12-31", "CAT-110 (claim #1495)",
+        listOf(GazetteSource("ЗУЕС", null, "чл. 2 ал. 1–2"), GazetteSource("ЗУЕС", null, "чл. 11 ал. 1 т. 5")),
+        null, null, null,
+        "$NO_SIGN_OFF the owner's assumptions A3 and A10 (docs/legal/assumptions-2026-12-30.md), not counsel's answer and not reviewed by counsel; released without legal sign-off under $V1_10_WITHOUT_SIGN_OFF_DECISION",
+    ),
 )
 
 private val ISSUE = Regex("""^ДВ бр\. \d{1,3}/(19|20)\d{2}$""")
@@ -103,8 +124,8 @@ val VERSION_ORDER: Comparator<String> = compareBy<String>({ parts(it).first }, {
 
 /**
  * Rule: PM-LAW-006 — why `version` may not be published under `releases`, or null when it may. It needs exactly one
- * row. A row released without sign-off stands only as history: up to [LAST_VERSION_WITHOUT_SIGN_OFF], with no
- * approver and citing [WITHOUT_SIGN_OFF_DECISION]. Any other row is approved: a named approver, the capacity in which
+ * row. A row released without sign-off stands only for a version named in [WITHOUT_SIGN_OFF_DECISIONS], with no
+ * approver and citing that version's own decision. Any other row is approved: a named approver, the capacity in which
  * they sign off legally, an approval day on or before the day it was published, and at least one source naming an
  * act, a ДВ issue (`ДВ бр. N/yyyy`) and an article (`чл. N…` or `§ N…`), every source complete.
  */
@@ -113,12 +134,12 @@ fun releaseRefusal(version: String, releases: List<CatalogueRelease> = CATALOGUE
     if (rows.size != 1) return "catalogue v$version has ${rows.size} release rows — exactly one is needed"
     val row = rows.single()
     if (row.signOff == SignOff.RELEASED_WITHOUT_SIGN_OFF) {
-        if (VERSION_ORDER.compare(version, LAST_VERSION_WITHOUT_SIGN_OFF) > 0)
-            return "catalogue v$version is after v$LAST_VERSION_WITHOUT_SIGN_OFF: it ships only with a named approver with legal sign-off and the ДВ reference"
+        val decision = WITHOUT_SIGN_OFF_DECISIONS[version]
+            ?: return "catalogue v$version has no owner's decision to stand without sign-off: it ships only with a named approver with legal sign-off and the ДВ reference"
         if (row.approvedBy != null || row.approvedOn != null)
             return "catalogue v$version is recorded as released without sign-off but names an approval — record it as approved or not"
-        if (!row.record.startsWith(NO_SIGN_OFF) || !row.record.contains(WITHOUT_SIGN_OFF_DECISION))
-            return "catalogue v$version is released without sign-off but its record does not say so and cite the owner's decision"
+        if (!row.record.startsWith(NO_SIGN_OFF) || !row.record.contains(decision))
+            return "catalogue v$version is released without sign-off but its record does not say so and cite the owner's decision for it"
         return null
     }
     return approvalRefusal("catalogue v$version", row.approvedBy, row.legalCapacity, row.approvedOn, row.publishedOn, row.sources, row.record)

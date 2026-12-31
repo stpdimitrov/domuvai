@@ -1,6 +1,6 @@
 # Property Management Business Rules — Bulgaria (ЗУЕС + commercial layer)
 
-**Version:** 1.9 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
+**Version:** 1.10 · **Legal baseline:** 3 September 2026 · **233 rules, 16 domains** · **Jurisdiction:** Republic of Bulgaria
 **Primary source:** Закон за управление на етажната собственост (ЗУЕС), обн. ДВ бр. 6/2009, in force 1.05.2009, materially rewritten by ДВ бр. 82/29.09.2023 (staged entry into force through 31.12.2024).
 **Supporting:** Закон за собствеността (ЗС), ЗУТ + Наредба № 5/2006 (технически паспорт), ГПК чл. 410, ЗАНН, ЗМДТ чл. 67, ЗЗЛД/GDPR, ЗЕДЕУУ, Наредба за ЕИСЕС (чл. 47а ал. 3 ЗУЕС).
 
@@ -99,7 +99,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | PM-ORG-003 | SHOULD | Where the title deed does not state ideal parts, the system SHOULD offer computation by built-up area ratio and mark the value `DERIVED`. | ЗС чл. 40 | BOTH | Derived values render with a warning badge in voting screens. |
 | PM-ORG-004 | MUST | Voting weight MUST be computed from ideal parts, never from unit count, unless the GA lawfully adopted a per-unit key for a fee decision. | чл. 17 ал. 1 ЗУЕС | BOTH | A 2-unit owner with 12% outvotes 5 owners holding 10%. |
 | PM-ORG-005 | MUST | Co-owned units MUST split voting weight by title share, and the system MUST prevent double counting. | чл. 17 ЗУЕС | BOTH | Two 50% co-owners voting oppositely cancel out; total cast = unit's ideal parts. |
-| PM-ORG-006 | MUST | The system MUST support the **closed complex** regime: management governed by a notarised contract between developer and owners, registered with the Registry Agency against each unit's file. | чл. 2 ал. 1–2 ЗУЕС | BOTH | Marking an entrance `CLOSED_COMPLEX` swaps GA-driven fee rules for contract-driven ones and requires an uploaded registered contract. |
+| PM-ORG-006 | MUST | The system MUST support the **closed complex** regime: management governed by a notarised contract between developer and owners, registered with the Registry Agency against each unit's file. | чл. 2 ал. 1–2 ЗУЕС | BOTH | Marking an entrance `CLOSED_COMPLEX` requires an uploaded registered contract. The statutory charge rules keep applying to it except where a clause of that contract, recorded with its clause reference on the stored contract, sets its own rule (PM-FEE-012). *v1.10: the owner's assumption A3, released without legal sign-off — not counsel's answer.* |
 | PM-ORG-007 | MUST | For closed complexes the system MUST store the registration entry reference, because an unregistered contract is not opposable to later buyers. | чл. 2 ал. 2 ЗУЕС | PMC | Missing entry reference raises a compliance flag on ownership change. |
 | PM-ORG-008 | SHOULD | The system SHOULD distinguish common parts by nature (общи по предназначение) from those by agreement, and attach each to a cost centre. | ЗС чл. 38 | BOTH | Roof, façade, stairwell, lift shaft are seeded per building type. |
 | PM-ORG-009 | MUST | Units with a separate street entrance used for business MUST be flagged, because their fee multiplier differs. | чл. 51 ал. 3 ЗУЕС | BOTH | Flag drives PM-FEE-010. |
@@ -214,7 +214,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 | PM-FEE-009 | MUST | Each animal kept in a unit MUST add the equivalent of **one occupant** to the charges for electricity, water, heating and cleaning of the common parts. | чл. 51 ЗУЕС | BOTH | Registering a dog increases the unit's per-capita count by 1. |
 | PM-FEE-010 | MUST | Units used for business or professional activity with access through the common parts MUST be charged **3 to 5 times** the standard rate, as set by a reasoned GA decision; a separate street entrance reverts them to the standard rate. From 31.12.2023 such a unit with nobody registered MUST be charged as for one person times the multiple, never zero. | чл. 51 ал. 5 и 6 ЗУЕС; by analogy чл. 51 ал. 1 и ал. 9 т. 1 ⚠ | BOTH | Multiplier is per unit, bounded to [3,5], and requires a protocol reference; a business unit with nobody registered pays one person times the multiple. |
 | PM-FEE-011 | MUST | Concierge/doorman costs MUST follow the same allocation rules as maintenance. | чл. 51 ЗУЕС | BOTH | A concierge cost line uses the same allocation key as maintenance and inherits its exemptions. |
-| PM-FEE-012 | MUST | The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it. | чл. 11 ал. 1 т. 5 ЗУЕС | BOTH | Every tariff version carries `protocol_id` and validity dates. |
+| PM-FEE-012 | MUST | The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it. Only for a `CLOSED_COMPLEX` entrance with a registered contract in force on the tariff version's first day MAY the basis be a recorded clause of that contract instead of a GA decision; every other entrance needs a GA decision. | чл. 11 ал. 1 т. 5 ЗУЕС; чл. 2 ал. 1–2 ЗУЕС | BOTH | Every tariff version carries validity dates and either `protocol_id` or, for a `CLOSED_COMPLEX` entrance only, the contract clause and the contract's hash. *v1.10: the owner's assumption A3, released without legal sign-off — not counsel's answer.* |
 | PM-FEE-013 | MUST | The GA MUST adopt an annual budget of income and expenses and approve the annual accounts. | чл. 11 ал. 1 т. 4 ЗУЕС | BOTH | Budget vs actual report is a first-class screen. |
 | PM-FEE-014 | MUST | Charges MUST be computed per billing period with a snapshot of headcount, ideal parts, multipliers and tariff, so a past bill is exactly reproducible. | audit | BOTH | Re-running May 2026 next year reproduces the identical figures. |
 | PM-FEE-015 | MUST | Fee changes MUST be effective-dated and MUST NOT alter already-issued bills; corrections MUST be issued as credit or debit notes. | accounting | BOTH | Immutable issued charges. |
@@ -353,7 +353,7 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 
 | ID | Mod. | Rule | Source | Scope | Acceptance / app behaviour |
 |---|---|---|---|---|---|
-| PM-SYS-001 | MUST | Every statutory threshold, deadline, multiplier and monetary constant MUST live in dated configuration with a source citation, never as a literal. | maintainability | BOTH | Changing the minimum wage or a majority requires no code deploy. |
+| PM-SYS-001 | MUST | Every statutory threshold, deadline, multiplier and monetary constant MUST live in dated configuration with a source citation, never as a literal. | maintainability | BOTH | Changing the minimum wage or a majority is a data-only change to `zues.law`, released through the PM-LAW-006 gate, with no engine code change. *v1.10: the owner's assumption A10, released without legal sign-off — not counsel's answer.* |
 | PM-SYS-002 | MUST | Legal constants MUST be **temporal**: the engine MUST apply the value in force on the relevant legal date, not today's value. | rule-of-law | BOTH | Recomputing a 2024 charge uses the 2024 minimum wage and the 2024 quorum rule. |
 | PM-SYS-003 | MUST | The system MUST support Bulgarian as the primary UI and document language; English MAY be offered, but statutory documents MUST be produced in Bulgarian. | practice / ЗАНН | BOTH | Document templates are Bulgarian-first. |
 | PM-SYS-004 | MUST | All dates MUST be handled in Europe/Sofia local time for legal deadlines, with UTC storage. | correctness | BOTH | A 7-day notice never slips by a timezone hour. |
@@ -453,3 +453,14 @@ The repo's `CLAUDE.md` holds the working agreement. It is the single place those
 - Наредба за единната информационна система на етажната собственост — public consultation, strategy.bg 10957.
 - Commentary on the ДВ бр. 82/2023 amendments (Труд и право; DPC; MH Legal; Адвокат Рашков).
 - Case-law annotated текстове на чл. 38, 40, 50, 51, 57 ЗУЕС.
+
+---
+
+## 9. Changes
+
+Each catalogue version's release record is `zues.law.CATALOGUE_RELEASES` (PM-LAW-006); this list says what changed in the text.
+
+- **v1.10** (2026-12-31, CAT-110) — **released without legal sign-off**, under the owner's decision of 2026-12-31 11:28 (Stoyan, project chat: "Release it without sign-off"). Every change below is **the owner's assumption, not counsel's answer**; counsel has not reviewed it.
+  - PM-FEE-012 — a `CLOSED_COMPLEX` entrance with a registered contract in force on the tariff version's first day may base the amount on a recorded clause of that contract instead of a GA decision; every other entrance still needs a GA decision (assumption A3, `docs/legal/assumptions-2026-12-30.md`).
+  - PM-ORG-006 — acceptance: "swaps GA-driven fee rules for contract-driven ones" becomes "the statutory charge rules keep applying except where a recorded clause of the registered contract sets its own" (assumption A3).
+  - PM-SYS-001 — acceptance: "requires no code deploy" becomes "a data-only change to `zues.law`, released through the PM-LAW-006 gate, with no engine code change" (assumption A10).

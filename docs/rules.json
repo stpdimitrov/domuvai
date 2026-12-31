@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bulgarian condominium property management — business rules",
-    "version": "1.9",
+    "version": "1.10",
     "legal_baseline": "2026-09-03",
     "jurisdiction": "BG",
     "primary_act": "Закон за управление на етажната собственост (ЗУЕС), ДВ 6/2009, am. ДВ 82/2023",
@@ -156,7 +156,7 @@
       "source": "чл. 2 ал. 1–2 ЗУЕС",
       "verified": true,
       "scope": "BOTH",
-      "acceptance": "Marking an entrance `CLOSED_COMPLEX` swaps GA-driven fee rules for contract-driven ones and requires an uploaded registered contract."
+      "acceptance": "Marking an entrance `CLOSED_COMPLEX` requires an uploaded registered contract. The statutory charge rules keep applying to it except where a clause of that contract, recorded with its clause reference on the stored contract, sets its own rule (PM-FEE-012). *v1.10: the owner's assumption A3, released without legal sign-off — not counsel's answer.*"
     },
     {
       "id": "PM-ORG-007",
@@ -1142,11 +1142,11 @@
       "domain": "FEE",
       "domain_title": "Charges & allocation",
       "modality": "MUST",
-      "rule": "The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it.",
-      "source": "чл. 11 ал. 1 т. 5 ЗУЕС",
+      "rule": "The GA MUST set the amount of the monetary contributions for management and maintenance; the system MUST NOT bill an amount without a GA decision behind it. Only for a `CLOSED_COMPLEX` entrance with a registered contract in force on the tariff version's first day MAY the basis be a recorded clause of that contract instead of a GA decision; every other entrance needs a GA decision.",
+      "source": "чл. 11 ал. 1 т. 5 ЗУЕС; чл. 2 ал. 1–2 ЗУЕС",
       "verified": true,
       "scope": "BOTH",
-      "acceptance": "Every tariff version carries `protocol_id` and validity dates."
+      "acceptance": "Every tariff version carries validity dates and either `protocol_id` or, for a `CLOSED_COMPLEX` entrance only, the contract clause and the contract's hash. *v1.10: the owner's assumption A3, released without legal sign-off — not counsel's answer.*"
     },
     {
       "id": "PM-FEE-013",
@@ -2235,7 +2235,7 @@
       "source": "maintainability",
       "verified": true,
       "scope": "BOTH",
-      "acceptance": "Changing the minimum wage or a majority requires no code deploy."
+      "acceptance": "Changing the minimum wage or a majority is a data-only change to `zues.law`, released through the PM-LAW-006 gate, with no engine code change. *v1.10: the owner's assumption A10, released without legal sign-off — not counsel's answer.*"
     },
     {
       "id": "PM-SYS-002",
