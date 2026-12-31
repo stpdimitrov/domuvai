@@ -4644,7 +4644,7 @@ export interface components {
             share: string;
         };
         BookTemporaryOccupant: {
-            displayName: string;
+            displayName?: string;
             /** Format: uuid */
             entryId: string;
             /** Format: date */
@@ -8028,9 +8028,13 @@ export interface components {
             /** Format: int32 */
             animalPassportsCleared: number;
             /** Format: int32 */
+            contactsCleared: number;
+            /** Format: int32 */
             householdUnlinked: number;
             /** Format: date */
             on: string;
+            /** Format: int32 */
+            temporaryOccupantsAnonymised: number;
         };
         RevertRequest: {
             reason: string;

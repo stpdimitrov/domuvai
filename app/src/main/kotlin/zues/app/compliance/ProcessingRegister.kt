@@ -275,6 +275,7 @@ object Register {
         "assembly.plaintext_kept_log",   // which paper decisions keep plaintext in their hashed basis: ids only (PM-SEC-004)
         "agent.unkeyed_hash_log",   // which agent rows keep an unkeyed hash of their text, written before the keying: ids only (PM-SEC-004)
         "evidence.plaintext_purge_log",   // which rows the one-off command emptied of plaintext: ids, hashes and column names (PM-SEC-004)
+        "registry.book_retention_pass",   // how many records each retention pass anonymised, per field group: counts only (PM-BOOK-010, PM-SEC-004)
         "app.entrance_key",   // an entrance's wrapped DEK and its KEK's id: the key that seals personal data, none itself (PM-SEC-010)
     )
 }

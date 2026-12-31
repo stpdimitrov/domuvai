@@ -57,6 +57,7 @@ class BookService(
                 ownerUserRights = rightsByUnit[unit.id].orEmpty().map {
                     BookOwnerUserRights(it.id, it.agreedOn, it.ownerPartyId, nameById[it.ownerPartyId], it.userPartyId, nameById[it.userPartyId], it.terms, it.documentRef)
                 },
+                // Rule: PM-BOOK-010 — a stay the retention anonymised shows with no name: its unit and days stay
                 temporaryOccupants = occupantsByUnit[unit.id].orEmpty().map { BookTemporaryOccupant(it.id, it.displayName, it.from, it.to) },
             )
         }

@@ -2154,7 +2154,6 @@
           }
         },
         "required": [
-          "displayName",
           "entryId",
           "from",
           "to"
@@ -12964,6 +12963,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "contactsCleared": {
+            "format": "int32",
+            "type": "integer"
+          },
           "householdUnlinked": {
             "format": "int32",
             "type": "integer"
@@ -12971,12 +12974,18 @@
           "on": {
             "format": "date",
             "type": "string"
+          },
+          "temporaryOccupantsAnonymised": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
           "animalPassportsCleared",
+          "contactsCleared",
           "householdUnlinked",
-          "on"
+          "on",
+          "temporaryOccupantsAnonymised"
         ],
         "type": "object"
       },
