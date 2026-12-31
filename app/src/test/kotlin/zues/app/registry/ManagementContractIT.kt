@@ -86,6 +86,9 @@ class ManagementContractIT {
         val clause = mapOf("clauseRef" to "чл. 7", "subject" to "CHARGE_AMOUNT", "note" to "вноска за поддръжка")
         assertThat(postClause(closed, contract, clause).status).isEqualTo(201)
         assertThat(postClause(closed, contract, clause).status).isEqualTo(409)
+        // Rule: PM-SEC-010 — the note at rest is sealed, not its plaintext
+        val atRest = jdbc.queryForObject("SELECT note_sealed FROM registry.management_contract_clause WHERE contract_id = ?::uuid", ByteArray::class.java, contract)!!
+        assertThat(String(atRest, Charsets.UTF_8)).doesNotContain("вноска", "поддръжка")
         assertThat(postClause(closed, contract, clause - "clauseRef").status).isEqualTo(400)
         assertThat(postClause(closed, UUID.randomUUID().toString(), clause).status).isEqualTo(404)
         val (ga, _) = entrance("GA")
