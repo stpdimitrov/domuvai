@@ -82,6 +82,8 @@ class OpenApiContractTest {
     @Autowired lateinit var mvc: MockMvc
 
     @MockitoBean lateinit var acting: Acting
+    @MockitoBean lateinit var paymentIntents: zues.app.rail.PaymentIntents
+    @MockitoBean lateinit var paymentIntentAccess: zues.app.rail.PaymentIntentAccess
     @MockitoBean lateinit var assemblyActs: AssemblyActs
     @MockitoBean lateinit var assemblyReads: zues.app.assembly.AssemblyReads
     @MockitoBean lateinit var postedNotices: zues.app.assembly.PostedNotices

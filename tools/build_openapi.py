@@ -638,6 +638,9 @@ RUNNING = {
     ['PM-DEBT-008', 'PM-SEC-001']),
  ('get', '/api/money/entrances/{entranceId}/payments/{paymentId}'):
    ("A payment's allocation — the rule applied and what each debt received", ['PM-DEBT-008', 'PM-SEC-002']),
+ ('post', '/api/rail/entrances/{entranceId}/units/{unitId}/payment-intents'):
+  ("Initiate a payment from one's own unit into the entrance's fund account, through the sandbox rail only (ADR-007: no live provider until counsel answers) — by an owner, user or occupant of the unit; the destination is the entrance's fund account, never asked; the amount in whole euro cents, a fraction refused; 201 with the intent recorded, and a replay — the Idempotency-Key already holds this intent of this asker — a 201 with the intent already recorded, nothing initiated again; 409 when the key holds another intent or another person's; the sign-in stored as who initiated it",
+   ['PM-SEC-001', 'PM-SEC-002', 'PM-PMC-007', 'PM-FEE-016']),
  ('post', '/api/money/entrances/{entranceId}/remissions'):
    ("Record a remission the general assembly decided — against a passed decision of the entrance (its protocol) whose remission mark names the unit — a 400 otherwise — and, where it voted a ceiling for the unit, with the unit's earlier remissions under that decision never past it — a 409; never more than the unit's open debt, settling the oldest debt first; a balanced journal debiting REMITTED, shown as a remission on the statement and the arrears — by the manager or the board, the sign-in stored as who recorded it",
     ['PM-DEBT-010', 'PM-SEC-001']),
@@ -851,6 +854,7 @@ TAGS = {
  'money': 'Charges, the fund, arrears. Owns FEE, FUND and DEBT.',
  'policy': "Who may do what (ADR-002), and the personal-data clocks: data subjects' requests and breaches. Owns SEC.",
  'maintenance': 'Work orders, their class and the route it decides; the technical passport and its measures; the repair plan and its amendments; the asset register and its inspections; requests to owners for access to their units; the violation register; energy-efficiency renovation programmes; tendering with quotes; defect reports from residents and their SLA. Owns MNT.',
+ 'rail': "Payment initiation into an entrance's own fund account (ADR-007): the platform never holds money; sandbox only until counsel answers.",
  'intake': "Importing a firm's existing records. Owns no rules — it enforces ORG and BOOK on the way in.",
 }
 
