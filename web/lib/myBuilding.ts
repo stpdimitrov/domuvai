@@ -189,6 +189,26 @@ export const proxyLines = (proxies: S["ProxyView"][]) =>
     note: `${word(FORM, p.form)} · вписано на ${sofiaTime(p.registeredAt)}`,
   }));
 
+/**
+ * Rule: PM-SEC-002 — the entrance's units, by designation: what each is, never who holds or uses it. The ideal parts
+ * are the API's exact decimal string (ADR-006); a set derived from the area is said so (PM-ORG-003).
+ */
+// Rule: PM-SEC-002, PM-SEC-001, PM-ORG-003
+export const unitLines = (units: S["UnitView"][]) =>
+  [...units]
+    .sort((a, b) => a.designation.localeCompare(b.designation, "bg", { numeric: true }))
+    .map((u) => ({
+      key: u.id,
+      name: u.designation,
+      detail: [
+        u.unitType,
+        u.areaM2 === undefined || u.areaM2 === null ? null : `${u.areaM2} кв. м`,
+        `${u.idealParts}% идеални части${u.idealPartsSource === "DERIVED" ? " (изведени от площта)" : ""}`,
+        u.businessUse ? "стопанска дейност" : null,
+        u.separateEntrance ? "самостоятелен вход" : null,
+      ].filter(Boolean).join(" · "),
+    }));
+
 /** Rule: PM-SEC-002 — a read the API refused is said in its words, with nothing of what it would have shown. */
 // Rule: PM-SEC-002
 export const notShown = (read: Answer | null, what: string): string => unansweredBy(read, what);

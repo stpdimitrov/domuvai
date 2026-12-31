@@ -9,6 +9,7 @@ import { sofiaLocal, sofiaTime } from "./sofia.ts";
 import { day } from "./statement.ts";
 import { unansweredBy } from "./refusal.ts";
 import { itemLine } from "./paperDecision.ts";
+import { historyOf, type Delivery } from "./noticeHistory.ts";
 import type { components } from "./api/schema.d.ts";
 
 type S = components["schemas"];
@@ -78,4 +79,32 @@ export function paperWindow(read: Read<S["ProtocolPostingView"]>): string {
   const p = read?.data;
   if (p) return `Обявено на ${day(p.postedOn)} · срок за оспорване до ${day(p.annulmentCloses)}`;
   return read?.response.status === 404 ? "Протоколът още не е обявен: срокът за оспорване не тече." : unansweredBy(read, "обявяването на протокола");
+}
+
+/**
+ * Where the paper original of a sitting's protocol has been kept, as the API recorded it. Rule: PM-BOOK-011 — no
+ * custodian, though the API may send one. A 404 is an assembly with no opened sitting: there is no protocol.
+ */
+// Rule: PM-GA-022, PM-SEC-002, PM-BOOK-011
+export function archiveLines(read: Read<S["ProtocolArchiveView"]>): { lines: { key: string; text: string }[] } | { said: string } {
+  const a = read?.data;
+  if (!a) return { said: read?.response.status === 404 ? "Няма открито заседание по това събрание: още няма протокол." : unansweredBy(read, "архива на протокола") };
+  if (a.missing) return { said: "Мястото на оригинала на протокола още не е записано." };
+  return { lines: a.history.map((h) => ({ key: h.id, text: `${h.location} · записано на ${sofiaTime(h.recordedAt)}` })) };
+}
+
+/**
+ * Rule: PM-ORG-012 — how each notice of a decision was delivered: the posting and the electronic sends beside it, the
+ * API's. Rule: PM-SEC-002 — neither who posted nor who recorded a send is carried over.
+ */
+// Rule: PM-ORG-012, PM-SEC-002, PM-SYS-007
+export function deliveryLines(read: Read<Delivery[]>): { lines: { key: string; text: string; sends: string[] }[] } | { said: string } {
+  if (!read?.data) return { said: unansweredBy(read, "връчването на съобщенията") };
+  return {
+    lines: historyOf(read.data).map((h) => ({
+      key: h.postingId,
+      text: `${h.what}: ${h.act}${h.voided ? " · отменено с по-късна промяна" : ""}`,
+      sends: h.sends.map((s) => s.line),
+    })),
+  };
 }

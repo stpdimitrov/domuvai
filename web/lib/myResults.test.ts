@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { itemResult, paperLines, paperWindow, yearHeld, yearOf } from "./myResults.ts";
+import { archiveLines, deliveryLines, itemResult, paperLines, paperWindow, yearHeld, yearOf } from "./myResults.ts";
+import { unitLines } from "./myBuilding.ts";
 
 const ok = <T>(data: T) => ({ data, response: { status: 200 } });
 const no = (status: number, error: unknown) => ({ error, response: { status } });
@@ -55,4 +56,33 @@ test("PM-ORG-012 every paper decision the API lists is shown, newest first", () 
   const lines = paperLines([paper, { ...paper, id: "q", protocolDate: "2026-09-01", item: { itemType: "GENERAL" } }]);
   assert.deepEqual(lines.map((l) => l.id), ["q", "p"]);
   assert.equal(lines[0].type, "Вид: общ въпрос");
+});
+
+test("PM-ORG-012 the protocol archive and each notice's delivery are kept readable, with no person named", () => {
+  const kept = { assemblyId: "a", missing: false, history: [{ id: "h", location: "шкаф 2", custodian: "Иван Иванов", recordedAt: "2026-12-03T08:00:00Z" }] };
+  const delivered = [{ notice: "NOTICE", postingId: "n", postedOn: "2026-11-20", postedAt: "2026-11-20T08:00:00Z", place: "вход", postedBy: WHO, inForce: true,
+    electronicSends: [{ id: "s", channel: "EMAIL", sentAt: "2026-11-20T09:00:00Z", recipientCount: 4, recordedBy: WHO }] }];
+  const shown = [archiveLines(ok(kept)), deliveryLines(ok(delivered))];
+  assert.doesNotMatch(JSON.stringify(shown), new RegExp(`${WHO}|Иван`));
+  assert.deepEqual(shown[0], { lines: [{ key: "h", text: "шкаф 2 · записано на 03.12.2026 10:00" }] });
+  assert.deepEqual(shown[1], { lines: [{ key: "n", text: "Покана за събранието: обявено на 20.11.2026 10:00 · вход", sends: ["имейл · 20.11.2026 11:00 · до 4 получатели"] }] });
+  assert.match((archiveLines(no(404, {})) as { said: string }).said, /още няма протокол/);
+  assert.match((deliveryLines(no(403, { error: "не" })) as { said: string }).said, /^Нямате право да четете/);
+  const history = readFileSync(new URL("../app/(resident)/my/building/[entranceId]/assembly/[assemblyId]/History.tsx", import.meta.url), "utf8");
+  assert.match(history, /\/protocol-archive"/);
+  assert.doesNotMatch(history, /custodian|postedBy|recordedBy|new Date\(|Date\.now/);
+});
+
+test("PM-SEC-002 the entrance's units are listed with nothing about who holds or uses them", () => {
+  const unit = { id: "u10", designation: "ап. 10", unitType: "апартамент", areaM2: 61.5, idealParts: "12.500", idealPartsSource: "DERIVED", businessUse: false, separateEntrance: false, ownerName: "Иван" };
+  const lines = unitLines([unit, { ...unit, id: "u2", designation: "ап. 2", idealPartsSource: "TITLE", areaM2: undefined, businessUse: true }]);
+  assert.deepEqual(lines.map((l) => l.name), ["ап. 2", "ап. 10"]);
+  assert.equal(lines[1].detail, "апартамент · 61.5 кв. м · 12.500% идеални части (изведени от площта)");
+  assert.doesNotMatch(JSON.stringify(lines), /Иван/);
+});
+
+test("PM-SEC-001 the units are asked of the API, which decides by role, and a refusal is said instead", () => {
+  const units = readFileSync(new URL("../app/(resident)/my/building/[entranceId]/Units.tsx", import.meta.url), "utf8");
+  assert.match(units, /api\.GET\("\/api\/registry\/entrances\/\{entranceId\}\/units"/);
+  assert.match(units, /!units\?\.data \? <p>\{notShown\(units/);
 });
