@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { stepsOf } from "@/lib/expulsion";
 import { notShown } from "@/lib/myBuilding";
 import { askedExpulsion, expulsionsOf, rowsOf } from "@/lib/myExecution";
@@ -13,6 +14,9 @@ import { askedExpulsion, expulsionsOf, rowsOf } from "@/lib/myExecution";
 export default async function MyExecution({ params, searchParams }: { params: Promise<{ entranceId: string }>; searchParams: Promise<{ expulsion?: string }> }) {
   await connection();
   const { entranceId } = await params;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Изпълнение на решенията</h1><p>{occupantRefusal("изпълнението на решенията")}</p></>;
   const asked = (await searchParams).expulsion;
   const path = { params: { path: { entranceId } } };
   const tasks = await api.GET("/api/assembly/entrances/{entranceId}/execution-tasks", path).catch(() => null);

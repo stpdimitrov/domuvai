@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { notShown } from "@/lib/myBuilding";
 import { myDefectLines, photoHref } from "@/lib/myDefects";
 import { ANSWER_COOKIE, decodeSaid } from "@/lib/myParticipation";
@@ -15,10 +16,10 @@ import { reportDefect } from "./actions";
 export default async function MyDefects({ params }: { params: Promise<{ entranceId: string }> }) {
   await connection();
   const { entranceId } = await params;
-  const [mine, held] = await Promise.all([
-    api.GET("/api/maintenance/entrances/{entranceId}/defect-reports/mine", { params: { path: { entranceId } } }).catch(() => null),
-    api.GET("/api/registry/me/units", {}).catch(() => null),
-  ]);
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Дефекти</h1><p>{occupantRefusal("сигналите за дефекти")}</p></>;
+  const mine = await api.GET("/api/maintenance/entrances/{entranceId}/defect-reports/mine", { params: { path: { entranceId } } }).catch(() => null);
   const units = new Map((held?.data ?? []).filter((u) => u.entranceId === entranceId).map((u) => [u.unitId, u.designation]));
   const said = decodeSaid((await cookies()).get(ANSWER_COOKIE)?.value, `/my/building/${entranceId}/defects`);
   return (

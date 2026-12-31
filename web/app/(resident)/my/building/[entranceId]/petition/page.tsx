@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { notShown } from "@/lib/myBuilding";
 import { ANSWER_COOKIE, decodeSaid, mayConvene, petitionHref, petitionStanding } from "@/lib/myParticipation";
 import { MODE, petitionIdOf } from "@/lib/petition";
@@ -21,6 +22,9 @@ export default async function MyPetition({ params, searchParams }: { params: Pro
   const id = petitionIdOf(typeof typed === "string" ? typed : undefined);
   const back = <p><a href={`/my/building/${encodeURIComponent(entranceId)}`}>← Моят вход</a></p>;
   if (!id) return <>{back}<h1>Петиция</h1><p>Номерът на петицията не е във вида, в който го дава системата.</p></>;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  const held = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(held?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Петиция</h1><p>{occupantRefusal("петицията")}</p></>;
   const read = await api.GET("/api/assembly/entrances/{entranceId}/petitions/{petitionId}", { params: { path: { entranceId, petitionId: id } } }).catch(() => null);
   if (!read?.data) return <>{back}<h1>Петиция</h1><p>{notShown(read, "петицията")}</p></>;
   const said = decodeSaid((await cookies()).get(ANSWER_COOKIE)?.value, petitionHref(entranceId, id)!);

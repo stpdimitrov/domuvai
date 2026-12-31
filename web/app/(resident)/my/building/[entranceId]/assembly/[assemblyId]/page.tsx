@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { api } from "@/lib/api/client";
+import { occupantOnly, occupantRefusal } from "@/lib/occupant";
 import { assemblyFacts, attendanceLines, notShown, protocolNotice, proxyLines, quorumFacts } from "@/lib/myBuilding";
 import { ABSENTEE_HOW, absenteeItems, absenteeStanding, AGENT_KIND, ANSWER_COOKIE, decodeSaid, FORM, PROXY_WHY, SCOPE } from "@/lib/myParticipation";
 import { itemResult, paperLines, paperWindow, yearHeld, yearOf } from "@/lib/myResults";
@@ -24,6 +25,9 @@ import History from "./History";
 export default async function MyAssembly({ params }: { params: Promise<{ entranceId: string; assemblyId: string }> }) {
   await connection();
   const { entranceId, assemblyId } = await params;
+  // Rule: PM-SEC-002 — an occupant of this entrance and nothing more asks for none of what follows
+  const mine = await api.GET("/api/registry/me/units", {}).catch(() => null);
+  if (occupantOnly(mine?.data, { entranceId })) return <><p><a href="/my">← Начало</a></p><h1>Общо събрание</h1><p>{occupantRefusal("събранието")}</p></>;
   const path = { params: { path: { entranceId, assemblyId } } };
   const [assembly, posting, quorum, attendance, proxies] = await Promise.all([
     api.GET("/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}", path).catch(() => null),
