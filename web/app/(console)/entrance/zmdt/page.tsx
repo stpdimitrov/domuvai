@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { api, API_URL, type Schemas } from "@/lib/api/client";
 import { entranceAt, isDay, reach, thisPeriod } from "@/lib/console";
-import { citedOf, dayOf, offersOf } from "@/lib/registers";
+import { citedOf, dayOf, offersOf, zmdtDueOf } from "@/lib/registers";
 import { unanswered, unansweredBy } from "@/lib/refusal";
 import NoEntrance from "@/app/(console)/NoEntrance";
 import AdoptForm from "./AdoptForm";
@@ -44,6 +44,7 @@ export default async function ZmdtPage({ searchParams }: { searchParams: Promise
         reach(() => api.GET("/api/registry/entrances/{entranceId}/binding-decisions", { params: { path } })),
       ])
     : [null, null, null];
+  const due = task?.data ? zmdtDueOf(task.data) : null;
   const at = (y: number) => `/entrance/zmdt?entrance=${path.entranceId}&year=${y}`;
   return (
     <>
@@ -63,9 +64,12 @@ export default async function ZmdtPage({ searchParams }: { searchParams: Promise
             <div>Справка за броя на ползвателите по чл. 67, ал. 15 ЗМДТ. Образецът на общината не се пази в системата: дават се данните, които той изисква.</div>
           </div>
           {asked.done === "adopted" && <div role="status" style={NOTE}>Приетата справка за {year} е записана.</div>}
-          {task?.data && (
+          {task?.data && due && (
             <div style={NOTE}>
-              {task.data.dueOn ? <>Срок: <span className="num">{dayOf(task.data.dueOn)}</span></> : <>Срок: общинският срок още не е въведен в системата (PM-REG-006).</>}
+              {due.day ? <>Срок: <span className="num">{due.day}</span></> : <>Срок: общинският срок още не е въведен в системата (PM-REG-006).</>}
+              {due.basis && <div>Основание на срока: <code>{due.basis}</code></div>}
+              {due.note && <div><code>{due.note}</code></div>}
+              {due.hint && <div>{due.hint} <Link href={`/entrance/book?entrance=${path.entranceId}`}>Книга →</Link></div>}
               {task.data.adopted.length === 0 && <div>Още не е приета справка за {year}.</div>}
             </div>
           )}

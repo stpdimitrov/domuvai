@@ -128,6 +128,8 @@ ON_AN_ASSEMBLY = {
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/decision"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots"),
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-merge"),
+    ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/document"),     # WEB-164: the ballot signed with a QES
+    ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/agenda/{itemId}/absentee-ballots/validation"),  # WEB-164
     ("POST", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/protocol-posting"),   # WEB-72
     ("GET", "/api/assembly/entrances/{entranceId}/assemblies/{assemblyId}/attendance"),
@@ -2064,7 +2066,11 @@ def absentee_before_open(api, web, here, of):
     ballot = {"ownerPartyId": str(uuid.uuid4()), "choice": "FOR", "signature": "HANDWRITTEN", "documentRef": "e2e",
               "documentSha256": "0" * 64, "receivedOn": datetime.datetime.now(ZoneInfo("Europe/Sofia")).date().isoformat()}
     failures = []
-    for what, path, body in (("a ballot", f"{item}/absentee-ballots", ballot), ("the merge", f"{item}/absentee-merge", {})):
+    # WEB-164 (PM-GA-018): a QES ballot's validation is asked under the same policy. Its 503 with no validator cannot be
+    # reached here — the API asks the item's close first, and no item closes on a real clock; its wording is qesBallot.test.ts's.
+    checked = {"ownerPartyId": ballot["ownerPartyId"], "choice": "FOR", "documentSha256": "0" * 64, "receivedOn": ballot["receivedOn"], "qesSignature": "AA=="}
+    for what, path, body in (("a ballot", f"{item}/absentee-ballots", ballot), ("a QES ballot's validation", f"{item}/absentee-ballots/validation", checked),
+                             ("the merge", f"{item}/absentee-merge", {})):
         keyed = {**as_board(), "Idempotency-Key": str(uuid.uuid4())}   # PM-SYS-014: a ballot and a merge carry a key
         status, said = fetch(api, path, body=body, headers=keyed)
         if status != 403 or "PM-SEC-001" not in said:
@@ -2654,6 +2660,34 @@ def book_screen(api, web, entrance, signed_in):
             failures.append(f"{path}: with no sign-in the API answers HTTP {a_status}; the page does not show its 403 in its words ({words!r})")
     print(f"{'ok ' if not failures else 'BAD'} PM-BOOK-007 the book: read only with a purpose, none refused by the page; "
           f"{'the seeded book shown as served, and the read in its log' if signed_in else 'the API refusal shown in its words (no sign-in: a non-reader)'}")
+    return failures
+
+
+def municipality_screen(api, web, entrance, signed_in):
+    """
+    WEB-165 (PM-REG-006) — the municipality code typed into the book's identifiers form is said back as the API now
+    keeps it, and `/entrance/zmdt` then shows the year's due day with its basis, or the API's note naming the code.
+    With nobody signed in nothing is written and nothing is checked.
+    """
+    if not signed_in:
+        print("—   PM-REG-006 the municipality code NOT checked: nobody is signed in on this run")
+        return []
+    path = f"/entrance/book?entrance={entrance}"
+    status, page = fetch(web, path)
+    s_status, _, answered = submit_form(web, path, page, 'name="municipalityCode"', {"cadastralId": "", "eisCode": "", "municipalityCode": "SOF46"})
+    failures = [] if status == 200 and s_status == 200 and "код на общината: SOF46" in visible_text(answered) else [
+        f"{path}: recording the municipality code answered HTTP {s_status} without the code said back"]
+    t_status, raw = fetch(api, f"/api/registry/entrances/{entrance}/zmdt-statements/2026")
+    task = json.loads(raw) if t_status == 200 else {}
+    zmdt = f"/entrance/zmdt?entrance={entrance}&year=2026"
+    z_status, z_page = fetch(web, zmdt)
+    shown = visible_text(z_page)
+    served = [task[k] for k in ("dueBasis", "dueNote") if task.get(k)]
+    if task.get("dueNote") and "SOF46" not in task["dueNote"]:
+        failures.append(f"{zmdt}: the API's note does not name the code just recorded: {task['dueNote']!r}")
+    failures += [f"{zmdt}: the API serves neither a basis nor a note (HTTP {t_status})"] if not served else []
+    failures += [f"{zmdt}: HTTP {z_status}, does not show {w!r}" for w in served if w not in shown]
+    print(f"{'ok ' if not failures else 'BAD'} PM-REG-006 the municipality code recorded from the book, the due day's source shown on the ЗМДТ screen")
     return failures
 
 
@@ -4428,6 +4462,7 @@ def main():
     failures += repair_plan_screen(web, entrance, signed_in=bool(args.user))
     failures += violations_energy_screen(api, web, entrance, signed_in=bool(args.user))
     failures += book_screen(api, web, entrance, signed_in=bool(args.user))
+    failures += municipality_screen(api, web, entrance, signed_in=bool(args.user))
     failures += household_screen(api, web, entrance, signed_in=bool(args.user))
     failures += animals_screen(api, web, entrance, signed_in=bool(args.user))
     failures += declarations_screen(api, web, entrance, signed_in=bool(args.user), owner_party=args.owner_party)

@@ -129,13 +129,13 @@ export type ParticularsState = { refused?: string; values?: Record<string, strin
 
 /**
  * The building's identifiers entered for the municipal filing (WEB-109). Rule: PM-REG-003 — the cadastral identifier
- * and the construction register's code; the PUT is the whole entry, kept by the API as a new row of its history.
+ * and the construction register's code; Rule: PM-REG-006 — the municipality code. A blank one keeps what stands.
  * Rule: PM-SEC-001 — who may (the manager or the board, as the book is entered) is the API's, its refusal in its words.
  */
-// Rule: PM-REG-003, PM-SEC-001
+// Rule: PM-REG-003, PM-REG-006, PM-SEC-001
 export async function enterIdentifiers(_: ParticularsState, form: FormData): Promise<ParticularsState> {
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string).trim() : "");
-  const [entranceId, values] = [text("entrance"), { cadastralId: text("cadastralId"), eisCode: text("eisCode") }];
+  const [entranceId, values] = [text("entrance"), { cadastralId: text("cadastralId"), eisCode: text("eisCode"), municipalityCode: text("municipalityCode") }];
   if (!UUID.test(entranceId)) return { values, refused: "Входът не е посочен." };
   const entry = identifiersOf(values);
   if ("refused" in entry) return { values, refused: entry.refused };
