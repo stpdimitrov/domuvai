@@ -19,6 +19,10 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import java.time.LocalDate
 import java.util.UUID
 import zues.app.SharedPostgres
+import zues.app.evidence.Documents
+import zues.app.evidence.StoreDocument
+import zues.app.registry.OwnershipService
+import zues.app.registry.RegisterParty
 
 /** Tariff versions through the real `GaDecisions` port, over real rows (PM-FEE-012). [TariffVersionTest] has the rest. */
 @Testcontainers(disabledWithoutDocker = true)
@@ -43,6 +47,8 @@ class TariffVersionIT {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var documents: Documents
+    @Autowired lateinit var ownership: OwnershipService
 
     private fun send(path: String, body: String) = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(body))
 
@@ -175,5 +181,52 @@ class TariffVersionIT {
         assertThat(checked.get("minimumWage").get("source").asText()).isEqualTo(floor.minimumWage.source)
         assertThat(row["basis_hash"]).isEqualTo(BasisJson.hash(row["basis"] as String))   // as stored (FEE-15, PM-LAW-007)
         assertThat(listOf(row["law_version"], row["engine_version"])).containsExactly(zues.law.CATALOGUE_VERSION, zues.law.ENGINE_VERSION)
+    }
+
+    /** A closed complex whose contract, entered with the Registry Agency on [entryDate], records clause "чл. 7" on the amounts. */
+    private fun closedComplex(entryDate: String): UUID {
+        val made = send("/api/registry/entrances", """{"address":"ул. Витоша ${UUID.randomUUID()}","label":"А","managementForm":"CLOSED_COMPLEX"}""")
+            .andExpect(status().isCreated).andReturn().response.contentAsString
+        val entrance = UUID.fromString(json.readTree(made).get("entranceId").asText())
+        val author = ownership.registerParty(RegisterParty(entrance, "Строител ЕООД"))
+        val document = documents.store(StoreDocument(entrance, "entrance:$entrance", "CERTIFICATE", "application/pdf", "договор".toByteArray(), author)).id
+        val contract = send(
+            "/api/registry/entrances/$entrance/management-contracts",
+            """{"notaryDeed":"нот. акт № 3","deedDate":"2026-03-02","entryReference":"вх. № 9","entryDate":"$entryDate","documentId":"$document"}""",
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        send(
+            "/api/registry/entrances/$entrance/management-contracts/${json.readTree(contract).get("id").asText()}/clauses",
+            """{"clauseRef":"чл. 7","subject":"CHARGE_AMOUNT"}""",
+        ).andExpect(status().isCreated)
+        return entrance
+    }
+
+    private fun onClause(entrance: UUID, from: String, clause: String = "чл. 7") = send(
+        "/api/money/entrances/$entrance/tariff-versions",
+        """{"contractClause":"$clause","validFrom":"$from","lines":[{"stream":"MAINTENANCE","key":"PER_PERSON","rateMinor":500}]}""",
+    )
+
+    @Test
+    fun `PM-FEE-012 a closed complex's version rests on its registered contract's clause with the contract's hash, and nothing else does`() {
+        val closed = closedComplex(entryDate = "2027-01-15")
+        onClause(closed, "2027-01").andExpect(status().isBadRequest)                    // entered after the version's first day: not yet registered
+        onClause(closed, "2027-02", clause = "чл. 99").andExpect(status().isBadRequest)  // no such clause recorded
+        onClause(closed, "2027-02").andExpect(status().isCreated)
+            .andExpect(jsonPath("$.decisionId").doesNotExist())
+            .andExpect(jsonPath("$.contractClause.clauseRef").value("чл. 7"))
+        val row = jdbc.queryForMap("SELECT decision_id, contract_clause_ref, contract_hash, basis::text AS basis FROM money.tariff_version WHERE entrance_id = ?", closed)
+        assertThat(row["decision_id"]).isNull()
+        assertThat(row["contract_clause_ref"]).isEqualTo("чл. 7")
+        assertThat(row["contract_hash"] as String).matches("[0-9a-f]{64}").also { assertThat(row["basis"] as String).contains(row["contract_hash"] as String) }
+
+        onClause(entrance(), "2027-02").andExpect(status().isBadRequest)                  // an ordinary entrance needs a GA decision
+        // the table holds one ground, never both, never none
+        assertThat(runCatching {
+            jdbc.update(
+                "INSERT INTO money.tariff_version (id, entrance_id, decision_id, contract_clause_ref, valid_from, lines, basis, basis_hash, law_version, engine_version) " +
+                    "VALUES (gen_random_uuid(), ?, 'GA-1', 'чл. 7', '2027-05-01', '{}', '{}', repeat('a', 64), 'v', 'e')",
+                closed,
+            )
+        }.exceptionOrNull()).hasStackTraceContaining("tariff_version_one_basis")
     }
 }
