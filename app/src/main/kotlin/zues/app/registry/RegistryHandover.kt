@@ -19,6 +19,7 @@ import java.util.UUID
 class RegistryHandover(
     private val book: BookAccessService,
     private val contracts: ManagementContractRepository,
+    private val clauses: ManagementContractClauseRepository,
     private val firm: FirmContracts,
 ) : HandoverSource {
     // Rule: PM-PMC-010
@@ -31,10 +32,15 @@ class RegistryHandover(
             is MandateAnswer.Done -> answer.value
             is MandateAnswer.Refused -> throw HandoverRefused(answer.ruleId)
         }
+        val onFile = contracts.findByEntranceId(entranceId).sortedBy { it.recordedAt }
         return listOf(
             PackFile(HandoverPart.BOOK, "book.json", read),
             PackFile(HandoverPart.CONTRACTS, "firm-contract.json", standing),
-            PackFile(HandoverPart.CONTRACTS, "management-contracts.json", contracts.findByEntranceId(entranceId).sortedBy { it.recordedAt }),
+            PackFile(HandoverPart.CONTRACTS, "management-contracts.json", onFile),
+            PackFile(
+                HandoverPart.CONTRACTS, "management-contract-clauses.json",
+                onFile.flatMap { contract -> clauses.findByContract(entranceId, contract.id).sortedBy { it.recordedAt } },
+            ),
         )
     }
 

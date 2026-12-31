@@ -24,6 +24,11 @@ import zues.app.FieldCipher
 import zues.app.SealedValueRefused
 import zues.app.SharedPostgres
 import zues.app.identity_org.Logins
+import zues.app.registry.ContractClauseSubject
+import zues.app.registry.ManagementContract
+import zues.app.registry.ManagementContractClause
+import zues.app.registry.ManagementContractClauseRepository
+import zues.app.registry.ManagementContractRepository
 import zues.app.registry.OwnershipService
 import zues.app.registry.RegisterEntrance
 import zues.app.registry.RegisterParty
@@ -70,6 +75,8 @@ class HandoverPackIT {
     @Autowired lateinit var logins: Logins
     @Autowired lateinit var cipher: FieldCipher
     @Autowired lateinit var documents: Documents
+    @Autowired lateinit var contracts: ManagementContractRepository
+    @Autowired lateinit var clauses: ManagementContractClauseRepository
 
     private val realm = "https://id.example.test/realms/${UUID.randomUUID()}"
     private val today: LocalDate get() = LocalDate.parse(toSofiaDate(Instant.now()))
@@ -188,7 +195,7 @@ class HandoverPackIT {
 
         assertThat(files.keys).contains(
             "book/book.json", "protocols/decisions.json", "ledgers/journal.json", "fund_balance/fund.json",
-            "contracts/firm-contract.json", "contracts/management-contracts.json",
+            "contracts/firm-contract.json", "contracts/management-contracts.json", "contracts/management-contract-clauses.json",
             "compliance_history/filing-tasks.json", "compliance_history/deviations.json", "manifest.json",
         )
         assertThat(String(files.getValue("book/book.json"))).contains("ап. 1")
@@ -215,6 +222,27 @@ class HandoverPackIT {
         // what was handed over stays as it was
         assertThatThrownBy { jdbc.update("UPDATE evidence.handover_pack SET on_date = on_date - 1 WHERE entrance_id = ?", f.entrance) }
             .hasStackTraceContaining("neither changed nor removed")
+    }
+
+    @Test
+    fun `PM-PMC-010 the pack hands over the recorded clauses of each contract record`() {
+        val f = entrance()
+        EntranceScope.within(EntranceScope.of(f.entrance)) {
+            val contract = contracts.insert(
+                ManagementContract(
+                    UUID.randomUUID(), f.entrance, "нот. акт № 5", today.minusYears(1), null, null, UUID.randomUUID(), "a".repeat(64),
+                    null, null, null, Instant.now(),
+                ),
+            )
+            clauses.insert(
+                ManagementContractClause(
+                    UUID.randomUUID(), f.entrance, contract.id, "чл. 7", ContractClauseSubject.CHARGE_AMOUNT, "вноска за поддръжка",
+                    null, null, Instant.now(),
+                ),
+            )
+        }
+        val handed = unzipped(export(f)).getValue("contracts/management-contract-clauses.json")
+        assertThat(String(handed)).contains("чл. 7", "вноска за поддръжка", "CHARGE_AMOUNT")
     }
 
     @Test

@@ -36,6 +36,10 @@ RUNNING = {
    ('Record a closed complex\'s management contract — the notary deed, the stored copy, the Registry Agency entry when it is entered — by the deployment\'s administrator; a new record supersedes the latest (409 otherwise), any other management form is a 409; anybody else is a 403', ['PM-ORG-006', 'PM-ORG-007']),
  ('get', '/api/registry/entrances/{entranceId}/management-contracts'):
    ('List a closed complex\'s management contracts, first to latest — read by the deployment\'s administrator; anybody else is a 403', ['PM-ORG-006']),
+ ('post', '/api/registry/entrances/{entranceId}/management-contracts/{contractId}/clauses'):
+   ('Record a clause of a stored management contract — its clause reference, what it sets its own rule about, an optional note — by the deployment\'s administrator; 409 for any other management form or a reference already recorded, 404 for a contract record the entrance does not hold; anybody else is a 403', ['PM-ORG-006']),
+ ('get', '/api/registry/entrances/{entranceId}/management-contracts/{contractId}/clauses'):
+   ('List the recorded clauses of a contract record — read by the deployment\'s administrator; anybody else is a 403', ['PM-ORG-006']),
  ('get', '/api/registry/entrances/{entranceId}/units'):
    ('List the units of an entrance — for anyone holding a role in it: an owner, a holder of use, the manager, the board, the controller, the cashier; anybody else is a 403', ['PM-ORG-001', 'PM-ORG-002', 'PM-ORG-003', 'PM-SEC-001']),
  ('post', '/api/registry/entrances/{entranceId}/units/{unitId}/household'):

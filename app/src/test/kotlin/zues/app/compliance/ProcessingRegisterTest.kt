@@ -467,6 +467,7 @@ class ProcessingRegisterTest {
     @Test
     fun `PM-SEC-005 registry's personal fields are in the register and sealed`() {
         val fields = listOf("registry.animal.vet_passport_no", "registry.management_contract.notary_deed",
+            "registry.management_contract_clause.note",
             "registry.owner_user_rights.terms", "registry.book_declaration_decision.reason",
             "registry.book_access.purpose", "registry.owner_user_rights.document_ref")
         assertThat(Register.PERSONAL_FIELDS).containsAll(fields)
