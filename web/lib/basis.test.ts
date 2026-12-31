@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asPreviewed, fundFloorWords, lineWords, missingReadingWords, multipleWords, otherWarnings, runKey, runRequest } from "./basis.ts";
+import { asPreviewed, fundFloorWords, groundWords, lineWords, missingReadingWords, multipleWords, otherWarnings, runKey, runRequest } from "./basis.ts";
 
 test("PM-FEE-012 the body asked for carries no lines, only the run's own fields", () => {
   assert.deepEqual(runRequest("2027-01"), { period: "2027-01", legalDate: "2027-01-01" });
@@ -58,4 +58,13 @@ test("PM-FUND-002 a preview warning the floor's block does not say is not droppe
   const checked = { checked: true, units: [] };
   assert.deepEqual(otherWarnings({ warnings: [floorRefusal, "another"], fundFloor: checked }), ["another"]);
   assert.deepEqual(otherWarnings({ warnings: [floorRefusal] }), [floorRefusal]);
+});
+
+test("PM-FEE-012 a version shows its GA decision, or a closed complex's contract clause with the contract's hash", () => {
+  assert.deepEqual(groundWords({ decisionId: "GA-2027-1" }), { head: "По решение на общото събрание", ref: "GA-2027-1" });
+  const hash = "ab".repeat(32);
+  assert.deepEqual(
+    groundWords({ contractClause: { clauseRef: "чл. 7", contractId: "00000000-0000-0000-0000-000000000001", contractHash: hash } }),
+    { head: "По клауза от вписания договор за управление", ref: "чл. 7", hash },
+  );
 });

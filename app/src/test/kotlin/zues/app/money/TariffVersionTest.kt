@@ -20,6 +20,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import zues.app.assembly.GaDecisions
+import zues.app.registry.ClauseAnswer
+import zues.app.registry.ClauseInForce
+import zues.app.registry.ClosedComplexContracts
+import zues.app.registry.ContractClauseSubject
+import zues.app.registry.NoClauseReason
 import zues.app.registry.UnitForCharging
 import zues.app.registry.Units
 import zues.law.CATALOGUE_VERSION
@@ -53,7 +58,8 @@ class TariffVersionTest {
         )
     }
     private val floors: FundFloors = mock()                                             // no floor unless a test holds one: the law's own is LawTest's
-    private val tariffs = TariffVersions(versions, aggregates, decisions, jacksonObjectMapper(), units, floors)
+    private val contracts: ClosedComplexContracts = mock()                              // no clause in force unless a test holds one
+    private val tariffs = TariffVersions(versions, aggregates, decisions, jacksonObjectMapper(), units, floors, contracts)
 
     /** A floor of 6.21: 1% of a test minimum wage of 620.01, up to the cent. A test figure, never the law's (TODO(legal): PM-FUND-002). */
     private fun floorInForce() = whenever(floors.on(any())).thenReturn(
@@ -318,5 +324,70 @@ class TariffVersionTest {
                 .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(says).hasMessageContaining("PM-FEE-010")
         }
         verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    // --- PM-FEE-012 / PM-ORG-006: a closed complex's version may rest on its registered contract's clause (catalogue v1.10,
+    // the owner's assumption A3, released without legal sign-off — not counsel's answer) ---
+
+    private val contractId = UUID.randomUUID()
+    private val hash = "ab".repeat(32)
+
+    private fun clauseInForce() = whenever(contracts.clauseInForce(eq(entrance), any(), eq("чл. 7"))).thenReturn(
+        ClauseAnswer(ClauseInForce(UUID.randomUUID(), "чл. 7", ContractClauseSubject.CHARGE_AMOUNT, contractId, hash), null),
+    )
+
+    @Test
+    fun `PM-FEE-012 a closed complex with a registered contract in force on the first day rests its version on a clause and the contract's hash`() {
+        clauseInForce()
+        val view = tariffs.record(entrance, RecordTariffVersion(validFrom = "2027-01", lines = listOf(AdoptedLine("MAINTENANCE", "PER_PERSON", rateMinor = 500)), contractClause = " чл. 7 "))
+        verify(contracts).clauseInForce(entrance, LocalDate.of(2027, 1, 1), "чл. 7")      // the version's first day, as registry answers it
+        verify(decisions, never()).passed(any(), any())
+        val row = stored()
+        assertThat(row.decisionId).isNull()
+        assertThat(listOf(row.contractClauseRef, row.contractId, row.contractHash)).containsExactly("чл. 7", contractId, hash)
+        val basis = jacksonObjectMapper().readTree(row.basis!!.json)
+        assertThat(basis.get("contractClause").get("contractHash").asText()).isEqualTo(hash)
+        assertThat(basis.get("contractClause").get("clauseRef").asText()).isEqualTo("чл. 7")
+        assertThat(row.basisHash).isEqualTo(BasisJson.hash(row.basis!!.json))
+        assertThat(view.decisionId).isNull()
+        assertThat(view.contractClause).isEqualTo(ContractClauseBasis("чл. 7", contractId, hash))
+        assertThat(view.basisRef()).isEqualTo("contract:$contractId#чл. 7").isEqualTo(row.basisRef())   // what each charge line names
+    }
+
+    @Test
+    fun `PM-FEE-012 a clause basis is refused for an ordinary entrance, a contract not in force or not registered on the first day, or with a decision beside it`() {
+        for (reason in NoClauseReason.entries) {
+            whenever(contracts.clauseInForce(any(), any(), any())).thenReturn(ClauseAnswer(null, reason))
+            assertThatThrownBy { tariffs.record(entrance, RecordTariffVersion(validFrom = "2027-01", lines = maintenance, contractClause = "чл. 7")) }
+                .isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(reason.name).hasMessageContaining("PM-FEE-012")
+        }
+        clauseInForce()
+        for (request in listOf(
+            RecordTariffVersion("GA-2027-1", "2027-01", lines = maintenance, contractClause = "чл. 7"),   // both
+            RecordTariffVersion(validFrom = "2027-01", lines = maintenance),                              // neither
+        )) {
+            assertThatThrownBy { tariffs.record(entrance, request) }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("exactly one")
+        }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+    }
+
+    @Test
+    fun `PM-ORG-006 the statutory charge rules still bind a closed complex's version on a contract clause — keys, absence, business multiple, fund floor`() {
+        clauseInForce()
+        withShop()
+        val onClause = RecordTariffVersion(validFrom = "2027-01", lines = maintenance, contractClause = "чл. 7")
+        assertThrows<SplitKeyNotCarried> { tariffs.record(entrance, onClause) }            // BY_IDEAL_PARTS maintenance: no split decision cited
+        val perPerson = listOf(AdoptedLine("MAINTENANCE", "PER_PERSON", rateMinor = 500))
+        assertThatThrownBy { tariffs.record(entrance, onClause.copy(validFrom = "2023-01", validTo = "2023-08", lines = perPerson, absentShare = "0.5")) }
+            .hasMessageContaining("PM-FEE-006")
+        assertThatThrownBy { tariffs.record(entrance, onClause.copy(lines = perPerson, businessMultiples = multiples(shop to max))) }
+            .hasMessageContaining("PM-FEE-010")
+        floorInForce()
+        assertThrows<FundBelowFloor> { tariffs.record(entrance, onClause.copy(lines = perPerson + AdoptedLine("REPAIR_FUND", "BY_IDEAL_PARTS", totalMinor = 1_500))) }
+        verify(aggregates, never()).insert(any<TariffVersionRow>())
+
+        whenever(floors.on(any())).thenReturn(null)
+        tariffs.record(entrance, onClause.copy(keyDecisionId = "GA-2026-9"))               // a key carried by a GA decision is kept with it
+        assertThat(jacksonObjectMapper().readTree(stored().basis!!.json).get("splitKey").get("decisionId").asText()).isEqualTo("GA-2026-9")
     }
 }

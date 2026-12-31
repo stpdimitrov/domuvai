@@ -94,7 +94,7 @@ class ChargeRunService(
         }
         val version = tariffs.list(entranceId, request.period).singleOrNull()             // Rule: PM-FEE-012
             ?: throw IllegalArgumentException(
-                "no tariff version of this entrance is in force in ${request.period}: nothing is billed without a GA decision behind it (PM-FEE-012)",
+                "no tariff version of this entrance is in force in ${request.period}: nothing is billed without a GA decision — or a closed complex's registered contract clause — behind it (PM-FEE-012)",
             )
         val stored = units.forEntrance(entranceId, on)   // occupancy as of the period, not today
         if (stored.isEmpty()) {
@@ -127,21 +127,22 @@ class ChargeRunService(
                 "a PER_PERSON charge needs at least one chargeable occupant; this entrance has none registered",
             )
         }
+        val ground = version.basisRef()                                                  // Rule: PM-FEE-012 — the GA decision, or a closed complex's contract clause
         val tariff = Tariff(
             entranceId = entranceId.toString(),
             period = request.period,
             legalDate = request.legalDate,
-            lines = version.lines.map {                                                   // every line under the version's decision
+            lines = version.lines.map {                                                   // every line under the version's ground
                 TariffLine(
-                    CostStream.valueOf(it.stream), AllocationKey.valueOf(it.key), version.decisionId, it.rateMinor, it.totalMinor,
+                    CostStream.valueOf(it.stream), AllocationKey.valueOf(it.key), ground, it.rateMinor, it.totalMinor,
                     it.item?.let { item -> CostItem.valueOf(item) },
                 )
             },
             // Rule: PM-FEE-010 — the decision that set the multiples is the version's; named only where one is set
-            businessMultiplierDecisionId = version.decisionId.takeIf { multiples.isNotEmpty() },
-            consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, version.decisionId) },
+            businessMultiplierDecisionId = ground.takeIf { multiples.isNotEmpty() },
+            consumption = version.consumption.map { ConsumptionLine(meteredItem(it.item), it.priceMinor, ground) },
             absentShare = absentShare,
-            absentShareDecisionId = absentShare?.let { version.decisionId },
+            absentShareDecisionId = absentShare?.let { ground },
         )
         requireMultiple(propertyUnits, tariff.lines, null, tariff.businessMultiplierDecisionId)   // Rule: PM-FEE-010
         val counting = HouseholdCountingBasis(constantOn("CHILD_AGE_NOT_COUNTED", on.toString()), members)   // the row registry read
