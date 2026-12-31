@@ -3680,6 +3680,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registry/entrances/{entranceId}/management-contracts/{contractId}/clauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the recorded clauses of a contract record — read by the deployment's administrator; anybody else is a 403 */
+        get: operations["get_registry_entrances_entranceId_management_contracts_contractId_clauses"];
+        put?: never;
+        /** Record a clause of a stored management contract — its clause reference, what it sets its own rule about, an optional note — by the deployment's administrator; 409 for any other management form or a reference already recorded, 404 for a contract record the entrance does not hold; anybody else is a 403 */
+        post: operations["post_registry_entrances_entranceId_management_contracts_contractId_clauses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registry/entrances/{entranceId}/owners": {
         parameters: {
             query?: never;
@@ -5049,6 +5067,16 @@ export interface components {
             status: "SUBMITTED" | "ACKNOWLEDGED";
             /** Format: date */
             submittedOn: string;
+        };
+        ContractClauseView: {
+            clauseRef: string;
+            /** Format: uuid */
+            contractId: string;
+            /** Format: uuid */
+            id: string;
+            note?: string;
+            /** @enum {string} */
+            subject: "CHARGE_AMOUNT";
         };
         ConveneOnPetition: {
             /** Format: date */
@@ -7392,6 +7420,12 @@ export interface components {
             warrantyMonths?: number;
             /** @enum {string} */
             worksCategory?: "WATERPROOFING_INSULATION" | "WATERPROOFING_INSULATION_AGGRESSIVE" | "CONSTRUCTION_AND_FINISHING" | "LOAD_BEARING_RESTORED" | "LOAD_BEARING_NEW";
+        };
+        RecordContractClauseRequest: {
+            clauseRef?: string;
+            note?: string;
+            /** @enum {string} */
+            subject?: "CHARGE_AMOUNT";
         };
         RecordDataAgreement: {
             /** Format: uuid */
@@ -25773,6 +25807,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagementContractView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_registry_entrances_entranceId_management_contracts_contractId_clauses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                contractId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractClauseView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    post_registry_entrances_entranceId_management_contracts_contractId_clauses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entranceId: string;
+                contractId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordContractClauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractClauseView"];
                 };
             };
             /** @description Bad Request */

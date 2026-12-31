@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.testcontainers.junit.jupiter.Testcontainers
+import zues.app.EntranceScope
 import zues.app.SharedPostgres
 import zues.app.evidence.Documents
 import zues.app.evidence.StoreDocument
@@ -73,10 +74,59 @@ class ManagementContractIT {
 
         assertThat(jdbc.update("UPDATE registry.management_contract SET notary_deed = 'x'")).isZero()
         assertThat(jdbc.update("DELETE FROM registry.management_contract")).isZero()
-        assertThatThrownBy { jdbc.execute("TRUNCATE registry.management_contract") }.hasMessageContaining("not emptied")
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.management_contract CASCADE") }.hasMessageContaining("not emptied")
         val listed = json.readTree(mvc.perform(get("/api/registry/entrances/$closed/management-contracts")).andReturn().response.contentAsByteArray)
         assertThat(listed.map { it["id"].asText() to it["notaryDeed"].asText() }).containsExactly(firstId to "нот. акт № 12")
     }
+
+    @Test
+    fun `PM-ORG-006 a clause is recorded once with its reference, read in force only from a registered contract, and never edited`() {
+        val (closed, document) = entrance("CLOSED_COMPLEX")
+        val contract = json.readTree(post(closed, mapOf("notaryDeed" to "нот. акт № 3", "deedDate" to "2026-03-02", "documentId" to document)).contentAsByteArray)["id"].asText()
+        val clause = mapOf("clauseRef" to "чл. 7", "subject" to "CHARGE_AMOUNT", "note" to "вноска за поддръжка")
+        assertThat(postClause(closed, contract, clause).status).isEqualTo(201)
+        assertThat(postClause(closed, contract, clause).status).isEqualTo(409)
+        assertThat(postClause(closed, contract, clause - "clauseRef").status).isEqualTo(400)
+        assertThat(postClause(closed, UUID.randomUUID().toString(), clause).status).isEqualTo(404)
+        val (ga, _) = entrance("GA")
+        assertThat(postClause(ga, contract, clause).status).isEqualTo(409)
+        assertThat(port.clauseInForce(closed, LocalDate.parse("2026-05-01"), "чл. 7")).isEqualTo(ClauseAnswer(null, NoClauseReason.UNREGISTERED))
+
+        // the entry is a new record: the clause is recorded on it too, the earlier one does not carry over
+        val entered = json.readTree(post(closed, mapOf(
+            "notaryDeed" to "нот. акт № 3", "deedDate" to "2026-03-02", "entryReference" to "вх. № 9", "entryDate" to "2026-04-10",
+            "documentId" to document, "supersedes" to contract,
+        )).contentAsByteArray)["id"].asText()
+        val on = LocalDate.parse("2026-05-01")
+        assertThat(port.clauseInForce(closed, on, "чл. 7").reason).isEqualTo(NoClauseReason.CLAUSE_NOT_RECORDED)
+        assertThat(postClause(closed, entered, clause).status).isEqualTo(201)
+        val inForce = port.clauseInForce(closed, on, "чл. 7").clause!!
+        assertThat(inForce.contractId).isEqualTo(UUID.fromString(entered))
+        assertThat(inForce.documentHash).matches("[0-9a-f]{64}")
+
+        val listed = json.readTree(mvc.perform(get("/api/registry/entrances/$closed/management-contracts/$entered/clauses")).andReturn().response.contentAsByteArray)
+        assertThat(listed.map { it["clauseRef"].asText() to it["note"].asText() }).containsExactly("чл. 7" to "вноска за поддръжка")
+        assertThat(jdbc.update("UPDATE registry.management_contract_clause SET clause_ref = 'x'")).isZero()
+        assertThat(jdbc.update("DELETE FROM registry.management_contract_clause")).isZero()
+        assertThatThrownBy { jdbc.execute("TRUNCATE registry.management_contract_clause") }.hasMessageContaining("not emptied")
+
+        // row-level security: another entrance's scope sees none of them and writes none
+        EntranceScope.within(EntranceScope.of(ga)) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM registry.management_contract_clause", Long::class.java)).isZero()
+            assertThatThrownBy {
+                jdbc.update(
+                    "INSERT INTO registry.management_contract_clause (id, entrance_id, contract_id, clause_ref, subject, recorded_at) " +
+                        "VALUES (gen_random_uuid(), ?, ?::uuid, 'чл. 8', 'CHARGE_AMOUNT', now())",
+                    closed, entered,
+                )
+            }.hasStackTraceContaining("violates row-level security policy")
+        }
+    }
+
+    private fun postClause(entranceId: UUID, contractId: String, body: Map<String, Any?>) = mvc.perform(
+        post("/api/registry/entrances/$entranceId/management-contracts/$contractId/clauses")
+            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)),
+    ).andReturn().response
 
     @Test
     fun `PM-ORG-007 the entry reference is stored and the published port reads the contract registered from its entry date`() {

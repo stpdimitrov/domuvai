@@ -96,6 +96,71 @@ data class RecordManagementContract(
     val supersedes: UUID? = null,
 )
 
+/**
+ * What a clause of the contract sets its own rule about (PM-ORG-006). Only the amount of the management and maintenance
+ * contributions has a rule that reads one (PM-FEE-012); another subject is added with the rule that reads it.
+ */
+enum class ContractClauseSubject { CHARGE_AMOUNT }
+
+/**
+ * A clause of a stored contract that sets its own rule, named by its [clauseRef] as the contract numbers it (PM-ORG-006;
+ * the owner's assumption A3, released without legal sign-off — not counsel's answer). It belongs to the one record
+ * [contractId]: a superseding record carries none until they are recorded on it. Append-only.
+ */
+data class ManagementContractClause(
+    val id: UUID,
+    val entranceId: UUID,
+    val contractId: UUID,
+    val clauseRef: String,
+    val subject: ContractClauseSubject,
+    val note: String?,
+    val loginIssuer: String?,
+    val loginSubject: String?,
+    val recordedAt: Instant,
+)
+
+/** The note is free text about the contract and may name a person (PM-SEC-005, PM-SEC-010). */
+internal val CLAUSE_NOTE = PersonalField("registry.management_contract_clause.note")
+
+/** A clause is written once, its note sealed; never saved over or deleted. */
+interface ManagementContractClauseRepository {
+    fun insert(clause: ManagementContractClause): ManagementContractClause
+    fun findByContract(entranceId: UUID, contractId: UUID): List<ManagementContractClause>
+}
+
+@Component
+class JdbcManagementContractClauses(private val jdbc: JdbcTemplate, private val cipher: FieldCipher) : ManagementContractClauseRepository {
+    // Rule: PM-ORG-006
+    // Rule: PM-SEC-010 — the note sealed under the clause's entrance's key
+    override fun insert(clause: ManagementContractClause): ManagementContractClause {
+        jdbc.update(
+            """INSERT INTO registry.management_contract_clause (id, entrance_id, contract_id, clause_ref, subject, note_sealed,
+                   login_issuer, login_subject, recorded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            clause.id, clause.entranceId, clause.contractId, clause.clauseRef, clause.subject.name,
+            clause.note?.let { cipher.seal(clause.entranceId, CLAUSE_NOTE, it) },
+            clause.loginIssuer, clause.loginSubject, Timestamp.from(clause.recordedAt),
+        )
+        return clause
+    }
+
+    override fun findByContract(entranceId: UUID, contractId: UUID): List<ManagementContractClause> = jdbc.query(
+        """SELECT id, clause_ref, subject, note_sealed, login_issuer, login_subject, recorded_at
+             FROM registry.management_contract_clause WHERE entrance_id = ? AND contract_id = ?""",
+        { rs, _ ->
+            ManagementContractClause(
+                rs.getObject(1, UUID::class.java), entranceId, contractId, rs.getString(2),
+                ContractClauseSubject.valueOf(rs.getString(3)), rs.getBytes(4)?.let { cipher.open(entranceId, CLAUSE_NOTE, it) },
+                rs.getString(5), rs.getString(6), rs.getTimestamp(7).toInstant(),
+            )
+        },
+        entranceId, contractId,
+    )
+}
+
+/** What the administrator records of one clause. */
+data class RecordContractClause(val clauseRef: String?, val subject: ContractClauseSubject?, val note: String? = null)
+
 /** How a closed complex's contract stands on a day (PM-ORG-006, PM-ORG-007). */
 enum class ContractStanding {
     /** the entrance is not a closed complex: no contract governs it */
@@ -108,10 +173,29 @@ enum class ContractStanding {
     REGISTERED,
 }
 
+/** A recorded clause of the registered contract in force, with the hash of the stored copy it is read from. */
+data class ClauseInForce(
+    val clauseId: UUID,
+    val clauseRef: String,
+    val subject: ContractClauseSubject,
+    val contractId: UUID,
+    val documentHash: String,
+)
+
+/** Why there is no clause in force. */
+enum class NoClauseReason { NOT_CLOSED_COMPLEX, NO_CONTRACT, UNREGISTERED, CLAUSE_NOT_RECORDED }
+
+/** [clause] in force, or null and the [reason] why — exactly one of the two. */
+data class ClauseAnswer(val clause: ClauseInForce?, val reason: NoClauseReason?)
+
 /** The registry's published answer for another module: how a closed complex's management contract stands on a day. */
 interface ClosedComplexContracts {
     // Rule: PM-ORG-007
     fun standing(entranceId: UUID, on: LocalDate): ContractStanding
+
+    /** The clause [clauseRef] as recorded on the contract in force on [on] — only when that contract is REGISTERED. */
+    // Rule: PM-ORG-006
+    fun clauseInForce(entranceId: UUID, on: LocalDate, clauseRef: String): ClauseAnswer
 }
 
 /** A contract recorded for an entrance that is not a closed complex, or a supersede that is not of the latest → 409. */
@@ -133,6 +217,28 @@ object ManagementContractsOnRecord {
         return if (entered) ContractStanding.REGISTERED else ContractStanding.UNREGISTERED
     }
 
+    /** [clausesOf] is asked for the record in force only: a clause of a superseded record does not carry over. */
+    // Rule: PM-ORG-006
+    fun clauseInForce(
+        managementForm: String,
+        records: List<ManagementContract>,
+        clausesOf: (ManagementContract) -> List<ManagementContractClause>,
+        on: LocalDate,
+        clauseRef: String,
+    ): ClauseAnswer {
+        fun none(reason: NoClauseReason) = ClauseAnswer(null, reason)
+        when (standing(managementForm, records, on)) {
+            ContractStanding.NOT_CLOSED_COMPLEX -> return none(NoClauseReason.NOT_CLOSED_COMPLEX)
+            ContractStanding.NO_CONTRACT -> return none(NoClauseReason.NO_CONTRACT)
+            ContractStanding.UNREGISTERED -> return none(NoClauseReason.UNREGISTERED)
+            ContractStanding.REGISTERED -> Unit
+        }
+        val contract = checkNotNull(inForce(records, on))
+        val clause = clausesOf(contract).firstOrNull { it.clauseRef == clauseRef.trim() }
+            ?: return none(NoClauseReason.CLAUSE_NOT_RECORDED)
+        return ClauseAnswer(ClauseInForce(clause.id, clause.clauseRef, clause.subject, contract.id, contract.documentHash), null)
+    }
+
     const val CLOSED_COMPLEX = "CLOSED_COMPLEX"
 }
 
@@ -145,6 +251,7 @@ object ManagementContractsOnRecord {
 class ManagementContracts(
     private val entrances: EntranceRepository,
     private val contracts: ManagementContractRepository,
+    private val clauses: ManagementContractClauseRepository,
     private val documents: Documents,
     private val policy: Policy,
     private val clock: Clock,
@@ -192,6 +299,57 @@ class ManagementContracts(
         allowed(who)
         if (!entrances.existsById(entranceId)) throw NoSuchElementException("no entrance $entranceId")
         return contracts.findByEntranceId(entranceId).sortedBy { it.recordedAt }
+    }
+
+    /** Refused for an entrance that is not a closed complex, and for a contract record the entrance does not hold. */
+    // Rule: PM-ORG-006
+    // Rule: PM-SEC-001
+    @Transactional
+    fun recordClause(entranceId: UUID, contractId: UUID, command: RecordContractClause, who: Asking): ManagementContractClause {
+        allowed(who)
+        entrances.lockById(entranceId) ?: throw NoSuchElementException("no entrance $entranceId")
+        val form = entrances.findById(entranceId).get().managementForm
+        if (form != ManagementContractsOnRecord.CLOSED_COMPLEX) {
+            throw ManagementContractConflict("PM-ORG-006: a contract clause is recorded for a closed complex; entrance $entranceId is $form")
+        }
+        requireContract(entranceId, contractId)
+        val ref = command.clauseRef?.trim().orEmpty()
+        require(ref.isNotEmpty()) { "PM-ORG-006: a clause is recorded with its clause reference" }
+        val subject = requireNotNull(command.subject) { "PM-ORG-006: say what the clause sets its own rule about" }
+        if (clauses.findByContract(entranceId, contractId).any { it.clauseRef == ref }) {
+            throw ManagementContractConflict("PM-ORG-006: clause $ref is already recorded on contract record $contractId")
+        }
+        return clauses.insert(
+            ManagementContractClause(
+                UUID.randomUUID(), entranceId, contractId, ref, subject, command.note?.trim()?.takeIf { it.isNotEmpty() },
+                who.login?.issuer, who.login?.subject, clock.instant().truncatedTo(ChronoUnit.MICROS),
+            ),
+        )
+    }
+
+    /** The clauses of one contract record, first to latest. */
+    // Rule: PM-ORG-006
+    @Transactional(readOnly = true)
+    fun clausesOf(entranceId: UUID, contractId: UUID, who: Asking): List<ManagementContractClause> {
+        allowed(who)
+        requireContract(entranceId, contractId)
+        return clauses.findByContract(entranceId, contractId).sortedBy { it.recordedAt }
+    }
+
+    // Rule: PM-ORG-006
+    @Transactional(readOnly = true)
+    override fun clauseInForce(entranceId: UUID, on: LocalDate, clauseRef: String): ClauseAnswer {
+        val entrance = entrances.findById(entranceId).orElseThrow { NoSuchElementException("no entrance $entranceId") }
+        return ManagementContractsOnRecord.clauseInForce(
+            entrance.managementForm, contracts.findByEntranceId(entranceId),
+            { clauses.findByContract(entranceId, it.id) }, on, clauseRef,
+        )
+    }
+
+    private fun requireContract(entranceId: UUID, contractId: UUID) {
+        if (contracts.findByEntranceId(entranceId).none { it.id == contractId }) {
+            throw NoSuchElementException("PM-ORG-006: no contract record $contractId of entrance $entranceId")
+        }
     }
 
     // Rule: PM-ORG-007

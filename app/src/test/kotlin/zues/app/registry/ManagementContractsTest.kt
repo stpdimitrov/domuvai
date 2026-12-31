@@ -33,6 +33,8 @@ class ManagementContractsTest {
     private val entrances: EntranceRepository = mock()
     private val repository: ManagementContractRepository = mock()
     private val documents: Documents = mock()
+    private val clauses: ManagementContractClauseRepository = mock()
+    private val storedClauses = mutableListOf<ManagementContractClause>()
     private var now = Instant.parse("2026-12-13T10:00:00Z")
     private val clock get() = Clock.fixed(now, ZoneOffset.UTC)
 
@@ -51,7 +53,7 @@ class ManagementContractsTest {
         ),
     )
     private val stored = mutableListOf<ManagementContract>()
-    private fun contracts() = ManagementContracts(entrances, repository, documents, policy, clock)
+    private fun contracts() = ManagementContracts(entrances, repository, clauses, documents, policy, clock)
 
     private fun entrance(form: String) {
         whenever(entrances.lockById(entranceId)).thenReturn(entranceId)
@@ -63,6 +65,8 @@ class ManagementContractsTest {
     fun wire() {
         whenever(repository.findByEntranceId(entranceId)).thenAnswer { stored.toList() }
         whenever(repository.insert(any())).thenAnswer { (it.arguments[0] as ManagementContract).also(stored::add) }
+        whenever(clauses.findByContract(any(), any())).thenAnswer { i -> storedClauses.filter { it.contractId == i.arguments[1] } }
+        whenever(clauses.insert(any())).thenAnswer { (it.arguments[0] as ManagementContractClause).also(storedClauses::add) }
         val document: StoredDocument = mock()
         whenever(document.contentHash).thenReturn(hash)
         whenever(documents.find(entranceId, documentId)).thenReturn(document)
@@ -137,5 +141,49 @@ class ManagementContractsTest {
         contracts().record(entranceId, command(supersedes = old.id, deedDate = LocalDate.parse("2026-11-01")), admin)
         assertThat(contracts().standing(entranceId, LocalDate.parse("2026-10-31"))).isEqualTo(ContractStanding.REGISTERED)
         assertThat(contracts().standing(entranceId, LocalDate.parse("2026-11-01"))).isEqualTo(ContractStanding.UNREGISTERED)
+    }
+
+    private val clause = RecordContractClause(" чл. 7 ", ContractClauseSubject.CHARGE_AMOUNT)
+
+    @Test
+    fun `PM-ORG-006 a clause needs a closed complex, a stored contract record, a reference, a subject and the administrator`() {
+        entrance("CLOSED_COMPLEX")
+        val contract = contracts().record(entranceId, command(), admin)
+        assertThatThrownBy { contracts().recordClause(entranceId, UUID.randomUUID(), clause, admin) }.isInstanceOf(NoSuchElementException::class.java)
+        assertThatThrownBy { contracts().recordClause(entranceId, contract.id, clause.copy(clauseRef = " "), admin) }.hasMessageContaining("clause reference")
+        assertThatThrownBy { contracts().recordClause(entranceId, contract.id, clause.copy(subject = null), admin) }.hasMessageContaining("PM-ORG-006")
+        assertThatThrownBy { contracts().recordClause(entranceId, contract.id, clause, manager) }.isInstanceOf(BookReadForbidden::class.java)
+        assertThatThrownBy { contracts().clausesOf(entranceId, contract.id, manager) }.isInstanceOf(BookReadForbidden::class.java)
+        entrance("GA")
+        assertThatThrownBy { contracts().recordClause(entranceId, contract.id, clause, admin) }.isInstanceOf(ManagementContractConflict::class.java)
+        verify(clauses, never()).insert(any())
+        entrance("CLOSED_COMPLEX")
+        assertThat(contracts().recordClause(entranceId, contract.id, clause, admin).clauseRef).isEqualTo("чл. 7")
+        assertThatThrownBy { contracts().recordClause(entranceId, contract.id, clause, admin) }.isInstanceOf(ManagementContractConflict::class.java)
+        assertThat(storedClauses).hasSize(1)
+    }
+
+    @Test
+    fun `PM-ORG-006 a clause is in force only while its own contract record is in force and registered`() {
+        entrance("CLOSED_COMPLEX")
+        fun on(day: String, ref: String = "чл. 7") = contracts().clauseInForce(entranceId, LocalDate.parse(day), ref)
+        assertThat(on("2026-05-01").reason).isEqualTo(NoClauseReason.NO_CONTRACT)
+        val first = contracts().record(entranceId, command("вх. № 1", LocalDate.parse("2026-04-10")), admin)
+        contracts().recordClause(entranceId, first.id, clause, admin)
+
+        assertThat(on("2026-03-01").reason).isEqualTo(NoClauseReason.NO_CONTRACT)
+        assertThat(on("2026-04-09").reason).isEqualTo(NoClauseReason.UNREGISTERED)
+        assertThat(on("2026-04-09").clause).isNull()
+        assertThat(on("2026-04-10", "чл. 8").reason).isEqualTo(NoClauseReason.CLAUSE_NOT_RECORDED)
+        val inForce = on("2026-04-10").clause!!
+        assertThat(inForce.contractId to inForce.documentHash).isEqualTo(first.id to hash)
+
+        now = now.plusSeconds(60)
+        contracts().record(entranceId, command(supersedes = first.id, deedDate = LocalDate.parse("2026-06-01")), admin)
+        assertThat(on("2026-05-31").clause).isNotNull()
+        assertThat(on("2026-06-01").reason).isEqualTo(NoClauseReason.UNREGISTERED)   // the new contract is not entered
+
+        entrance("GA")
+        assertThat(on("2026-05-31").reason).isEqualTo(NoClauseReason.NOT_CLOSED_COMPLEX)
     }
 }

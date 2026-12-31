@@ -129,7 +129,7 @@ object Register {
         DataCategory.MANAGEMENT_BODIES to setOf(
             "compliance.statutory_task", "compliance.statutory_task_met",   // a basis of before SEC10-11 names an inspector or a passport's issuer (PM-SYS-011)
             "identity_org.management_mandate", "identity_org.mandate_act", "identity_org.board_service_refusal", "identity_org.pm_registration", "identity_org.pm_insurance", "identity_org.pm_data_agreement", "identity_org.staff_assignment", "identity_org.staff_assignment_act", "identity_org.delegated_powers", "identity_org.service_level", "compliance.task",
-            "registry.management_contract",
+            "registry.management_contract", "registry.management_contract_clause",
             "identity_org.municipal_access", "identity_org.municipal_access_end", "identity_org.municipal_access_act",   // name the party given the municipality's export and the login that recorded it (PM-SEC-001)
             "identity_org.association_agreement", "identity_org.association_body", "identity_org.association_founder", "identity_org.association_bulstat", "compliance.filing_acknowledgement",
             "compliance.cashbox_report",   // names the controller who filed it (PM-GOV-007)
@@ -212,7 +212,8 @@ object Register {
         "registry.temporary_occupant.display_name", "registry.book_disclosure.officer_name",
         // the book's remaining personal fields (SEC10-15). Left plaintext: book_disclosure.request_reference, the registry
         // number of the Ministry's own letter, which names no person
-        "registry.animal.vet_passport_no", "registry.management_contract.notary_deed", "registry.owner_user_rights.terms",
+        "registry.animal.vet_passport_no", "registry.management_contract.notary_deed", "registry.management_contract_clause.note",
+        "registry.owner_user_rights.terms",
         "registry.book_declaration_decision.reason",
         // SEC10-19 (#1383). Left plaintext: management_contract.entry_reference, the Registry Agency's number of an entry,
         // which names no person
