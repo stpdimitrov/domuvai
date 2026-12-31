@@ -4644,7 +4644,7 @@ export interface components {
             share: string;
         };
         BookTemporaryOccupant: {
-            displayName: string;
+            displayName?: string;
             /** Format: uuid */
             entryId: string;
             /** Format: date */
