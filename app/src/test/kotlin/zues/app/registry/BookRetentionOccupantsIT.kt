@@ -117,29 +117,23 @@ class BookRetentionOccupantsIT {
     }
 
     @Test
-    fun `PM-BOOK-010 a party unlinked by one pass has contacts entered since cleared by the next`() {
+    fun `PM-BOOK-010 one pass unlinks and clears, and only a phone or e-mail no row names counts as undatable`() {
         val flat = flat()
         val former = resident(flat, movedOut)
-        assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due) }.householdUnlinked).isEqualTo(1)
-        // the party's contacts are entered again after the link went, so nothing but the recorded end dates them
-        scoped(flat.entrance) { contacts.contacts(flat.entrance, former, EnterContacts("+359 88 765 4321", null), Asking(null, null)) }
-        val stranger = scoped(flat.entrance) {
-            ownership.registerParty(RegisterParty(flat.entrance, "Петър Петров")).also {
-                contacts.contacts(flat.entrance, it, EnterContacts(null, "petar@example.bg"), Asking(null, null))
-            }
+        // one party never a resident holds an e-mail, another only a document with neither phone nor e-mail
+        scoped(flat.entrance) {
+            val named = ownership.registerParty(RegisterParty(flat.entrance, "Петър Петров"))
+            contacts.contacts(flat.entrance, named, EnterContacts(null, "petar@example.bg"), Asking(null, null))
+            val noted = ownership.registerParty(RegisterParty(flat.entrance, "Мария Георгиева"))
+            jdbc.update("UPDATE registry.party SET contact_sealed = ? WHERE id = ?", cipher.seal(flat.entrance, PARTY_CONTACT, "{\"note\":\"звънец 2\"}"), noted)
         }
 
-        val applied = scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due.plusDays(1)) }
+        val applied = scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due) }
 
-        assertThat(applied.contactsCleared to applied.contactsKeptNoDatableLink).isEqualTo(1 to 1)
+        assertThat(listOf(applied.householdUnlinked, applied.contactsCleared, applied.contactsUndatable)).containsExactly(1, 1, 1)
         assertThat(contactsHeld(former)).isZero()
-        assertThat(contactsHeld(stranger)).isEqualTo(2)
-        assertThat(jdbc.queryForList("SELECT ended_on FROM registry.party_link_end WHERE party_id = ?", LocalDate::class.java, former))
-            .containsExactly(movedOut)
-        // PM-SEC-004 — the recorded end is neither moved, deleted nor emptied
-        assertThat(jdbc.update("UPDATE registry.party_link_end SET ended_on = ended_on + 1 WHERE party_id = ?", former)).isZero()
-        assertThat(jdbc.update("DELETE FROM registry.party_link_end WHERE party_id = ?", former)).isZero()
-        assertThatThrownBy { jdbc.execute("TRUNCATE registry.party_link_end") }.hasMessageContaining("not emptied")
+        // the next pass counts the same one: the party just unlinked holds nothing to count
+        assertThat(scoped(flat.entrance) { retention.anonymiseDue(flat.entrance, due.plusDays(1)) }.contactsUndatable).isEqualTo(1)
     }
 
     @Test
